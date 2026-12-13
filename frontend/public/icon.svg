@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="hm-apple-squircle-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff375f" />
+      <stop offset="100%" stop-color="#e11d48" />
+    </linearGradient>
+  </defs>
+  <path
+    d="M 27,0 H 73 C 91.5,0 100,8.5 100,27 V 73 C 100,91.5 91.5,100 73,100 H 27 C 8.5,100 0,91.5 0,73 V 27 C 0,8.5 8.5,0 27,0 Z"
+    fill="url(#hm-apple-squircle-grad)"
+  />
+  <path
+    d="M 27.5,1.5 H 72.5 C 90,1.5 98.5,10 98.5,27.5 V 72.5 C 98.5,90 90,98.5 72.5,98.5 H 27.5 C 10,98.5 1.5,90 1.5,72.5 V 27.5 C 1.5,10 10,1.5 27.5,1.5 Z"
+    fill="none"
+    stroke="rgba(255,255,255,0.18)"
+    stroke-width="2.5"
+  />
+  <path
+    d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"
+    transform="translate(25 25) scale(2.0833)"
+    fill="none"
+    stroke="#ffffff"
+    stroke-width="2.25"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

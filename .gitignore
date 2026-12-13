@@ -1,0 +1,28 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Personal configs, API keys, and private journal
+config/ai.json
+config/athlete.yaml
+config/sync.json
+config/journal.json
+config/journal_tags.json
+
+# Personal Apple Health exports, synced files, DB dumps & volumes
+export.xml
+export.zip
+*.hmjournal
+pgdata/
+backups/
+inbox/*
+!inbox/.gitkeep
+
+# Build / runtime / OS artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+node_modules/
+dist/
+.DS_Store

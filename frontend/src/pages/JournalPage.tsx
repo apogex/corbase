@@ -1,0 +1,1593 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArchiveRestore,
+  CalendarDays,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  EyeOff,
+  Loader2,
+  Lock,
+  LockOpen,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react'
+import {
+  api,
+  type JournalCategory,
+  type JournalEntry,
+  type JournalSentiment,
+  type JournalStateResponse,
+  type JournalTag,
+} from '../api/client'
+import { useI18n } from '../i18n/context'
+import { translations, type Lang } from '../i18n/translations'
+
+interface JournalPageProps {
+  defaultDate?: string
+}
+
+const STARTER_FREQUENT_IDS = [
+  'late_bedtime',
+  'alcohol',
+  'sauna',
+  'work_stress',
+  'illness',
+  'early_bedtime',
+  'walk',
+  'healthy_eating',
+]
+
+function localTodayIso(): string {
+  const now = new Date()
+  const y = now.getFullYear()
+  const m = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+function parseIsoParts(iso: string): { year: number; month: number; day: number } {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  if (!m) {
+    const now = new Date()
+    return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() }
+  }
+  return { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) }
+}
+
+function toIsoDate(year: number, month: number, day: number): string {
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+function shiftIsoDay(iso: string, deltaDays: number): string {
+  const { year, month, day } = parseIsoParts(iso)
+  const dt = new Date(year, month - 1, day + deltaDays)
+  return toIsoDate(dt.getFullYear(), dt.getMonth() + 1, dt.getDate())
+}
+
+function shiftMonth(year: number, month: number, deltaMonths: number): { year: number; month: number } {
+  const dt = new Date(year, month - 1 + deltaMonths, 1)
+  return { year: dt.getFullYear(), month: dt.getMonth() + 1 }
+}
+
+interface CalendarCell {
+  iso: string
+  dayNum: number
+  inCurrentMonth: boolean
+}
+
+function buildMonthGrid(year: number, month: number): CalendarCell[] {
+  const firstOfMonth = new Date(year, month - 1, 1)
+  // Convert JS Sun=0..Sat=6 to Mon=0..Sun=6
+  const startOffset = (firstOfMonth.getDay() + 6) % 7
+  const daysInMonth = new Date(year, month, 0).getDate()
+  const totalCells = startOffset + daysInMonth <= 35 ? 35 : 42
+
+  const cells: CalendarCell[] = []
+  for (let i = 0; i < totalCells; i++) {
+    const dt = new Date(year, month - 1, 1 - startOffset + i)
+    const y = dt.getFullYear()
+    const m = dt.getMonth() + 1
+    const d = dt.getDate()
+    cells.push({
+      iso: toIsoDate(y, m, d),
+      dayNum: d,
+      inCurrentMonth: y === year && m === month,
+    })
+  }
+  return cells
+}
+
+function tagLabel(tag: JournalTag, lang: Lang): string {
+  return lang === 'ru' ? tag.label_ru : tag.label_en
+}
+
+function categoryLabel(cat: JournalCategory, lang: Lang): string {
+  return lang === 'ru' ? cat.name_ru : cat.name_en
+}
+
+function sentimentDotClass(sentiment: JournalSentiment): string {
+  if (sentiment === 'positive') return 'bg-emerald-400'
+  if (sentiment === 'negative') return 'bg-rose-400'
+  return 'bg-sky-400'
+}
+
+function activeChipClass(sentiment: JournalSentiment): string {
+  if (sentiment === 'positive') {
+    return 'border-emerald-500/70 bg-emerald-500/15 text-emerald-200 ring-1 ring-emerald-500/20'
+  }
+  if (sentiment === 'negative') {
+    return 'border-rose-500/70 bg-rose-500/15 text-rose-200 ring-1 ring-rose-500/20'
+  }
+  return 'border-sky-500/70 bg-sky-500/15 text-sky-200 ring-1 ring-sky-500/20'
+}
+
+export function JournalPage({ defaultDate }: JournalPageProps) {
+  const { lang, t } = useI18n()
+
+  const initialDay = defaultDate || localTodayIso()
+  const initialParts = parseIsoParts(initialDay)
+
+  const [state, setState] = useState<JournalStateResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const [selectedDay, setSelectedDay] = useState<string>(initialDay)
+  const [viewMonth, setViewMonth] = useState<{ year: number; month: number }>({
+    year: initialParts.year,
+    month: initialParts.month,
+  })
+
+  const [noteDraft, setNoteDraft] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [savedIndicator, setSavedIndicator] = useState(false)
+
+  const [searchQuery, setSearchQuery] = useState('')
+  const [manageMode, setManageMode] = useState(false)
+  const [highlightTagId, setHighlightTagId] = useState<string | null>(null)
+
+  // New tag creation inline form
+  const [showNewTag, setShowNewTag] = useState(false)
+  const [newTagName, setNewTagName] = useState('')
+  const [newTagCategory, setNewTagCategory] = useState('lifestyle')
+  const [newTagSentiment, setNewTagSentiment] = useState<JournalSentiment>('neutral')
+  const [newTagPrivate, setNewTagPrivate] = useState(false)
+  const [creatingTag, setCreatingTag] = useState(false)
+
+  // Edit existing tag inline form (Manage tags mode)
+  const [editingTagId, setEditingTagId] = useState<string | null>(null)
+  const [editLabelEn, setEditLabelEn] = useState('')
+  const [editLabelRu, setEditLabelRu] = useState('')
+  const [editCategory, setEditCategory] = useState('lifestyle')
+  const [editSentiment, setEditSentiment] = useState<JournalSentiment>('neutral')
+  const [editPrivate, setEditPrivate] = useState(false)
+  const [savingTagEdit, setSavingTagEdit] = useState(false)
+
+  // Backup/Restore modal
+  const [backupOpen, setBackupOpen] = useState(false)
+
+  const noteTimerRef = useRef<number | null>(null)
+  const dirtyNoteRef = useRef<{ day: string; note: string; tags: string[]; share: boolean } | null>(
+    null,
+  )
+
+  const loadJournal = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await api.getJournal()
+      setState(res)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load journal')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadJournal()
+  }, [loadJournal])
+
+  const currentEntry: JournalEntry = useMemo(() => {
+    const found = state?.entries[selectedDay]
+    return found ?? { tags: [], note: '', share_with_ai: true }
+  }, [state, selectedDay])
+
+  // Sync noteDraft when switching selectedDay or loading initial state
+  useEffect(() => {
+    setNoteDraft(state?.entries[selectedDay]?.note ?? '')
+  }, [selectedDay, state !== null]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const persistEntry = useCallback(
+    async (day: string, tags: string[], note: string, shareWithAi: boolean) => {
+      setSaving(true)
+      setSavedIndicator(false)
+      try {
+        const res = await api.saveJournalEntry(day, {
+          tags,
+          note,
+          share_with_ai: shareWithAi,
+        })
+        setState((prev) => {
+          if (!prev) return prev
+          const nextEntries = { ...prev.entries }
+          if (res.entry) {
+            nextEntries[day] = res.entry
+          } else {
+            delete nextEntries[day]
+          }
+          return {
+            ...prev,
+            entries: nextEntries,
+            frequent_tag_ids: res.frequent_tag_ids,
+          }
+        })
+        setSavedIndicator(true)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to save entry')
+      } finally {
+        setSaving(false)
+      }
+    },
+    [],
+  )
+
+  const flushPendingNote = useCallback(() => {
+    if (noteTimerRef.current !== null) {
+      window.clearTimeout(noteTimerRef.current)
+      noteTimerRef.current = null
+    }
+    const pending = dirtyNoteRef.current
+    if (pending) {
+      dirtyNoteRef.current = null
+      void persistEntry(pending.day, pending.tags, pending.note, pending.share)
+    }
+  }, [persistEntry])
+
+  useEffect(() => {
+    return () => {
+      if (noteTimerRef.current !== null) {
+        window.clearTimeout(noteTimerRef.current)
+      }
+      const pending = dirtyNoteRef.current
+      if (pending) {
+        dirtyNoteRef.current = null
+        void api.saveJournalEntry(pending.day, {
+          tags: pending.tags,
+          note: pending.note,
+          share_with_ai: pending.share,
+        })
+      }
+    }
+  }, [])
+
+  const selectDay = useCallback(
+    (nextIso: string) => {
+      flushPendingNote()
+      setSelectedDay(nextIso)
+      const parts = parseIsoParts(nextIso)
+      setViewMonth({ year: parts.year, month: parts.month })
+      setNoteDraft(state?.entries[nextIso]?.note ?? '')
+    },
+    [flushPendingNote, state],
+  )
+
+  const handleToggleTag = useCallback(
+    (tagId: string) => {
+      if (!state) return
+      flushPendingNote()
+      const existing = state.entries[selectedDay] ?? { tags: [], note: '', share_with_ai: true }
+      const has = existing.tags.includes(tagId)
+      const nextTags = has
+        ? existing.tags.filter((id) => id !== tagId)
+        : [...existing.tags, tagId]
+      const nextNote = noteDraft
+      const nextShare = existing.share_with_ai
+
+      setState((prev) => {
+        if (!prev) return prev
+        const nextEntries = { ...prev.entries }
+        if (nextTags.length === 0 && !nextNote.trim() && nextShare) {
+          delete nextEntries[selectedDay]
+        } else {
+          nextEntries[selectedDay] = {
+            ...existing,
+            tags: nextTags,
+            note: nextNote,
+            share_with_ai: nextShare,
+          }
+        }
+        return { ...prev, entries: nextEntries }
+      })
+
+      void persistEntry(selectedDay, nextTags, nextNote, nextShare)
+    },
+    [state, flushPendingNote, selectedDay, noteDraft, persistEntry],
+  )
+
+  const handleToggleShareWithAi = useCallback(() => {
+    if (!state) return
+    flushPendingNote()
+    const existing = state.entries[selectedDay] ?? { tags: [], note: '', share_with_ai: true }
+    const nextShare = !existing.share_with_ai
+    const nextTags = existing.tags
+    const nextNote = noteDraft
+
+    setState((prev) => {
+      if (!prev) return prev
+      const nextEntries = { ...prev.entries }
+      if (nextTags.length === 0 && !nextNote.trim() && nextShare) {
+        delete nextEntries[selectedDay]
+      } else {
+        nextEntries[selectedDay] = {
+          ...existing,
+          tags: nextTags,
+          note: nextNote,
+          share_with_ai: nextShare,
+        }
+      }
+      return { ...prev, entries: nextEntries }
+    })
+
+    void persistEntry(selectedDay, nextTags, nextNote, nextShare)
+  }, [state, flushPendingNote, selectedDay, noteDraft, persistEntry])
+
+  const handleNoteChange = useCallback(
+    (value: string) => {
+      setNoteDraft(value)
+      if (!state) return
+      const existing = state.entries[selectedDay] ?? { tags: [], note: '', share_with_ai: true }
+      dirtyNoteRef.current = {
+        day: selectedDay,
+        note: value,
+        tags: existing.tags,
+        share: existing.share_with_ai,
+      }
+      if (noteTimerRef.current !== null) {
+        window.clearTimeout(noteTimerRef.current)
+      }
+      noteTimerRef.current = window.setTimeout(() => {
+        noteTimerRef.current = null
+        const pending = dirtyNoteRef.current
+        if (pending && pending.day === selectedDay) {
+          dirtyNoteRef.current = null
+          void persistEntry(pending.day, pending.tags, pending.note, pending.share)
+        }
+      }, 500)
+    },
+    [state, selectedDay, persistEntry],
+  )
+
+  const handleClearDay = useCallback(async () => {
+    flushPendingNote()
+    setNoteDraft('')
+    setState((prev) => {
+      if (!prev) return prev
+      const nextEntries = { ...prev.entries }
+      delete nextEntries[selectedDay]
+      return { ...prev, entries: nextEntries }
+    })
+    try {
+      const res = await api.deleteJournalEntry(selectedDay)
+      setState((prev) => (prev ? { ...prev, frequent_tag_ids: res.frequent_tag_ids } : prev))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to clear day')
+    }
+  }, [flushPendingNote, selectedDay])
+
+  const handleCreateTag = useCallback(async () => {
+    const trimmed = newTagName.trim()
+    if (!trimmed || creatingTag) return
+    setCreatingTag(true)
+    setError(null)
+    try {
+      const res = await api.createJournalTag({
+        label_en: trimmed,
+        label_ru: trimmed,
+        category: newTagCategory,
+        sentiment: newTagSentiment,
+        private: newTagPrivate,
+      })
+      setState((prev) => (prev ? { ...prev, tags: res.tags } : prev))
+      setNewTagName('')
+      setNewTagPrivate(false)
+      setShowNewTag(false)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create tag')
+    } finally {
+      setCreatingTag(false)
+    }
+  }, [newTagName, creatingTag, newTagCategory, newTagSentiment, newTagPrivate])
+
+  const handleToggleTagPrivacy = useCallback(async (tag: JournalTag) => {
+    try {
+      const res = await api.updateJournalTag(tag.id, { private: !tag.private })
+      setState((prev) => (prev ? { ...prev, tags: res.tags } : prev))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update tag')
+    }
+  }, [])
+
+  const startEditingTag = useCallback((tag: JournalTag) => {
+    setShowNewTag(false)
+    setEditingTagId(tag.id)
+    setEditLabelEn(tag.label_en)
+    setEditLabelRu(tag.label_ru)
+    setEditCategory(tag.category)
+    setEditSentiment(tag.sentiment)
+    setEditPrivate(tag.private)
+  }, [])
+
+  const handleSaveTagEdit = useCallback(async () => {
+    if (!editingTagId || savingTagEdit) return
+    const en = editLabelEn.trim()
+    const ru = editLabelRu.trim()
+    if (!en && !ru) return
+    setSavingTagEdit(true)
+    setError(null)
+    try {
+      const res = await api.updateJournalTag(editingTagId, {
+        label_en: en || ru,
+        label_ru: ru || en,
+        category: editCategory,
+        sentiment: editSentiment,
+        private: editPrivate,
+      })
+      setState((prev) => (prev ? { ...prev, tags: res.tags } : prev))
+      setEditingTagId(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update tag')
+    } finally {
+      setSavingTagEdit(false)
+    }
+  }, [editingTagId, savingTagEdit, editLabelEn, editLabelRu, editCategory, editSentiment, editPrivate])
+
+  const handleDeleteTag = useCallback(
+    async (tagId: string) => {
+      try {
+        const res = await api.deleteJournalTag(tagId, false)
+        setState((prev) =>
+          prev
+            ? {
+                ...prev,
+                tags: res.tags,
+                entries: res.entries,
+                frequent_tag_ids: res.frequent_tag_ids,
+              }
+            : prev,
+        )
+        if (highlightTagId === tagId) {
+          setHighlightTagId(null)
+        }
+        if (editingTagId === tagId) {
+          setEditingTagId(null)
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to delete tag')
+      }
+    },
+    [highlightTagId, editingTagId],
+  )
+
+  const handleRestoreDefaultTags = useCallback(async () => {
+    try {
+      const res = await api.resetJournalTags(false)
+      setState((prev) => (prev ? { ...prev, tags: res.tags } : prev))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to restore default tags')
+    }
+  }, [])
+
+  const tagById = useMemo(() => {
+    const map = new Map<string, JournalTag>()
+    for (const tag of state?.tags ?? []) {
+      map.set(tag.id, tag)
+    }
+    return map
+  }, [state])
+
+  const frequentTags = useMemo(() => {
+    if (!state) return []
+    const ids = [...state.frequent_tag_ids]
+    if (ids.length === 0) {
+      for (const id of STARTER_FREQUENT_IDS) {
+        if (tagById.has(id)) ids.push(id)
+      }
+    }
+    return ids
+      .map((id) => tagById.get(id))
+      .filter((item): item is JournalTag => Boolean(item))
+      .slice(0, 8)
+  }, [state, tagById])
+
+  const filteredCategories = useMemo(() => {
+    if (!state) return []
+    const q = searchQuery.trim().toLowerCase()
+    return state.categories
+      .map((cat) => {
+        const tags = state.tags.filter((tag) => {
+          if (tag.category !== cat.id) return false
+          if (!q) return true
+          return (
+            tag.label_en.toLowerCase().includes(q) ||
+            tag.label_ru.toLowerCase().includes(q) ||
+            tag.id.toLowerCase().includes(q)
+          )
+        })
+        return { category: cat, tags }
+      })
+      .filter((group) => group.tags.length > 0 || !q)
+  }, [state, searchQuery])
+
+  const removedTagsOnSelectedDay = useMemo(() => {
+    return currentEntry.tags.filter((tid) => !tagById.has(tid))
+  }, [currentEntry.tags, tagById])
+
+  const monthCells = useMemo(
+    () => buildMonthGrid(viewMonth.year, viewMonth.month),
+    [viewMonth.year, viewMonth.month],
+  )
+
+  const monthSummary = useMemo(() => {
+    if (!state) return { daysLogged: 0, counts: [] as { tag: JournalTag; count: number }[] }
+    const prefix = `${viewMonth.year}-${String(viewMonth.month).padStart(2, '0')}-`
+    let daysLogged = 0
+    const tagCounts = new Map<string, number>()
+
+    for (const [dayKey, entry] of Object.entries(state.entries)) {
+      if (!dayKey.startsWith(prefix)) continue
+      daysLogged += 1
+      for (const tid of entry.tags) {
+        if (tagById.has(tid)) {
+          tagCounts.set(tid, (tagCounts.get(tid) ?? 0) + 1)
+        }
+      }
+    }
+
+    const counts = Array.from(tagCounts.entries())
+      .map(([tid, count]) => ({ tag: tagById.get(tid)!, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8)
+
+    return { daysLogged, counts }
+  }, [state, viewMonth.year, viewMonth.month, tagById])
+
+  const formattedSelectedDate = useMemo(() => {
+    const { year, month, day } = parseIsoParts(selectedDay)
+    const dt = new Date(year, month - 1, day)
+    const wd = translations[lang].journalWeekdaysFull[dt.getDay()] ?? ''
+    const monNames = translations[lang].journalMonthsFull
+    const mon = monNames[month - 1] ?? String(month)
+    return lang === 'ru' ? `${wd}, ${day} ${mon} ${year}` : `${wd}, ${mon} ${day}, ${year}`
+  }, [selectedDay, lang])
+
+  const formattedViewMonth = useMemo(() => {
+    const mon = translations[lang].journalMonthsFull[viewMonth.month - 1] ?? String(viewMonth.month)
+    return `${mon} ${viewMonth.year}`
+  }, [viewMonth.year, viewMonth.month, lang])
+
+  const todayIso = localTodayIso()
+  const hasEntryOnSelectedDay = Boolean(state?.entries[selectedDay])
+
+  if (loading && !state) {
+    return (
+      <div className="flex h-full items-center justify-center p-8 text-sm text-slate-400">
+        <Loader2 className="mr-2 h-4 w-4 animate-spin text-emerald-400" />
+        <span>{t('loadingTelemetry')}</span>
+      </div>
+    )
+  }
+
+  return (
+    <div className="mx-auto flex h-full w-full max-w-[1600px] flex-col gap-4 p-5">
+      {/* Header Row */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <CalendarDays className="h-5 w-5 text-emerald-400" />
+            <h1 className="text-lg font-semibold tracking-tight text-white">{t('journal')}</h1>
+          </div>
+          <p className="mt-0.5 text-xs text-slate-400">{t('journalSubtitle')}</p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setBackupOpen(true)}
+          className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-white"
+        >
+          <ArchiveRestore className="h-3.5 w-3.5 text-emerald-400" />
+          <span>{t('journalBackupExport')}</span>
+        </button>
+      </div>
+
+      {error && (
+        <div className="flex items-center justify-between rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            className="text-rose-300 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Option A 2-Column Split View */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[350px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)]">
+        {/* Left Card: Calendar & Month Summary */}
+        <section className="flex flex-col rounded-xl border border-slate-800/80 bg-[#0d1017] p-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-white">{formattedViewMonth}</h2>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => selectDay(todayIso)}
+                className="rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] font-medium text-slate-300 transition hover:border-slate-700 hover:text-white"
+              >
+                {t('journalToday')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMonth((prev) => shiftMonth(prev.year, prev.month, -1))}
+                className="rounded-md border border-slate-800 bg-slate-900 p-1 text-slate-400 transition hover:border-slate-700 hover:text-white"
+                aria-label="Previous month"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMonth((prev) => shiftMonth(prev.year, prev.month, 1))}
+                className="rounded-md border border-slate-800 bg-slate-900 p-1 text-slate-400 transition hover:border-slate-700 hover:text-white"
+                aria-label="Next month"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Weekday Headers */}
+          <div className="mb-1.5 grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-slate-500">
+            {translations[lang].journalWeekdaysShort.map((wd) => (
+              <div key={wd} className="py-1">
+                {wd}
+              </div>
+            ))}
+          </div>
+
+          {/* Calendar Day Cells */}
+          <div className="grid grid-cols-7 gap-1">
+            {monthCells.map((cell) => {
+              const entry = state?.entries[cell.iso]
+              const isSelected = cell.iso === selectedDay
+              const isToday = cell.iso === todayIso
+              const isHighlighted =
+                Boolean(highlightTagId) && Boolean(entry?.tags.includes(highlightTagId!))
+
+              // Collect unique sentiments present on the day in fixed order (never hide positive behind 3 negative tags)
+              const dots: string[] = []
+              if (entry) {
+                const present = new Set<JournalSentiment>()
+                for (const tid of entry.tags) {
+                  const tg = tagById.get(tid)
+                  if (tg) present.add(tg.sentiment)
+                }
+                if (present.has('positive')) dots.push(sentimentDotClass('positive'))
+                if (present.has('negative')) dots.push(sentimentDotClass('negative'))
+                if (present.has('neutral')) dots.push(sentimentDotClass('neutral'))
+                if (dots.length === 0 && entry.note.trim()) {
+                  dots.push('bg-amber-400')
+                }
+              }
+
+              return (
+                <button
+                  key={cell.iso}
+                  type="button"
+                  onClick={() => selectDay(cell.iso)}
+                  className={`relative flex h-11 flex-col items-center justify-center rounded-lg text-xs transition ${
+                    isSelected
+                      ? 'bg-emerald-500/15 font-semibold text-white ring-1 ring-emerald-400/80'
+                      : isHighlighted
+                        ? 'bg-amber-500/15 font-medium text-amber-200 ring-1 ring-amber-400/70'
+                        : isToday
+                          ? 'bg-slate-800/50 font-semibold text-white ring-1 ring-slate-600/80 hover:bg-slate-800/80'
+                          : cell.inCurrentMonth
+                            ? 'text-slate-200 hover:bg-slate-800/70'
+                            : 'text-slate-600 hover:bg-slate-800/40'
+                  }`}
+                >
+                  <span>{cell.dayNum}</span>
+                  <span className="mt-1 flex h-1.5 items-center gap-0.5">
+                    {dots.map((cls, idx) => (
+                      <span key={idx} className={`h-1 w-1 rounded-full ${cls}`} />
+                    ))}
+                  </span>
+                  {entry && entry.share_with_ai === false && (
+                    <EyeOff className="absolute top-1 right-1 h-2.5 w-2.5 text-amber-400/70" />
+                  )}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Month Summary */}
+          <div className="mt-5 flex min-h-0 flex-1 flex-col border-t border-slate-800/80 pt-4">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                {t('journalMonthSummary')}
+              </h3>
+              <span className="text-[11px] tabular-nums text-slate-400">
+                {monthSummary.daysLogged} {t('journalDaysLogged')}
+              </span>
+            </div>
+
+            {highlightTagId && (
+              <button
+                type="button"
+                onClick={() => setHighlightTagId(null)}
+                className="mb-2 inline-flex items-center gap-1 self-start rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-200 hover:bg-amber-500/20"
+              >
+                <X className="h-3 w-3" />
+                <span>{t('journalFilterHighlightClear')}</span>
+              </button>
+            )}
+
+            {monthSummary.counts.length === 0 ? (
+              <p className="text-xs text-slate-500">{t('journalNoEntriesMonth')}</p>
+            ) : (
+              <div className="space-y-1.5 overflow-y-auto pr-1">
+                {monthSummary.counts.map(({ tag, count }) => {
+                  const isHl = highlightTagId === tag.id
+                  return (
+                    <button
+                      key={tag.id}
+                      type="button"
+                      onClick={() => setHighlightTagId((prev) => (prev === tag.id ? null : tag.id))}
+                      className={`flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-left text-xs transition ${
+                        isHl
+                          ? 'border-amber-500/60 bg-amber-500/10 text-amber-100'
+                          : 'border-slate-800/80 bg-slate-900/50 text-slate-300 hover:border-slate-700 hover:text-white'
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span
+                          className={`h-2 w-2 shrink-0 rounded-full ${sentimentDotClass(tag.sentiment)}`}
+                        />
+                        <span className="truncate">{tagLabel(tag, lang)}</span>
+                        {tag.private && <Lock className="h-3 w-3 shrink-0 text-amber-400/80" />}
+                      </span>
+                      <span className="ml-2 shrink-0 font-mono text-[11px] tabular-nums text-slate-400">
+                        {count}
+                        {t('journalDayCountSuffix')}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Right Card: Selected Day Editor */}
+        <section className="flex min-h-0 flex-col rounded-xl border border-slate-800/80 bg-[#0d1017] p-5">
+          {/* Day Header + AI Share Switch */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3.5">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => selectDay(shiftIsoDay(selectedDay, -1))}
+                className="rounded-md border border-slate-800 bg-slate-900 p-1.5 text-slate-400 transition hover:border-slate-700 hover:text-white"
+                aria-label="Previous day"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <h2 className="text-base font-semibold text-white">{formattedSelectedDate}</h2>
+              <button
+                type="button"
+                onClick={() => selectDay(shiftIsoDay(selectedDay, 1))}
+                className="rounded-md border border-slate-800 bg-slate-900 p-1.5 text-slate-400 transition hover:border-slate-700 hover:text-white"
+                aria-label="Next day"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+
+              {saving ? (
+                <span className="ml-1 inline-flex items-center gap-1 text-[11px] text-slate-400">
+                  <Loader2 className="h-3 w-3 animate-spin text-emerald-400" />
+                  {t('journalSaving')}
+                </span>
+              ) : savedIndicator ? (
+                <span className="ml-1 inline-flex items-center gap-1 text-[11px] text-emerald-400">
+                  <Check className="h-3 w-3" />
+                  {t('journalSaved')}
+                </span>
+              ) : null}
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              {hasEntryOnSelectedDay && (
+                <button
+                  type="button"
+                  onClick={() => void handleClearDay()}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-[11px] font-medium text-slate-400 transition hover:border-rose-500/40 hover:text-rose-300"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  <span>{t('journalClearDay')}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={currentEntry.share_with_ai}
+                onClick={handleToggleShareWithAi}
+                className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                  currentEntry.share_with_ai
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+                    : 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+                }`}
+              >
+                {currentEntry.share_with_ai ? (
+                  <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <EyeOff className="h-3.5 w-3.5 text-amber-400" />
+                )}
+                <span>{t('journalShareWithAi')}</span>
+                <span
+                  className={`inline-flex h-4 w-7 items-center rounded-full p-0.5 transition ${
+                    currentEntry.share_with_ai ? 'bg-emerald-500' : 'bg-slate-700'
+                  }`}
+                >
+                  <span
+                    className={`h-3 w-3 rounded-full bg-white transition-transform ${
+                      currentEntry.share_with_ai ? 'translate-x-3' : 'translate-x-0'
+                    }`}
+                  />
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {!currentEntry.share_with_ai && (
+            <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-200">
+              <EyeOff className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+              <span>{t('journalHiddenFromAiHint')}</span>
+            </div>
+          )}
+
+          {/* Frequent Tags */}
+          {frequentTags.length > 0 && (
+            <div className="mt-4">
+              <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                {t('journalFrequent')}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {frequentTags.map((tag) => {
+                  const isActive = currentEntry.tags.includes(tag.id)
+                  return (
+                    <button
+                      key={`freq-${tag.id}`}
+                      type="button"
+                      onClick={() => handleToggleTag(tag.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                        isActive
+                          ? activeChipClass(tag.sentiment)
+                          : 'border-slate-800 bg-slate-900/90 text-slate-300 hover:border-slate-700 hover:text-white'
+                      }`}
+                    >
+                      <span className={`h-1.5 w-1.5 rounded-full ${sentimentDotClass(tag.sentiment)}`} />
+                      <span>{tagLabel(tag, lang)}</span>
+                      {tag.private && (
+                        <Lock
+                          className="h-3 w-3 text-amber-400/90"
+                          aria-label={t('journalPrivateTagHint')}
+                        />
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Search + New Tag + Manage Tags Controls */}
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-4">
+            <div className="relative min-w-[200px] flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t('journalSearchTags')}
+                className="w-full rounded-lg border border-slate-700/80 bg-slate-950/90 py-1.5 pr-8 pl-8 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-emerald-500/60"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditingTagId(null)
+                setShowNewTag((v) => !v)
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                showNewTag
+                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
+                  : 'border-slate-800 bg-slate-900 text-slate-200 hover:border-slate-700 hover:text-white'
+              }`}
+            >
+              <Plus className="h-3.5 w-3.5 text-emerald-400" />
+              <span>{t('journalNewTag')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setManageMode((v) => {
+                  const next = !v
+                  if (!next) setEditingTagId(null)
+                  return next
+                })
+              }
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                manageMode
+                  ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
+                  : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700 hover:text-white'
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>{manageMode ? t('journalDoneManaging') : t('journalManageTags')}</span>
+            </button>
+
+            {manageMode && (
+              <button
+                type="button"
+                onClick={() => void handleRestoreDefaultTags()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-400 transition hover:border-slate-700 hover:text-slate-200"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>{t('journalRestoreDefaults')}</span>
+              </button>
+            )}
+          </div>
+
+          {/* Inline Create Custom Tag Form */}
+          {showNewTag && (
+            <div className="mt-3 rounded-xl border border-emerald-500/30 bg-slate-900/70 p-3">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,1fr)_170px_auto]">
+                <input
+                  type="text"
+                  value={newTagName}
+                  onChange={(e) => setNewTagName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      void handleCreateTag()
+                    }
+                  }}
+                  placeholder={t('journalTagName')}
+                  className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:border-emerald-500"
+                />
+
+                <select
+                  value={newTagCategory}
+                  onChange={(e) => setNewTagCategory(e.target.value)}
+                  aria-label={t('journalTagCategory')}
+                  className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-emerald-500"
+                >
+                  {state?.categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {categoryLabel(cat, lang)}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 p-0.5 text-[11px]">
+                  {(
+                    [
+                      ['positive', t('journalSentimentPositive'), 'bg-emerald-500/20 text-emerald-300'],
+                      ['negative', t('journalSentimentNegative'), 'bg-rose-500/20 text-rose-300'],
+                      ['neutral', t('journalSentimentNeutral'), 'bg-sky-500/20 text-sky-300'],
+                    ] as const
+                  ).map(([val, lbl, activeCls]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setNewTagSentiment(val)}
+                      className={`rounded-md px-2 py-1 font-medium transition ${
+                        newTagSentiment === val
+                          ? activeCls
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={newTagPrivate}
+                    onChange={(e) => setNewTagPrivate(e.target.checked)}
+                    className="accent-amber-500"
+                  />
+                  <Lock className="h-3.5 w-3.5 text-amber-400" />
+                  <span>{t('journalTagPrivate')}</span>
+                </label>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowNewTag(false)}
+                    className="rounded-lg border border-slate-800 px-3 py-1 text-xs text-slate-400 hover:text-white"
+                  >
+                    {t('journalCancel')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!newTagName.trim() || creatingTag}
+                    onClick={() => void handleCreateTag()}
+                    className="rounded-lg bg-emerald-500 px-3 py-1 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-40"
+                  >
+                    {t('journalAddTag')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Inline Edit Existing Tag Form (Manage tags mode) */}
+          {manageMode && editingTagId && (
+            <div className="mt-3 rounded-xl border border-amber-500/40 bg-slate-900/75 p-3">
+              <div className="mb-2 flex items-center justify-between text-[11px] font-semibold text-amber-200">
+                <span>{t('journalEditTag')}</span>
+                <button
+                  type="button"
+                  onClick={() => setEditingTagId(null)}
+                  className="text-slate-400 hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <input
+                  type="text"
+                  value={editLabelEn}
+                  onChange={(e) => setEditLabelEn(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      void handleSaveTagEdit()
+                    }
+                  }}
+                  placeholder={t('journalTagNameEn')}
+                  className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:border-amber-500"
+                />
+                <input
+                  type="text"
+                  value={editLabelRu}
+                  onChange={(e) => setEditLabelRu(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      void handleSaveTagEdit()
+                    }
+                  }}
+                  placeholder={t('journalTagNameRu')}
+                  className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:border-amber-500"
+                />
+              </div>
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                <select
+                  value={editCategory}
+                  onChange={(e) => setEditCategory(e.target.value)}
+                  aria-label={t('journalTagCategory')}
+                  className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-amber-500"
+                >
+                  {state?.categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {categoryLabel(cat, lang)}
+                    </option>
+                  ))}
+                </select>
+                <div className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 p-0.5 text-[11px]">
+                  {(
+                    [
+                      ['positive', t('journalSentimentPositive'), 'bg-emerald-500/20 text-emerald-300'],
+                      ['negative', t('journalSentimentNegative'), 'bg-rose-500/20 text-rose-300'],
+                      ['neutral', t('journalSentimentNeutral'), 'bg-sky-500/20 text-sky-300'],
+                    ] as const
+                  ).map(([val, lbl, activeCls]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setEditSentiment(val)}
+                      className={`rounded-md px-2 py-1 font-medium transition ${
+                        editSentiment === val
+                          ? activeCls
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={editPrivate}
+                    onChange={(e) => setEditPrivate(e.target.checked)}
+                    className="accent-amber-500"
+                  />
+                  <Lock className="h-3.5 w-3.5 text-amber-400" />
+                  <span>{t('journalTagPrivate')}</span>
+                </label>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingTagId(null)}
+                    className="rounded-lg border border-slate-800 px-3 py-1 text-xs text-slate-400 hover:text-white"
+                  >
+                    {t('journalCancel')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={(!editLabelEn.trim() && !editLabelRu.trim()) || savingTagEdit}
+                    onClick={() => void handleSaveTagEdit()}
+                    className="rounded-lg bg-amber-500 px-3 py-1 text-xs font-semibold text-slate-950 transition hover:bg-amber-400 disabled:opacity-40"
+                  >
+                    {t('journalSaveTag')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Categorized Tag Sections */}
+          <div className="mt-4 min-h-0 flex-1 space-y-3.5 overflow-y-auto pr-1">
+            {filteredCategories.map(({ category, tags }) => {
+              if (tags.length === 0) return null
+              return (
+                <div key={category.id}>
+                  <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    {categoryLabel(category, lang)}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {tags.map((tag) => {
+                      const isActive = currentEntry.tags.includes(tag.id)
+
+                      if (manageMode) {
+                        const isBeingEdited = editingTagId === tag.id
+                        return (
+                          <div
+                            key={tag.id}
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs text-slate-200 transition ${
+                              isBeingEdited
+                                ? 'border-amber-500/70 bg-amber-500/10'
+                                : 'border-slate-700 bg-slate-900'
+                            }`}
+                          >
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${sentimentDotClass(tag.sentiment)}`}
+                            />
+                            <span>{tagLabel(tag, lang)}</span>
+                            <button
+                              type="button"
+                              onClick={() => startEditingTag(tag)}
+                              title={t('journalEditTag')}
+                              className={`ml-0.5 rounded p-0.5 transition ${
+                                isBeingEdited
+                                  ? 'text-amber-300'
+                                  : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                              }`}
+                            >
+                              <Pencil className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleTagPrivacy(tag)}
+                              title={t('journalPrivateTagHint')}
+                              className={`rounded p-0.5 transition ${
+                                tag.private
+                                  ? 'text-amber-400 hover:bg-amber-500/20'
+                                  : 'text-slate-500 hover:bg-slate-800 hover:text-slate-300'
+                              }`}
+                            >
+                              {tag.private ? (
+                                <Lock className="h-3 w-3" />
+                              ) : (
+                                <LockOpen className="h-3 w-3" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteTag(tag.id)}
+                              title={t('journalDeleteTagConfirm')}
+                              className="rounded p-0.5 text-rose-400 transition hover:bg-rose-500/20 hover:text-rose-300"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </div>
+                        )
+                      }
+
+                      return (
+                        <button
+                          key={tag.id}
+                          type="button"
+                          onClick={() => handleToggleTag(tag.id)}
+                          title={tag.private ? t('journalPrivateTagHint') : undefined}
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                            isActive
+                              ? activeChipClass(tag.sentiment)
+                              : 'border-slate-800 bg-slate-900/80 text-slate-300 hover:border-slate-700 hover:text-white'
+                          }`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${sentimentDotClass(tag.sentiment)}`}
+                          />
+                          <span>{tagLabel(tag, lang)}</span>
+                          {tag.private && <Lock className="h-3 w-3 text-amber-400/90" />}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )
+            })}
+
+            {removedTagsOnSelectedDay.length > 0 && (
+              <div>
+                <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  {t('journalRemovedTagsOnDay')}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {removedTagsOnSelectedDay.map((tid) => (
+                    <button
+                      key={tid}
+                      type="button"
+                      onClick={() => handleToggleTag(tid)}
+                      className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-900/60 px-2.5 py-1 text-xs text-slate-400 hover:border-rose-500/50 hover:text-rose-300"
+                    >
+                      <span>{tid}</span>
+                      <X className="h-3 w-3" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Notes Section */}
+          <div className="mt-4 border-t border-slate-800/80 pt-3.5">
+            <label
+              htmlFor="journal-notes"
+              className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-400"
+            >
+              {t('journalNotes')}
+            </label>
+            <textarea
+              id="journal-notes"
+              rows={3}
+              wrap="soft"
+              value={noteDraft}
+              onChange={(e) => handleNoteChange(e.target.value)}
+              onBlur={flushPendingNote}
+              placeholder={t('journalNotesPlaceholder')}
+              className="block w-full min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-slate-800 bg-slate-950/80 px-3.5 py-2.5 text-xs leading-relaxed text-slate-100 placeholder-slate-500 outline-none focus:border-emerald-500/60"
+            />
+          </div>
+        </section>
+      </div>
+
+      {backupOpen && (
+        <JournalBackupModal
+          onClose={() => setBackupOpen(false)}
+          onImported={(nextState) => {
+            setState(nextState)
+            setNoteDraft(nextState.entries[selectedDay]?.note ?? '')
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+interface JournalBackupModalProps {
+  onClose: () => void
+  onImported: (state: JournalStateResponse) => void
+}
+
+function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
+  const { t } = useI18n()
+  const [tab, setTab] = useState<'export' | 'import'>('export')
+
+  // Export state
+  const [exportPassword, setExportPassword] = useState('')
+  const [exporting, setExporting] = useState(false)
+  const [modalError, setModalError] = useState<string | null>(null)
+  const [modalSuccess, setModalSuccess] = useState<string | null>(null)
+
+  // Import state
+  const [importPayload, setImportPayload] = useState<Record<string, unknown> | null>(null)
+  const [importFilename, setImportFilename] = useState<string>('')
+  const [importEncrypted, setImportEncrypted] = useState(false)
+  const [importPassword, setImportPassword] = useState('')
+  const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge')
+  const [importing, setImporting] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  const handleExport = async () => {
+    setModalError(null)
+    setModalSuccess(null)
+    const pw = exportPassword.trim()
+    if (pw && pw.length < 4) {
+      setModalError(t('journalPasswordTooShort'))
+      return
+    }
+    setExporting(true)
+    try {
+      const res = await api.exportJournal(pw || undefined)
+      const blob = new Blob([JSON.stringify(res.payload, null, 2)], {
+        type: 'application/json;charset=utf-8',
+      })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = res.filename
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+      onClose()
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Export failed')
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const handleFileChosen = async (file: File) => {
+    setModalError(null)
+    setModalSuccess(null)
+    try {
+      const text = await file.text()
+      const parsed = JSON.parse(text) as Record<string, unknown>
+      setImportPayload(parsed)
+      setImportFilename(file.name)
+      setImportEncrypted(parsed?.format === 'hmjournal')
+    } catch {
+      setImportPayload(null)
+      setImportFilename('')
+      setImportEncrypted(false)
+      setModalError('Invalid JSON or .hmjournal file')
+    }
+  }
+
+  const handleImport = async () => {
+    if (!importPayload) return
+    setModalError(null)
+    setModalSuccess(null)
+    if (importEncrypted && !importPassword.trim()) {
+      setModalError(t('journalPasswordRequired'))
+      return
+    }
+    setImporting(true)
+    try {
+      const res = await api.importJournal(importPayload, {
+        password: importEncrypted ? importPassword.trim() : undefined,
+        mode: importMode,
+      })
+      onImported(res.state)
+      setModalSuccess(t('journalImportSuccess'))
+      window.setTimeout(onClose, 700)
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Import failed')
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#0d1017] p-5 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <h3 className="text-sm font-semibold text-white">{t('journalBackupTitle')}</h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Tabs */}
+        <div className="mt-4 grid grid-cols-2 gap-1 rounded-lg border border-slate-800 bg-slate-900 p-1 text-xs font-medium">
+          <button
+            type="button"
+            onClick={() => {
+              setTab('export')
+              setModalError(null)
+              setModalSuccess(null)
+            }}
+            className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 transition ${
+              tab === 'export' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>{t('journalExportTab')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTab('import')
+              setModalError(null)
+              setModalSuccess(null)
+            }}
+            className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 transition ${
+              tab === 'import' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Upload className="h-3.5 w-3.5" />
+            <span>{t('journalImportTab')}</span>
+          </button>
+        </div>
+
+        {modalError && (
+          <div className="mt-3 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+            {modalError}
+          </div>
+        )}
+        {modalSuccess && (
+          <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+            {modalSuccess}
+          </div>
+        )}
+
+        {tab === 'export' ? (
+          <div className="mt-4 space-y-3">
+            <p className="text-xs leading-relaxed text-slate-400">{t('journalExportDesc')}</p>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-300">
+                {t('journalEncryptPassword')}
+              </label>
+              <input
+                type="password"
+                value={exportPassword}
+                onChange={(e) => setExportPassword(e.target.value)}
+                placeholder={t('journalEncryptPasswordPlaceholder')}
+                className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-emerald-500"
+              />
+              <p className="mt-1 text-[11px] text-slate-500">{t('journalEncryptHint')}</p>
+            </div>
+
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={() => void handleExport()}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>{t('journalDownloadBackup')}</span>
+            </button>
+          </div>
+        ) : (
+          <div className="mt-4 space-y-3">
+            <p className="text-xs leading-relaxed text-slate-400">{t('journalImportDesc')}</p>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,.hmjournal,application/json"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                if (file) void handleFileChosen(file)
+              }}
+            />
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault()
+                const file = e.dataTransfer.files?.[0]
+                if (file) void handleFileChosen(file)
+              }}
+              className="flex w-full flex-col items-center justify-center rounded-xl border border-dashed border-slate-700 bg-slate-900/50 px-4 py-5 text-xs text-slate-300 transition hover:border-emerald-500/60 hover:text-white"
+            >
+              <Upload className="mb-1.5 h-5 w-5 text-emerald-400" />
+              <span>{importFilename || t('journalImportDrop')}</span>
+            </button>
+
+            {importEncrypted && (
+              <div>
+                <label className="mb-1 block text-xs font-medium text-amber-300">
+                  {t('journalImportPassword')}
+                </label>
+                <input
+                  type="password"
+                  value={importPassword}
+                  onChange={(e) => setImportPassword(e.target.value)}
+                  className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+                />
+              </div>
+            )}
+
+            <div className="space-y-1.5 pt-1 text-xs text-slate-300">
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="radio"
+                  name="journal-import-mode"
+                  checked={importMode === 'merge'}
+                  onChange={() => setImportMode('merge')}
+                  className="accent-emerald-500"
+                />
+                <span>{t('journalImportModeMerge')}</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="radio"
+                  name="journal-import-mode"
+                  checked={importMode === 'replace'}
+                  onChange={() => setImportMode('replace')}
+                  className="accent-rose-500"
+                />
+                <span>{t('journalImportModeReplace')}</span>
+              </label>
+            </div>
+
+            <button
+              type="button"
+              disabled={!importPayload || importing}
+              onClick={() => void handleImport()}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-40"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <span>{t('journalImportButton')}</span>
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

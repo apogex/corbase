@@ -1,0 +1,556 @@
+import type { Lang } from '../i18n/translations'
+
+export type TimeRange = '1D' | '1W' | '1M' | '3M' | '6M' | '1Y' | 'ALL'
+
+export interface MetricItem {
+  code: string
+  short_key: string
+  display_name: string
+  unit: string
+  chart_type: string
+  is_derived: boolean
+  has_data: boolean
+  sample_count: number
+  latest_value: number | null
+  latest_display?: string | null
+  latest_at: string | null
+}
+
+export interface CategoryGroup {
+  key?: string
+  name: string
+  available_count: number
+  total_count: number
+  has_data: boolean
+  metrics: MetricItem[]
+}
+
+export interface SummaryResponse {
+  has_data: boolean
+  as_of?: string
+  readiness?: {
+    status: 'GO' | 'CAUTION' | 'NO-GO' | string
+    reasons: string[]
+    recovery_score: number | null
+    recovery_inputs: number | null
+    components: {
+      hrv_comp?: number | null
+      rhr_comp?: number | null
+      sleep_comp?: number | null
+      tsb_comp?: number | null
+    }
+    weights?: {
+      hrv?: number
+      sleep?: number
+      rhr?: number
+      stress?: number
+    }
+  }
+  kpis?: {
+    hrv: { value: number | null; baseline: number | null; z_score: number | null; cv_7d: number | null; sparkline: { day: string; value: number }[] }
+    rhr: { value: number | null; baseline: number | null; sparkline: { day: string; value: number }[] }
+    sleep: { total_min: number | null; deep_min: number | null; rem_min: number | null; core_min: number | null; awake_min: number | null; score: number | null; efficiency: number | null; regularity_min: number | null; sparkline: { day: string; value: number }[] }
+    load: { ctl: number | null; atl: number | null; tsb: number | null; acwr: number | null; acwr_risk: string | null; monotony: number | null; strain: number | null; sparkline: { day: string; value: number }[] }
+    vitals: { wrist_temp_c: number | null; wrist_temp_delta: number | null; temp_spike: boolean; rr_avg: number | null; rr_spike: boolean; asymmetry_7d: number | null }
+    activity: { steps: number | null; active_energy: number | null; sparkline: { day: string; value: number }[] }
+  }
+  forecast?: {
+    week_start?: string
+    week_end?: string
+    completed_trimp?: number
+    remaining_recommended?: number
+    remaining_min?: number
+    remaining_max?: number
+    days_remaining?: number
+    safe_budget_min?: number
+    safe_budget_max?: number
+    recommended_budget?: number
+    scenario_repeat_acwr?: number
+    scenario_optimal_tsb?: number
+    ramp_capped?: boolean
+    trimp_summary?: {
+      week_total?: number
+      prev_week_total?: number
+      wow_pct?: number
+      daily_avg?: number
+      sessions?: number
+      active_days?: number
+    }
+    trimp_7d?: { day: string; weekday?: number; trimp: number; is_future?: boolean; is_today?: boolean }[]
+  }
+  marathon?: {
+    goal: string
+    vo2max: number | null
+    vo2max_day: string | null
+    vo2max_pred_min: number | null
+    vo2max_pred_str: string | null
+    run_vdot: number | null
+    run_vdot_pred_min: number | null
+    run_vdot_pred_str: string | null
+    run_vdot_runs: number | null
+    run_vdot_calibrated: boolean | null
+    reference_race?: {
+      date: string
+      time: string
+      distance_km: number
+    } | null
+  }
+  recent_workouts?: WorkoutRow[]
+  ingest?: {
+    filename: string
+    source_kind: string
+    ingested_at: string
+  } | null
+}
+
+export interface WorkoutRow {
+  id: number
+  activity_type: string
+  display_type: string
+  start_at: string
+  end_at: string | null
+  duration_min: number | null
+  energy_kcal: number | null
+  distance_km: number | null
+  hr_avg: number | null
+  hr_max: number | null
+  power_avg: number | null
+  indoor: boolean | null
+  source_name: string
+  trimp: number | null
+  load_method: string | null
+  z1_min: number | null
+  z2_min: number | null
+  z3_min: number | null
+  z4_min: number | null
+  z5_min: number | null
+  ef: number | null
+  decoupling_pct: number | null
+  hrr1_bpm: number | null
+  effort: number | null
+  srpe: number | null
+  srpe_per_trimp: number | null
+}
+
+export interface MetricDetailResponse {
+  metric: MetricItem & {
+    category: string
+    aggregation: string
+    description: string
+    methodology: string | null
+  }
+  default_end_date: string
+  latest_day: string | null
+}
+
+export interface MetricSeriesResponse {
+  metric: MetricDetailResponse['metric']
+  range: TimeRange
+  start_date: string
+  end_date: string
+  max_end_date?: string
+  chart_type: string
+  series: Record<string, any>[]
+  thresholds?: Record<string, number>
+  summary?: Record<string, any> | null
+  stats: {
+    avg: number | null
+    min: number | null
+    max: number | null
+    total: number | null
+    latest: number | null
+    baseline: number | null
+    prev_period_avg: number | null
+    delta_pct: number | null
+    count: number
+  }
+}
+
+export interface IngestStatusResponse {
+  watcher_last_scan_at: string | null
+  watcher_ingesting?: boolean
+  icloud_stubs: string[]
+  icloud_subfolder?: string
+  inbox_mounted?: boolean
+  inbox_display_path?: string
+  available_folders?: string[]
+  watch_downloads?: boolean
+  downloads_prefix?: string
+  downloads_mounted?: boolean
+  xml_replace_window?: boolean
+  xml_replace_window_days?: number
+  xml_file_mounted?: boolean
+  xml_file_path?: string
+  xml_reimport?: {
+    running: boolean
+    started_at: string | null
+    finished_at: string | null
+    replace_window_days: number | null
+    filename?: string | null
+    last_result: Record<string, unknown> | null
+    last_error: string | null
+  }
+  analytics_recompute?: {
+    running: boolean
+    pending: boolean
+    last_started_at: string | null
+    last_finished_at: string | null
+    last_error: string | null
+  }
+  latest_sample_day: string | null
+  latest_analytics_day: string | null
+  recent_logs: {
+    id: number
+    filename: string
+    source_kind: string
+    rows_read: number
+    rows_inserted: number
+    workouts_upserted: number
+    status: string
+    duration_ms: number | null
+    ingested_at: string
+  }[]
+}
+
+export interface ChatSession {
+  id: string
+  title: string
+  created_at: string
+  updated_at: string
+}
+
+export interface ChatMessage {
+  id?: number
+  role: 'user' | 'assistant'
+  content: string
+  tool_calls?: { name: string; args?: Record<string, unknown> }[]
+  usage?: {
+    api_calls: number
+    input_tokens: number
+    output_tokens: number
+    thoughts_tokens?: number
+  }
+}
+
+export interface AiModelOption {
+  id: string
+  label: string
+  tier: string
+}
+
+export interface AiSettingsResponse {
+  configured: boolean
+  key_source: 'ui' | 'env' | 'none'
+  key_masked: string | null
+  has_ui_key: boolean
+  has_env_key: boolean
+  model: string
+  enabled_models: string[]
+  available_models: AiModelOption[]
+}
+
+export interface AiTestResponse {
+  ok: boolean
+  model: string
+  latency_ms?: number
+  reply?: string
+  error?: string
+}
+
+export interface AthleteConfig {
+  personal: {
+    age: number
+    gender: 'male' | 'female'
+    hrv_baseline_days: number
+    hrv_night_hours: [number, number]
+    resting_hr_baseline_days: number
+    rr_baseline_days: number
+    rr_spike_threshold: number
+    wrist_temp_baseline_days: number
+    wrist_temp_spike_threshold: number
+    deep_sleep_goal_min: number
+    rem_sleep_goal_min: number
+    total_sleep_goal_min: number
+    max_safe_asymmetry: number
+    max_hard_asymmetry: number
+    max_hr: number
+    marathon_goal: string
+    calibration_factor: number
+  }
+  reference_race: {
+    date: string | null
+    time: string | null
+    distance_km: number
+  } | null
+  recovery_weights: {
+    hrv: number
+    sleep: number
+    rhr: number
+    stress: number
+  }
+  acwr: {
+    acute_days: number
+    chronic_days: number
+    seed_days: number
+    sweet_spot_low: number
+    sweet_spot_high: number
+    danger_threshold: number
+    detraining_below: number
+    target_acwr: number
+    max_weekly_increase: number
+    max_gap_fill_days: number
+  }
+  workout_intensity: Record<string, number>
+  readiness_gate: {
+    go_recovery_min: number
+    caution_recovery_min: number
+    low_days_nogo: number
+    trend_window_days: number
+    hrv_z_caution: number
+  }
+  run_vdot: {
+    window_days: number
+    min_runs: number
+    min_distance_km: number
+    min_duration_min: number
+    calibration_factor: number
+  }
+  gap_lookback_days: number
+}
+
+export type JournalSentiment = 'positive' | 'negative' | 'neutral'
+
+export interface JournalCategory {
+  id: string
+  name_en: string
+  name_ru: string
+}
+
+export interface JournalTag {
+  id: string
+  label_en: string
+  label_ru: string
+  category: string
+  sentiment: JournalSentiment
+  private: boolean
+}
+
+export interface JournalEntry {
+  tags: string[]
+  note: string
+  share_with_ai: boolean
+  updated_at?: string
+}
+
+export interface JournalStateResponse {
+  categories: JournalCategory[]
+  tags: JournalTag[]
+  entries: Record<string, JournalEntry>
+  frequent_tag_ids: string[]
+  tags_path: string
+  entries_path: string
+}
+
+export interface JournalExportResponse {
+  encrypted: boolean
+  filename: string
+  payload: Record<string, unknown>
+}
+
+async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init)
+  if (!res.ok) {
+    const text = await res.text()
+    throw new Error(text || `HTTP ${res.status}`)
+  }
+  return res.json() as Promise<T>
+}
+
+export const api = {
+  getCategories: (lang: Lang = 'en') =>
+    fetchJson<{ categories: CategoryGroup[] }>(`/api/categories?lang=${lang}`),
+  getSummary: (lang: Lang = 'en', asOf?: string) => {
+    const qs = new URLSearchParams({ lang })
+    if (asOf) qs.set('as_of', asOf)
+    return fetchJson<SummaryResponse>(`/api/summary?${qs}`)
+  },
+  getMetricDetail: (shortKey: string, lang: Lang = 'en') =>
+    fetchJson<MetricDetailResponse>(`/api/metrics/${encodeURIComponent(shortKey)}?lang=${lang}`),
+  getMetricSeries: (shortKey: string, range: TimeRange, lang: Lang = 'en', end?: string) => {
+    const qs = new URLSearchParams({ range, lang })
+    if (end) qs.set('end', end)
+    return fetchJson<MetricSeriesResponse>(`/api/metrics/${encodeURIComponent(shortKey)}/series?${qs}`)
+  },
+  getIngestStatus: () => fetchJson<IngestStatusResponse>('/api/ingest/status'),
+  updateSyncSettings: (patch: {
+    icloud_subfolder?: string
+    watch_downloads?: boolean
+    downloads_prefix?: string
+    xml_replace_window?: boolean
+    xml_replace_window_days?: number
+  }) =>
+    fetchJson<{
+      icloud_subfolder: string
+      inbox_display_path: string
+      inbox_mounted: boolean
+      available_folders: string[]
+      watch_downloads: boolean
+      downloads_prefix: string
+      downloads_mounted: boolean
+      xml_replace_window: boolean
+      xml_replace_window_days: number
+    }>('/api/ingest/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    }),
+  reimportXml: (opts?: { replace_window?: boolean; replace_window_days?: number }) =>
+    fetchJson<{ status: string; replace_window_days: number | null; xml_file_path: string }>(
+      '/api/ingest/reimport-xml',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(opts ?? {}),
+      },
+    ),
+  uploadJson: async (
+    file: File,
+    opts?: { replace_window?: boolean; replace_window_days?: number },
+  ) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    if (opts?.replace_window !== undefined) {
+      fd.append('replace_window', String(opts.replace_window))
+    }
+    if (opts?.replace_window_days !== undefined) {
+      fd.append('replace_window_days', String(opts.replace_window_days))
+    }
+    return fetchJson<{ ingest: Record<string, unknown> }>('/api/ingest/upload', {
+      method: 'POST',
+      body: fd,
+    })
+  },
+  recomputeAnalytics: () => fetchJson<Record<string, unknown>>('/api/analytics/recompute', { method: 'POST' }),
+  listSessions: () => fetchJson<{ sessions: ChatSession[] }>('/api/ai/sessions'),
+  getSession: (id: string) =>
+    fetchJson<{ session: ChatSession; messages: ChatMessage[] }>(`/api/ai/sessions/${id}`),
+  deleteSession: (id: string) =>
+    fetchJson<{ deleted: boolean }>(`/api/ai/sessions/${id}`, { method: 'DELETE' }),
+  deleteAllSessions: () => fetchJson<{ deleted: number }>('/api/ai/sessions', { method: 'DELETE' }),
+  getAiSettings: () => fetchJson<AiSettingsResponse>('/api/ai/settings'),
+  listAiModels: (refresh = false) =>
+    fetchJson<{
+      source: 'live' | 'fallback'
+      models: AiModelOption[]
+      default_enabled?: string[]
+      error?: string
+    }>(refresh ? '/api/ai/models?refresh=true' : '/api/ai/models'),
+  updateAiSettings: (patch: {
+    api_key?: string
+    clear_api_key?: boolean
+    model?: string
+    enabled_models?: string[]
+  }) =>
+    fetchJson<AiSettingsResponse>('/api/ai/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    }),
+  testAiConnection: (opts?: { api_key?: string; model?: string }) =>
+    fetchJson<AiTestResponse>('/api/ai/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(opts ?? {}),
+    }),
+  getAthleteConfig: () => fetchJson<{ path: string; config: AthleteConfig }>('/api/config/athlete'),
+  updateAthleteConfig: (config: AthleteConfig, recompute = false) =>
+    fetchJson<{ saved: boolean; path: string; config: AthleteConfig; analytics: Record<string, unknown> | null }>(
+      '/api/config/athlete',
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ config, recompute }),
+      },
+    ),
+  getJournal: () => fetchJson<JournalStateResponse>('/api/journal'),
+  saveJournalEntry: (
+    day: string,
+    body: { tags: string[]; note: string; share_with_ai: boolean },
+  ) =>
+    fetchJson<{
+      day: string
+      entry: JournalEntry | null
+      frequent_tag_ids: string[]
+    }>(`/api/journal/entries/${encodeURIComponent(day)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  deleteJournalEntry: (day: string) =>
+    fetchJson<{ deleted: boolean; frequent_tag_ids: string[] }>(
+      `/api/journal/entries/${encodeURIComponent(day)}`,
+      { method: 'DELETE' },
+    ),
+  createJournalTag: (body: {
+    label_en: string
+    label_ru: string
+    category: string
+    sentiment: JournalSentiment
+    private?: boolean
+  }) =>
+    fetchJson<{ tag: JournalTag; tags: JournalTag[] }>('/api/journal/tags', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  updateJournalTag: (
+    tagId: string,
+    patch: {
+      label_en?: string
+      label_ru?: string
+      category?: string
+      sentiment?: JournalSentiment
+      private?: boolean
+    },
+  ) =>
+    fetchJson<{ tag: JournalTag; tags: JournalTag[] }>(
+      `/api/journal/tags/${encodeURIComponent(tagId)}`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      },
+    ),
+  deleteJournalTag: (tagId: string, purgeEntries = false) =>
+    fetchJson<{
+      deleted: boolean
+      tags: JournalTag[]
+      entries: Record<string, JournalEntry>
+      frequent_tag_ids: string[]
+    }>(`/api/journal/tags/${encodeURIComponent(tagId)}?purge_entries=${purgeEntries}`, {
+      method: 'DELETE',
+    }),
+  resetJournalTags: (replace = false) =>
+    fetchJson<{ tags: JournalTag[] }>(`/api/journal/tags/reset?replace=${replace}`, {
+      method: 'POST',
+    }),
+  exportJournal: (password?: string) =>
+    fetchJson<JournalExportResponse>('/api/journal/export', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(password ? { password } : {}),
+    }),
+  importJournal: (
+    payload: Record<string, unknown>,
+    opts?: { password?: string; mode?: 'merge' | 'replace' },
+  ) =>
+    fetchJson<{ imported: boolean; state: JournalStateResponse }>('/api/journal/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        payload,
+        password: opts?.password,
+        mode: opts?.mode ?? 'merge',
+      }),
+    }),
+}

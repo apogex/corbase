@@ -1,0 +1,84 @@
+"""Password-based AES-256-GCM encryption/decryption for journal backups (.hmjournal)."""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+from typing import Any
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+
+_AAD = b"hmjournal-v1"
+_ITERATIONS = 250_000
+
+
+def _derive_key(password: str, salt: bytes, iterations: int) -> bytes:
+    kdf = PBKDF2HMAC(
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=salt,
+        iterations=iterations,
+    )
+    return kdf.derive(password.encode("utf-8"))
+
+
+def encrypt_journal_bundle(bundle: dict[str, Any], password: str) -> dict[str, Any]:
+    """Encrypt a journal bundle dictionary into an AES-256-GCM .hmjournal JSON envelope."""
+    if not isinstance(password, str) or len(password) < 4:
+        raise ValueError("Password must be at least 4 characters.")
+
+    salt = os.urandom(16)
+    nonce = os.urandom(12)
+    key = _derive_key(password, salt, _ITERATIONS)
+    plaintext = json.dumps(bundle, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    ciphertext = AESGCM(key).encrypt(nonce, plaintext, _AAD)
+
+    return {
+        "format": "hmjournal",
+        "version": 1,
+        "kdf": "pbkdf2-sha256",
+        "iterations": _ITERATIONS,
+        "cipher": "aes-256-gcm",
+        "salt": base64.b64encode(salt).decode("ascii"),
+        "nonce": base64.b64encode(nonce).decode("ascii"),
+        "ciphertext": base64.b64encode(ciphertext).decode("ascii"),
+    }
+
+
+def decrypt_journal_bundle(envelope: dict[str, Any], password: str) -> dict[str, Any]:
+    """Decrypt an .hmjournal envelope using the supplied password."""
+    if not isinstance(password, str) or not password:
+        raise ValueError("Password is required for encrypted backup.")
+    if not isinstance(envelope, dict) or envelope.get("format") != "hmjournal":
+        raise ValueError("Invalid encrypted backup format.")
+    if envelope.get("cipher") != "aes-256-gcm" or envelope.get("kdf") != "pbkdf2-sha256":
+        raise ValueError("Unsupported backup cipher or KDF.")
+
+    try:
+        iterations = int(envelope.get("iterations", 0))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Invalid KDF iterations in backup file.") from exc
+    if not (10_000 <= iterations <= 2_000_000):
+        raise ValueError("Invalid KDF iterations in backup file.")
+
+    try:
+        salt = base64.b64decode(str(envelope["salt"]), validate=True)
+        nonce = base64.b64decode(str(envelope["nonce"]), validate=True)
+        ciphertext = base64.b64decode(str(envelope["ciphertext"]), validate=True)
+    except Exception as exc:
+        raise ValueError("Invalid password or corrupted backup file.") from exc
+
+    key = _derive_key(password, salt, iterations)
+    try:
+        plaintext = AESGCM(key).decrypt(nonce, ciphertext, _AAD)
+        data = json.loads(plaintext.decode("utf-8"))
+    except (InvalidTag, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Invalid password or corrupted backup file.") from exc
+
+    if not isinstance(data, dict):
+        raise ValueError("Corrupted backup payload.")
+    return data

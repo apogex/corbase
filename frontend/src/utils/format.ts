@@ -1,0 +1,154 @@
+import type { Lang } from '../i18n/translations'
+
+const RU_UNITS: Record<string, string> = {
+  bpm: 'уд/мин',
+  'br/min': 'вдох/мин',
+  ms: 'мс',
+  min: 'мин',
+  hr: 'ч',
+  h: 'ч',
+  km: 'км',
+  'km/h': 'км/ч',
+  m: 'м',
+  'm/s': 'м/с',
+  cm: 'см',
+  kg: 'кг',
+  'kg/m²': 'кг/м²',
+  g: 'г',
+  mg: 'мг',
+  mL: 'мл',
+  'mL/kg·min': 'мл/кг·мин',
+  kcal: 'ккал',
+  'kcal/hr·kg': 'ккал/ч·кг',
+  W: 'Вт',
+  mmHg: 'мм рт. ст.',
+  dBASPL: 'дБ',
+  flights: 'пролётов',
+  steps: 'шагов',
+  count: 'раз',
+  'count/hr': 'раз/ч',
+  strokes: 'гребков',
+  rpm: 'об/мин',
+  ratio: 'коэффициент',
+  index: 'индекс',
+  'TRIMP/d': 'TRIMP/день',
+}
+
+export function formatUnit(unit: string | null | undefined, lang: Lang = 'en'): string {
+  if (!unit) return ''
+  if (lang !== 'ru') return unit
+  return RU_UNITS[unit] ?? unit
+}
+
+export function formatDurationHM(minutes: number | null | undefined, lang: Lang = 'en'): string {
+  if (minutes === null || minutes === undefined || Number.isNaN(minutes)) return '—'
+  const total = Math.max(0, Math.round(minutes))
+  const h = Math.floor(total / 60)
+  const m = total % 60
+  const hUnit = lang === 'ru' ? 'ч' : 'h'
+  const mUnit = lang === 'ru' ? 'м' : 'm'
+  if (h === 0) return `${m}${mUnit}`
+  return `${h}${hUnit} ${m}${mUnit}`
+}
+
+export function formatDurationHMS(minutes: number | null | undefined): string {
+  if (minutes === null || minutes === undefined || Number.isNaN(minutes)) return '—'
+  const totalSec = Math.max(0, Math.round(minutes * 60))
+  const h = Math.floor(totalSec / 3600)
+  const m = Math.floor((totalSec % 3600) / 60)
+  const s = totalSec % 60
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${h}:${pad(m)}:${pad(s)}`
+}
+
+export function normalizeHMS(hms: string | null | undefined): string {
+  if (!hms) return '—'
+  const match = /^(\d{1,2}):(\d{2}):(\d{2})$/.exec(hms.trim())
+  if (!match) return hms
+  return `${Number(match[1])}:${match[2]}:${match[3]}`
+}
+
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const MONTHS_RU = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек']
+
+export function formatDate(
+  iso: string | null | undefined,
+  lang: Lang = 'en',
+  opts?: { alwaysShowYear?: boolean },
+): string {
+  if (!iso) return '—'
+  const datePart = iso.slice(0, 10)
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart)
+  if (!match) return iso
+  const y = Number(match[1])
+  const m = Number(match[2])
+  const d = Number(match[3])
+  const months = lang === 'ru' ? MONTHS_RU : MONTHS_EN
+  const mon = months[m - 1]
+  if (!mon || !d) return iso
+  const showYear = Boolean(opts?.alwaysShowYear) || y !== new Date().getFullYear()
+  if (lang === 'ru') {
+    return showYear ? `${d}\u00A0${mon}\u00A0${y}` : `${d}\u00A0${mon}`
+  }
+  return showYear ? `${mon}\u00A0${d},\u00A0${y}` : `${mon}\u00A0${d}`
+}
+
+export function formatDateTime(iso: string | null | undefined, lang: Lang = 'en'): string {
+  if (!iso) return '—'
+  const dt = new Date(iso)
+  if (Number.isNaN(dt.getTime())) return iso
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const localIso = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`
+  return `${formatDate(localIso, lang)}, ${pad(dt.getHours())}:${pad(dt.getMinutes())}`
+}
+
+export function formatDateRange(
+  startIso: string | undefined,
+  endIso: string | undefined,
+  lang: Lang = 'en',
+): string {
+  if (!startIso || !endIso) {
+    return startIso === endIso ? (endIso ?? '') : `${startIso ?? ''} – ${endIso ?? ''}`
+  }
+  const [sy, sm, sd] = startIso.split('-').map(Number)
+  const [ey, em, ed] = endIso.split('-').map(Number)
+  if (!sy || !sm || !sd || !ey || !em || !ed) {
+    return startIso === endIso ? endIso : `${startIso} – ${endIso}`
+  }
+
+  const months = lang === 'ru' ? MONTHS_RU : MONTHS_EN
+  const sMon = months[sm - 1] ?? ''
+  const eMon = months[em - 1] ?? ''
+  const currentYear = new Date().getFullYear()
+
+  if (sy === ey && sm === em && sd === ed) {
+    const yearSuffix = sy === currentYear ? '' : lang === 'ru' ? ` ${sy}` : `, ${sy}`
+    return lang === 'ru' ? `${sd} ${sMon}${yearSuffix}` : `${sMon} ${sd}${yearSuffix}`
+  }
+
+  if (sy === ey) {
+    const yearSuffix = sy === currentYear ? '' : lang === 'ru' ? ` ${sy}` : `, ${sy}`
+    if (sm === em) {
+      return lang === 'ru'
+        ? `${sd}–${ed} ${sMon}${yearSuffix}`
+        : `${sMon} ${sd}–${ed}${yearSuffix}`
+    }
+    return lang === 'ru'
+      ? `${sd} ${sMon} – ${ed} ${eMon}${yearSuffix}`
+      : `${sMon} ${sd} – ${eMon} ${ed}${yearSuffix}`
+  }
+
+  return lang === 'ru'
+    ? `${sd} ${sMon} ${sy} – ${ed} ${eMon} ${ey}`
+    : `${sMon} ${sd}, ${sy} – ${eMon} ${ed}, ${ey}`
+}
+
+export function formatWeekRange(
+  startIso: string | undefined,
+  endIso: string | undefined,
+  lang: Lang = 'en',
+): string | null {
+  if (!startIso || !endIso) return null
+  const formatted = formatDateRange(startIso, endIso, lang)
+  return formatted || null
+}

@@ -1,0 +1,83 @@
+"""Security tests covering CORS restrictions, SQL tool hardening, and XXE protection."""
+
+from __future__ import annotations
+
+import uuid
+
+from unittest.mock import patch
+
+import psycopg
+from fastapi.testclient import TestClient
+
+from app.ai.tools import run_readonly_sql
+from app.config import get_settings
+from app.ingest.xml_import import import_xml
+from app.main import app
+
+
+def test_cors_blocks_arbitrary_origin_and_allows_localhost():
+    with TestClient(app) as client:
+        r_evil = client.get("/api/health", headers={"Origin": "https://evil.example"})
+        assert r_evil.status_code == 200
+        assert "access-control-allow-origin" not in {k.lower(): v for k, v in r_evil.headers.items()}
+
+        r_ok = client.get("/api/health", headers={"Origin": "http://localhost:8080"})
+        assert r_ok.status_code == 200
+        headers_low = {k.lower(): v for k, v in r_ok.headers.items()}
+        assert headers_low.get("access-control-allow-origin") == "http://localhost:8080"
+
+
+def test_run_readonly_sql_blocks_dangerous_patterns():
+    for bad_sql in (
+        "SELECT 1; SELECT 2",
+        "SELECT /* comment */ 1",
+        "SELECT 1 -- trailing comment",
+        "DELETE FROM workouts",
+        "DROP TABLE health_samples",
+        "SELECT pg_read_file('/etc/passwd')",
+        "SELECT pg_sleep(5)",
+    ):
+        res = run_readonly_sql(bad_sql)
+        assert "error" in res
+
+
+def test_xml_import_neutralizes_xxe_entities(tmp_path):
+    fname = f"xxe_{uuid.uuid4().hex[:8]}.xml"
+    xxe_xml = tmp_path / fname
+    xxe_xml.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<!DOCTYPE HealthData [ <!ENTITY xxe SYSTEM "file:///etc/passwd"> ]>\n'
+        '<HealthData locale="en_US">\n'
+        '  <Record type="HKQuantityTypeIdentifierHeartRate" unit="count/min" '
+        'value="62" sourceName="XXE:&xxe;" startDate="2025-01-02 08:00:00 +0000" '
+        'endDate="2025-01-02 08:00:00 +0000" />\n'
+        '</HealthData>\n',
+        encoding="utf-8",
+    )
+
+    cfg = get_settings()
+    with patch("app.ingest.xml_import._enable_compression_and_refresh"):
+        res = import_xml(xxe_xml, force=True, display_filename=fname)
+    assert res["status"] == "success"
+
+    ingest_id = None
+    try:
+        with psycopg.connect(cfg.database_ro_url) as conn:
+            log_row = conn.execute(
+                "SELECT id FROM ingest_log WHERE filename = %s ORDER BY id DESC LIMIT 1",
+                (fname,),
+            ).fetchone()
+            assert log_row is not None
+            ingest_id = log_row[0]
+            row = conn.execute(
+                "SELECT source_name FROM health_samples WHERE ingest_id = %s LIMIT 1",
+                (ingest_id,),
+            ).fetchone()
+        if row is not None:
+            assert "root:" not in (row[0] or "")
+    finally:
+        if ingest_id is not None:
+            with psycopg.connect(cfg.database_writer_url) as conn:
+                conn.execute("DELETE FROM health_samples WHERE ingest_id = %s", (ingest_id,))
+                conn.execute("DELETE FROM ingest_log WHERE id = %s", (ingest_id,))
+                conn.commit()

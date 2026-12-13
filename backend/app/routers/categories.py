@@ -1,0 +1,192 @@
+"""Categories & sidebar tree endpoints."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from fastapi import APIRouter, Query
+
+from app.catalog.i18n_ru import localize_category_name, localize_metric
+from app.catalog.seed import GLOBAL_CATEGORIES, HIDDEN_METRIC_CODES
+from app.db import get_ro_pool
+
+router = APIRouter(prefix="/api", tags=["categories"])
+
+_BP_SYS_CODE = "HKQuantityTypeIdentifierBloodPressureSystolic"
+_BP_DIA_CODE = "HKQuantityTypeIdentifierBloodPressureDiastolic"
+
+
+@router.get("/categories")
+def list_categories(lang: Literal["en", "ru"] = Query(default="en")) -> dict[str, Any]:
+    """Return ordered sidebar categories with all metrics, latest values, and counts."""
+    pool = get_ro_pool()
+    with pool.connection() as conn:
+        catalog = conn.execute(
+            """
+            SELECT code, short_key, category, display_name, unit, aggregation,
+                   chart_type, is_derived, sort_order
+            FROM metric_catalog
+            ORDER BY sort_order ASC, display_name ASC
+            """
+        ).fetchall()
+
+        # Latest values & sample counts from samples_daily (fast continuous aggregate)
+        sample_stats = conn.execute(
+            """
+            SELECT
+                metric_code,
+                SUM(sample_count)::bigint AS total_count,
+                MAX(bucket) AS last_bucket
+            FROM samples_daily
+            WHERE bucket <= NOW() + INTERVAL '1 day'
+            GROUP BY metric_code
+            """
+        ).fetchall()
+        stats_map = {r["metric_code"]: r for r in sample_stats}
+
+        # Latest actual numeric value per metric_code (last 30d or most recent daily avg)
+        latest_raw = conn.execute(
+            """
+            SELECT DISTINCT ON (metric_code)
+                metric_code, avg_val, sum_val, bucket
+            FROM samples_daily
+            WHERE bucket <= NOW() + INTERVAL '1 day'
+            ORDER BY metric_code, bucket DESC
+            """
+        ).fetchall()
+        latest_map = {r["metric_code"]: r for r in latest_raw}
+
+        # Sleep segment count + latest sleep night
+        sleep_info = conn.execute(
+            """
+            SELECT COUNT(*)::bigint AS cnt, MAX(end_at) AS last_at
+            FROM sleep_segments
+            """
+        ).fetchone()
+
+        # Latest derived analytics row
+        latest_daily = conn.execute(
+            """
+            SELECT * FROM daily_analytics
+            ORDER BY day DESC
+            LIMIT 1
+            """
+        ).fetchone()
+        daily_count = conn.execute("SELECT COUNT(*)::bigint AS cnt FROM daily_analytics").fetchone()["cnt"]
+        workout_count = conn.execute("SELECT COUNT(*)::bigint AS cnt FROM workouts").fetchone()["cnt"]
+
+    derived_latest: dict[str, tuple[Any, Any]] = {}
+    if latest_daily:
+        d = latest_daily["day"].isoformat()
+        derived_latest = {
+            "derived:recovery_score": (latest_daily.get("recovery_score"), d),
+            "derived:trimp": (latest_daily.get("trimp_daily"), d),
+            "derived:fitness_fatigue": (latest_daily.get("ctl"), d),
+            "derived:acwr": (latest_daily.get("acwr"), d),
+            "derived:monotony_strain": (latest_daily.get("monotony"), d),
+            "derived:sleep_score": (latest_daily.get("sleep_score"), d),
+            "derived:marathon_forecast": (
+                latest_daily.get("marathon_pred_vdot_min") or latest_daily.get("marathon_pred_vo2_min"),
+                d,
+            ),
+            "derived:workouts_efficiency": (workout_count, d),
+            "derived:vitals_overview": (latest_daily.get("wrist_temp_delta"), d),
+        }
+
+    cat_buckets: dict[str, list[dict[str, Any]]] = {cat: [] for cat in GLOBAL_CATEGORIES}
+
+    for m in catalog:
+        code = m["code"]
+        if code in HIDDEN_METRIC_CODES:
+            continue
+        has_data = False
+        sample_count = 0
+        latest_val = None
+        latest_at = None
+        latest_display = None
+
+        if code == "derived:blood_pressure":
+            st_sys = stats_map.get(_BP_SYS_CODE)
+            st_dia = stats_map.get(_BP_DIA_CODE)
+            cnt_sys = int(st_sys["total_count"]) if st_sys else 0
+            cnt_dia = int(st_dia["total_count"]) if st_dia else 0
+            sample_count = max(cnt_sys, cnt_dia)
+            has_data = sample_count > 0
+            lt_sys = latest_map.get(_BP_SYS_CODE)
+            lt_dia = latest_map.get(_BP_DIA_CODE)
+            if lt_sys and lt_dia and lt_sys["avg_val"] is not None and lt_dia["avg_val"] is not None:
+                sys_v = float(lt_sys["avg_val"])
+                dia_v = float(lt_dia["avg_val"])
+                latest_val = round(sys_v, 1)
+                latest_display = f"{round(sys_v)}/{round(dia_v)}"
+                latest_at = lt_sys["bucket"].date().isoformat() if lt_sys["bucket"] else None
+            elif lt_sys and lt_sys["avg_val"] is not None:
+                latest_val = round(float(lt_sys["avg_val"]), 1)
+                latest_at = lt_sys["bucket"].date().isoformat() if lt_sys["bucket"] else None
+        elif m["is_derived"]:
+            if code == "derived:workouts_efficiency":
+                has_data = workout_count > 0
+                sample_count = workout_count
+            else:
+                has_data = daily_count > 0
+                sample_count = daily_count
+            if code in derived_latest:
+                latest_val, latest_at = derived_latest[code]
+        elif code == "HKCategoryTypeIdentifierSleepAnalysis":
+            cnt = int(sleep_info["cnt"]) if sleep_info else 0
+            has_data = cnt > 0
+            sample_count = cnt
+            if latest_daily and latest_daily.get("sleep_total_min") is not None:
+                latest_val = round(float(latest_daily["sleep_total_min"]), 0)
+                latest_at = latest_daily["day"].isoformat()
+        elif code == "HKQuantityTypeIdentifierStepCount" and latest_daily:
+            st = stats_map.get(code)
+            sample_count = int(st["total_count"]) if st else 0
+            has_data = sample_count > 0 or latest_daily.get("steps_dedup") is not None
+            latest_val = latest_daily.get("steps_dedup")
+            latest_at = latest_daily["day"].isoformat() if latest_val is not None else None
+        else:
+            st = stats_map.get(code)
+            if st and st["total_count"] > 0:
+                has_data = True
+                sample_count = int(st["total_count"])
+                lt = latest_map.get(code)
+                if lt:
+                    raw_v = lt["sum_val"] if m["aggregation"] in ("sum", "dedup_sum") else lt["avg_val"]
+                    latest_val = round(float(raw_v), 2) if raw_v is not None else None
+                    latest_at = lt["bucket"].date().isoformat() if lt["bucket"] else None
+
+        cat_name = m["category"] if m["category"] in cat_buckets else "Other Data"
+        loc = localize_metric({"short_key": m["short_key"], "display_name": m["display_name"]}, lang)
+        cat_buckets[cat_name].append(
+            {
+                "code": code,
+                "short_key": m["short_key"],
+                "display_name": loc["display_name"],
+                "unit": m["unit"],
+                "chart_type": m["chart_type"],
+                "is_derived": m["is_derived"],
+                "has_data": has_data,
+                "sample_count": sample_count,
+                "latest_value": latest_val,
+                "latest_display": latest_display,
+                "latest_at": latest_at,
+            }
+        )
+
+    categories_out = []
+    for cat in GLOBAL_CATEGORIES:
+        metrics = cat_buckets[cat]
+        available_count = sum(1 for item in metrics if item["has_data"])
+        categories_out.append(
+            {
+                "key": cat,
+                "name": localize_category_name(cat, lang),
+                "available_count": available_count,
+                "total_count": len(metrics),
+                "has_data": available_count > 0,
+                "metrics": metrics,
+            }
+        )
+
+    return {"categories": categories_out}

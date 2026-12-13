@@ -1,0 +1,465 @@
+"""Ingest status, sync settings, manual JSON/ZIP/XML upload, and analytics recompute endpoints."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import shutil
+import tempfile
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Optional
+
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel
+
+from app.analytics.scheduler import analytics_scheduler
+from app.config import get_settings
+from app.db import get_ro_pool
+from app.ingest.healthsave import ingest_json_bytes
+from app.ingest.sync_config import (
+    get_active_inbox_dir,
+    list_icloud_folders,
+    load_sync_settings,
+    sanitize_replace_window_days,
+    save_sync_settings,
+)
+from app.ingest.watcher import watcher
+from app.ingest.xml_import import import_xml
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/api", tags=["ingest"])
+
+_CHUNK_BYTES = 1024 * 1024
+_MAX_JSON_UPLOAD_BYTES = 100 * 1024 * 1024
+_MAX_ZIP_JSON_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
+_MAX_ZIP_XML_UNCOMPRESSED_BYTES = 4 * 1024 * 1024 * 1024
+
+_xml_import_lock = asyncio.Lock()
+_xml_import_state: dict[str, Any] = {
+    "running": False,
+    "started_at": None,
+    "finished_at": None,
+    "replace_window_days": None,
+    "filename": None,
+    "last_result": None,
+    "last_error": None,
+}
+
+
+@router.get("/ingest/status")
+def get_ingest_status() -> dict[str, Any]:
+    cfg = get_settings()
+    pool = get_ro_pool()
+    with pool.connection() as conn:
+        logs = conn.execute(
+            """
+            SELECT id, filename, source_kind, rows_read, rows_inserted,
+                   workouts_upserted, status, error_message, duration_ms, ingested_at
+            FROM ingest_log
+            ORDER BY ingested_at DESC
+            LIMIT 15
+            """
+        ).fetchall()
+        latest_sample = conn.execute(
+            "SELECT MAX(bucket)::date AS last_day FROM samples_daily"
+        ).fetchone()
+        latest_analytics = conn.execute(
+            "SELECT MAX(day) AS last_day FROM daily_analytics"
+        ).fetchone()
+
+    sync_settings = load_sync_settings()
+    subfolder = sync_settings["icloud_subfolder"]
+    active_inbox = get_active_inbox_dir()
+
+    return {
+        "watcher_last_scan_at": watcher.last_scan_at.isoformat() if watcher.last_scan_at else None,
+        "watcher_ingesting": watcher.ingesting,
+        "icloud_stubs": watcher.icloud_stubs,
+        "icloud_subfolder": subfolder,
+        "inbox_mounted": active_inbox.exists(),
+        "inbox_display_path": f"iCloud Drive / {subfolder}",
+        "available_folders": list_icloud_folders(),
+        "watch_downloads": sync_settings["watch_downloads"],
+        "downloads_prefix": sync_settings["downloads_prefix"],
+        "downloads_mounted": Path(cfg.downloads_dir).exists(),
+        "xml_replace_window": sync_settings["xml_replace_window"],
+        "xml_replace_window_days": sync_settings["xml_replace_window_days"],
+        "xml_file_mounted": Path(cfg.export_xml_path).exists(),
+        "xml_file_path": str(cfg.export_xml_path),
+        "xml_reimport": dict(_xml_import_state),
+        "analytics_recompute": analytics_scheduler.status(),
+        "latest_sample_day": latest_sample["last_day"].isoformat() if latest_sample and latest_sample["last_day"] else None,
+        "latest_analytics_day": latest_analytics["last_day"].isoformat() if latest_analytics and latest_analytics["last_day"] else None,
+        "recent_logs": logs,
+    }
+
+
+class SyncSettingsUpdate(BaseModel):
+    icloud_subfolder: Optional[str] = None
+    watch_downloads: Optional[bool] = None
+    downloads_prefix: Optional[str] = None
+    xml_replace_window: Optional[bool] = None
+    xml_replace_window_days: Optional[int] = None
+
+
+@router.put("/ingest/settings")
+async def update_ingest_settings(req: SyncSettingsUpdate) -> dict[str, Any]:
+    try:
+        saved = save_sync_settings(
+            icloud_subfolder=req.icloud_subfolder,
+            watch_downloads=req.watch_downloads,
+            downloads_prefix=req.downloads_prefix,
+            xml_replace_window=req.xml_replace_window,
+            xml_replace_window_days=req.xml_replace_window_days,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    watcher.reset_cache()
+    results = await asyncio.to_thread(watcher.scan_once)
+    if any(
+        r.get("status") == "success"
+        and (r.get("rows_inserted", 0) > 0 or r.get("workouts_upserted", 0) > 0)
+        for r in results
+    ):
+        analytics_scheduler.schedule(delay_seconds=5.0)
+    return saved
+
+
+def _pick_zip_entries(zip_path: Path) -> tuple[list[str], Optional[str]]:
+    """Return (json_entry_names, preferred_xml_entry_name) from a ZIP archive."""
+    json_entries: list[str] = []
+    xml_entries: list[str] = []
+    with zipfile.ZipFile(zip_path) as zf:
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            name = info.filename
+            if name.startswith("__MACOSX/") or name.split("/")[-1].startswith("."):
+                continue
+            low = name.lower()
+            if low.endswith(".json"):
+                json_entries.append(name)
+            elif low.endswith(".xml"):
+                xml_entries.append(name)
+
+    xml_entry: Optional[str] = None
+    if xml_entries:
+        for candidate in xml_entries:
+            if candidate.rsplit("/", 1)[-1].lower() == "export.xml":
+                xml_entry = candidate
+                break
+        if xml_entry is None:
+            for candidate in xml_entries:
+                if candidate.rsplit("/", 1)[-1].lower() != "export_cda.xml":
+                    xml_entry = candidate
+                    break
+        if xml_entry is None:
+            xml_entry = xml_entries[0]
+    return json_entries, xml_entry
+
+
+def _read_zip_json_entries(zip_path: Path, entries: list[str], zip_filename: str) -> list[tuple[str, bytes]]:
+    results: list[tuple[str, bytes]] = []
+    total_bytes = 0
+    with zipfile.ZipFile(zip_path) as zf:
+        for name in entries:
+            chunks: list[bytes] = []
+            with zf.open(name) as src:
+                while True:
+                    chunk = src.read(_CHUNK_BYTES)
+                    if not chunk:
+                        break
+                    total_bytes += len(chunk)
+                    if total_bytes > _MAX_ZIP_JSON_UNCOMPRESSED_BYTES:
+                        raise ValueError("ZIP archive JSON content exceeds maximum allowed size.")
+                    chunks.append(chunk)
+            results.append((f"{zip_filename}:{name}", b"".join(chunks)))
+    return results
+
+
+def _extract_zip_member(zip_path: Path, member_name: str, dest_path: Path) -> None:
+    total_bytes = 0
+    with zipfile.ZipFile(zip_path) as zf, zf.open(member_name) as src, dest_path.open("wb") as dst:
+        while True:
+            chunk = src.read(_CHUNK_BYTES)
+            if not chunk:
+                break
+            total_bytes += len(chunk)
+            if total_bytes > _MAX_ZIP_XML_UNCOMPRESSED_BYTES:
+                raise ValueError("ZIP archive XML content exceeds maximum allowed size.")
+            dst.write(chunk)
+
+
+def _resolve_xml_replace_days(
+    replace_window: Optional[bool],
+    replace_window_days: Optional[int],
+) -> Optional[int]:
+    sync_settings = load_sync_settings()
+    use_replace = (
+        replace_window
+        if replace_window is not None
+        else bool(sync_settings["xml_replace_window"])
+    )
+    if not use_replace:
+        return None
+    raw_days = (
+        replace_window_days
+        if replace_window_days is not None
+        else sync_settings["xml_replace_window_days"]
+    )
+    try:
+        return sanitize_replace_window_days(raw_days)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+async def _run_xml_reimport(
+    xml_path: Path,
+    replace_days: Optional[int],
+    *,
+    display_filename: Optional[str] = None,
+    zip_member: Optional[str] = None,
+    cleanup_dir: Optional[Path] = None,
+) -> None:
+    async with _xml_import_lock:
+        try:
+            target_xml = xml_path
+            if zip_member:
+                target_xml = xml_path.parent / "export.xml"
+                await asyncio.to_thread(_extract_zip_member, xml_path, zip_member, target_xml)
+                xml_path.unlink(missing_ok=True)
+            res = await asyncio.to_thread(
+                import_xml,
+                target_xml,
+                force=True,
+                replace_window_days=replace_days,
+                display_filename=display_filename,
+            )
+            await analytics_scheduler.run_now()
+            _xml_import_state["last_result"] = res
+            _xml_import_state["last_error"] = None
+        except Exception as exc:
+            logger.exception("Background XML re-import failed: %s", exc)
+            _xml_import_state["last_error"] = str(exc)
+        finally:
+            _xml_import_state["running"] = False
+            _xml_import_state["finished_at"] = datetime.now(timezone.utc).isoformat()
+            if cleanup_dir is not None:
+                shutil.rmtree(cleanup_dir, ignore_errors=True)
+
+
+@router.post("/ingest/upload")
+async def upload_health_json(
+    file: UploadFile = File(...),
+    replace_window: Optional[bool] = Form(default=None),
+    replace_window_days: Optional[int] = Form(default=None),
+) -> dict[str, Any]:
+    raw_fname = Path(file.filename or "").name
+    fname = raw_fname[:200]
+    low_name = fname.lower()
+    if not (low_name.endswith(".json") or low_name.endswith(".zip") or low_name.endswith(".xml")):
+        raise HTTPException(
+            status_code=400,
+            detail="Please upload a valid .json, .zip, or .xml export file.",
+        )
+
+    if low_name.endswith(".json"):
+        chunks: list[bytes] = []
+        total_bytes = 0
+        while True:
+            chunk = await file.read(_CHUNK_BYTES)
+            if not chunk:
+                break
+            total_bytes += len(chunk)
+            if total_bytes > _MAX_JSON_UPLOAD_BYTES:
+                await file.close()
+                raise HTTPException(
+                    status_code=413,
+                    detail="Uploaded JSON file exceeds maximum allowed size (100 MB).",
+                )
+            chunks.append(chunk)
+        await file.close()
+        raw = b"".join(chunks)
+        if not raw:
+            raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+        try:
+            res = await asyncio.to_thread(ingest_json_bytes, raw, fname, "upload")
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Failed to parse export: {exc}") from exc
+
+        recompute_res = None
+        if res.get("status") == "success":
+            recompute_res = await analytics_scheduler.run_now()
+        return {"ingest": res, "analytics": recompute_res}
+
+    tmp_dir = Path(tempfile.mkdtemp(prefix="hm_upload_"))
+    upload_path = tmp_dir / ("upload.xml" if low_name.endswith(".xml") else "upload.zip")
+    task_dispatched = False
+    try:
+        total_bytes = 0
+        with upload_path.open("wb") as dst:
+            while True:
+                chunk = await file.read(_CHUNK_BYTES)
+                if not chunk:
+                    break
+                dst.write(chunk)
+                total_bytes += len(chunk)
+        await file.close()
+
+        if total_bytes == 0:
+            raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+
+        if low_name.endswith(".xml"):
+            if _xml_import_state["running"] or _xml_import_lock.locked():
+                raise HTTPException(status_code=409, detail="An Apple Health XML import is already running.")
+            effective_days = _resolve_xml_replace_days(replace_window, replace_window_days)
+            _xml_import_state["running"] = True
+            _xml_import_state["started_at"] = datetime.now(timezone.utc).isoformat()
+            _xml_import_state["finished_at"] = None
+            _xml_import_state["replace_window_days"] = effective_days
+            _xml_import_state["filename"] = fname
+            _xml_import_state["last_result"] = None
+            _xml_import_state["last_error"] = None
+
+            asyncio.create_task(
+                _run_xml_reimport(
+                    upload_path,
+                    effective_days,
+                    display_filename=fname,
+                    cleanup_dir=tmp_dir,
+                )
+            )
+            task_dispatched = True
+            return {
+                "ingest": {
+                    "status": "started",
+                    "kind": "xml",
+                    "filename": fname,
+                    "replace_window_days": effective_days,
+                },
+                "analytics": None,
+            }
+
+        # .zip: inspect entries (HealthSave .json archive vs Apple Health export.zip)
+        try:
+            json_entries, xml_entry = await asyncio.to_thread(_pick_zip_entries, upload_path)
+        except zipfile.BadZipFile as exc:
+            raise HTTPException(status_code=400, detail="Uploaded file is not a valid ZIP archive.") from exc
+
+        if json_entries:
+            try:
+                payloads = await asyncio.to_thread(_read_zip_json_entries, upload_path, json_entries, fname)
+                total_read = 0
+                total_inserted = 0
+                total_workouts = 0
+                all_skipped = True
+                for inner_name, inner_raw in payloads:
+                    part = await asyncio.to_thread(ingest_json_bytes, inner_raw, inner_name, "upload")
+                    total_read += int(part.get("rows_read", 0) or 0)
+                    total_inserted += int(part.get("rows_inserted", 0) or 0)
+                    total_workouts += int(part.get("workouts_upserted", 0) or 0)
+                    if part.get("status") != "skipped":
+                        all_skipped = False
+                res: dict[str, Any] = {
+                    "status": "skipped" if all_skipped else "success",
+                    "filename": fname,
+                    "files_processed": len(payloads),
+                    "rows_read": total_read,
+                    "rows_inserted": total_inserted,
+                    "workouts_upserted": total_workouts,
+                }
+            except HTTPException:
+                raise
+            except Exception as exc:
+                raise HTTPException(status_code=400, detail=f"Failed to parse export: {exc}") from exc
+
+            recompute_res = None
+            if res.get("status") == "success":
+                recompute_res = await analytics_scheduler.run_now()
+            return {"ingest": res, "analytics": recompute_res}
+
+        if xml_entry is not None:
+            if _xml_import_state["running"] or _xml_import_lock.locked():
+                raise HTTPException(status_code=409, detail="An Apple Health XML import is already running.")
+            effective_days = _resolve_xml_replace_days(replace_window, replace_window_days)
+            display_name = f"{fname}:{xml_entry}"
+            _xml_import_state["running"] = True
+            _xml_import_state["started_at"] = datetime.now(timezone.utc).isoformat()
+            _xml_import_state["finished_at"] = None
+            _xml_import_state["replace_window_days"] = effective_days
+            _xml_import_state["filename"] = display_name
+            _xml_import_state["last_result"] = None
+            _xml_import_state["last_error"] = None
+
+            asyncio.create_task(
+                _run_xml_reimport(
+                    upload_path,
+                    effective_days,
+                    display_filename=display_name,
+                    zip_member=xml_entry,
+                    cleanup_dir=tmp_dir,
+                )
+            )
+            task_dispatched = True
+            return {
+                "ingest": {
+                    "status": "started",
+                    "kind": "xml",
+                    "filename": display_name,
+                    "replace_window_days": effective_days,
+                },
+                "analytics": None,
+            }
+
+        raise HTTPException(
+            status_code=400,
+            detail="ZIP archive does not contain any .json or Apple Health export.xml files.",
+        )
+    finally:
+        if not task_dispatched:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+class XmlReimportRequest(BaseModel):
+    replace_window: Optional[bool] = None
+    replace_window_days: Optional[int] = None
+
+
+@router.post("/ingest/reimport-xml")
+async def trigger_xml_reimport(req: Optional[XmlReimportRequest] = None) -> dict[str, Any]:
+    cfg = get_settings()
+    xml_path = Path(cfg.export_xml_path)
+    if not xml_path.exists():
+        raise HTTPException(status_code=404, detail=f"XML export not found: {xml_path}")
+    if _xml_import_state["running"] or _xml_import_lock.locked():
+        raise HTTPException(status_code=409, detail="XML re-import is already running.")
+
+    effective_days = _resolve_xml_replace_days(
+        req.replace_window if req is not None else None,
+        req.replace_window_days if req is not None else None,
+    )
+
+    _xml_import_state["running"] = True
+    _xml_import_state["started_at"] = datetime.now(timezone.utc).isoformat()
+    _xml_import_state["finished_at"] = None
+    _xml_import_state["replace_window_days"] = effective_days
+    _xml_import_state["filename"] = xml_path.name
+    _xml_import_state["last_result"] = None
+    _xml_import_state["last_error"] = None
+
+    asyncio.create_task(_run_xml_reimport(xml_path, effective_days, display_filename=xml_path.name))
+    return {
+        "status": "started",
+        "replace_window_days": effective_days,
+        "xml_file_path": str(xml_path),
+    }
+
+
+@router.post("/analytics/recompute")
+async def trigger_recompute() -> dict[str, Any]:
+    return await analytics_scheduler.run_now()

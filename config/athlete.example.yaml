@@ -1,0 +1,93 @@
+# ─── Personal Parameters ─────────────────────────────────────────────────────
+personal:
+  # Age (years) — used for Tanaka max-HR formula and WMA age-graded VO2Max
+  age: 35
+  # Biological sex — used for WMA age-grading tables (male / female)
+  gender: male
+  # Rolling window for adaptive HRV baseline (days)
+  hrv_baseline_days: 60
+  # Overnight HRV window [start_hour, end_hour): samples from 22:00 to 09:00 are
+  # preferred (daytime SDNN is noisy); days without overnight samples fall back to all
+  hrv_night_hours: [22, 9]
+  # Rolling window for adaptive Resting HR baseline (days)
+  resting_hr_baseline_days: 30
+  # Rolling window for the respiratory-rate baseline (days)
+  rr_baseline_days: 14
+  # Respiratory-rate spike threshold (breaths/min above baseline)
+  rr_spike_threshold: 1.5
+  # Nightly sleeping wrist-temperature baseline (days) & spike threshold (°C)
+  wrist_temp_baseline_days: 30
+  wrist_temp_spike_threshold: 0.5
+  # Sleep goals (minutes)
+  deep_sleep_goal_min: 60
+  rem_sleep_goal_min: 90
+  total_sleep_goal_min: 480    # 8 hours
+  # Walking asymmetry hard limits (%)
+  max_safe_asymmetry: 3.0      # CAUTION trigger
+  max_hard_asymmetry: 5.0      # NO-GO trigger
+  # Max heart rate for zone calculation and Banister TRIMP
+  max_hr: 185
+  # Marathon goal time (H:MM:SS)
+  marathon_goal: "3:30:00"
+  # Manual VO2Max time factor (actual / Daniels-predicted marathon time). Only used
+  # when `reference_race` below is not set — otherwise derived automatically.
+  calibration_factor: 1.0
+
+# ─── Reference race (optional, auto-calibrates marathon predictions) ─────────
+# reference_race:
+#   date: 2025-10-12
+#   time: "3:30:00"
+#   distance_km: 42.195
+reference_race: null
+
+# ─── Recovery Score Weights (must sum to 1.0) ─────────────────────────────────
+recovery_weights:
+  hrv: 0.45        # ln(SDNN) 7-day rolling mean (overnight samples) vs 60d baseline z-score
+  rhr: 0.30        # Resting HR inverted z-score vs 30d baseline
+  sleep: 0.25      # Goal-referenced sleep architecture score vs 30d baseline
+  stress: 0.0      # Banister Form (TSB) kept separate in Fitness/Fatigue & Readiness Gate
+
+# ─── ACWR & Fitness-Fatigue (Banister Model) ─────────────────────────────────
+acwr:
+  acute_days: 7            # ATL (Fatigue) time constant (tau in days)
+  chronic_days: 42         # CTL (Fitness) time constant (tau in days)
+  seed_days: 28            # Cold start: seed ATL/CTL with the mean load of the first N days
+  sweet_spot_low: 0.8
+  sweet_spot_high: 1.3
+  danger_threshold: 1.5
+  detraining_below: 0.5
+  target_acwr: 1.1         # Recommended next-week budget aims for this ACWR
+  max_weekly_increase: 0.15  # Cap next-week budget at +15% vs the last 7 days
+  max_gap_fill_days: 14    # Data gaps up to N days are imputed; longer gaps re-seed the model
+
+# ─── Workout Intensity Factors (fallback when HR is unavailable) ─────────────
+workout_intensity:
+  HKWorkoutActivityTypeRunning: 2.0
+  HKWorkoutActivityTypeCycling: 1.3
+  HKWorkoutActivityTypeWalking: 0.7
+  HKWorkoutActivityTypeTraditionalStrengthTraining: 1.2
+  HKWorkoutActivityTypeFunctionalStrengthTraining: 1.3
+  HKWorkoutActivityTypeHighIntensityIntervalTraining: 2.5
+  HKWorkoutActivityTypeYoga: 0.5
+  HKWorkoutActivityTypeSwimming: 1.5
+  HKWorkoutActivityTypeOther: 1.0
+  default: 1.0
+
+# ─── Running Readiness Gate Thresholds ───────────────────────────────────────
+readiness_gate:
+  go_recovery_min: 45      # >= 45 (z >= -0.25) -> normal / well recovered
+  caution_recovery_min: 35 # < 35 (z < -0.75) -> clearly below normal
+  low_days_nogo: 3         # NO-GO only if recovery < caution on >= 3 ...
+  trend_window_days: 4     # ... of the last 4 days (one bad night = CAUTION)
+  hrv_z_caution: -0.5      # 7-day HRV trend below the normal band -> CAUTION
+
+# ─── Run-based VDOT (HR-pace extrapolation from outdoor runs) ────────────────
+run_vdot:
+  window_days: 42
+  min_runs: 3
+  min_distance_km: 3.0
+  min_duration_min: 15
+  calibration_factor: 1.0
+
+# ─── Data quality ─────────────────────────────────────────────────────────────
+gap_lookback_days: 90

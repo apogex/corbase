@@ -1,0 +1,275 @@
+"""Athlete configuration inspection and update endpoints."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import tempfile
+from datetime import date as DateType
+from pathlib import Path
+from typing import Any, Literal, Optional
+
+import yaml
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from app.analytics.pipeline import recompute_analytics
+from app.config import get_settings
+
+router = APIRouter(prefix="/api/config", tags=["config"])
+
+
+class PersonalConfig(BaseModel):
+    age: int = Field(ge=10, le=110)
+    gender: Literal["male", "female"] = "male"
+    hrv_baseline_days: int = Field(ge=7, le=365)
+    hrv_night_hours: tuple[int, int] = (22, 9)
+    resting_hr_baseline_days: int = Field(ge=7, le=365)
+    rr_baseline_days: int = Field(ge=3, le=180)
+    rr_spike_threshold: float = Field(gt=0.1, le=10.0)
+    wrist_temp_baseline_days: int = Field(ge=7, le=365)
+    wrist_temp_spike_threshold: float = Field(gt=0.05, le=5.0)
+    deep_sleep_goal_min: int = Field(ge=10, le=300)
+    rem_sleep_goal_min: int = Field(ge=10, le=300)
+    total_sleep_goal_min: int = Field(ge=180, le=720)
+    max_safe_asymmetry: float = Field(gt=0.1, le=25.0)
+    max_hard_asymmetry: float = Field(gt=0.1, le=35.0)
+    max_hr: int = Field(ge=120, le=230)
+    marathon_goal: str = Field(pattern=r"^\d+:\d{2}(:\d{2})?$")
+    calibration_factor: float = Field(gt=0.5, le=2.0)
+
+    @field_validator("hrv_night_hours")
+    @classmethod
+    def check_night_hours(cls, v: tuple[int, int]) -> tuple[int, int]:
+        if not (0 <= v[0] <= 23 and 0 <= v[1] <= 23):
+            raise ValueError("hrv_night_hours values must be between 0 and 23.")
+        return v
+
+    @model_validator(mode="after")
+    def check_asymmetry(self) -> "PersonalConfig":
+        if self.max_safe_asymmetry >= self.max_hard_asymmetry:
+            raise ValueError("max_safe_asymmetry must be lower than max_hard_asymmetry.")
+        return self
+
+
+class ReferenceRaceConfig(BaseModel):
+    date: Optional[DateType] = None
+    time: Optional[str] = None
+    distance_km: float = Field(default=42.195, gt=1.0, le=300.0)
+
+    @field_validator("time")
+    @classmethod
+    def check_time(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or v == "":
+            return None
+        import re
+
+        if not re.match(r"^\d+:\d{2}(:\d{2})?$", v.strip()):
+            raise ValueError("Reference race time must match H:MM:SS or MM:SS.")
+        return v.strip()
+
+
+class RecoveryWeightsConfig(BaseModel):
+    hrv: float = Field(ge=0.0, le=1.0)
+    sleep: float = Field(ge=0.0, le=1.0)
+    rhr: float = Field(ge=0.0, le=1.0)
+    stress: float = Field(ge=0.0, le=1.0)
+
+    @model_validator(mode="after")
+    def check_sum(self) -> "RecoveryWeightsConfig":
+        total = self.hrv + self.sleep + self.rhr + self.stress
+        if abs(total - 1.0) > 0.01:
+            raise ValueError(f"Recovery weights must sum to 1.00 (currently {total:.2f}).")
+        return self
+
+
+class AcwrConfig(BaseModel):
+    acute_days: int = Field(ge=2, le=30)
+    chronic_days: int = Field(ge=14, le=120)
+    seed_days: int = Field(ge=7, le=90)
+    sweet_spot_low: float = Field(gt=0.1, lt=2.0)
+    sweet_spot_high: float = Field(gt=0.5, lt=3.0)
+    danger_threshold: float = Field(gt=0.8, lt=4.0)
+    detraining_below: float = Field(ge=0.0, lt=1.5)
+    target_acwr: float = Field(gt=0.5, lt=2.0)
+    max_weekly_increase: float = Field(gt=0.0, le=1.0)
+    max_gap_fill_days: int = Field(ge=0, le=60)
+
+    @model_validator(mode="after")
+    def check_bands(self) -> "AcwrConfig":
+        if not (self.sweet_spot_low < self.sweet_spot_high < self.danger_threshold):
+            raise ValueError("ACWR bands must satisfy sweet_spot_low < sweet_spot_high < danger_threshold.")
+        return self
+
+
+class ReadinessGateConfig(BaseModel):
+    go_recovery_min: float = Field(ge=0.0, le=100.0)
+    caution_recovery_min: float = Field(ge=0.0, le=100.0)
+    low_days_nogo: int = Field(ge=1, le=14)
+    trend_window_days: int = Field(ge=1, le=14)
+    hrv_z_caution: float = Field(ge=-4.0, le=2.0)
+
+    @model_validator(mode="after")
+    def check_thresholds(self) -> "ReadinessGateConfig":
+        if self.caution_recovery_min >= self.go_recovery_min:
+            raise ValueError("caution_recovery_min must be lower than go_recovery_min.")
+        return self
+
+
+class RunVdotConfig(BaseModel):
+    window_days: int = Field(ge=7, le=180)
+    min_runs: int = Field(ge=1, le=30)
+    min_distance_km: float = Field(ge=0.5, le=42.2)
+    min_duration_min: float = Field(ge=5.0, le=240.0)
+    calibration_factor: float = Field(gt=0.5, le=2.0)
+
+
+class AthleteConfig(BaseModel):
+    personal: PersonalConfig
+    reference_race: Optional[ReferenceRaceConfig] = None
+    recovery_weights: RecoveryWeightsConfig
+    acwr: AcwrConfig
+    workout_intensity: dict[str, float]
+    readiness_gate: ReadinessGateConfig
+    run_vdot: RunVdotConfig
+    gap_lookback_days: int = Field(default=90, ge=7, le=365)
+
+
+class AthleteConfigUpdateRequest(BaseModel):
+    config: AthleteConfig
+    recompute: bool = False
+
+
+_DEFAULT_ATHLETE_CONFIG: dict[str, Any] = {
+    "personal": {
+        "age": 35,
+        "gender": "male",
+        "hrv_baseline_days": 60,
+        "hrv_night_hours": [22, 9],
+        "resting_hr_baseline_days": 30,
+        "rr_baseline_days": 14,
+        "rr_spike_threshold": 1.5,
+        "wrist_temp_baseline_days": 30,
+        "wrist_temp_spike_threshold": 0.5,
+        "deep_sleep_goal_min": 60,
+        "rem_sleep_goal_min": 90,
+        "total_sleep_goal_min": 480,
+        "max_safe_asymmetry": 3.0,
+        "max_hard_asymmetry": 5.0,
+        "max_hr": 185,
+        "marathon_goal": "3:30:00",
+        "calibration_factor": 1.0,
+    },
+    "reference_race": None,
+    "recovery_weights": {
+        "hrv": 0.45,
+        "rhr": 0.30,
+        "sleep": 0.25,
+        "stress": 0.0,
+    },
+    "acwr": {
+        "acute_days": 7,
+        "chronic_days": 42,
+        "seed_days": 28,
+        "sweet_spot_low": 0.8,
+        "sweet_spot_high": 1.3,
+        "danger_threshold": 1.5,
+        "detraining_below": 0.5,
+        "target_acwr": 1.1,
+        "max_weekly_increase": 0.15,
+        "max_gap_fill_days": 14,
+    },
+    "workout_intensity": {
+        "HKWorkoutActivityTypeRunning": 2.0,
+        "HKWorkoutActivityTypeCycling": 1.3,
+        "HKWorkoutActivityTypeWalking": 0.7,
+        "HKWorkoutActivityTypeTraditionalStrengthTraining": 1.2,
+        "HKWorkoutActivityTypeFunctionalStrengthTraining": 1.3,
+        "HKWorkoutActivityTypeHighIntensityIntervalTraining": 2.5,
+        "HKWorkoutActivityTypeYoga": 0.5,
+        "HKWorkoutActivityTypeSwimming": 1.5,
+        "HKWorkoutActivityTypeOther": 1.0,
+        "default": 1.0,
+    },
+    "readiness_gate": {
+        "go_recovery_min": 45,
+        "caution_recovery_min": 35,
+        "low_days_nogo": 3,
+        "trend_window_days": 4,
+        "hrv_z_caution": -0.5,
+    },
+    "run_vdot": {
+        "window_days": 42,
+        "min_runs": 3,
+        "min_distance_km": 3.0,
+        "min_duration_min": 15,
+        "calibration_factor": 1.0,
+    },
+    "gap_lookback_days": 90,
+}
+
+
+def _load_raw_athlete_config(path: Path) -> AthleteConfig:
+    if not path.exists():
+        example_path = path.parent / "athlete.example.yaml"
+        if example_path.exists():
+            raw = yaml.safe_load(example_path.read_text(encoding="utf-8")) or _DEFAULT_ATHLETE_CONFIG
+        else:
+            raw = _DEFAULT_ATHLETE_CONFIG
+        _atomic_write_yaml(path, raw)
+    else:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or _DEFAULT_ATHLETE_CONFIG
+    return AthleteConfig.model_validate(raw)
+
+
+def _atomic_write_yaml(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = yaml.safe_dump(data, sort_keys=False, allow_unicode=True, default_flow_style=False)
+    fd, tmp_name = tempfile.mkstemp(prefix=".athlete_", suffix=".yaml.tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.chmod(tmp_name, 0o600)
+        os.replace(tmp_name, path)
+    except Exception:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
+
+
+@router.get("/athlete")
+def get_athlete_config() -> dict[str, Any]:
+    cfg = get_settings()
+    model = _load_raw_athlete_config(cfg.athlete_config_path)
+    return {
+        "path": str(cfg.athlete_config_path),
+        "config": model.model_dump(mode="json"),
+    }
+
+
+@router.put("/athlete")
+async def update_athlete_config(req: AthleteConfigUpdateRequest) -> dict[str, Any]:
+    cfg = get_settings()
+    payload = req.config.model_dump(mode="python")
+    # Convert tuple -> list so yaml.safe_dump emits standard YAML sequences
+    payload["personal"]["hrv_night_hours"] = list(payload["personal"]["hrv_night_hours"])
+    if payload.get("reference_race") and payload["reference_race"].get("date") is None:
+        payload["reference_race"] = None
+
+    try:
+        _atomic_write_yaml(cfg.athlete_config_path, payload)
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to write config file: {exc}") from exc
+
+    analytics_res = None
+    if req.recompute:
+        analytics_res = await asyncio.to_thread(recompute_analytics)
+
+    return {
+        "saved": True,
+        "path": str(cfg.athlete_config_path),
+        "config": req.config.model_dump(mode="json"),
+        "analytics": analytics_res,
+    }

@@ -1,0 +1,149 @@
+"""Shared analytics helpers: deduplicated steps, coverage gaps, config & calibration."""
+
+from __future__ import annotations
+
+import logging
+from datetime import date
+from typing import Optional
+
+import numpy as np
+import pandas as pd
+import yaml
+
+from app.analytics.engine.marathon import calibrate_from_race, tanaka_max_hr
+from app.analytics.engine.recovery import compute_daily_rhr_features
+
+logger = logging.getLogger(__name__)
+
+_STEP_BUCKET_S = 10
+_MAX_STEP_RECORD_S = 24 * 3600
+_ACWR_THRESHOLD_KEYS = ("sweet_spot_low", "sweet_spot_high", "danger_threshold", "detraining_below")
+
+
+def load_config(path: str) -> dict:
+    try:
+        with open(path, encoding="utf-8") as f:
+            return yaml.safe_load(f) or {}
+    except FileNotFoundError:
+        logger.warning("Athlete config '%s' not found — using defaults.", path)
+        return {}
+
+
+def daily_steps(df_health: pd.DataFrame, start_day: Optional[date] = None) -> pd.Series:
+    """
+    Daily step totals without double counting overlapping sources (10-second buckets).
+    """
+    s = df_health.loc[df_health["type"] == "Steps"]
+    cols = ["date", "end", "value_num"] if "end" in s.columns else ["date", "value_num"]
+    s = s[cols].dropna(subset=["date", "value_num"])
+    if start_day is not None:
+        s = s[s["date"] >= pd.Timestamp(start_day)]
+    if s.empty:
+        return pd.Series(dtype=float, name="steps")
+
+    start = s["date"].to_numpy(dtype="datetime64[ns]")
+    end = (s["end"].fillna(s["date"]) if "end" in s.columns else s["date"]).to_numpy(dtype="datetime64[ns]")
+    b = _STEP_BUCKET_S
+    start_s = start.astype("datetime64[s]").astype(np.int64)
+    end_s = end.astype("datetime64[s]").astype(np.int64)
+    first = start_s // b
+    n = np.clip(-(-np.minimum(end_s - first * b, _MAX_STEP_RECORD_S) // b), 1, None)
+    rate = s["value_num"].to_numpy(dtype=float) / n
+
+    offsets = np.arange(n.sum()) - np.repeat(np.cumsum(n) - n, n)
+    bucket = np.repeat(first, n) + offsets
+    per_bucket = pd.Series(np.repeat(rate, n)).groupby(bucket).max()
+    by_day = per_bucket.groupby(per_bucket.index // (86400 // b)).sum()
+    by_day.index = pd.to_datetime(by_day.index * 86400, unit="s").date
+    return by_day.round(0).rename("steps")
+
+
+def coverage_days(df_health: pd.DataFrame) -> set[date]:
+    if df_health.empty:
+        return set()
+    return set(df_health["date"].dt.date.unique())
+
+
+def find_coverage_gaps(
+    df_health: pd.DataFrame,
+    end_date: Optional[date] = None,
+    lookback_days: int = 90,
+) -> list[tuple[date, date]]:
+    covered = coverage_days(df_health)
+    if not covered:
+        return []
+    end = end_date or max(covered)
+    start = max(min(covered), end - pd.Timedelta(days=lookback_days - 1))
+    gaps: list[tuple[date, date]] = []
+    gap_start = None
+    for d in pd.date_range(start, end, freq="D").date:
+        if d not in covered:
+            gap_start = gap_start or d
+        elif gap_start is not None:
+            gaps.append((gap_start, d - pd.Timedelta(days=1)))
+            gap_start = None
+    if gap_start is not None:
+        gaps.append((gap_start, end))
+    return gaps
+
+
+def resolve_calibration(
+    config: dict,
+    df_health: pd.DataFrame,
+    df_workouts: pd.DataFrame,
+    df_rhr: pd.DataFrame,
+    max_hr: int,
+) -> tuple[float, float, bool]:
+    personal = config.get("personal", {})
+    vdot_cfg = config.get("run_vdot", {})
+    vo2_factor = float(personal.get("calibration_factor", 1.0))
+    run_factor = float(vdot_cfg.get("calibration_factor", 1.0))
+    run_calibrated = run_factor != 1.0
+
+    race = config.get("reference_race") or {}
+    if not (race.get("date") and race.get("time")):
+        return vo2_factor, run_factor, run_calibrated
+    race_date = pd.Timestamp(race["date"]).date()
+    if df_health.empty or race_date > df_health["date"].max().date():
+        return vo2_factor, run_factor, run_calibrated
+
+    cal = calibrate_from_race(
+        df_health,
+        df_workouts,
+        race_date,
+        race["time"],
+        distance_km=float(race.get("distance_km", 42.195)),
+        max_hr=max_hr,
+        df_rhr=df_rhr,
+        run_vdot_kwargs={
+            k: vdot_cfg[k]
+            for k in ("window_days", "min_runs", "min_distance_km", "min_duration_min")
+            if k in vdot_cfg
+        },
+    )
+    if cal["vo2max_time_factor"]:
+        vo2_factor = cal["vo2max_time_factor"]
+    if cal["run_vdot_factor"]:
+        run_factor, run_calibrated = cal["run_vdot_factor"], True
+    logger.info(
+        "Calibration: race %s on %s -> VDOT %.1f, vo2_factor=%.3f, run_factor=%.3f",
+        race["time"],
+        race_date,
+        cal["race_vdot"],
+        vo2_factor,
+        run_factor,
+    )
+    return vo2_factor, run_factor, run_calibrated
+
+
+def apply_calibration(config: dict, df_health: pd.DataFrame, df_workouts: pd.DataFrame) -> dict:
+    personal = config.get("personal", {})
+    vdot_cfg = config.get("run_vdot", {})
+    max_hr = int(personal.get("max_hr") or tanaka_max_hr(personal.get("age", 35)))
+    df_rhr = compute_daily_rhr_features(df_health, baseline_days=personal.get("resting_hr_baseline_days", 30))
+    vo2_f, run_f, run_cal = resolve_calibration(config, df_health, df_workouts, df_rhr, max_hr)
+    return {
+        **config,
+        "personal": {**personal, "calibration_factor": vo2_f},
+        "run_vdot": {**vdot_cfg, "calibration_factor": run_f, "calibrated": run_cal},
+    }

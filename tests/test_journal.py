@@ -1,0 +1,204 @@
+"""Tests for Daily Journal persistence, editable tag catalog, privacy, encrypted backup, and AI context."""
+
+from __future__ import annotations
+
+import os
+import stat
+from datetime import date
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from app.ai.tools import build_compact_snapshot, get_journal_entries
+from app.config import get_settings
+from app.journal.store import format_ai_journal_block
+from app.main import app
+
+
+def test_journal_seeding_custom_tags_and_permanent_delete(tmp_path):
+    cfg = get_settings()
+    tags_file = tmp_path / "journal_tags.json"
+    entries_file = tmp_path / "journal.json"
+
+    with (
+        patch.object(cfg, "journal_tags_path", tags_file),
+        patch.object(cfg, "journal_entries_path", entries_file),
+        TestClient(app) as client,
+    ):
+        r0 = client.get("/api/journal")
+        assert r0.status_code == 200
+        body = r0.json()
+        assert tags_file.exists()
+        assert stat.S_IMODE(os.stat(tags_file).st_mode) == 0o600
+
+        tag_by_id = {t["id"]: t for t in body["tags"]}
+        assert tag_by_id["healthy_eating"]["label_ru"] == "Здоровое питание"
+        assert tag_by_id["alcohol"]["label_ru"] == "Алкоголь"
+        assert tag_by_id["late_dinner"]["label_ru"] == "Поздний ужин"
+        assert "overeating" in tag_by_id and "fast_food" in tag_by_id
+        assert tag_by_id["walk"]["label_ru"] == "Прогулка"
+        assert tag_by_id["sex"]["private"] is True
+        # Ensure removed suggestions are not seeded
+        assert "good_mood" not in tag_by_id
+        assert "nature_walk" not in tag_by_id
+        # Ensure user's curated split/added master defaults are present
+        assert "injury" in tag_by_id and "joint_pain" in tag_by_id
+        assert "injury_pain" not in tag_by_id
+        assert "medication" in tag_by_id and "antibiotics" in tag_by_id
+        assert tag_by_id["vitamin_c"]["label_ru"] == "Витамин C"
+
+        # Add custom Cyrillic tag ("Кальян")
+        r_add = client.post(
+            "/api/journal/tags",
+            json={
+                "label_en": "Hookah",
+                "label_ru": "Кальян",
+                "category": "nutrition",
+                "sentiment": "negative",
+                "private": False,
+            },
+        )
+        assert r_add.status_code == 200
+        created = r_add.json()["tag"]
+        assert created["id"] == "hookah"
+
+        # Toggle privacy on custom tag
+        r_upd = client.put(f"/api/journal/tags/{created['id']}", json={"private": True})
+        assert r_upd.status_code == 200
+        assert r_upd.json()["tag"]["private"] is True
+
+        # Permanently delete both custom tag and built-in tag ('treadmill')
+        r_del1 = client.delete(f"/api/journal/tags/{created['id']}")
+        assert r_del1.status_code == 200
+        r_del2 = client.delete("/api/journal/tags/treadmill")
+        assert r_del2.status_code == 200
+
+        # Verify neither reappears on subsequent GET
+        r1 = client.get("/api/journal")
+        ids_after = {t["id"] for t in r1.json()["tags"]}
+        assert created["id"] not in ids_after
+        assert "treadmill" not in ids_after
+
+
+def test_journal_entries_and_ai_privacy_filtering(tmp_path):
+    cfg = get_settings()
+    tags_file = tmp_path / "journal_tags.json"
+    entries_file = tmp_path / "journal.json"
+
+    with (
+        patch.object(cfg, "journal_tags_path", tags_file),
+        patch.object(cfg, "journal_entries_path", entries_file),
+        TestClient(app) as client,
+    ):
+        # Day shared with AI: contains public tags + private 'sex' tag
+        r1 = client.put(
+            "/api/journal/entries/2026-12-13",
+            json={
+                "tags": ["illness", "sex", "sauna"],
+                "note": "Fever gone today, took a light sauna",
+                "share_with_ai": True,
+            },
+        )
+        assert r1.status_code == 200
+        assert entries_file.exists()
+        assert stat.S_IMODE(os.stat(entries_file).st_mode) == 0o600
+
+        # Day hidden from AI completely
+        r2 = client.put(
+            "/api/journal/entries/2026-12-12",
+            json={
+                "tags": ["alcohol", "late_bedtime"],
+                "note": "Secret private party",
+                "share_with_ai": False,
+            },
+        )
+        assert r2.status_code == 200
+
+        # Frequent tags includes all logged existing tags
+        r_state = client.get("/api/journal")
+        assert set(r_state.json()["frequent_tag_ids"]) >= {"illness", "sex", "sauna", "alcohol", "late_bedtime"}
+
+        # AI-safe extraction must NEVER include 'Sex' or day 2026-12-12
+        block = format_ai_journal_block(end_day=date(2026, 12, 13), days=14)
+        assert "2026-12-13" in block
+        assert "Illness" in block
+        assert "Sauna" in block
+        assert "Sex" not in block
+        assert "2026-12-12" not in block
+        assert "Secret private party" not in block
+
+        tool_res = get_journal_entries(days=30)
+        assert tool_res["count"] == 1
+        assert tool_res["entries"][0]["day"] == "2026-12-13"
+        assert tool_res["entries"][0]["tags"] == ["Illness", "Sauna"]
+
+        # Compact snapshot also includes Journal(14d) safely (mocking summary DB so test is isolated)
+        with patch("app.ai.tools.get_summary", return_value={"has_data": True, "as_of": "2026-12-13"}):
+            snap = build_compact_snapshot()
+        assert "Journal(14d):" in snap
+        assert "Sex" not in snap
+        assert "Secret private party" not in snap
+
+        # Invalid date returns 400
+        r_bad = client.put(
+            "/api/journal/entries/2026-99-99",
+            json={"tags": ["sauna"], "note": "", "share_with_ai": True},
+        )
+        assert r_bad.status_code == 400
+
+
+def test_journal_plain_and_encrypted_export_import(tmp_path):
+    cfg = get_settings()
+    tags_file = tmp_path / "journal_tags.json"
+    entries_file = tmp_path / "journal.json"
+
+    with (
+        patch.object(cfg, "journal_tags_path", tags_file),
+        patch.object(cfg, "journal_entries_path", entries_file),
+        TestClient(app) as client,
+    ):
+        client.post(
+            "/api/journal/tags",
+            json={"label_en": "Ice bath", "label_ru": "Ледяная купель", "category": "recovery", "sentiment": "positive"},
+        )
+        client.put(
+            "/api/journal/entries/2026-12-10",
+            json={"tags": ["sauna", "ice_bath"], "note": "Great contrast session", "share_with_ai": True},
+        )
+
+        # Plain export
+        r_plain = client.post("/api/journal/export", json={})
+        assert r_plain.status_code == 200
+        assert r_plain.json()["encrypted"] is False
+        plain_payload = r_plain.json()["payload"]
+        assert "2026-12-10" in plain_payload["entries"]
+
+        # Encrypted export (.hmjournal)
+        r_enc = client.post("/api/journal/export", json={"password": "my-secret-pass"})
+        assert r_enc.status_code == 200
+        assert r_enc.json()["encrypted"] is True
+        assert r_enc.json()["filename"].endswith(".hmjournal")
+        enc_payload = r_enc.json()["payload"]
+        assert enc_payload["format"] == "hmjournal"
+        assert "Great contrast session" not in str(enc_payload)
+
+        # Wipe local files to simulate moving to a new machine
+        tags_file.unlink()
+        entries_file.unlink()
+
+        # Wrong password rejected
+        r_wrong = client.post(
+            "/api/journal/import",
+            json={"payload": enc_payload, "password": "wrong-password", "mode": "replace"},
+        )
+        assert r_wrong.status_code == 400
+
+        # Correct password restores tags and entries
+        r_ok = client.post(
+            "/api/journal/import",
+            json={"payload": enc_payload, "password": "my-secret-pass", "mode": "replace"},
+        )
+        assert r_ok.status_code == 200
+        restored = r_ok.json()["state"]
+        assert restored["entries"]["2026-12-10"]["note"] == "Great contrast session"
+        assert any(t["id"] == "ice_bath" for t in restored["tags"])

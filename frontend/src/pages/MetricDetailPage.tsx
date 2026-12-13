@@ -1,0 +1,516 @@
+import { useEffect, useState } from 'react'
+import { ChevronLeft, ChevronRight, Info, Sparkles } from 'lucide-react'
+import { api, type MetricSeriesResponse, type TimeRange } from '../api/client'
+import { MetricChart } from '../components/MetricChart'
+import { useI18n } from '../i18n/context'
+import type { Lang } from '../i18n/translations'
+import { formatDate, formatDateRange, formatDurationHM, formatDurationHMS, formatUnit } from '../utils/format'
+
+interface MetricDetailPageProps {
+  shortKey: string
+  range: TimeRange
+  onChangeRange: (r: TimeRange) => void
+  onAskAi: (prompt: string) => void
+}
+
+const STEP_DAYS: Record<TimeRange, number> = {
+  '1D': 1,
+  '1W': 7,
+  '1M': 30,
+  '3M': 90,
+  '6M': 180,
+  '1Y': 365,
+  ALL: 0,
+}
+
+const RANGE_DATE_WIDTH: Record<TimeRange, string> = {
+  '1D': 'w-24',
+  '1W': 'w-32',
+  '1M': 'w-36',
+  '3M': 'w-36',
+  '6M': 'w-36',
+  '1Y': 'w-52',
+  ALL: 'w-52',
+}
+
+function shiftDate(iso: string, deltaDays: number): string {
+  const d = new Date(`${iso}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + deltaDays)
+  return d.toISOString().slice(0, 10)
+}
+
+function formatStat(val: number | null, unit: string, shortKey: string, lang: Lang): string {
+  if (val === null || val === undefined) return '—'
+  if (shortKey === 'sleep') {
+    return formatDurationHM(val, lang)
+  }
+  if (shortKey === 'marathon-prediction') {
+    return formatDurationHMS(val)
+  }
+  if (shortKey === 'steps') {
+    return Math.round(val).toLocaleString()
+  }
+  const formatted = Number.isInteger(val) ? val.toString() : val.toFixed(2).replace(/\.00$/, '')
+  const unitLabel = unit && unit !== 'status' ? formatUnit(unit, lang) : ''
+  return `${formatted}${unitLabel ? ` ${unitLabel}` : ''}`
+}
+
+export function MetricDetailPage({
+  shortKey,
+  range,
+  onChangeRange,
+  onAskAi,
+}: MetricDetailPageProps) {
+  const { lang, t } = useI18n()
+  const [data, setData] = useState<MetricSeriesResponse | null>(null)
+  const [endDate, setEndDate] = useState<string | undefined>(undefined)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setEndDate(undefined)
+  }, [shortKey])
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    setError(null)
+    api
+      .getMetricSeries(shortKey, range, lang, endDate)
+      .then((res) => {
+        if (!cancelled) setData(res)
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : t('errorLoadingMetric'))
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [shortKey, range, lang, endDate])
+
+  if (loading && !data) {
+    return (
+      <div className="flex h-full items-center justify-center text-sm text-slate-400">
+        {t('loadingMetric')}
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="p-6 text-sm text-rose-400">
+        {t('errorLoadingMetric')}: {error}
+      </div>
+    )
+  }
+
+  if (!data) return null
+
+  const { metric, stats, start_date, end_date, max_end_date } = data
+  const step = STEP_DAYS[range]
+  const isAll = range === 'ALL'
+  const latestBound = max_end_date ?? end_date
+  const canGoPrev = !isAll
+  const canGoNext = !isAll && end_date < latestBound
+  const ranges: { key: TimeRange; label: string }[] = [
+    { key: '1D', label: t('range1D') },
+    { key: '1W', label: t('range1W') },
+    { key: '1M', label: t('range1M') },
+    { key: '3M', label: t('range3M') },
+    { key: '6M', label: t('range6M') },
+    { key: '1Y', label: t('range1Y') },
+    { key: 'ALL', label: t('rangeAll') },
+  ]
+  const mUnit = lang === 'ru' ? 'м' : 'm'
+
+  return (
+    <div className="@container/page space-y-5 p-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <span className="text-2xl font-bold tabular-nums text-sky-300">
+            {data.chart_type === 'blood_pressure' &&
+            data.summary?.latest_sys != null &&
+            data.summary?.latest_dia != null
+              ? `${Math.round(Number(data.summary.latest_sys))} / ${Math.round(Number(data.summary.latest_dia))} ${formatUnit(metric.unit, lang)}`
+              : formatStat(stats.latest, metric.unit, metric.short_key, lang)}
+          </span>
+          {stats.baseline !== null && (
+            <span className="rounded-md bg-slate-800/80 px-2 py-0.5 text-slate-300">
+              {t('baselineLabel')}: {formatStat(stats.baseline, metric.unit, metric.short_key, lang)}
+            </span>
+          )}
+          {stats.delta_pct !== null && (
+            <span
+              className={`rounded-md px-2 py-0.5 font-medium ${
+                stats.delta_pct >= 0
+                  ? 'bg-emerald-500/15 text-emerald-300'
+                  : 'bg-rose-500/15 text-rose-300'
+              }`}
+            >
+              {stats.delta_pct >= 0 ? '+' : ''}
+              {stats.delta_pct}% {t('vsPrior')} {range}
+            </span>
+          )}
+        </div>
+
+        <button
+          onClick={() =>
+            onAskAi(
+              lang === 'ru'
+                ? `Проанализируй показатель «${metric.display_name}» за период ${range} (${start_date} – ${end_date}) и объясни, как это влияет на моё восстановление и тренировки.`
+                : `Analyze my ${metric.display_name} over the ${range} window (${start_date} to ${end_date}) and explain how it affects my readiness and training.`,
+            )
+          }
+          className="flex items-center gap-1.5 rounded-xl border border-violet-500/40 bg-violet-500/15 px-3.5 py-2 text-xs font-medium text-violet-200 transition hover:bg-violet-500/25"
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          <span>{t('askAiAboutMetric')}</span>
+        </button>
+      </div>
+
+      {/* Quick Timeframe Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/90 bg-[#111520] px-4 py-2.5">
+        <div className="flex items-center gap-1 rounded-xl bg-slate-900/90 p-1">
+          {ranges.map((r) => (
+            <button
+              key={r.key}
+              onClick={() => {
+                if (r.key === 'ALL') setEndDate(undefined)
+                onChangeRange(r.key)
+              }}
+              className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
+                range === r.key
+                  ? 'bg-rose-600 text-white shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-1.5 text-xs">
+          {!isAll && endDate !== undefined && canGoNext && (
+            <button
+              onClick={() => setEndDate(undefined)}
+              className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
+            >
+              {t('latestBtn')}
+            </button>
+          )}
+          <button
+            onClick={() => setEndDate(shiftDate(end_date, -step))}
+            disabled={!canGoPrev}
+            className="rounded-lg border border-slate-800 bg-slate-900/70 p-1.5 text-slate-300 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-slate-900/70"
+            title={t('prevPeriod')}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <span
+            className={`${RANGE_DATE_WIDTH[range]} whitespace-nowrap text-center font-medium tabular-nums text-slate-200`}
+          >
+            {formatDateRange(start_date, end_date, lang)}
+          </span>
+          <button
+            onClick={() => {
+              if (!canGoNext) return
+              const nextEnd = shiftDate(end_date, step)
+              setEndDate(nextEnd >= latestBound ? undefined : nextEnd)
+            }}
+            disabled={!canGoNext}
+            className="rounded-lg border border-slate-800 bg-slate-900/70 p-1.5 text-slate-300 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-slate-900/70"
+            title={t('nextPeriod')}
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Main Chart Card or Workouts Table */}
+      <div
+        className={`rounded-2xl border border-slate-800/90 bg-[#111520] ${
+          data.chart_type === 'workouts_table' ? 'p-4' : 'px-2.5 py-4'
+        }`}
+      >
+        {data.chart_type === 'workouts_table' ? (
+          <div className="overflow-x-auto">
+            {data.series.length === 0 ? (
+              <div className="py-12 text-center text-xs text-slate-400">
+                {t('noWorkoutsTimeframe')} ({formatDateRange(start_date, end_date, lang)}).
+              </div>
+            ) : (
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-800 text-[11px] text-slate-400">
+                  <tr>
+                    <th className="py-2 pr-3">{t('colDate')}</th>
+                    <th className="py-2 pr-3">{t('colActivity')}</th>
+                    <th className="py-2 pr-3">{t('colDuration')}</th>
+                    <th className="py-2 pr-3">{t('colDistance')}</th>
+                    <th className="py-2 pr-3">{t('colAvgHr')}</th>
+                    <th className="py-2 pr-3">{t('colTrimp')}</th>
+                    <th className="py-2 pr-3">{t('colEf')}</th>
+                    <th className="py-2 pr-3">{t('colDrift')} %</th>
+                    <th className="py-2 pr-3">{t('colHrr1')}</th>
+                    <th className="py-2">{t('colEffortSrpe')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/60 text-slate-200">
+                  {[...data.series].reverse().map((w) => (
+                    <tr key={w.id} className="hover:bg-slate-800/30">
+                      <td className="py-2 pr-3 tabular-nums text-slate-400">{formatDate(String(w.t), lang)}</td>
+                      <td className="py-2 pr-3 font-medium text-white">{w.display_type}</td>
+                      <td className="py-2 pr-3 tabular-nums">
+                        {w.duration_min ? `${Number(w.duration_min).toFixed(0)}${mUnit}` : '—'}
+                      </td>
+                      <td className="py-2 pr-3 tabular-nums">
+                        {w.distance_km ? `${Number(w.distance_km).toFixed(2)} ${formatUnit('km', lang)}` : '—'}
+                      </td>
+                      <td className="py-2 pr-3 tabular-nums">
+                        {w.hr_avg ? `${Number(w.hr_avg).toFixed(0)} ${formatUnit('bpm', lang)}` : '—'}
+                      </td>
+                      <td className="py-2 pr-3 font-semibold tabular-nums text-orange-300">{w.trimp ?? '—'}</td>
+                      <td className="py-2 pr-3 tabular-nums">{w.value ?? '—'}</td>
+                      <td className="py-2 pr-3 tabular-nums">
+                        {w.decoupling_pct !== null && w.decoupling_pct !== undefined
+                          ? `${w.decoupling_pct}%`
+                          : '—'}
+                      </td>
+                      <td className="py-2 pr-3 tabular-nums">
+                        {w.hrr1_bpm ? `${w.hrr1_bpm} ${formatUnit('bpm', lang)}` : '—'}
+                      </td>
+                      <td className="py-2 tabular-nums">{w.effort ? `${w.effort} (${w.srpe ?? '—'})` : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        ) : (
+          <MetricChart data={data} />
+        )}
+      </div>
+
+      {/* Period Statistics Strip */}
+      {data.chart_type === 'sleep_hypnogram' || data.chart_type === 'sleep_stages' ? (
+        (() => {
+          const isHyp = data.chart_type === 'sleep_hypnogram'
+          const sumObj = (data.summary ?? {}) as Record<string, any>
+          const sumStage = (stage: string) =>
+            data.series
+              .filter((s) => s.stage === stage)
+              .reduce((acc, s) => acc + Number(s.duration_min || 0), 0)
+          const avgField = (key: string): number | null => {
+            const vals = data.series
+              .map((r) => r[key])
+              .filter((v): v is number => v !== null && v !== undefined && !Number.isNaN(Number(v)))
+              .map(Number)
+            if (vals.length === 0) return null
+            return vals.reduce((a, b) => a + b, 0) / vals.length
+          }
+
+          const totalMin: number | null = isHyp
+            ? (sumObj.sleep_total_min ?? (data.series.length > 0 ? sumStage('Deep') + sumStage('Core') + sumStage('REM') + sumStage('Sleep') : null))
+            : (avgField('value') ?? stats.avg)
+          const deepMin: number | null = isHyp ? (sumObj.sleep_deep_min ?? (data.series.length > 0 ? sumStage('Deep') : null)) : avgField('deep')
+          const coreMin: number | null = isHyp ? (sumObj.sleep_core_min ?? (data.series.length > 0 ? sumStage('Core') : null)) : avgField('core')
+          const remMin: number | null = isHyp ? (sumObj.sleep_rem_min ?? (data.series.length > 0 ? sumStage('REM') : null)) : avgField('rem')
+          const awakeMin: number | null = isHyp ? (sumObj.sleep_awake_min ?? (data.series.length > 0 ? sumStage('Awake') : null)) : avgField('awake')
+
+          const pct = (part: number | null, denom: number | null = totalMin) =>
+            part !== null && denom !== null && denom > 0
+              ? `${Math.round((part / denom) * 100)}%`
+              : null
+
+          const sessionTotal =
+            totalMin !== null && awakeMin !== null ? totalMin + awakeMin : totalMin
+
+          const sleepCards: {
+            label: string
+            val: string
+            inlinePct?: string | null
+            sub?: string | null
+            dot: string | null
+          }[] = [
+            {
+              label: isHyp ? t('totalAsleep') : t('avgTotalAsleep'),
+              val: formatDurationHM(totalMin, lang),
+              sub:
+                !isHyp && stats.min !== null && stats.max !== null
+                  ? `${formatDurationHM(stats.min, lang)} – ${formatDurationHM(stats.max, lang)}`
+                  : null,
+              dot: null,
+            },
+            {
+              label: isHyp ? t('deepSleep') : t('avgDeepSleep'),
+              val: formatDurationHM(deepMin, lang),
+              inlinePct: pct(deepMin),
+              dot: 'bg-indigo-500',
+            },
+            {
+              label: isHyp ? t('coreSleep') : t('avgCoreSleep'),
+              val: formatDurationHM(coreMin, lang),
+              inlinePct: pct(coreMin),
+              dot: 'bg-blue-500',
+            },
+            {
+              label: isHyp ? t('remSleep') : t('avgRemSleep'),
+              val: formatDurationHM(remMin, lang),
+              inlinePct: pct(remMin),
+              dot: 'bg-sky-400',
+            },
+            {
+              label: isHyp ? t('awakeTime') : t('avgAwakeTime'),
+              val: formatDurationHM(awakeMin, lang),
+              inlinePct: pct(awakeMin, sessionTotal),
+              dot: 'bg-rose-400',
+            },
+          ]
+
+          if (isHyp) {
+            sleepCards.push({
+              label: t('segments'),
+              val: stats.count.toLocaleString(),
+              dot: null,
+            })
+          }
+
+          return (
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(135px,1fr))] gap-3">
+              {sleepCards.map((c) => (
+                <div key={c.label} className="min-w-0 overflow-hidden rounded-xl border border-slate-800/90 bg-[#111520] p-3.5">
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                    {c.dot && <span className={`h-2 w-2 shrink-0 rounded-full ${c.dot}`} />}
+                    <span className="truncate">{c.label}</span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2">
+                    <span className="text-base font-semibold tabular-nums text-white">
+                      {c.val}
+                      {c.inlinePct && (
+                        <span className="ml-1.5 text-xs font-normal text-slate-400">
+                          ({c.inlinePct})
+                        </span>
+                      )}
+                    </span>
+                    {c.sub && <span className="text-[11px] tabular-nums text-slate-400">{c.sub}</span>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        })()
+      ) : data.chart_type === 'blood_pressure' ? (
+        (() => {
+          const bpSum = (data.summary ?? {}) as Record<string, any>
+          const unitLabel = formatUnit(metric.unit, lang)
+          const fmtVal = (v: unknown) =>
+            v !== null && v !== undefined && !Number.isNaN(Number(v))
+              ? `${Math.round(Number(v))} ${unitLabel}`
+              : '—'
+          const fmtRange = (mn: unknown, mx: unknown) =>
+            mn != null && mx != null
+              ? `${Math.round(Number(mn))}–${Math.round(Number(mx))} ${unitLabel}`
+              : null
+
+          const bpCards: { label: string; val: string; sub?: string | null; dot?: string | null }[] = [
+            {
+              label: t('bpSystolic'),
+              val: fmtVal(bpSum.avg_sys),
+              sub: fmtRange(bpSum.min_sys, bpSum.max_sys),
+              dot: 'bg-slate-200',
+            },
+            {
+              label: t('bpDiastolic'),
+              val: fmtVal(bpSum.avg_dia),
+              sub: fmtRange(bpSum.min_dia, bpSum.max_dia),
+              dot: 'bg-rose-400',
+            },
+            {
+              label: t('bpPulsePressure'),
+              val: fmtVal(bpSum.pulse_pressure_avg),
+              sub: `${t('bpSystolic').slice(0, 3)} − ${t('bpDiastolic').slice(0, 3)}`,
+              dot: null,
+            },
+            {
+              label: t('bpReadings'),
+              val: Number(bpSum.readings_count ?? stats.count ?? 0).toLocaleString(),
+              dot: null,
+            },
+          ]
+
+          return (
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(135px,1fr))] gap-3">
+              {bpCards.map((c) => (
+                <div key={c.label} className="min-w-0 overflow-hidden rounded-xl border border-slate-800/90 bg-[#111520] p-3.5">
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                    {c.dot && <span className={`h-2 w-2 shrink-0 rounded-full ${c.dot}`} />}
+                    <span className="truncate">{c.label}</span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2">
+                    <span className="text-base font-semibold tabular-nums text-white">{c.val}</span>
+                    {c.sub && <span className="text-[11px] tabular-nums text-slate-400">{c.sub}</span>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        })()
+      ) : (
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(135px,1fr))] gap-3">
+          <div className="min-w-0 overflow-hidden rounded-xl border border-slate-800/90 bg-[#111520] p-3.5">
+            <div className="text-[11px] text-slate-400">{t('periodAverage')}</div>
+            <div className="mt-1 text-base font-semibold tabular-nums text-white">
+              {formatStat(stats.avg, metric.unit, metric.short_key, lang)}
+            </div>
+          </div>
+          <div className="min-w-0 overflow-hidden rounded-xl border border-slate-800/90 bg-[#111520] p-3.5">
+            <div className="text-[11px] text-slate-400">{t('minimum')}</div>
+            <div className="mt-1 text-base font-semibold tabular-nums text-white">
+              {formatStat(stats.min, metric.unit, metric.short_key, lang)}
+            </div>
+          </div>
+          <div className="min-w-0 overflow-hidden rounded-xl border border-slate-800/90 bg-[#111520] p-3.5">
+            <div className="text-[11px] text-slate-400">{t('maximum')}</div>
+            <div className="mt-1 text-base font-semibold tabular-nums text-white">
+              {formatStat(stats.max, metric.unit, metric.short_key, lang)}
+            </div>
+          </div>
+          {stats.total !== null && (
+            <div className="min-w-0 overflow-hidden rounded-xl border border-slate-800/90 bg-[#111520] p-3.5">
+              <div className="text-[11px] text-slate-400">{t('periodTotal')}</div>
+              <div className="mt-1 text-base font-semibold tabular-nums text-white">
+                {formatStat(stats.total, metric.unit, metric.short_key, lang)}
+              </div>
+            </div>
+          )}
+          <div className="min-w-0 overflow-hidden rounded-xl border border-slate-800/90 bg-[#111520] p-3.5">
+            <div className="text-[11px] text-slate-400">{t('dataPoints')}</div>
+            <div className="mt-1 text-base font-semibold tabular-nums text-white">
+              {stats.count.toLocaleString()}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Description & Methodology Card */}
+      <div className="rounded-2xl border border-slate-800/90 bg-[#111520] p-5">
+        <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
+          <Info className="h-4 w-4 text-sky-400" />
+          <span>
+            {t('aboutPrefix')} {metric.display_name}
+          </span>
+        </div>
+        <p className="text-sm leading-relaxed text-slate-300">{metric.description}</p>
+        {metric.methodology && (
+          <div className="mt-3 rounded-xl border border-slate-800 bg-slate-900/60 p-3 text-xs leading-relaxed text-slate-400">
+            <span className="font-semibold text-slate-200">{t('methodologyThresholds')} </span>
+            {metric.methodology}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
