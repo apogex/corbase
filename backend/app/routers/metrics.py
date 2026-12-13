@@ -414,7 +414,11 @@ def get_metric_series(
 
             if code == "derived:recovery_score":
                 baseline_val = 50.0
-                thresholds = {"go_min": 45, "caution_min": 35, "baseline": 50}
+                athlete_cfg = load_config(str(get_settings().athlete_config_path))
+                gate_cfg = athlete_cfg.get("readiness_gate") or {}
+                go_min = float(gate_cfg.get("go_recovery_min", 45))
+                caution_min = float(gate_cfg.get("caution_recovery_min", 35))
+                thresholds = {"go_min": go_min, "caution_min": caution_min, "baseline": 50}
                 for r in rows:
                     if r["recovery_score"] is not None:
                         v = round(float(r["recovery_score"]), 1)

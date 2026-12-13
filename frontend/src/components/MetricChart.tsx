@@ -755,6 +755,9 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
     const hasBaseline = series.some((d) => d.baseline !== undefined && d.baseline !== null)
     const hasSecondLine = shortKey === 'marathon-prediction' && series.some((d) => d.vdot_min != null)
     const isVitals = shortKey === 'vitals-overview'
+    const isRecovery = shortKey === 'recovery-score'
+    const recoveryGoMin = Number(thresholds?.go_min ?? 45)
+    const recoveryCautionMin = Number(thresholds?.caution_min ?? 35)
 
     const fmtSignedDeg = (v: number): string => {
       const sign = v > 0 ? '+' : ''
@@ -824,6 +827,63 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
               position: 'insideEndTop',
               distance: 4,
               formatter: `+${spikeLvl.toFixed(2)}°C (${t('vitalsSpike')})`,
+              color: '#f87171',
+              fontSize: 10.5,
+            },
+          },
+        ],
+      }
+    } else if (isRecovery) {
+      primarySeriesObj.markArea = {
+        silent: true,
+        data: [
+          [
+            { yAxis: recoveryGoMin, itemStyle: { color: 'rgba(16, 185, 129, 0.06)' } },
+            { yAxis: 100 },
+          ],
+          [
+            {
+              yAxis: recoveryCautionMin,
+              itemStyle: { color: 'rgba(245, 158, 11, 0.09)' },
+              label: {
+                show: true,
+                position: 'insideLeft',
+                distance: 8,
+                formatter: 'CAUTION',
+                color: 'rgba(251, 191, 36, 0.85)',
+                fontSize: 10,
+              },
+            },
+            { yAxis: recoveryGoMin },
+          ],
+          [
+            { yAxis: 0, itemStyle: { color: 'rgba(239, 68, 68, 0.08)' } },
+            { yAxis: recoveryCautionMin },
+          ],
+        ],
+      }
+      primarySeriesObj.markLine = {
+        silent: true,
+        symbol: 'none',
+        data: [
+          {
+            yAxis: recoveryGoMin,
+            lineStyle: { color: '#10b981', type: 'dashed' },
+            label: {
+              position: 'insideEndTop',
+              distance: 4,
+              formatter: `≥${recoveryGoMin}% (GO)`,
+              color: '#34d399',
+              fontSize: 10.5,
+            },
+          },
+          {
+            yAxis: recoveryCautionMin,
+            lineStyle: { color: '#ef4444', type: 'dashed' },
+            label: {
+              position: 'insideEndBottom',
+              distance: 4,
+              formatter: `<${recoveryCautionMin}% (NO-GO)`,
               color: '#f87171',
               fontSize: 10.5,
             },
@@ -901,7 +961,9 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
           ? (v: unknown) => (typeof v === 'number' ? formatDurationHMS(v) : '—')
           : isVitals
             ? (v: unknown) => (typeof v === 'number' ? fmtSignedDeg(v) : '—')
-            : undefined,
+            : isRecovery
+              ? (v: unknown) => (typeof v === 'number' ? `${v.toFixed(1)}%` : '—')
+              : undefined,
       },
       legend:
         hasBaseline || hasSecondLine
@@ -931,10 +993,16 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
         scale: true,
         min: isVitals
           ? (v: { min: number }) => Math.min(-0.4, Number((v.min - 0.08).toFixed(2)))
-          : undefined,
+          : isRecovery
+            ? (v: { min: number }) =>
+                Math.max(0, Math.min(recoveryCautionMin - 10, Math.floor((v.min - 5) / 5) * 5))
+            : undefined,
         max: isVitals
           ? (v: { max: number }) => Math.max(0.6, Number((v.max + 0.08).toFixed(2)))
-          : undefined,
+          : isRecovery
+            ? (v: { max: number }) =>
+                Math.min(100, Math.max(Math.max(recoveryGoMin, 50) + 15, Math.ceil((v.max + 5) / 5) * 5))
+            : undefined,
         axisLabel: {
           color: '#94a3b8',
           fontSize: 11,
@@ -942,7 +1010,9 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
             ? (v: number) => formatDurationHMS(v)
             : isVitals
               ? (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}°C`
-              : undefined,
+              : isRecovery
+                ? (v: number) => `${Math.round(v)}%`
+                : undefined,
         },
         splitLine: { lineStyle: { color: 'rgba(148,163,184,0.1)' } },
       },
