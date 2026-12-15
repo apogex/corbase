@@ -305,7 +305,6 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
                 <span>{t('downloadsSyncTitle')}</span>
               </div>
               <div className="flex items-center gap-2">
-                {bgActive && <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-400" />}
                 <span
                   className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
                     downloadsActive
@@ -439,25 +438,33 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
                 {folderMsg.text}
               </div>
             )}
-            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <span>
-                  {t('lastScanLabel')}{' '}
-                  <span className="text-slate-300">{formatTimestamp(status?.watcher_last_scan_at)}</span>
-                </span>
-                {status && status.icloud_stubs.length > 0 && (
-                  <span className="text-amber-300">
-                    {t('icloudPendingStubs')} {status.icloud_stubs.length}
+            {status && status.icloud_stubs.length > 0 && (
+              <div className="mt-2 text-[11px] text-amber-300">
+                {t('icloudPendingStubs')} {status.icloud_stubs.length}
+              </div>
+            )}
+          </div>
+
+          {/* Shared Auto-Sync Scan Controls (~/Downloads + iCloud Drive) */}
+          <div className="rounded-xl border border-slate-800 bg-slate-900/40 px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                  {bgActive && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-sky-400" />}
+                  <span>
+                    {t('lastScanLabel')}{' '}
+                    <span className="text-slate-200">{formatTimestamp(status?.watcher_last_scan_at)}</span>
                   </span>
-                )}
+                </div>
+                <div className="mt-0.5 text-[10.5px] text-slate-500">{t('autoSyncSourcesHint')}</div>
               </div>
               <button
                 type="button"
                 disabled={scanning || busy}
                 onClick={() => void handleScanNow()}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-white disabled:opacity-50"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-[11px] font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-white disabled:opacity-50"
               >
-                <RefreshCw className={`h-3 w-3 text-emerald-400 ${scanning ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`h-3.5 w-3.5 text-emerald-400 ${scanning ? 'animate-spin' : ''}`} />
                 <span>{scanning ? t('checkingNowBtn') : t('checkNowBtn')}</span>
               </button>
             </div>

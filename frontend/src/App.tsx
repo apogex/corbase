@@ -184,17 +184,22 @@ export default function App() {
     return () => window.clearInterval(timer)
   }, [refreshSilently])
 
-  // Keyboard shortcut Cmd+K / Ctrl+K toggles Gemini AI drawer
+  // Keyboard shortcuts: Cmd/Ctrl+K toggles Gemini AI drawer, Cmd/Ctrl+B toggles sidebar
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
+      const key = e.key.toLowerCase()
+      if (e.code === 'KeyK' || key === 'k') {
         e.preventDefault()
         setAiOpen((prev) => !prev)
+      } else if (e.code === 'KeyB' || key === 'b') {
+        e.preventDefault()
+        toggleSidebarCollapsed()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [toggleSidebarCollapsed])
 
   // Drag-resize left sidebar and persist width
   useEffect(() => {
