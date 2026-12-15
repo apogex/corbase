@@ -10,13 +10,16 @@ from pydantic import BaseModel, Field
 
 from app.journal.crypto import decrypt_journal_bundle, encrypt_journal_bundle
 from app.journal.store import (
+    add_category,
     add_tag,
+    delete_category,
     delete_entry,
     delete_tag,
     export_journal_bundle,
     get_journal_state,
     import_journal_bundle,
     reset_default_tags,
+    update_category,
     update_tag,
     upsert_entry,
 )
@@ -44,6 +47,16 @@ class UpdateTagRequest(BaseModel):
     category: Optional[str] = None
     sentiment: Optional[str] = None
     private: Optional[bool] = None
+
+
+class CreateCategoryRequest(BaseModel):
+    name_en: str = ""
+    name_ru: str = ""
+
+
+class UpdateCategoryRequest(BaseModel):
+    name_en: Optional[str] = None
+    name_ru: Optional[str] = None
 
 
 class ExportJournalRequest(BaseModel):
@@ -121,8 +134,48 @@ def remove_journal_tag(
 
 @router.post("/tags/reset")
 def restore_default_journal_tags(replace: bool = Query(default=False)) -> dict[str, Any]:
-    tags = reset_default_tags(replace=replace)
-    return {"tags": tags}
+    categories, tags = reset_default_tags(replace=replace)
+    return {"categories": categories, "tags": tags}
+
+
+@router.post("/categories")
+def create_journal_category(body: CreateCategoryRequest) -> dict[str, Any]:
+    try:
+        cat, cats = add_category(name_en=body.name_en, name_ru=body.name_ru)
+        return {"category": cat, "categories": cats}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.put("/categories/{cat_id}")
+def edit_journal_category(cat_id: str, body: UpdateCategoryRequest) -> dict[str, Any]:
+    try:
+        cat, cats = update_category(cat_id, name_en=body.name_en, name_ru=body.name_ru)
+        return {"category": cat, "categories": cats}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.delete("/categories/{cat_id}")
+def remove_journal_category(
+    cat_id: str,
+    target_category_id: Optional[str] = Query(default=None),
+    new_name_en: Optional[str] = Query(default=None),
+    new_name_ru: Optional[str] = Query(default=None),
+) -> dict[str, Any]:
+    try:
+        return delete_category(
+            cat_id,
+            target_category_id=target_category_id,
+            new_name_en=new_name_en,
+            new_name_ru=new_name_ru,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/export")

@@ -1,16 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Activity,
   ArchiveRestore,
   CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
+  Compass,
   Download,
   EyeOff,
+  Flame,
+  Folder,
+  FolderPlus,
+  GripVertical,
+  Heart,
+  Inbox,
   Loader2,
   Lock,
   LockOpen,
+  Moon,
   Pencil,
+  Pill,
   Plus,
   RotateCcw,
   Search,
@@ -18,6 +28,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Utensils,
   X,
 } from 'lucide-react'
 import {
@@ -106,12 +117,41 @@ function buildMonthGrid(year: number, month: number): CalendarCell[] {
   return cells
 }
 
+const UNCATEGORIZED_ID = 'uncategorized'
+
 function tagLabel(tag: JournalTag, lang: Lang): string {
   return lang === 'ru' ? tag.label_ru : tag.label_en
 }
 
 function categoryLabel(cat: JournalCategory, lang: Lang): string {
   return lang === 'ru' ? cat.name_ru : cat.name_en
+}
+
+function getCategoryMeta(catId: string): {
+  icon: typeof Folder
+  iconCls: string
+  accentBorderCls: string
+} {
+  switch (catId) {
+    case 'sleep':
+      return { icon: Moon, iconCls: 'text-indigo-400', accentBorderCls: 'border-l-indigo-500/75' }
+    case 'nutrition':
+      return { icon: Utensils, iconCls: 'text-lime-400', accentBorderCls: 'border-l-lime-500/75' }
+    case 'recovery':
+      return { icon: Heart, iconCls: 'text-emerald-400', accentBorderCls: 'border-l-emerald-500/75' }
+    case 'health':
+      return { icon: Activity, iconCls: 'text-rose-400', accentBorderCls: 'border-l-rose-500/75' }
+    case 'supplements':
+      return { icon: Pill, iconCls: 'text-sky-400', accentBorderCls: 'border-l-sky-500/75' }
+    case 'lifestyle':
+      return { icon: Compass, iconCls: 'text-violet-400', accentBorderCls: 'border-l-violet-500/75' }
+    case 'training':
+      return { icon: Flame, iconCls: 'text-orange-400', accentBorderCls: 'border-l-orange-500/75' }
+    case UNCATEGORIZED_ID:
+      return { icon: Inbox, iconCls: 'text-slate-400', accentBorderCls: 'border-l-slate-500/60' }
+    default:
+      return { icon: Folder, iconCls: 'text-cyan-400', accentBorderCls: 'border-l-cyan-500/75' }
+  }
 }
 
 function sentimentDotClass(sentiment: JournalSentiment): string {
@@ -171,6 +211,25 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
   const [editSentiment, setEditSentiment] = useState<JournalSentiment>('neutral')
   const [editPrivate, setEditPrivate] = useState(false)
   const [savingTagEdit, setSavingTagEdit] = useState(false)
+
+  // Category management & drag-and-drop
+  const [showNewCategory, setShowNewCategory] = useState(false)
+  const [newCatNameEn, setNewCatNameEn] = useState('')
+  const [newCatNameRu, setNewCatNameRu] = useState('')
+  const [creatingCategory, setCreatingCategory] = useState(false)
+
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null)
+  const [editCatNameEn, setEditCatNameEn] = useState('')
+  const [editCatNameRu, setEditCatNameRu] = useState('')
+  const [savingCatEdit, setSavingCatEdit] = useState(false)
+
+  const [deletingCategory, setDeletingCategory] = useState<{
+    category: JournalCategory
+    tagCount: number
+  } | null>(null)
+
+  const [draggingTagId, setDraggingTagId] = useState<string | null>(null)
+  const [dragOverCatId, setDragOverCatId] = useState<string | null>(null)
 
   // Backup/Restore modal
   const [backupOpen, setBackupOpen] = useState(false)
@@ -483,11 +542,140 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
   const handleRestoreDefaultTags = useCallback(async () => {
     try {
       const res = await api.resetJournalTags(false)
-      setState((prev) => (prev ? { ...prev, tags: res.tags } : prev))
+      setState((prev) =>
+        prev
+          ? {
+              ...prev,
+              categories: res.categories ?? prev.categories,
+              tags: res.tags,
+            }
+          : prev,
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to restore default tags')
     }
   }, [])
+
+  const handleMoveTagCategory = useCallback(
+    async (tagId: string, targetCategoryId: string) => {
+      if (!state) return
+      const existing = state.tags.find((t) => t.id === tagId)
+      if (!existing || existing.category === targetCategoryId) return
+
+      const previousTags = state.tags
+      setState((prev) =>
+        prev
+          ? {
+              ...prev,
+              tags: prev.tags.map((t) =>
+                t.id === tagId ? { ...t, category: targetCategoryId } : t,
+              ),
+            }
+          : prev,
+      )
+      if (editingTagId === tagId) {
+        setEditCategory(targetCategoryId)
+      }
+      try {
+        const res = await api.updateJournalTag(tagId, { category: targetCategoryId })
+        setState((prev) => (prev ? { ...prev, tags: res.tags } : prev))
+      } catch (err) {
+        setState((prev) => (prev ? { ...prev, tags: previousTags } : prev))
+        setError(err instanceof Error ? err.message : 'Failed to move tag')
+      }
+    },
+    [state, editingTagId],
+  )
+
+  const handleCreateCategory = useCallback(async () => {
+    const en = newCatNameEn.trim()
+    const ru = newCatNameRu.trim()
+    if ((!en && !ru) || creatingCategory) return
+    setCreatingCategory(true)
+    setError(null)
+    try {
+      const res = await api.createJournalCategory({
+        name_en: en || ru,
+        name_ru: ru || en,
+      })
+      setState((prev) => (prev ? { ...prev, categories: res.categories } : prev))
+      setNewCatNameEn('')
+      setNewCatNameRu('')
+      setShowNewCategory(false)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create category')
+    } finally {
+      setCreatingCategory(false)
+    }
+  }, [newCatNameEn, newCatNameRu, creatingCategory])
+
+  const startEditingCategory = useCallback((cat: JournalCategory) => {
+    setShowNewTag(false)
+    setEditingTagId(null)
+    setShowNewCategory(false)
+    setEditingCategoryId(cat.id)
+    setEditCatNameEn(cat.name_en)
+    setEditCatNameRu(cat.name_ru)
+  }, [])
+
+  const handleSaveCategoryEdit = useCallback(async () => {
+    if (!editingCategoryId || savingCatEdit) return
+    const en = editCatNameEn.trim()
+    const ru = editCatNameRu.trim()
+    if (!en && !ru) return
+    setSavingCatEdit(true)
+    setError(null)
+    try {
+      const res = await api.updateJournalCategory(editingCategoryId, {
+        name_en: en || ru,
+        name_ru: ru || en,
+      })
+      setState((prev) => (prev ? { ...prev, categories: res.categories } : prev))
+      setEditingCategoryId(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to rename category')
+    } finally {
+      setSavingCatEdit(false)
+    }
+  }, [editingCategoryId, savingCatEdit, editCatNameEn, editCatNameRu])
+
+  const executeDeleteCategory = useCallback(
+    async (
+      catId: string,
+      opts?: { target_category_id?: string; new_name_en?: string; new_name_ru?: string },
+    ) => {
+      setError(null)
+      const res = await api.deleteJournalCategory(catId, opts)
+      setState((prev) =>
+        prev ? { ...prev, categories: res.categories, tags: res.tags } : prev,
+      )
+      if (editingCategoryId === catId) {
+        setEditingCategoryId(null)
+      }
+      if (newTagCategory === catId) {
+        setNewTagCategory(res.categories[0]?.id ?? UNCATEGORIZED_ID)
+      }
+      if (editCategory === catId) {
+        setEditCategory(res.target_category_id || UNCATEGORIZED_ID)
+      }
+    },
+    [editingCategoryId, newTagCategory, editCategory],
+  )
+
+  const handleRequestDeleteCategory = useCallback(
+    (cat: JournalCategory) => {
+      if (!state) return
+      const tagCount = state.tags.filter((tg) => tg.category === cat.id).length
+      if (tagCount === 0) {
+        void executeDeleteCategory(cat.id).catch((err) => {
+          setError(err instanceof Error ? err.message : 'Failed to delete category')
+        })
+      } else {
+        setDeletingCategory({ category: cat, tagCount })
+      }
+    },
+    [state, executeDeleteCategory],
+  )
 
   const tagById = useMemo(() => {
     const map = new Map<string, JournalTag>()
@@ -514,21 +702,42 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
   const filteredCategories = useMemo(() => {
     if (!state) return []
     const q = searchQuery.trim().toLowerCase()
-    return state.categories
+    const catIds = new Set(state.categories.map((c) => c.id))
+    const matchesQuery = (tag: JournalTag) => {
+      if (!q) return true
+      return (
+        tag.label_en.toLowerCase().includes(q) ||
+        tag.label_ru.toLowerCase().includes(q) ||
+        tag.id.toLowerCase().includes(q)
+      )
+    }
+
+    const groups = state.categories
       .map((cat) => {
-        const tags = state.tags.filter((tag) => {
-          if (tag.category !== cat.id) return false
-          if (!q) return true
-          return (
-            tag.label_en.toLowerCase().includes(q) ||
-            tag.label_ru.toLowerCase().includes(q) ||
-            tag.id.toLowerCase().includes(q)
-          )
-        })
-        return { category: cat, tags }
+        const tags = state.tags.filter((tag) => tag.category === cat.id && matchesQuery(tag))
+        return { category: cat, tags, isSystem: false }
       })
-      .filter((group) => group.tags.length > 0 || !q)
-  }, [state, searchQuery])
+      .filter((group) => group.tags.length > 0 || (!q && (manageMode || draggingTagId !== null)))
+
+    const uncategorizedTags = state.tags.filter(
+      (tag) =>
+        (tag.category === UNCATEGORIZED_ID || !catIds.has(tag.category)) && matchesQuery(tag),
+    )
+
+    if (uncategorizedTags.length > 0 || (!q && draggingTagId !== null)) {
+      groups.push({
+        category: {
+          id: UNCATEGORIZED_ID,
+          name_en: translations.en.journalUncategorized,
+          name_ru: translations.ru.journalUncategorized,
+        },
+        tags: uncategorizedTags,
+        isSystem: true,
+      })
+    }
+
+    return groups
+  }, [state, searchQuery, manageMode, draggingTagId])
 
   const removedTagsOnSelectedDay = useMemo(() => {
     return currentEntry.tags.filter((tid) => !tagById.has(tid))
@@ -928,6 +1137,8 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
               type="button"
               onClick={() => {
                 setEditingTagId(null)
+                setShowNewCategory(false)
+                setEditingCategoryId(null)
                 setShowNewTag((v) => !v)
               }}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
@@ -945,7 +1156,11 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
               onClick={() =>
                 setManageMode((v) => {
                   const next = !v
-                  if (!next) setEditingTagId(null)
+                  if (!next) {
+                    setEditingTagId(null)
+                    setShowNewCategory(false)
+                    setEditingCategoryId(null)
+                  }
                   return next
                 })
               }
@@ -960,16 +1175,42 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
             </button>
 
             {manageMode && (
-              <button
-                type="button"
-                onClick={() => void handleRestoreDefaultTags()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-400 transition hover:border-slate-700 hover:text-slate-200"
-              >
-                <RotateCcw className="h-3 w-3" />
-                <span>{t('journalRestoreDefaults')}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowNewTag(false)
+                    setEditingTagId(null)
+                    setEditingCategoryId(null)
+                    setShowNewCategory((v) => !v)
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                    showNewCategory
+                      ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-200'
+                      : 'border-slate-800 bg-slate-900 text-slate-200 hover:border-slate-700 hover:text-white'
+                  }`}
+                >
+                  <FolderPlus className="h-3.5 w-3.5 text-cyan-400" />
+                  <span>{t('journalNewCategory')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleRestoreDefaultTags()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-400 transition hover:border-slate-700 hover:text-slate-200"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>{t('journalRestoreDefaults')}</span>
+                </button>
+              </>
             )}
           </div>
+
+          {manageMode && (
+            <div className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-500">
+              <GripVertical className="h-3 w-3 text-slate-500" />
+              <span>{t('journalDragHint')}</span>
+            </div>
+          )}
 
           {/* Inline Create Custom Tag Form */}
           {showNewTag && (
@@ -1021,95 +1262,232 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
             />
           )}
 
-          {/* Categorized Tag Sections */}
-          <div className="mt-4 min-h-0 flex-1 space-y-3.5 overflow-y-auto pr-1">
-            {filteredCategories.map(({ category, tags }) => {
-              if (tags.length === 0) return null
-              return (
-                <div key={category.id}>
-                  <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    {categoryLabel(category, lang)}
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {tags.map((tag) => {
-                      const isActive = currentEntry.tags.includes(tag.id)
+          {/* Inline Create Category Form */}
+          {manageMode && showNewCategory && (
+            <CategoryEditorCard
+              accent="cyan"
+              title={t('journalNewCategory')}
+              onClose={() => setShowNewCategory(false)}
+              nameEn={newCatNameEn}
+              onChangeNameEn={setNewCatNameEn}
+              nameRu={newCatNameRu}
+              onChangeNameRu={setNewCatNameRu}
+              onCancel={() => setShowNewCategory(false)}
+              onSubmit={() => void handleCreateCategory()}
+              submitLabel={t('journalCreateCategoryBtn')}
+              submitting={creatingCategory}
+            />
+          )}
 
-                      if (manageMode) {
-                        const isBeingEdited = editingTagId === tag.id
+          {/* Inline Rename Category Form */}
+          {manageMode && editingCategoryId && (
+            <CategoryEditorCard
+              accent="amber"
+              title={t('journalEditCategory')}
+              onClose={() => setEditingCategoryId(null)}
+              nameEn={editCatNameEn}
+              onChangeNameEn={setEditCatNameEn}
+              nameRu={editCatNameRu}
+              onChangeNameRu={setEditCatNameRu}
+              onCancel={() => setEditingCategoryId(null)}
+              onSubmit={() => void handleSaveCategoryEdit()}
+              submitLabel={t('journalSaveTag')}
+              submitting={savingCatEdit}
+            />
+          )}
+
+          {/* Categorized Tag Sections (Visually Distinct Cards + Drag & Drop) */}
+          <div className="mt-4 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+            {filteredCategories.map(({ category, tags, isSystem }) => {
+              const meta = getCategoryMeta(category.id)
+              const CatIcon = meta.icon
+              const isDropActive =
+                dragOverCatId === category.id &&
+                draggingTagId !== null &&
+                tagById.get(draggingTagId)?.category !== category.id
+
+              return (
+                <div
+                  key={category.id}
+                  onDragOver={(e) => {
+                    if (!draggingTagId) return
+                    e.preventDefault()
+                    e.dataTransfer.dropEffect = 'move'
+                    if (dragOverCatId !== category.id) {
+                      setDragOverCatId(category.id)
+                    }
+                  }}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                      setDragOverCatId((prev) => (prev === category.id ? null : prev))
+                    }
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    const droppedTagId = e.dataTransfer.getData('text/plain') || draggingTagId
+                    setDraggingTagId(null)
+                    setDragOverCatId(null)
+                    if (droppedTagId) {
+                      void handleMoveTagCategory(droppedTagId, category.id)
+                    }
+                  }}
+                  className={`rounded-xl border border-l-[3px] p-3 transition ${
+                    isDropActive
+                      ? 'border-emerald-400/80 border-l-emerald-400 bg-emerald-500/10 ring-1 ring-emerald-400/40'
+                      : isSystem
+                        ? `border-dashed border-slate-700/80 ${meta.accentBorderCls} bg-slate-900/35`
+                        : `border-slate-800/90 ${meta.accentBorderCls} bg-[#121723]/80`
+                  }`}
+                >
+                  <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-slate-800/70 pb-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <CatIcon className={`h-3.5 w-3.5 shrink-0 ${meta.iconCls}`} />
+                      <span className="truncate text-xs font-semibold tracking-wide text-slate-100">
+                        {categoryLabel(category, lang)}
+                      </span>
+                      <span className="shrink-0 rounded-full bg-slate-800/90 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-slate-400">
+                        {tags.length}
+                      </span>
+                    </div>
+
+                    {manageMode && !isSystem && (
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => startEditingCategory(category)}
+                          title={t('journalEditCategory')}
+                          className={`rounded p-1 transition ${
+                            editingCategoryId === category.id
+                              ? 'bg-amber-500/20 text-amber-300'
+                              : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                          }`}
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRequestDeleteCategory(category)}
+                          title={t('journalDeleteCategory')}
+                          className="rounded p-1 text-rose-400 transition hover:bg-rose-500/20 hover:text-rose-300"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {tags.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-slate-800 px-3 py-2 text-center text-[11px] text-slate-500">
+                      {t('journalDropTagsHere')}
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {tags.map((tag) => {
+                        const isActive = currentEntry.tags.includes(tag.id)
+                        const isDragging = draggingTagId === tag.id
+
+                        if (manageMode) {
+                          const isBeingEdited = editingTagId === tag.id
+                          return (
+                            <div
+                              key={tag.id}
+                              draggable
+                              onDragStart={(e) => {
+                                e.dataTransfer.setData('text/plain', tag.id)
+                                e.dataTransfer.effectAllowed = 'move'
+                                setDraggingTagId(tag.id)
+                              }}
+                              onDragEnd={() => {
+                                setDraggingTagId(null)
+                                setDragOverCatId(null)
+                              }}
+                              className={`inline-flex cursor-grab items-center gap-1 rounded-full border px-2.5 py-1 text-xs text-slate-200 transition active:cursor-grabbing ${
+                                isDragging
+                                  ? 'opacity-45'
+                                  : isBeingEdited
+                                    ? 'border-amber-500/70 bg-amber-500/10'
+                                    : 'border-slate-700 bg-slate-900 hover:border-slate-600'
+                              }`}
+                            >
+                              <GripVertical className="h-3 w-3 shrink-0 text-slate-500" />
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${sentimentDotClass(tag.sentiment)}`}
+                              />
+                              <span>{tagLabel(tag, lang)}</span>
+                              <button
+                                type="button"
+                                onClick={() => startEditingTag(tag)}
+                                title={t('journalEditTag')}
+                                className={`ml-0.5 rounded p-0.5 transition ${
+                                  isBeingEdited
+                                    ? 'text-amber-300'
+                                    : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                                }`}
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleToggleTagPrivacy(tag)}
+                                title={t('journalPrivateTagHint')}
+                                className={`rounded p-0.5 transition ${
+                                  tag.private
+                                    ? 'text-amber-400 hover:bg-amber-500/20'
+                                    : 'text-slate-500 hover:bg-slate-800 hover:text-slate-300'
+                                }`}
+                              >
+                                {tag.private ? (
+                                  <Lock className="h-3 w-3" />
+                                ) : (
+                                  <LockOpen className="h-3 w-3" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteTag(tag.id)}
+                                title={t('journalDeleteTagConfirm')}
+                                className="rounded p-0.5 text-rose-400 transition hover:bg-rose-500/20 hover:text-rose-300"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </div>
+                          )
+                        }
+
                         return (
-                          <div
+                          <button
                             key={tag.id}
-                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs text-slate-200 transition ${
-                              isBeingEdited
-                                ? 'border-amber-500/70 bg-amber-500/10'
-                                : 'border-slate-700 bg-slate-900'
+                            type="button"
+                            draggable
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData('text/plain', tag.id)
+                              e.dataTransfer.effectAllowed = 'move'
+                              setDraggingTagId(tag.id)
+                            }}
+                            onDragEnd={() => {
+                              setDraggingTagId(null)
+                              setDragOverCatId(null)
+                            }}
+                            onClick={() => handleToggleTag(tag.id)}
+                            title={tag.private ? t('journalPrivateTagHint') : undefined}
+                            className={`inline-flex cursor-grab items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition active:cursor-grabbing ${
+                              isDragging
+                                ? 'opacity-45'
+                                : isActive
+                                  ? activeChipClass(tag.sentiment)
+                                  : 'border-slate-800 bg-slate-950/75 text-slate-300 hover:border-slate-700 hover:text-white'
                             }`}
                           >
                             <span
                               className={`h-1.5 w-1.5 rounded-full ${sentimentDotClass(tag.sentiment)}`}
                             />
                             <span>{tagLabel(tag, lang)}</span>
-                            <button
-                              type="button"
-                              onClick={() => startEditingTag(tag)}
-                              title={t('journalEditTag')}
-                              className={`ml-0.5 rounded p-0.5 transition ${
-                                isBeingEdited
-                                  ? 'text-amber-300'
-                                  : 'text-slate-400 hover:bg-slate-800 hover:text-white'
-                              }`}
-                            >
-                              <Pencil className="h-3 w-3" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleToggleTagPrivacy(tag)}
-                              title={t('journalPrivateTagHint')}
-                              className={`rounded p-0.5 transition ${
-                                tag.private
-                                  ? 'text-amber-400 hover:bg-amber-500/20'
-                                  : 'text-slate-500 hover:bg-slate-800 hover:text-slate-300'
-                              }`}
-                            >
-                              {tag.private ? (
-                                <Lock className="h-3 w-3" />
-                              ) : (
-                                <LockOpen className="h-3 w-3" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleDeleteTag(tag.id)}
-                              title={t('journalDeleteTagConfirm')}
-                              className="rounded p-0.5 text-rose-400 transition hover:bg-rose-500/20 hover:text-rose-300"
-                            >
-                              <X className="h-3 w-3" />
-                            </button>
-                          </div>
+                            {tag.private && <Lock className="h-3 w-3 text-amber-400/90" />}
+                          </button>
                         )
-                      }
-
-                      return (
-                        <button
-                          key={tag.id}
-                          type="button"
-                          onClick={() => handleToggleTag(tag.id)}
-                          title={tag.private ? t('journalPrivateTagHint') : undefined}
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-                            isActive
-                              ? activeChipClass(tag.sentiment)
-                              : 'border-slate-800 bg-slate-900/80 text-slate-300 hover:border-slate-700 hover:text-white'
-                          }`}
-                        >
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${sentimentDotClass(tag.sentiment)}`}
-                          />
-                          <span>{tagLabel(tag, lang)}</span>
-                          {tag.private && <Lock className="h-3 w-3 text-amber-400/90" />}
-                        </button>
-                      )
-                    })}
-                  </div>
+                      })}
+                    </div>
+                  )}
                 </div>
               )
             })}
@@ -1164,6 +1542,21 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
           onImported={(nextState) => {
             setState(nextState)
             setNoteDraft(nextState.entries[selectedDay]?.note ?? '')
+          }}
+        />
+      )}
+
+      {deletingCategory && (
+        <DeleteCategoryModal
+          category={deletingCategory.category}
+          tagCount={deletingCategory.tagCount}
+          otherCategories={(state?.categories ?? []).filter(
+            (c) => c.id !== deletingCategory.category.id,
+          )}
+          onClose={() => setDeletingCategory(null)}
+          onConfirm={async (opts) => {
+            await executeDeleteCategory(deletingCategory.category.id, opts)
+            setDeletingCategory(null)
           }}
         />
       )}
@@ -1574,6 +1967,7 @@ function TagEditorCard({
                 {categoryLabel(cat, lang)}
               </option>
             ))}
+            <option value={UNCATEGORIZED_ID}>{t('journalUncategorized')}</option>
           </select>
 
           <div className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 p-0.5 text-[11px]">
@@ -1626,6 +2020,322 @@ function TagEditorCard({
             className={`rounded-lg px-3 py-1 text-xs font-semibold text-slate-950 transition disabled:opacity-40 ${submitBtnCls}`}
           >
             {submitLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+interface CategoryEditorCardProps {
+  accent: 'cyan' | 'amber'
+  title: string
+  onClose: () => void
+  nameEn: string
+  onChangeNameEn: (value: string) => void
+  nameRu: string
+  onChangeNameRu: (value: string) => void
+  onCancel: () => void
+  onSubmit: () => void
+  submitLabel: string
+  submitting: boolean
+}
+
+function CategoryEditorCard({
+  accent,
+  title,
+  onClose,
+  nameEn,
+  onChangeNameEn,
+  nameRu,
+  onChangeNameRu,
+  onCancel,
+  onSubmit,
+  submitLabel,
+  submitting,
+}: CategoryEditorCardProps) {
+  const { t } = useI18n()
+  const isAmber = accent === 'amber'
+  const cardCls = isAmber
+    ? 'border-amber-500/40 bg-slate-900/75'
+    : 'border-cyan-500/35 bg-slate-900/70'
+  const focusCls = isAmber ? 'focus-within:border-amber-500' : 'focus-within:border-cyan-500'
+  const submitBtnCls = isAmber ? 'bg-amber-500 hover:bg-amber-400' : 'bg-cyan-400 hover:bg-cyan-300'
+
+  return (
+    <div className={`mt-3 rounded-xl border p-3 ${cardCls}`}>
+      <div
+        className={`mb-2.5 flex items-center justify-between text-[11px] font-semibold ${
+          isAmber ? 'text-amber-200' : 'text-cyan-200'
+        }`}
+      >
+        <span>{title}</span>
+        <button type="button" onClick={onClose} className="text-slate-400 hover:text-white">
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div className="space-y-2">
+        <div
+          className={`flex items-center overflow-hidden rounded-lg border border-slate-700 bg-slate-950 ${focusCls}`}
+        >
+          <span className="w-10 shrink-0 border-r border-slate-800 bg-slate-900 py-1.5 text-center font-mono text-[11px] font-semibold text-slate-400">
+            EN
+          </span>
+          <input
+            type="text"
+            value={nameEn}
+            onChange={(e) => onChangeNameEn(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                onSubmit()
+              }
+            }}
+            placeholder={t('journalCategoryNameEn')}
+            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none"
+          />
+        </div>
+
+        <div
+          className={`flex items-center overflow-hidden rounded-lg border border-slate-700 bg-slate-950 ${focusCls}`}
+        >
+          <span className="w-10 shrink-0 border-r border-slate-800 bg-slate-900 py-1.5 text-center font-mono text-[11px] font-semibold text-slate-400">
+            RU
+          </span>
+          <input
+            type="text"
+            value={nameRu}
+            onChange={(e) => onChangeNameRu(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                onSubmit()
+              }
+            }}
+            placeholder={t('journalCategoryNameRu')}
+            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none"
+          />
+        </div>
+      </div>
+
+      <div className="mt-2.5 flex items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-lg border border-slate-800 px-3 py-1 text-xs text-slate-400 hover:text-white"
+        >
+          {t('journalCancel')}
+        </button>
+        <button
+          type="button"
+          disabled={(!nameEn.trim() && !nameRu.trim()) || submitting}
+          onClick={onSubmit}
+          className={`rounded-lg px-3 py-1 text-xs font-semibold text-slate-950 transition disabled:opacity-40 ${submitBtnCls}`}
+        >
+          {submitLabel}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+interface DeleteCategoryModalProps {
+  category: JournalCategory
+  tagCount: number
+  otherCategories: JournalCategory[]
+  onClose: () => void
+  onConfirm: (opts: {
+    target_category_id?: string
+    new_name_en?: string
+    new_name_ru?: string
+  }) => Promise<void>
+}
+
+function DeleteCategoryModal({
+  category,
+  tagCount,
+  otherCategories,
+  onClose,
+  onConfirm,
+}: DeleteCategoryModalProps) {
+  const { lang, t } = useI18n()
+  const [mode, setMode] = useState<'uncategorized' | 'existing' | 'new'>('uncategorized')
+  const [targetId, setTargetId] = useState<string>(otherCategories[0]?.id ?? '')
+  const [newNameEn, setNewNameEn] = useState('')
+  const [newNameRu, setNewNameRu] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [modalErr, setModalErr] = useState<string | null>(null)
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  const handleConfirm = async () => {
+    setBusy(true)
+    setModalErr(null)
+    try {
+      if (mode === 'existing' && targetId) {
+        await onConfirm({ target_category_id: targetId })
+      } else if (mode === 'new') {
+        const en = newNameEn.trim()
+        const ru = newNameRu.trim()
+        if (!en && !ru) return
+        await onConfirm({ new_name_en: en || ru, new_name_ru: ru || en })
+      } else {
+        await onConfirm({ target_category_id: UNCATEGORIZED_ID })
+      }
+    } catch (err) {
+      setModalErr(err instanceof Error ? err.message : 'Failed to delete category')
+      setBusy(false)
+    }
+  }
+
+  const canSubmit =
+    !busy &&
+    (mode === 'uncategorized' ||
+      (mode === 'existing' && Boolean(targetId)) ||
+      (mode === 'new' && (Boolean(newNameEn.trim()) || Boolean(newNameRu.trim()))))
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#0d1017] p-5 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <h3 className="text-sm font-semibold text-white">
+            {t('journalDeleteCategory')}:{' '}
+            <span className="text-rose-300">{categoryLabel(category, lang)}</span>
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <p className="mt-3 text-xs text-slate-300">
+          {t('journalDeleteCatDescPrefix')}{' '}
+          <span className="font-semibold text-white">{tagCount}</span>{' '}
+          {t('journalDeleteCatTagsWord')}
+        </p>
+
+        {modalErr && (
+          <div className="mt-3 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+            {modalErr}
+          </div>
+        )}
+
+        <div className="mt-3 space-y-2.5 text-xs text-slate-200">
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2">
+            <input
+              type="radio"
+              name="del-cat-mode"
+              checked={mode === 'uncategorized'}
+              onChange={() => setMode('uncategorized')}
+              className="accent-emerald-500"
+            />
+            <span>{t('journalMoveToUncategorized')}</span>
+          </label>
+
+          <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+            <label
+              className={`flex items-center gap-2 ${
+                otherCategories.length === 0 ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'
+              }`}
+            >
+              <input
+                type="radio"
+                name="del-cat-mode"
+                disabled={otherCategories.length === 0}
+                checked={mode === 'existing'}
+                onChange={() => setMode('existing')}
+                className="accent-emerald-500"
+              />
+              <span>{t('journalMoveToExisting')}</span>
+            </label>
+            {mode === 'existing' && otherCategories.length > 0 && (
+              <select
+                value={targetId}
+                onChange={(e) => setTargetId(e.target.value)}
+                className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-emerald-500"
+              >
+                {otherCategories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {categoryLabel(c, lang)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="radio"
+                name="del-cat-mode"
+                checked={mode === 'new'}
+                onChange={() => setMode('new')}
+                className="accent-cyan-500"
+              />
+              <span>{t('journalMoveToNew')}</span>
+            </label>
+            {mode === 'new' && (
+              <div className="mt-2.5 space-y-2">
+                <div className="flex items-center overflow-hidden rounded-lg border border-slate-700 bg-slate-950 focus-within:border-cyan-500">
+                  <span className="w-10 shrink-0 border-r border-slate-800 bg-slate-900 py-1.5 text-center font-mono text-[11px] font-semibold text-slate-400">
+                    EN
+                  </span>
+                  <input
+                    type="text"
+                    value={newNameEn}
+                    onChange={(e) => setNewNameEn(e.target.value)}
+                    placeholder={t('journalCategoryNameEn')}
+                    className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none"
+                  />
+                </div>
+                <div className="flex items-center overflow-hidden rounded-lg border border-slate-700 bg-slate-950 focus-within:border-cyan-500">
+                  <span className="w-10 shrink-0 border-r border-slate-800 bg-slate-900 py-1.5 text-center font-mono text-[11px] font-semibold text-slate-400">
+                    RU
+                  </span>
+                  <input
+                    type="text"
+                    value={newNameRu}
+                    onChange={(e) => setNewNameRu(e.target.value)}
+                    placeholder={t('journalCategoryNameRu')}
+                    className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-4 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg border border-slate-800 px-3 py-1.5 text-xs text-slate-400 hover:text-white"
+          >
+            {t('journalCancel')}
+          </button>
+          <button
+            type="button"
+            disabled={!canSubmit}
+            onClick={() => void handleConfirm()}
+            className="rounded-lg bg-rose-500 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-400 disabled:opacity-40"
+          >
+            {t('journalDeleteCatConfirmBtn')}
           </button>
         </div>
       </div>

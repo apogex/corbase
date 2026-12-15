@@ -542,9 +542,49 @@ export const api = {
       method: 'DELETE',
     }),
   resetJournalTags: (replace = false) =>
-    fetchJson<{ tags: JournalTag[] }>(`/api/journal/tags/reset?replace=${replace}`, {
-      method: 'POST',
-    }),
+    fetchJson<{ categories?: JournalCategory[]; tags: JournalTag[] }>(
+      `/api/journal/tags/reset?replace=${replace}`,
+      {
+        method: 'POST',
+      },
+    ),
+  createJournalCategory: (body: { name_en: string; name_ru: string }) =>
+    fetchJson<{ category: JournalCategory; categories: JournalCategory[] }>(
+      '/api/journal/categories',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    ),
+  updateJournalCategory: (catId: string, patch: { name_en?: string; name_ru?: string }) =>
+    fetchJson<{ category: JournalCategory; categories: JournalCategory[] }>(
+      `/api/journal/categories/${encodeURIComponent(catId)}`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      },
+    ),
+  deleteJournalCategory: (
+    catId: string,
+    opts?: { target_category_id?: string; new_name_en?: string; new_name_ru?: string },
+  ) => {
+    const qs = new URLSearchParams()
+    if (opts?.target_category_id) qs.set('target_category_id', opts.target_category_id)
+    if (opts?.new_name_en) qs.set('new_name_en', opts.new_name_en)
+    if (opts?.new_name_ru) qs.set('new_name_ru', opts.new_name_ru)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return fetchJson<{
+      deleted: boolean
+      moved_count: number
+      target_category_id: string
+      categories: JournalCategory[]
+      tags: JournalTag[]
+    }>(`/api/journal/categories/${encodeURIComponent(catId)}${suffix}`, {
+      method: 'DELETE',
+    })
+  },
   exportJournal: (password?: string) =>
     fetchJson<JournalExportResponse>('/api/journal/export', {
       method: 'POST',

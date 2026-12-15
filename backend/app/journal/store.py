@@ -19,7 +19,15 @@ _LOCK = threading.RLock()
 
 VALID_SENTIMENTS = ("positive", "negative", "neutral")
 
-JOURNAL_CATEGORIES: list[dict[str, str]] = [
+UNCATEGORIZED_CATEGORY_ID = "uncategorized"
+UNCATEGORIZED_CATEGORY: dict[str, Any] = {
+    "id": UNCATEGORIZED_CATEGORY_ID,
+    "name_en": "Uncategorized",
+    "name_ru": "Без категории",
+    "system": True,
+}
+
+DEFAULT_JOURNAL_CATEGORIES: list[dict[str, str]] = [
     {"id": "sleep", "name_en": "Sleep & Routine", "name_ru": "Сон и режим"},
     {"id": "nutrition", "name_en": "Nutrition & Substances", "name_ru": "Питание и вещества"},
     {"id": "recovery", "name_en": "Recovery & Habits", "name_ru": "Восстановление и привычки"},
@@ -29,7 +37,8 @@ JOURNAL_CATEGORIES: list[dict[str, str]] = [
     {"id": "training", "name_en": "Training Context", "name_ru": "Контекст тренировок"},
 ]
 
-VALID_CATEGORY_IDS = {c["id"] for c in JOURNAL_CATEGORIES}
+JOURNAL_CATEGORIES = DEFAULT_JOURNAL_CATEGORIES
+DEFAULT_CATEGORY_IDS = {c["id"] for c in DEFAULT_JOURNAL_CATEGORIES}
 
 
 def _tag(
@@ -151,7 +160,36 @@ def _atomic_write_json(path: Path, payload: dict[str, Any], mode: int = 0o600) -
         raise
 
 
-def _sanitize_tag_dict(raw: Any) -> Optional[dict[str, Any]]:
+def _sanitize_category_dict(raw: Any) -> Optional[dict[str, Any]]:
+    if not isinstance(raw, dict):
+        return None
+    cat_id = str(raw.get("id") or "").strip()
+    if (
+        not cat_id
+        or cat_id == UNCATEGORIZED_CATEGORY_ID
+        or len(cat_id) > 80
+        or not re.match(r"^[A-Za-z0-9_-]+$", cat_id)
+    ):
+        return None
+    name_en = str(raw.get("name_en") or "").strip()[:80]
+    name_ru = str(raw.get("name_ru") or "").strip()[:80]
+    if not name_en and not name_ru:
+        return None
+    if not name_en:
+        name_en = name_ru
+    if not name_ru:
+        name_ru = name_en
+    return {
+        "id": cat_id,
+        "name_en": name_en,
+        "name_ru": name_ru,
+    }
+
+
+def _sanitize_tag_dict(
+    raw: Any,
+    valid_category_ids: Optional[set[str]] = None,
+) -> Optional[dict[str, Any]]:
     if not isinstance(raw, dict):
         return None
     tag_id = str(raw.get("id") or "").strip()
@@ -165,9 +203,10 @@ def _sanitize_tag_dict(raw: Any) -> Optional[dict[str, Any]]:
         label_en = label_ru
     if not label_ru:
         label_ru = label_en
-    category = str(raw.get("category") or "lifestyle").strip()
-    if category not in VALID_CATEGORY_IDS:
-        category = "lifestyle"
+    allowed_cats = valid_category_ids if valid_category_ids is not None else DEFAULT_CATEGORY_IDS
+    category = str(raw.get("category") or UNCATEGORIZED_CATEGORY_ID).strip()
+    if category != UNCATEGORIZED_CATEGORY_ID and category not in allowed_cats:
+        category = UNCATEGORIZED_CATEGORY_ID
     sentiment = str(raw.get("sentiment") or "neutral").strip().lower()
     if sentiment not in VALID_SENTIMENTS:
         sentiment = "neutral"
@@ -228,45 +267,205 @@ def _clean_entry_dict(raw: Any) -> Optional[dict[str, Any]]:
     }
 
 
-def load_tags() -> list[dict[str, Any]]:
-    """Load editable tag catalog; auto-seed defaults only if file does not exist."""
+def load_catalog() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Load editable categories & tags catalog; seed defaults once on first run."""
     cfg = get_settings()
     path = Path(cfg.journal_tags_path)
     with _LOCK:
         if not path.exists():
-            seeded = copy.deepcopy(DEFAULT_JOURNAL_TAGS)
-            _atomic_write_json(path, {"version": 1, "tags": seeded}, mode=0o600)
-            return seeded
+            seeded_cats = copy.deepcopy(DEFAULT_JOURNAL_CATEGORIES)
+            seeded_tags = copy.deepcopy(DEFAULT_JOURNAL_TAGS)
+            _atomic_write_json(
+                path,
+                {"version": 1, "categories": seeded_cats, "tags": seeded_tags},
+                mode=0o600,
+            )
+            return seeded_cats, seeded_tags
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except Exception:
-            return copy.deepcopy(DEFAULT_JOURNAL_TAGS)
-        raw_tags = data.get("tags") if isinstance(data, dict) else None
+            return copy.deepcopy(DEFAULT_JOURNAL_CATEGORIES), copy.deepcopy(DEFAULT_JOURNAL_TAGS)
+
+        if not isinstance(data, dict):
+            return copy.deepcopy(DEFAULT_JOURNAL_CATEGORIES), copy.deepcopy(DEFAULT_JOURNAL_TAGS)
+
+        raw_cats = data.get("categories")
+        if isinstance(raw_cats, list):
+            cleaned_cats: list[dict[str, Any]] = []
+            seen_cats: set[str] = set()
+            for item in raw_cats:
+                c = _sanitize_category_dict(item)
+                if c and c["id"] not in seen_cats:
+                    seen_cats.add(c["id"])
+                    cleaned_cats.append(c)
+        else:
+            cleaned_cats = copy.deepcopy(DEFAULT_JOURNAL_CATEGORIES)
+            seen_cats = {c["id"] for c in cleaned_cats}
+
+        raw_tags = data.get("tags")
         if not isinstance(raw_tags, list):
-            return copy.deepcopy(DEFAULT_JOURNAL_TAGS)
-        cleaned: list[dict[str, Any]] = []
-        seen: set[str] = set()
-        for item in raw_tags:
-            t = _sanitize_tag_dict(item)
-            if t and t["id"] not in seen:
-                seen.add(t["id"])
-                cleaned.append(t)
-        return cleaned
+            cleaned_tags = copy.deepcopy(DEFAULT_JOURNAL_TAGS)
+        else:
+            cleaned_tags = []
+            seen_tags: set[str] = set()
+            for item in raw_tags:
+                t = _sanitize_tag_dict(item, valid_category_ids=seen_cats)
+                if t and t["id"] not in seen_tags:
+                    seen_tags.add(t["id"])
+                    cleaned_tags.append(t)
+
+        return cleaned_cats, cleaned_tags
 
 
-def save_tags(tags: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def save_catalog(
+    categories: list[dict[str, Any]],
+    tags: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     cfg = get_settings()
     path = Path(cfg.journal_tags_path)
     with _LOCK:
-        cleaned: list[dict[str, Any]] = []
-        seen: set[str] = set()
+        cleaned_cats: list[dict[str, Any]] = []
+        seen_cats: set[str] = set()
+        for item in categories:
+            c = _sanitize_category_dict(item)
+            if c and c["id"] not in seen_cats:
+                seen_cats.add(c["id"])
+                cleaned_cats.append(c)
+
+        cleaned_tags: list[dict[str, Any]] = []
+        seen_tags: set[str] = set()
         for item in tags:
-            t = _sanitize_tag_dict(item)
-            if t and t["id"] not in seen:
-                seen.add(t["id"])
-                cleaned.append(t)
-        _atomic_write_json(path, {"version": 1, "tags": cleaned}, mode=0o600)
-        return cleaned
+            t = _sanitize_tag_dict(item, valid_category_ids=seen_cats)
+            if t and t["id"] not in seen_tags:
+                seen_tags.add(t["id"])
+                cleaned_tags.append(t)
+
+        _atomic_write_json(
+            path,
+            {"version": 1, "categories": cleaned_cats, "tags": cleaned_tags},
+            mode=0o600,
+        )
+        return cleaned_cats, cleaned_tags
+
+
+def load_tags() -> list[dict[str, Any]]:
+    """Load editable tag catalog."""
+    _, tags = load_catalog()
+    return tags
+
+
+def save_tags(tags: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    with _LOCK:
+        cats, _ = load_catalog()
+        _, saved_tags = save_catalog(cats, tags)
+        return saved_tags
+
+
+def add_category(
+    name_en: str = "",
+    name_ru: str = "",
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    en = name_en.strip()[:80]
+    ru = name_ru.strip()[:80]
+    if not en and not ru:
+        raise ValueError("Category name must not be empty.")
+    if not en:
+        en = ru
+    if not ru:
+        ru = en
+
+    with _LOCK:
+        cats, tags = load_catalog()
+        existing_ids = {c["id"] for c in cats} | {UNCATEGORIZED_CATEGORY_ID}
+        cat_id = _slugify_tag_id(en, ru, existing_ids)
+        new_cat = {"id": cat_id, "name_en": en, "name_ru": ru}
+        cats.append(new_cat)
+        saved_cats, _ = save_catalog(cats, tags)
+        return new_cat, saved_cats
+
+
+def update_category(
+    cat_id: str,
+    name_en: Optional[str] = None,
+    name_ru: Optional[str] = None,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    if cat_id == UNCATEGORIZED_CATEGORY_ID:
+        raise ValueError("Built-in 'Uncategorized' group cannot be modified.")
+    with _LOCK:
+        cats, tags = load_catalog()
+        target: Optional[dict[str, Any]] = None
+        for c in cats:
+            if c["id"] == cat_id:
+                target = c
+                break
+        if target is None:
+            raise KeyError(f"Category '{cat_id}' not found.")
+
+        if name_en is not None:
+            val = name_en.strip()[:80]
+            if not val:
+                raise ValueError("Category name_en must not be empty.")
+            target["name_en"] = val
+        if name_ru is not None:
+            val = name_ru.strip()[:80]
+            if not val:
+                raise ValueError("Category name_ru must not be empty.")
+            target["name_ru"] = val
+
+        saved_cats, _ = save_catalog(cats, tags)
+        updated = next(c for c in saved_cats if c["id"] == cat_id)
+        return updated, saved_cats
+
+
+def delete_category(
+    cat_id: str,
+    target_category_id: Optional[str] = None,
+    new_name_en: Optional[str] = None,
+    new_name_ru: Optional[str] = None,
+) -> dict[str, Any]:
+    if cat_id == UNCATEGORIZED_CATEGORY_ID:
+        raise ValueError("Built-in 'Uncategorized' group cannot be deleted.")
+    with _LOCK:
+        cats, tags = load_catalog()
+        remaining_cats = [c for c in cats if c["id"] != cat_id]
+        if len(remaining_cats) == len(cats):
+            raise KeyError(f"Category '{cat_id}' not found.")
+
+        new_en = (new_name_en or "").strip()[:80]
+        new_ru = (new_name_ru or "").strip()[:80]
+        dest_id = UNCATEGORIZED_CATEGORY_ID
+
+        if new_en or new_ru:
+            if not new_en:
+                new_en = new_ru
+            if not new_ru:
+                new_ru = new_en
+            existing_ids = {c["id"] for c in remaining_cats} | {UNCATEGORIZED_CATEGORY_ID}
+            dest_id = _slugify_tag_id(new_en, new_ru, existing_ids)
+            remaining_cats.append({"id": dest_id, "name_en": new_en, "name_ru": new_ru})
+        elif target_category_id is not None and target_category_id.strip():
+            cand = target_category_id.strip()
+            if cand == cat_id:
+                raise ValueError("Target category cannot be the category being deleted.")
+            remaining_ids = {c["id"] for c in remaining_cats}
+            if cand != UNCATEGORIZED_CATEGORY_ID and cand not in remaining_ids:
+                raise ValueError(f"Target category '{cand}' does not exist.")
+            dest_id = cand
+
+        moved_count = 0
+        for tag in tags:
+            if tag.get("category") == cat_id:
+                tag["category"] = dest_id
+                moved_count += 1
+
+        saved_cats, saved_tags = save_catalog(remaining_cats, tags)
+        return {
+            "deleted": True,
+            "moved_count": moved_count,
+            "target_category_id": dest_id,
+            "categories": saved_cats,
+            "tags": saved_tags,
+        }
 
 
 def add_tag(
@@ -284,26 +483,28 @@ def add_tag(
         en = ru
     if not ru:
         ru = en
-    cat = category.strip()
-    if cat not in VALID_CATEGORY_IDS:
-        raise ValueError(f"Unknown category '{cat}'.")
     sent = sentiment.strip().lower()
     if sent not in VALID_SENTIMENTS:
         raise ValueError(f"Invalid sentiment '{sent}'.")
 
     with _LOCK:
-        tags = load_tags()
+        cats, tags = load_catalog()
+        cat = category.strip()
+        valid_cats = {c["id"] for c in cats} | {UNCATEGORIZED_CATEGORY_ID}
+        if cat not in valid_cats:
+            raise ValueError(f"Unknown category '{cat}'.")
         existing_ids = {t["id"] for t in tags}
         tag_id = _slugify_tag_id(en, ru, existing_ids)
         new_tag = _tag(tag_id, en, ru, cat, sent, private=bool(private))
         tags.append(new_tag)
-        saved = save_tags(tags)
+        _, saved = save_catalog(cats, tags)
         return new_tag, saved
 
 
 def update_tag(tag_id: str, patch: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     with _LOCK:
-        tags = load_tags()
+        cats, tags = load_catalog()
+        valid_cats = {c["id"] for c in cats} | {UNCATEGORIZED_CATEGORY_ID}
         target: Optional[dict[str, Any]] = None
         for t in tags:
             if t["id"] == tag_id:
@@ -324,7 +525,7 @@ def update_tag(tag_id: str, patch: dict[str, Any]) -> tuple[dict[str, Any], list
             target["label_ru"] = val
         if "category" in patch and patch["category"] is not None:
             cat = str(patch["category"]).strip()
-            if cat not in VALID_CATEGORY_IDS:
+            if cat not in valid_cats:
                 raise ValueError(f"Unknown category '{cat}'.")
             target["category"] = cat
         if "sentiment" in patch and patch["sentiment"] is not None:
@@ -335,7 +536,7 @@ def update_tag(tag_id: str, patch: dict[str, Any]) -> tuple[dict[str, Any], list
         if "private" in patch and patch["private"] is not None:
             target["private"] = bool(patch["private"])
 
-        saved = save_tags(tags)
+        _, saved = save_catalog(cats, tags)
         updated = next(t for t in saved if t["id"] == tag_id)
         return updated, saved
 
@@ -374,17 +575,26 @@ def delete_tag(tag_id: str, purge_entries: bool = False) -> dict[str, Any]:
         }
 
 
-def reset_default_tags(replace: bool = False) -> list[dict[str, Any]]:
+def reset_default_tags(replace: bool = False) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     with _LOCK:
         if replace:
-            return save_tags(copy.deepcopy(DEFAULT_JOURNAL_TAGS))
-        current = load_tags()
-        existing_ids = {t["id"] for t in current}
+            return save_catalog(
+                copy.deepcopy(DEFAULT_JOURNAL_CATEGORIES),
+                copy.deepcopy(DEFAULT_JOURNAL_TAGS),
+            )
+        cats, current_tags = load_catalog()
+        existing_cats = {c["id"] for c in cats}
+        for default_cat in DEFAULT_JOURNAL_CATEGORIES:
+            if default_cat["id"] not in existing_cats:
+                cats.append(copy.deepcopy(default_cat))
+                existing_cats.add(default_cat["id"])
+
+        existing_tags = {t["id"] for t in current_tags}
         for default_tag in DEFAULT_JOURNAL_TAGS:
-            if default_tag["id"] not in existing_ids:
-                current.append(copy.deepcopy(default_tag))
-                existing_ids.add(default_tag["id"])
-        return save_tags(current)
+            if default_tag["id"] not in existing_tags:
+                current_tags.append(copy.deepcopy(default_tag))
+                existing_tags.add(default_tag["id"])
+        return save_catalog(cats, current_tags)
 
 
 def load_entries() -> dict[str, dict[str, Any]]:
@@ -485,11 +695,11 @@ def compute_frequent_tags(
 def get_journal_state() -> dict[str, Any]:
     cfg = get_settings()
     with _LOCK:
-        tags = load_tags()
+        cats, tags = load_catalog()
         entries = load_entries()
         freq = compute_frequent_tags(entries, tags)
         return {
-            "categories": JOURNAL_CATEGORIES,
+            "categories": cats,
             "tags": tags,
             "entries": entries,
             "frequent_tag_ids": freq,
@@ -500,11 +710,13 @@ def get_journal_state() -> dict[str, Any]:
 
 def export_journal_bundle() -> dict[str, Any]:
     with _LOCK:
+        cats, tags = load_catalog()
         return {
             "format": "hmjournal-plain",
             "version": 1,
             "exported_at": _utc_now_iso(),
-            "tags": load_tags(),
+            "categories": cats,
+            "tags": tags,
             "entries": load_entries(),
         }
 
@@ -512,19 +724,25 @@ def export_journal_bundle() -> dict[str, Any]:
 def import_journal_bundle(bundle: dict[str, Any], mode: str = "merge") -> dict[str, Any]:
     if not isinstance(bundle, dict):
         raise ValueError("Invalid journal backup file.")
+    raw_categories = bundle.get("categories")
     raw_tags = bundle.get("tags")
     raw_entries = bundle.get("entries")
+    if raw_categories is not None and not isinstance(raw_categories, list):
+        raise ValueError("Invalid 'categories' section in backup file.")
     if raw_tags is not None and not isinstance(raw_tags, list):
         raise ValueError("Invalid 'tags' section in backup file.")
     if raw_entries is not None and not isinstance(raw_entries, dict):
         raise ValueError("Invalid 'entries' section in backup file.")
-    if raw_tags is None and raw_entries is None:
-        raise ValueError("Backup file does not contain journal tags or entries.")
+    if raw_categories is None and raw_tags is None and raw_entries is None:
+        raise ValueError("Backup file does not contain journal categories, tags, or entries.")
 
     with _LOCK:
         if mode == "replace":
-            if raw_tags is not None:
-                save_tags(raw_tags)
+            current_cats, current_tags = load_catalog()
+            next_cats = raw_categories if raw_categories is not None else current_cats
+            next_tags = raw_tags if raw_tags is not None else current_tags
+            if raw_categories is not None or raw_tags is not None:
+                save_catalog(next_cats, next_tags)
             if raw_entries is not None:
                 cleaned_entries: dict[str, dict[str, Any]] = {}
                 for day_key, raw_entry in raw_entries.items():
@@ -534,11 +752,29 @@ def import_journal_bundle(bundle: dict[str, Any], mode: str = "merge") -> dict[s
                         cleaned_entries[norm_day] = cleaned
                 _save_entries(cleaned_entries)
         elif mode == "merge":
+            current_cats, current_tags = load_catalog()
+            if raw_categories is not None:
+                cat_by_id = {c["id"]: c for c in current_cats}
+                for raw_c in raw_categories:
+                    sanitized_cat = _sanitize_category_dict(raw_c)
+                    if not sanitized_cat:
+                        continue
+                    if sanitized_cat["id"] in cat_by_id:
+                        idx = next(
+                            i for i, item in enumerate(current_cats) if item["id"] == sanitized_cat["id"]
+                        )
+                        current_cats[idx] = sanitized_cat
+                    else:
+                        current_cats.append(sanitized_cat)
+                    cat_by_id[sanitized_cat["id"]] = sanitized_cat
+                save_catalog(current_cats, current_tags)
+                current_cats, current_tags = load_catalog()
+
             if raw_tags is not None:
-                current_tags = load_tags()
+                valid_cat_ids = {c["id"] for c in current_cats}
                 by_id = {t["id"]: t for t in current_tags}
                 for raw_t in raw_tags:
-                    sanitized = _sanitize_tag_dict(raw_t)
+                    sanitized = _sanitize_tag_dict(raw_t, valid_category_ids=valid_cat_ids)
                     if not sanitized:
                         continue
                     if sanitized["id"] in by_id:
@@ -547,7 +783,7 @@ def import_journal_bundle(bundle: dict[str, Any], mode: str = "merge") -> dict[s
                     else:
                         current_tags.append(sanitized)
                     by_id[sanitized["id"]] = sanitized
-                save_tags(current_tags)
+                save_catalog(current_cats, current_tags)
 
             if raw_entries is not None:
                 current_entries = load_entries()

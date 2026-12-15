@@ -202,3 +202,70 @@ def test_journal_plain_and_encrypted_export_import(tmp_path):
         restored = r_ok.json()["state"]
         assert restored["entries"]["2026-12-10"]["note"] == "Great contrast session"
         assert any(t["id"] == "ice_bath" for t in restored["tags"])
+
+
+def test_journal_category_crud_drag_move_and_reassignment(tmp_path):
+    cfg = get_settings()
+    tags_file = tmp_path / "journal_tags.json"
+    entries_file = tmp_path / "journal.json"
+
+    with (
+        patch.object(cfg, "journal_tags_path", tags_file),
+        patch.object(cfg, "journal_entries_path", entries_file),
+        TestClient(app) as client,
+    ):
+        # 1. Create a custom category
+        r_cat = client.post(
+            "/api/journal/categories",
+            json={"name_en": "Biohacking", "name_ru": "Биохакинг"},
+        )
+        assert r_cat.status_code == 200
+        cat_id = r_cat.json()["category"]["id"]
+        assert cat_id == "biohacking"
+
+        # 2. Rename the custom category
+        r_ren = client.put(
+            f"/api/journal/categories/{cat_id}",
+            json={"name_en": "Lab Protocols", "name_ru": "Протоколы"},
+        )
+        assert r_ren.status_code == 200
+        assert r_ren.json()["category"]["name_ru"] == "Протоколы"
+
+        # 3. Drag-and-drop move an existing tag ('sauna') into the category
+        r_move = client.put("/api/journal/tags/sauna", json={"category": cat_id})
+        assert r_move.status_code == 200
+        assert next(t for t in r_move.json()["tags"] if t["id"] == "sauna")["category"] == cat_id
+
+        # 4. Delete category -> move tags into a brand new category created inline
+        r_del_new = client.delete(
+            f"/api/journal/categories/{cat_id}?new_name_en=Thermal&new_name_ru=%D0%A2%D0%B5%D1%80%D0%BC%D0%B0%D0%BB%D1%8C%D0%BD%D1%8B%D0%B5"
+        )
+        assert r_del_new.status_code == 200
+        b_new = r_del_new.json()
+        assert b_new["moved_count"] == 1
+        assert b_new["target_category_id"] == "thermal"
+        assert next(t for t in b_new["tags"] if t["id"] == "sauna")["category"] == "thermal"
+
+        # 5. Delete category with no target -> tags fall into 'uncategorized'
+        r_del_uncat = client.delete("/api/journal/categories/thermal")
+        assert r_del_uncat.status_code == 200
+        b_uncat = r_del_uncat.json()
+        assert b_uncat["target_category_id"] == "uncategorized"
+        assert next(t for t in b_uncat["tags"] if t["id"] == "sauna")["category"] == "uncategorized"
+
+        # 6. Deleting 'uncategorized' itself is forbidden
+        r_del_sys = client.delete("/api/journal/categories/uncategorized")
+        assert r_del_sys.status_code == 400
+
+        # 7. Delete another category -> move tags to an existing category ('recovery')
+        r_cat2 = client.post("/api/journal/categories", json={"name_en": "Temp Cat", "name_ru": "Временная"})
+        temp_id = r_cat2.json()["category"]["id"]
+        client.put("/api/journal/tags/sauna", json={"category": temp_id})
+        r_del_ex = client.delete(f"/api/journal/categories/{temp_id}?target_category_id=recovery")
+        assert r_del_ex.status_code == 200
+        assert next(t for t in r_del_ex.json()["tags"] if t["id"] == "sauna")["category"] == "recovery"
+
+        # 8. Export/import preserves custom categories
+        client.post("/api/journal/categories", json={"name_en": "Custom Tab", "name_ru": "Свой раздел"})
+        bundle = client.post("/api/journal/export", json={}).json()["payload"]
+        assert any(c["id"] == "custom_tab" for c in bundle["categories"])
