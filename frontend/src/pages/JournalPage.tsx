@@ -156,7 +156,8 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
 
   // New tag creation inline form
   const [showNewTag, setShowNewTag] = useState(false)
-  const [newTagName, setNewTagName] = useState('')
+  const [newTagNameEn, setNewTagNameEn] = useState('')
+  const [newTagNameRu, setNewTagNameRu] = useState('')
   const [newTagCategory, setNewTagCategory] = useState('lifestyle')
   const [newTagSentiment, setNewTagSentiment] = useState<JournalSentiment>('neutral')
   const [newTagPrivate, setNewTagPrivate] = useState(false)
@@ -384,20 +385,22 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
   }, [flushPendingNote, selectedDay])
 
   const handleCreateTag = useCallback(async () => {
-    const trimmed = newTagName.trim()
-    if (!trimmed || creatingTag) return
+    const en = newTagNameEn.trim()
+    const ru = newTagNameRu.trim()
+    if ((!en && !ru) || creatingTag) return
     setCreatingTag(true)
     setError(null)
     try {
       const res = await api.createJournalTag({
-        label_en: trimmed,
-        label_ru: trimmed,
+        label_en: en || ru,
+        label_ru: ru || en,
         category: newTagCategory,
         sentiment: newTagSentiment,
         private: newTagPrivate,
       })
       setState((prev) => (prev ? { ...prev, tags: res.tags } : prev))
-      setNewTagName('')
+      setNewTagNameEn('')
+      setNewTagNameRu('')
       setNewTagPrivate(false)
       setShowNewTag(false)
     } catch (err) {
@@ -405,7 +408,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
     } finally {
       setCreatingTag(false)
     }
-  }, [newTagName, creatingTag, newTagCategory, newTagSentiment, newTagPrivate])
+  }, [newTagNameEn, newTagNameRu, creatingTag, newTagCategory, newTagSentiment, newTagPrivate])
 
   const handleToggleTagPrivacy = useCallback(async (tag: JournalTag) => {
     try {
@@ -970,200 +973,52 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
 
           {/* Inline Create Custom Tag Form */}
           {showNewTag && (
-            <div className="mt-3 rounded-xl border border-emerald-500/30 bg-slate-900/70 p-3">
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,1fr)_170px_auto]">
-                <input
-                  type="text"
-                  value={newTagName}
-                  onChange={(e) => setNewTagName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      void handleCreateTag()
-                    }
-                  }}
-                  placeholder={t('journalTagName')}
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:border-emerald-500"
-                />
-
-                <select
-                  value={newTagCategory}
-                  onChange={(e) => setNewTagCategory(e.target.value)}
-                  aria-label={t('journalTagCategory')}
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-emerald-500"
-                >
-                  {state?.categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {categoryLabel(cat, lang)}
-                    </option>
-                  ))}
-                </select>
-
-                <div className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 p-0.5 text-[11px]">
-                  {(
-                    [
-                      ['positive', t('journalSentimentPositive'), 'bg-emerald-500/20 text-emerald-300'],
-                      ['negative', t('journalSentimentNegative'), 'bg-rose-500/20 text-rose-300'],
-                      ['neutral', t('journalSentimentNeutral'), 'bg-sky-500/20 text-sky-300'],
-                    ] as const
-                  ).map(([val, lbl, activeCls]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => setNewTagSentiment(val)}
-                      className={`rounded-md px-2 py-1 font-medium transition ${
-                        newTagSentiment === val
-                          ? activeCls
-                          : 'text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      {lbl}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
-                  <input
-                    type="checkbox"
-                    checked={newTagPrivate}
-                    onChange={(e) => setNewTagPrivate(e.target.checked)}
-                    className="accent-amber-500"
-                  />
-                  <Lock className="h-3.5 w-3.5 text-amber-400" />
-                  <span>{t('journalTagPrivate')}</span>
-                </label>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowNewTag(false)}
-                    className="rounded-lg border border-slate-800 px-3 py-1 text-xs text-slate-400 hover:text-white"
-                  >
-                    {t('journalCancel')}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!newTagName.trim() || creatingTag}
-                    onClick={() => void handleCreateTag()}
-                    className="rounded-lg bg-emerald-500 px-3 py-1 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-40"
-                  >
-                    {t('journalAddTag')}
-                  </button>
-                </div>
-              </div>
-            </div>
+            <TagEditorCard
+              accent="emerald"
+              title={t('journalNewTag')}
+              onClose={() => setShowNewTag(false)}
+              labelEn={newTagNameEn}
+              onChangeLabelEn={setNewTagNameEn}
+              labelRu={newTagNameRu}
+              onChangeLabelRu={setNewTagNameRu}
+              category={newTagCategory}
+              onChangeCategory={setNewTagCategory}
+              categories={state?.categories ?? []}
+              sentiment={newTagSentiment}
+              onChangeSentiment={setNewTagSentiment}
+              isPrivate={newTagPrivate}
+              onChangePrivate={setNewTagPrivate}
+              onCancel={() => setShowNewTag(false)}
+              onSubmit={() => void handleCreateTag()}
+              submitLabel={t('journalAddTag')}
+              submitting={creatingTag}
+              lang={lang}
+            />
           )}
 
           {/* Inline Edit Existing Tag Form (Manage tags mode) */}
           {manageMode && editingTagId && (
-            <div className="mt-3 rounded-xl border border-amber-500/40 bg-slate-900/75 p-3">
-              <div className="mb-2 flex items-center justify-between text-[11px] font-semibold text-amber-200">
-                <span>{t('journalEditTag')}</span>
-                <button
-                  type="button"
-                  onClick={() => setEditingTagId(null)}
-                  className="text-slate-400 hover:text-white"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <input
-                  type="text"
-                  value={editLabelEn}
-                  onChange={(e) => setEditLabelEn(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      void handleSaveTagEdit()
-                    }
-                  }}
-                  placeholder={t('journalTagNameEn')}
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:border-amber-500"
-                />
-                <input
-                  type="text"
-                  value={editLabelRu}
-                  onChange={(e) => setEditLabelRu(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      void handleSaveTagEdit()
-                    }
-                  }}
-                  placeholder={t('journalTagNameRu')}
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:border-amber-500"
-                />
-              </div>
-              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-                <select
-                  value={editCategory}
-                  onChange={(e) => setEditCategory(e.target.value)}
-                  aria-label={t('journalTagCategory')}
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-amber-500"
-                >
-                  {state?.categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {categoryLabel(cat, lang)}
-                    </option>
-                  ))}
-                </select>
-                <div className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 p-0.5 text-[11px]">
-                  {(
-                    [
-                      ['positive', t('journalSentimentPositive'), 'bg-emerald-500/20 text-emerald-300'],
-                      ['negative', t('journalSentimentNegative'), 'bg-rose-500/20 text-rose-300'],
-                      ['neutral', t('journalSentimentNeutral'), 'bg-sky-500/20 text-sky-300'],
-                    ] as const
-                  ).map(([val, lbl, activeCls]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => setEditSentiment(val)}
-                      className={`rounded-md px-2 py-1 font-medium transition ${
-                        editSentiment === val
-                          ? activeCls
-                          : 'text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      {lbl}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
-                  <input
-                    type="checkbox"
-                    checked={editPrivate}
-                    onChange={(e) => setEditPrivate(e.target.checked)}
-                    className="accent-amber-500"
-                  />
-                  <Lock className="h-3.5 w-3.5 text-amber-400" />
-                  <span>{t('journalTagPrivate')}</span>
-                </label>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setEditingTagId(null)}
-                    className="rounded-lg border border-slate-800 px-3 py-1 text-xs text-slate-400 hover:text-white"
-                  >
-                    {t('journalCancel')}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={(!editLabelEn.trim() && !editLabelRu.trim()) || savingTagEdit}
-                    onClick={() => void handleSaveTagEdit()}
-                    className="rounded-lg bg-amber-500 px-3 py-1 text-xs font-semibold text-slate-950 transition hover:bg-amber-400 disabled:opacity-40"
-                  >
-                    {t('journalSaveTag')}
-                  </button>
-                </div>
-              </div>
-            </div>
+            <TagEditorCard
+              accent="amber"
+              title={t('journalEditTag')}
+              onClose={() => setEditingTagId(null)}
+              labelEn={editLabelEn}
+              onChangeLabelEn={setEditLabelEn}
+              labelRu={editLabelRu}
+              onChangeLabelRu={setEditLabelRu}
+              category={editCategory}
+              onChangeCategory={setEditCategory}
+              categories={state?.categories ?? []}
+              sentiment={editSentiment}
+              onChangeSentiment={setEditSentiment}
+              isPrivate={editPrivate}
+              onChangePrivate={setEditPrivate}
+              onCancel={() => setEditingTagId(null)}
+              onSubmit={() => void handleSaveTagEdit()}
+              submitLabel={t('journalSaveTag')}
+              submitting={savingTagEdit}
+              lang={lang}
+            />
           )}
 
           {/* Categorized Tag Sections */}
@@ -1587,6 +1442,192 @@ function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
             </button>
           </div>
         )}
+      </div>
+    </div>
+  )
+}
+
+interface TagEditorCardProps {
+  accent: 'emerald' | 'amber'
+  title: string
+  onClose: () => void
+  labelEn: string
+  onChangeLabelEn: (value: string) => void
+  labelRu: string
+  onChangeLabelRu: (value: string) => void
+  category: string
+  onChangeCategory: (value: string) => void
+  categories: JournalCategory[]
+  sentiment: JournalSentiment
+  onChangeSentiment: (value: JournalSentiment) => void
+  isPrivate: boolean
+  onChangePrivate: (value: boolean) => void
+  onCancel: () => void
+  onSubmit: () => void
+  submitLabel: string
+  submitting: boolean
+  lang: Lang
+}
+
+function TagEditorCard({
+  accent,
+  title,
+  onClose,
+  labelEn,
+  onChangeLabelEn,
+  labelRu,
+  onChangeLabelRu,
+  category,
+  onChangeCategory,
+  categories,
+  sentiment,
+  onChangeSentiment,
+  isPrivate,
+  onChangePrivate,
+  onCancel,
+  onSubmit,
+  submitLabel,
+  submitting,
+  lang,
+}: TagEditorCardProps) {
+  const { t } = useI18n()
+  const isAmber = accent === 'amber'
+  const cardCls = isAmber
+    ? 'border-amber-500/40 bg-slate-900/75'
+    : 'border-emerald-500/35 bg-slate-900/70'
+  const focusCls = isAmber ? 'focus-within:border-amber-500' : 'focus-within:border-emerald-500'
+  const selectFocusCls = isAmber ? 'focus:border-amber-500' : 'focus:border-emerald-500'
+  const submitBtnCls = isAmber
+    ? 'bg-amber-500 hover:bg-amber-400'
+    : 'bg-emerald-500 hover:bg-emerald-400'
+
+  return (
+    <div className={`mt-3 rounded-xl border p-3 ${cardCls}`}>
+      <div
+        className={`mb-2.5 flex items-center justify-between text-[11px] font-semibold ${
+          isAmber ? 'text-amber-200' : 'text-emerald-200'
+        }`}
+      >
+        <span>{title}</span>
+        <button
+          type="button"
+          onClick={onClose}
+          className="text-slate-400 hover:text-white"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      {/* Vertical EN (top) & RU (bottom) inputs with explicit language badges */}
+      <div className="space-y-2">
+        <div
+          className={`flex items-center overflow-hidden rounded-lg border border-slate-700 bg-slate-950 ${focusCls}`}
+        >
+          <span className="w-10 shrink-0 border-r border-slate-800 bg-slate-900 py-1.5 text-center font-mono text-[11px] font-semibold text-slate-400">
+            EN
+          </span>
+          <input
+            type="text"
+            value={labelEn}
+            onChange={(e) => onChangeLabelEn(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                onSubmit()
+              }
+            }}
+            placeholder={t('journalTagNameEn')}
+            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none"
+          />
+        </div>
+
+        <div
+          className={`flex items-center overflow-hidden rounded-lg border border-slate-700 bg-slate-950 ${focusCls}`}
+        >
+          <span className="w-10 shrink-0 border-r border-slate-800 bg-slate-900 py-1.5 text-center font-mono text-[11px] font-semibold text-slate-400">
+            RU
+          </span>
+          <input
+            type="text"
+            value={labelRu}
+            onChange={(e) => onChangeLabelRu(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                onSubmit()
+              }
+            }}
+            placeholder={t('journalTagNameRu')}
+            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+          <select
+            value={category}
+            onChange={(e) => onChangeCategory(e.target.value)}
+            aria-label={t('journalTagCategory')}
+            className={`rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 outline-none ${selectFocusCls}`}
+          >
+            {categories.map((cat) => (
+              <option key={cat.id} value={cat.id}>
+                {categoryLabel(cat, lang)}
+              </option>
+            ))}
+          </select>
+
+          <div className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 p-0.5 text-[11px]">
+            {(
+              [
+                ['positive', t('journalSentimentPositive'), 'bg-emerald-500/20 text-emerald-300'],
+                ['negative', t('journalSentimentNegative'), 'bg-rose-500/20 text-rose-300'],
+                ['neutral', t('journalSentimentNeutral'), 'bg-sky-500/20 text-sky-300'],
+              ] as const
+            ).map(([val, lbl, activeCls]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => onChangeSentiment(val)}
+                className={`rounded-md px-2 py-1 font-medium transition ${
+                  sentiment === val ? activeCls : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+          <input
+            type="checkbox"
+            checked={isPrivate}
+            onChange={(e) => onChangePrivate(e.target.checked)}
+            className="accent-amber-500"
+          />
+          <Lock className="h-3.5 w-3.5 text-amber-400" />
+          <span>{t('journalTagPrivate')}</span>
+        </label>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="rounded-lg border border-slate-800 px-3 py-1 text-xs text-slate-400 hover:text-white"
+          >
+            {t('journalCancel')}
+          </button>
+          <button
+            type="button"
+            disabled={(!labelEn.trim() && !labelRu.trim()) || submitting}
+            onClick={onSubmit}
+            className={`rounded-lg px-3 py-1 text-xs font-semibold text-slate-950 transition disabled:opacity-40 ${submitBtnCls}`}
+          >
+            {submitLabel}
+          </button>
+        </div>
       </div>
     </div>
   )
