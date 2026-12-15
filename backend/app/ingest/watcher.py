@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -134,7 +135,9 @@ class InboxWatcher:
         if downloads is not None and downloads.exists():
             same_dir = False
             try:
-                same_dir = inbox.exists() and downloads.resolve() == inbox.resolve()
+                same_dir = inbox.exists() and (
+                    downloads.resolve() == inbox.resolve() or os.path.samefile(downloads, inbox)
+                )
             except OSError:
                 same_dir = False
 

@@ -20,6 +20,7 @@ from app.db import get_ro_pool
 from app.ingest.healthsave import ingest_json_bytes
 from app.ingest.sync_config import (
     get_active_inbox_dir,
+    get_sync_root_label,
     list_icloud_folders,
     load_sync_settings,
     sanitize_replace_window_days,
@@ -72,6 +73,7 @@ def get_ingest_status() -> dict[str, Any]:
     sync_settings = load_sync_settings()
     subfolder = sync_settings["icloud_subfolder"]
     active_inbox = get_active_inbox_dir()
+    root_label = get_sync_root_label()
 
     return {
         "watcher_last_scan_at": watcher.last_scan_at.isoformat() if watcher.last_scan_at else None,
@@ -79,8 +81,9 @@ def get_ingest_status() -> dict[str, Any]:
         "icloud_stubs": watcher.icloud_stubs,
         "ignored_files": list(watcher.ignored_files),
         "icloud_subfolder": subfolder,
+        "sync_root_label": root_label,
         "inbox_mounted": active_inbox.exists(),
-        "inbox_display_path": f"iCloud Drive / {subfolder}",
+        "inbox_display_path": f"{root_label} / {subfolder}",
         "available_folders": list_icloud_folders(),
         "watch_downloads": sync_settings["watch_downloads"],
         "downloads_prefix": sync_settings["downloads_prefix"],

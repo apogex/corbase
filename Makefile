@@ -1,4 +1,4 @@
-.PHONY: up down logs migrate import-xml recompute backup test
+.PHONY: up down logs migrate import-xml recompute backup restore test
 
 up:
 	docker compose up -d --build
@@ -21,5 +21,8 @@ recompute:
 backup:
 	./scripts/backup_db.sh
 
+restore:
+	./scripts/restore_db.sh "$(DUMP)"
+
 test:
-	docker compose exec -T backend pytest -v /app/tests
+	docker compose exec -T backend pytest -v -o cache_dir=/tmp/pytest_cache /app/tests

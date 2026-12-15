@@ -172,6 +172,7 @@ export interface IngestStatusResponse {
   icloud_stubs: string[]
   ignored_files?: { source: string; filename: string }[]
   icloud_subfolder?: string
+  sync_root_label?: string
   inbox_mounted?: boolean
   inbox_display_path?: string
   available_folders?: string[]
@@ -402,6 +403,7 @@ export const api = {
   }) =>
     fetchJson<{
       icloud_subfolder: string
+      sync_root_label?: string
       inbox_display_path: string
       inbox_mounted: boolean
       available_folders: string[]

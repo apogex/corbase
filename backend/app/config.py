@@ -25,14 +25,15 @@ class Settings(BaseSettings):
     default_icloud_subfolder: str = "HealthSync"
     default_watch_downloads: bool = True
     default_downloads_prefix: str = "healthsave"
-    inbox_display_path: str = "iCloud Drive / HealthSync"
+    sync_root_label: str = "Sync Folder"
+    inbox_display_path: str = "Sync Folder / HealthSync"
     migrations_dir: Path = Path("/app/migrations")
 
     analytics_debounce_seconds: int = 15
 
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
-    cors_origins: str = "http://localhost:8080,http://127.0.0.1:8080,http://health.orb.local,https://health.orb.local,http://localhost:5173"
+    cors_origins: str = "http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173"
 
     watcher_poll_seconds: int = 15
 

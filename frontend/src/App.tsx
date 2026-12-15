@@ -33,6 +33,14 @@ const MIN_AI_WIDTH = 320
 const MAX_AI_WIDTH = 720
 const AI_WIDTH_KEY = 'hm_ai_width'
 
+const IS_APPLE_OS =
+  typeof navigator !== 'undefined' &&
+  /mac|iphone|ipad|ipod/i.test(
+    (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ||
+      navigator.platform ||
+      navigator.userAgent,
+  )
+
 function readStoredWidth(key: string, fallback: number, min: number, max: number): number {
   try {
     const raw = window.localStorage.getItem(key)
@@ -420,7 +428,7 @@ export default function App() {
               <Sparkles className="h-3.5 w-3.5 text-violet-400" />
               <span>{t('aiAnalyst')}</span>
               <kbd className="ml-1 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
-                ⌘K
+                {IS_APPLE_OS ? '⌘K' : 'Ctrl+K'}
               </kbd>
             </button>
           </div>

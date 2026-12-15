@@ -50,6 +50,7 @@ def test_ingest_status_fields():
         body = st.json()
         assert "inbox_mounted" in body
         assert "inbox_display_path" in body
+        assert "sync_root_label" in body
         assert "icloud_subfolder" in body
         assert "downloads_mounted" in body
         assert "watch_downloads" in body
@@ -168,21 +169,84 @@ def test_icloud_folder_settings_api_and_sanitization(tmp_path):
             assert r_ok.status_code == 200
             body = r_ok.json()
             assert body["icloud_subfolder"] == "CustomSync"
-            assert body["inbox_display_path"] == "iCloud Drive / CustomSync"
+            assert body["sync_root_label"] == "Sync Folder"
+            assert body["inbox_display_path"] == "Sync Folder / CustomSync"
             assert (icloud_root / "CustomSync").is_dir()
             assert json.loads(sync_file.read_text(encoding="utf-8"))["icloud_subfolder"] == "CustomSync"
 
-            st = client.get("/api/ingest/status")
-            assert st.status_code == 200
-            st_body = st.json()
-            assert st_body["icloud_subfolder"] == "CustomSync"
-            assert st_body["inbox_display_path"] == "iCloud Drive / CustomSync"
-            assert "CustomSync" in st_body["available_folders"]
-            assert "watcher_ingesting" in st_body
+            r_ok2 = client.put(
+                "/api/ingest/settings",
+                json={"icloud_subfolder": "Sync Folder / NextSync"},
+            )
+            assert r_ok2.status_code == 200
+            assert r_ok2.json()["icloud_subfolder"] == "NextSync"
+
+            with patch.object(cfg, "sync_root_label", "iCloud Drive"):
+                r_macos = client.put(
+                    "/api/ingest/settings",
+                    json={"icloud_subfolder": "iCloud Drive / CustomSync"},
+                )
+                assert r_macos.status_code == 200
+                assert r_macos.json()["sync_root_label"] == "iCloud Drive"
+                assert r_macos.json()["inbox_display_path"] == "iCloud Drive / CustomSync"
+
+                st = client.get("/api/ingest/status")
+                assert st.status_code == 200
+                st_body = st.json()
+                assert st_body["icloud_subfolder"] == "CustomSync"
+                assert st_body["sync_root_label"] == "iCloud Drive"
+                assert st_body["inbox_display_path"] == "iCloud Drive / CustomSync"
+                assert "CustomSync" in st_body["available_folders"]
+                assert "watcher_ingesting" in st_body
 
             for bad in ("../etc", "", ".hidden"):
                 r_bad = client.put("/api/ingest/settings", json={"icloud_subfolder": bad})
                 assert r_bad.status_code == 400
+
+
+def test_active_inbox_fallback_and_samefile_dedup(tmp_path):
+    import app.ingest.sync_config as sync_cfg_mod
+
+    cfg = get_settings()
+    shared_inbox = tmp_path / "shared_inbox"
+    shared_inbox.mkdir()
+    other_root = tmp_path / "other_root"
+    other_root.mkdir()
+    sync_file = tmp_path / "sync.json"
+
+    with (
+        patch.object(sync_cfg_mod, "_DEFAULT_INBOX_DIR", shared_inbox),
+        patch.object(cfg, "inbox_dir", shared_inbox),
+        patch.object(cfg, "icloud_root_dir", shared_inbox),
+        patch.object(cfg, "sync_config_path", sync_file),
+    ):
+        assert sync_cfg_mod.get_active_inbox_dir() == shared_inbox
+        (shared_inbox / "HealthSync").mkdir()
+        assert sync_cfg_mod.get_active_inbox_dir() == shared_inbox / "HealthSync"
+
+    with (
+        patch.object(sync_cfg_mod, "_DEFAULT_INBOX_DIR", shared_inbox),
+        patch.object(cfg, "inbox_dir", shared_inbox),
+        patch.object(cfg, "icloud_root_dir", other_root),
+        patch.object(cfg, "sync_config_path", sync_file),
+    ):
+        assert sync_cfg_mod.get_active_inbox_dir() == other_root / "HealthSync"
+
+    dl_alias = tmp_path / "dl_alias"
+    dl_alias.mkdir()
+    hs_file = shared_inbox / "healthsave_samefile.json"
+    hs_file.write_text("[]", encoding="utf-8")
+    watcher = InboxWatcher()
+    with (
+        patch.object(cfg, "inbox_dir", shared_inbox),
+        patch.object(cfg, "downloads_dir", dl_alias),
+        patch.object(cfg, "sync_config_path", sync_file),
+        patch("app.ingest.watcher.os.path.samefile", return_value=True),
+        patch("app.ingest.watcher.ingest_json_bytes", return_value={"status": "skipped"}) as mock_ingest,
+    ):
+        results = watcher.scan_once(force_immediate=True)
+        assert len(results) == 1
+        assert mock_ingest.call_count == 1
 
 
 def test_downloads_watcher_filters_prefix_and_preserves_other_files(tmp_path):

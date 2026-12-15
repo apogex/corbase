@@ -278,6 +278,7 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
   const formatTimestamp = (iso: string | null | undefined) => formatDateTime(iso, lang)
 
   const downloadsActive = (status?.downloads_mounted ?? true) && dlEnabled
+  const syncRootLabel = status?.sync_root_label || 'Sync Folder'
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
@@ -395,14 +396,14 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
             <p className="text-[11.5px] text-slate-400">
               {t('icloudHint')}{' '}
               <code className="rounded bg-slate-800 px-1.5 py-0.5 text-sky-300">
-                {status?.inbox_display_path || 'iCloud Drive / HealthSync'}
+                {status?.inbox_display_path || `${syncRootLabel} / HealthSync`}
               </code>
             </p>
             <form onSubmit={(e) => void handleSaveFolder(e)} className="mt-2.5 flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] text-slate-500">{t('icloudFolderLabel')}:</span>
               <div className="flex min-w-0 flex-1 items-center overflow-hidden rounded-lg border border-slate-700 bg-slate-950/70">
                 <span className="shrink-0 border-r border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-400">
-                  iCloud Drive /
+                  {syncRootLabel} /
                 </span>
                 <input
                   type="text"

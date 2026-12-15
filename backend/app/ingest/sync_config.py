@@ -1,4 +1,4 @@
-"""Persistent sync configuration (iCloud Drive subfolder + Downloads auto-sync) and safe path resolution."""
+"""Persistent sync configuration (sync root subfolder + Downloads auto-sync) and safe path resolution."""
 
 from __future__ import annotations
 
@@ -12,16 +12,28 @@ from typing import Any, Optional
 from app.config import get_settings
 
 _PREFIX_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_DEFAULT_INBOX_DIR = Path("/data/inbox")
+_DEFAULT_DOWNLOADS_DIR = Path("/data/downloads")
+
+
+def get_sync_root_label() -> str:
+    """Return display label for the mounted sync root directory."""
+    return (get_settings().sync_root_label or "Sync Folder").strip() or "Sync Folder"
 
 
 def sanitize_subfolder(raw: str) -> str:
-    """Validate and normalize a relative iCloud Drive subfolder path."""
+    """Validate and normalize a relative sync subfolder path."""
     s = raw.strip()
-    s = re.sub(r"^icloud\s+drive\s*/?", "", s, flags=re.IGNORECASE)
+    label = get_sync_root_label()
+    for prefix in (label, "Sync Folder", "iCloud Drive"):
+        pattern = rf"^{re.escape(prefix)}\s*/?"
+        if re.match(pattern, s, flags=re.IGNORECASE):
+            s = re.sub(pattern, "", s, count=1, flags=re.IGNORECASE)
+            break
     s = s.strip("/\\")
     parts = [p.strip() for p in re.split(r"[/\\]+", s) if p.strip()]
     if not parts:
-        raise ValueError("iCloud folder name cannot be empty.")
+        raise ValueError("Sync folder name cannot be empty.")
     for part in parts:
         if part in (".", "..") or part.startswith("."):
             raise ValueError(f"Invalid folder segment: {part!r}")
@@ -96,18 +108,27 @@ def list_icloud_folders() -> list[str]:
 def get_active_inbox_dir() -> Path:
     cfg = get_settings()
     # Respect explicit inbox_dir overrides (e.g., pytest tmp_path patches)
-    if Path(cfg.inbox_dir) != Path("/data/inbox"):
+    if Path(cfg.inbox_dir) != _DEFAULT_INBOX_DIR:
         return Path(cfg.inbox_dir)
     root = Path(cfg.icloud_root_dir)
     if root.exists():
-        return root / load_sync_settings()["icloud_subfolder"]
+        candidate = root / load_sync_settings()["icloud_subfolder"]
+        if candidate.exists():
+            return candidate
+        inbox = Path(cfg.inbox_dir)
+        try:
+            if inbox.exists() and os.path.samefile(root, inbox):
+                return inbox
+        except OSError:
+            pass
+        return candidate
     return Path(cfg.inbox_dir)
 
 
 def get_active_downloads_dir() -> Optional[Path]:
     cfg = get_settings()
     # Isolate tests that only override inbox_dir unless downloads_dir is also overridden
-    if Path(cfg.inbox_dir) != Path("/data/inbox") and Path(cfg.downloads_dir) == Path("/data/downloads"):
+    if Path(cfg.inbox_dir) != _DEFAULT_INBOX_DIR and Path(cfg.downloads_dir) == _DEFAULT_DOWNLOADS_DIR:
         return None
     if not load_sync_settings()["watch_downloads"]:
         return None
@@ -157,7 +178,7 @@ def save_sync_settings(
             root_resolved = root.resolve()
             target = (root / subfolder).resolve()
             if not target.is_relative_to(root_resolved):
-                raise ValueError("Folder must stay inside iCloud Drive.")
+                raise ValueError("Folder must stay inside the sync root directory.")
             target.mkdir(parents=True, exist_ok=True)
 
     payload = {
@@ -183,9 +204,11 @@ def save_sync_settings(
             pass
         raise
 
+    root_label = get_sync_root_label()
     return {
         "icloud_subfolder": subfolder,
-        "inbox_display_path": f"iCloud Drive / {subfolder}",
+        "sync_root_label": root_label,
+        "inbox_display_path": f"{root_label} / {subfolder}",
         "inbox_mounted": get_active_inbox_dir().exists(),
         "available_folders": list_icloud_folders(),
         "watch_downloads": watch_dl,

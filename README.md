@@ -10,14 +10,14 @@ Local-first Apple Health & endurance training analytics dashboard powered by **T
 - **Training Load & Marathon Forecast**: Banister TRIMP impulse, CTL / ATL / TSB, EWMA ACWR, Monotony & Strain, weekly Mon–Sun TRIMP budget, plus Apple VO2Max and Run-VDOT marathon predictions calibrated from an optional reference race.
 - **Unified Health Telemetry**: Categorized metrics (`1D`..`1Y` + `ALL`) with rolling baselines, deduplicated steps/sleep, unified Apple Health Blood Pressure chart, and Overnight Vitals Overview.
 - **Daily Journal**: Calendar + customizable tag catalog (`config/journal_tags.json`) and daily logs (`config/journal.json`) stored locally outside PostgreSQL, with per-tag privacy locks (`private`), per-day AI visibility toggle, and optional **AES-256-GCM** encrypted `.hmjournal` backups.
-- **Gemini AI Analyst**: Compact telemetry + non-private journal context with read-only analytical tools, live model discovery, and streaming replies (`⌘K`).
+- **Gemini AI Analyst**: Compact telemetry + non-private journal context with read-only analytical tools, live model discovery, and streaming replies (`⌘K` / `Ctrl+K`).
 - **Bilingual UI**: Instant **EN / RU** switcher.
 
 ## Stack
 
 - **`db`**: PostgreSQL 17 + TimescaleDB (hypertables, continuous aggregates, read-only `health_ro` role).
 - **`backend`**: FastAPI (`http://127.0.0.1:8000`) — XML/HealthSave ingestion, analytics pipeline, journal storage, Gemini SSE proxy.
-- **`web`**: React + TypeScript + Tailwind CSS + Apache ECharts served by Nginx (`http://127.0.0.1:8080`, OrbStack `http://health.orb.local`).
+- **`web`**: React + TypeScript + Tailwind CSS + Apache ECharts served by Nginx (`http://localhost:8080`).
 
 ## Quickstart
 
@@ -25,7 +25,7 @@ Local-first Apple Health & endurance training analytics dashboard powered by **T
    ```bash
    cp .env.example .env
    ```
-   Edit `.env` and set strong `POSTGRES_*` passwords plus your `USER_TZ` (for example `Europe/Berlin` or `America/New_York`).
+   Edit `.env` and set strong `POSTGRES_*` passwords plus your `USER_TZ` (for example `Europe/Berlin` or `America/New_York`). On Linux, also set `APP_UID` and `APP_GID` (from `id -u` and `id -g`, defaulting to `1000`) so files written under `config/` belong to your user.
 
 2. **Start containers**:
    ```bash
@@ -33,7 +33,7 @@ Local-first Apple Health & endurance training analytics dashboard powered by **T
    ```
 
 3. **Open the dashboard**:
-   - `http://localhost:8080` (or `http://health.orb.local` in OrbStack)
+   - `http://localhost:8080`
    - Click **Athlete Settings** in the sidebar to set your age, `max_hr`, sleep/marathon goals, and optional reference race (`config/athlete.yaml` is created automatically from defaults on first open).
 
 ## Importing Data
@@ -41,11 +41,13 @@ Local-first Apple Health & endurance training analytics dashboard powered by **T
 Open **Import & Sync** in the bottom-left sidebar:
 - **Supported iPhone apps**: Incremental JSON/ZIP sync and manual upload are built and tested for **HealthSave: Export Health Data** (iOS). As an alternative, **Health Auto Export - JSON+CSV** could be adapted to feed the same pipeline, though compatibility with it has **not** been tested.
 - **Drag & drop / File picker**: Upload Apple Health `export.zip` / `export.xml` or HealthSave `.json` / `.zip` exports directly in the browser. You can enable overwrite-by-window (`30`–`365` days or all history) for XML re-imports.
-- **Optional macOS auto-sync**: Point `DOWNLOADS_HOST_DIR` (`$HOME/Downloads`) and `ICLOUD_ROOT_HOST_DIR` (`$HOME/Library/Mobile Documents/com~apple~CloudDocs`) in `.env` and recreate `backend` (`docker compose up -d backend`) to auto-import and remove HealthSave drops from `Downloads` or an `iCloud Drive` folder.
+- **Cross-platform auto-sync (Linux / macOS / Windows WSL2)**:
+  - **Downloads folder**: Set `DOWNLOADS_HOST_DIR="$HOME/Downloads"` in `.env` and send HealthSave exports via **LocalSend**, **Taildrop**, **AirDrop**, or browser download — matching files (`healthsave*.json` / `.zip`) are imported and deleted automatically.
+  - **Synced folder (Syncthing / Nextcloud / iCloud Drive)**: Set `SYNC_ROOT_HOST_DIR` (e.g. `$HOME/Sync` on Linux/Windows or `$HOME/Library/Mobile Documents/com~apple~CloudDocs` on macOS) and optionally `SYNC_ROOT_LABEL` (e.g. `"Syncthing"` or `"iCloud Drive"`), then recreate `backend` (`docker compose up -d backend`). Legacy `ICLOUD_ROOT_HOST_DIR` is still supported as a fallback.
 
 ## Enabling Gemini AI
 
-1. Open the **AI Analyst** drawer (`⌘K`) → click the gear icon.
+1. Open the **AI Analyst** drawer (`⌘K` / `Ctrl+K`) → click the gear icon.
 2. Paste your Gemini API key (saved locally with `0600` permissions in `config/ai.json`) and pick which models appear in the chat dropdown.
 
 ## Tests & Maintenance
@@ -53,6 +55,7 @@ Open **Import & Sync** in the bottom-left sidebar:
 ```bash
 make test      # Run backend pytest suite
 make backup    # Dump TimescaleDB into backups/ (14-day retention)
+make restore DUMP=backups/<file>.dump # Restore a TimescaleDB dump
 make recompute # Recompute all daily_analytics & workout_analytics
 ```
 
@@ -79,14 +82,14 @@ make recompute # Recompute all daily_analytics & workout_analytics
 - **Нагрузка и прогноз на марафон**: TRIMP по Банистеру, CTL / ATL / TSB, EWMA ACWR, монотонность и напряжение (Monotony & Strain), недельный бюджет TRIMP (Пн–Вс), а также прогноз марафона по Apple VO2Max и беговому VDOT с калибровкой по эталонному забегу.
 - **Вся телеметрия в одном месте**: метрики по категориям (`1Д`..`1Г` и `Всё`) со скользящими базами, дедупликация шагов и сна, объединённый график давления (Blood Pressure) и ночные показатели Vitals.
 - **Дневник (Daily Journal)**: календарь, настраиваемый каталог тегов (`config/journal_tags.json`) и записи по дням (`config/journal.json`), хранящиеся локально отдельно от PostgreSQL, с замком приватности для отдельных тегов, переключателем отправки в ИИ и экспортом/импортом с шифрованием **AES-256-GCM** (`.hmjournal`).
-- **ИИ-аналитик (Gemini)**: компактный срез телеметрии + открытые записи дневника, read-only инструменты к БД, автозагрузка доступных моделей и потоковые ответы (`⌘K`).
+- **ИИ-аналитик (Gemini)**: компактный срез телеметрии + открытые записи дневника, read-only инструменты к БД, автозагрузка доступных моделей и потоковые ответы (`⌘K` / `Ctrl+K`).
 - **Два языка**: мгновенное переключение **EN / RU**.
 
 ## Стек
 
 - **`db`**: PostgreSQL 17 + TimescaleDB (гипертаблицы, непрерывные агрегаты, read-only роль `health_ro`).
 - **`backend`**: FastAPI (`http://127.0.0.1:8000`) — импорт XML/HealthSave, аналитический движок, хранилище дневника, SSE-прокси для Gemini.
-- **`web`**: React + TypeScript + Tailwind CSS + Apache ECharts за Nginx (`http://127.0.0.1:8080`, в OrbStack — `http://health.orb.local`).
+- **`web`**: React + TypeScript + Tailwind CSS + Apache ECharts за Nginx (`http://localhost:8080`).
 
 ## Быстрый старт
 
@@ -94,7 +97,7 @@ make recompute # Recompute all daily_analytics & workout_analytics
    ```bash
    cp .env.example .env
    ```
-   Укажите свои пароли `POSTGRES_*` и часовой пояс `USER_TZ` (например, `Europe/Moscow` или `Europe/Berlin`).
+   Укажите свои пароли `POSTGRES_*` и часовой пояс `USER_TZ` (например, `Europe/Moscow` или `Europe/Berlin`). На Linux также задайте `APP_UID` и `APP_GID` (`id -u` и `id -g`, по умолчанию `1000`), чтобы файлы в `config/` принадлежали вашему пользователю.
 
 2. **Запустите контейнеры**:
    ```bash
@@ -102,7 +105,7 @@ make recompute # Recompute all daily_analytics & workout_analytics
    ```
 
 3. **Откройте дашборд**:
-   - `http://localhost:8080` (или `http://health.orb.local` в OrbStack).
+   - `http://localhost:8080`.
    - Перейдите в **Настройки атлета** в левом меню и задайте возраст, `HRmax`, цели сна, марафонскую цель и при желании эталонный забег (`config/athlete.yaml` создаётся автоматически при первом открытии).
 
 ## Импорт данных
@@ -110,11 +113,13 @@ make recompute # Recompute all daily_analytics & workout_analytics
 Откройте **Импорт и синхронизация** внизу левой панели:
 - **Приложения для iPhone**: регулярная JSON/ZIP-синхронизация и загрузка сделаны и проверены под **HealthSave: Export Health Data** (iOS). В качестве альтернативы код можно адаптировать под **Health Auto Export - JSON+CSV**, но работа с этим приложением **не проверялась**.
 - **Drag & drop / выбор файла**: загружайте `export.zip` / `export.xml` из Apple Health или `.json` / `.zip` из HealthSave прямо через браузер. Для XML доступна перезапись выбранного окна (`30`–`365` дней или вся история).
-- **Опциональный авто-импорт на macOS**: задайте `DOWNLOADS_HOST_DIR` (`$HOME/Downloads`) и `ICLOUD_ROOT_HOST_DIR` (`$HOME/Library/Mobile Documents/com~apple~CloudDocs`) в `.env` и перезапустите `backend` (`docker compose up -d backend`) — новые файлы HealthSave будут подбираться и удаляться автоматически.
+- **Кроссплатформенный авто-импорт (Linux / macOS / Windows WSL2)**:
+  - **Папка Загрузок**: задайте `DOWNLOADS_HOST_DIR="$HOME/Downloads"` в `.env` и передавайте файлы из HealthSave через **LocalSend**, **Taildrop**, **AirDrop** или браузер — подходящие файлы (`healthsave*.json` / `.zip`) подбираются и удаляются автоматически.
+  - **Папка синхронизации (Syncthing / Nextcloud / iCloud Drive)**: задайте `SYNC_ROOT_HOST_DIR` (например, `$HOME/Sync` на Linux/Windows или `$HOME/Library/Mobile Documents/com~apple~CloudDocs` на macOS) и при желании `SYNC_ROOT_LABEL` (`"Syncthing"` или `"iCloud Drive"`), затем пересоздайте `backend` (`docker compose up -d backend`). Прежняя переменная `ICLOUD_ROOT_HOST_DIR` также поддерживается.
 
 ## Подключение Gemini ИИ
 
-1. Откройте панель **ИИ-аналитик** (`⌘K`) → нажмите на шестерёнку.
+1. Откройте панель **ИИ-аналитик** (`⌘K` / `Ctrl+K`) → нажмите на шестерёнку.
 2. Вставьте ключ Gemini API (сохраняется локально с правами `0600` в `config/ai.json`) и отметьте модели для выпадающего списка в чате.
 
 ## Тесты и обслуживание
@@ -122,6 +127,7 @@ make recompute # Recompute all daily_analytics & workout_analytics
 ```bash
 make test      # Запустить pytest в контейнере backend
 make backup    # Снять дамп TimescaleDB в backups/ (хранение 14 дней)
+make restore DUMP=backups/<file>.dump # Восстановить дамп TimescaleDB
 make recompute # Пересчитать daily_analytics и workout_analytics
 ```
 
