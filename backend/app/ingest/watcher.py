@@ -26,12 +26,14 @@ class InboxWatcher:
         self._stop_event: Optional[asyncio.Event] = None
         self._size_cache: dict[str, int] = {}
         self.icloud_stubs: list[str] = []
+        self.ignored_files: list[dict[str, str]] = []
         self.last_scan_at: Optional[datetime] = None
         self.ingesting: bool = False
 
     def reset_cache(self) -> None:
         self._size_cache.clear()
         self.icloud_stubs = []
+        self.ignored_files = []
 
     def start(self) -> None:
         if self._task is None:
@@ -76,9 +78,11 @@ class InboxWatcher:
         source_kind: str,
         prefix: Optional[str] = None,
         collect_stubs: bool = False,
-    ) -> tuple[list[tuple[Path, str]], list[str]]:
+        force_immediate: bool = False,
+    ) -> tuple[list[tuple[Path, str]], list[str], list[dict[str, str]]]:
         stubs: list[str] = []
         ready: list[tuple[Path, str]] = []
+        ignored: list[dict[str, str]] = []
         prefix_low = prefix.lower() if prefix else None
 
         for entry in sorted(directory.iterdir()):
@@ -88,35 +92,44 @@ class InboxWatcher:
             if collect_stubs and name.startswith(".") and name.endswith(".icloud"):
                 stubs.append(name)
                 continue
-            if name.startswith(".") or entry.suffix.lower() not in (".json", ".zip"):
+            if name.startswith("."):
                 continue
             if prefix_low is not None and not name.lower().startswith(prefix_low):
+                continue
+            if entry.suffix.lower() not in (".json", ".zip"):
+                if len(ignored) < 10:
+                    ignored.append({"source": source_kind, "filename": name})
                 continue
 
             cache_key = str(entry)
             size = entry.stat().st_size
             prev_size = self._size_cache.get(cache_key)
             self._size_cache[cache_key] = size
-            if prev_size is not None and prev_size == size and size > 0:
+            if (force_immediate and size > 0) or (
+                prev_size is not None and prev_size == size and size > 0
+            ):
                 ready.append((entry, source_kind))
 
-        return ready, stubs
+        return ready, stubs, ignored
 
-    def scan_once(self) -> list[dict]:
+    def scan_once(self, force_immediate: bool = False) -> list[dict]:
         self.last_scan_at = datetime.now(timezone.utc)
         inbox = get_active_inbox_dir()
         downloads = get_active_downloads_dir()
 
         ready_items: list[tuple[Path, str]] = []
         stubs: list[str] = []
+        ignored: list[dict[str, str]] = []
 
         if inbox.exists():
-            inbox_ready, stubs = self._collect_stable_files(
+            inbox_ready, stubs, inbox_ignored = self._collect_stable_files(
                 inbox,
                 source_kind="healthsave",
                 collect_stubs=True,
+                force_immediate=force_immediate,
             )
             ready_items.extend(inbox_ready)
+            ignored.extend(inbox_ignored)
 
         if downloads is not None and downloads.exists():
             same_dir = False
@@ -127,15 +140,18 @@ class InboxWatcher:
 
             if not same_dir:
                 prefix = str(load_sync_settings()["downloads_prefix"])
-                dl_ready, _ = self._collect_stable_files(
+                dl_ready, _, dl_ignored = self._collect_stable_files(
                     downloads,
                     source_kind="downloads",
                     prefix=prefix,
                     collect_stubs=False,
+                    force_immediate=force_immediate,
                 )
                 ready_items.extend(dl_ready)
+                ignored.extend(dl_ignored)
 
         self.icloud_stubs = stubs
+        self.ignored_files = ignored[:10]
         results: list[dict] = []
 
         if not ready_items:

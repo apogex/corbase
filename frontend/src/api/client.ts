@@ -170,6 +170,7 @@ export interface IngestStatusResponse {
   watcher_last_scan_at: string | null
   watcher_ingesting?: boolean
   icloud_stubs: string[]
+  ignored_files?: { source: string; filename: string }[]
   icloud_subfolder?: string
   inbox_mounted?: boolean
   inbox_display_path?: string
@@ -382,6 +383,16 @@ export const api = {
     return fetchJson<MetricSeriesResponse>(`/api/metrics/${encodeURIComponent(shortKey)}/series?${qs}`)
   },
   getIngestStatus: () => fetchJson<IngestStatusResponse>('/api/ingest/status'),
+  scanIngestNow: () =>
+    fetchJson<{
+      scanned_at: string | null
+      files_processed: number
+      rows_inserted: number
+      workouts_upserted: number
+      results: Record<string, unknown>[]
+      ignored_files: { source: string; filename: string }[]
+      icloud_stubs: string[]
+    }>('/api/ingest/scan', { method: 'POST' }),
   updateSyncSettings: (patch: {
     icloud_subfolder?: string
     watch_downloads?: boolean

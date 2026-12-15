@@ -77,6 +77,7 @@ def get_ingest_status() -> dict[str, Any]:
         "watcher_last_scan_at": watcher.last_scan_at.isoformat() if watcher.last_scan_at else None,
         "watcher_ingesting": watcher.ingesting,
         "icloud_stubs": watcher.icloud_stubs,
+        "ignored_files": list(watcher.ignored_files),
         "icloud_subfolder": subfolder,
         "inbox_mounted": active_inbox.exists(),
         "inbox_display_path": f"iCloud Drive / {subfolder}",
@@ -126,6 +127,30 @@ async def update_ingest_settings(req: SyncSettingsUpdate) -> dict[str, Any]:
     ):
         analytics_scheduler.schedule(delay_seconds=5.0)
     return saved
+
+
+@router.post("/ingest/scan")
+async def scan_ingest_now() -> dict[str, Any]:
+    """Immediately scan iCloud inbox and ~/Downloads without waiting for two poll cycles."""
+    results = await asyncio.to_thread(watcher.scan_once, True)
+    total_inserted = sum(int(r.get("rows_inserted", 0) or 0) for r in results)
+    total_workouts = sum(int(r.get("workouts_upserted", 0) or 0) for r in results)
+    if any(
+        r.get("status") == "success"
+        and (r.get("rows_inserted", 0) > 0 or r.get("workouts_upserted", 0) > 0)
+        for r in results
+    ):
+        await analytics_scheduler.run_now()
+
+    return {
+        "scanned_at": watcher.last_scan_at.isoformat() if watcher.last_scan_at else None,
+        "files_processed": len(results),
+        "rows_inserted": total_inserted,
+        "workouts_upserted": total_workouts,
+        "results": results,
+        "ignored_files": list(watcher.ignored_files),
+        "icloud_stubs": list(watcher.icloud_stubs),
+    }
 
 
 def _pick_zip_entries(zip_path: Path) -> tuple[list[str], Optional[str]]:

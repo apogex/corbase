@@ -413,3 +413,61 @@ def test_upload_rejects_unsupported_and_empty_zip():
             files={"file": ("empty_export.zip", buf.getvalue(), "application/zip")},
         )
         assert r_zip.status_code == 400
+
+
+def test_manual_scan_immediate_and_reports_unsupported_csv(tmp_path):
+    from app.ingest.watcher import watcher as global_watcher
+
+    cfg = get_settings()
+    inbox_dir = tmp_path / "inbox"
+    downloads_dir = tmp_path / "downloads"
+    inbox_dir.mkdir()
+    downloads_dir.mkdir()
+
+    csv_file = inbox_dir / "healthsave_export_test.csv"
+    csv_file.write_text("date,metric,value\n2099-01-19,step_count,100\n", encoding="utf-8")
+
+    unique_src = f"ManualScan-{uuid.uuid4().hex[:6]}"
+    hs_name = f"healthsave_{uuid.uuid4().hex[:6]}.json"
+    hs_file = downloads_dir / hs_name
+    hs_file.write_text(
+        json.dumps(
+            [
+                {
+                    "date": "2099-01-19T08:30:00Z",
+                    "metric": "step_count",
+                    "value": 321,
+                    "unit": "count",
+                    "source": unique_src,
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    try:
+        global_watcher.reset_cache()
+        with (
+            patch.object(cfg, "inbox_dir", inbox_dir),
+            patch.object(cfg, "downloads_dir", downloads_dir),
+            patch.object(cfg, "sync_config_path", tmp_path / "sync.json"),
+            patch.object(analytics_scheduler, "run_now", new=AsyncMock(return_value={"status": "mocked"})),
+            TestClient(app) as client,
+        ):
+            r_scan = client.post("/api/ingest/scan")
+            assert r_scan.status_code == 200
+            body = r_scan.json()
+            assert body["files_processed"] == 1
+            assert body["rows_inserted"] == 1
+            assert not hs_file.exists()
+            assert csv_file.exists()
+            assert any(item["filename"] == csv_file.name for item in body["ignored_files"])
+
+            st = client.get("/api/ingest/status").json()
+            assert any(item["filename"] == csv_file.name for item in st["ignored_files"])
+    finally:
+        global_watcher.reset_cache()
+        with psycopg.connect(cfg.database_writer_url) as conn:
+            conn.execute("DELETE FROM ingest_log WHERE filename = %s", (hs_name,))
+            conn.commit()
+        _cleanup_test_rows(unique_src)

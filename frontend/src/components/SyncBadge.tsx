@@ -42,6 +42,8 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
   const [xmlWinDays, setXmlWinDays] = useState(ingestStatus?.xml_replace_window_days ?? 90)
   const [savingXmlCfg, setSavingXmlCfg] = useState(false)
   const [xmlMsg, setXmlMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const [scanning, setScanning] = useState(false)
+  const [scanMsg, setScanMsg] = useState<{ kind: 'ok' | 'warn' | 'err'; text: string } | null>(null)
   const prevXmlRunningRef = useRef(Boolean(ingestStatus?.xml_reimport?.running))
 
   useEffect(() => {
@@ -58,6 +60,7 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
       setDlEnabled(ingestStatus?.watch_downloads ?? liveStatus?.watch_downloads ?? true)
       setDlPrefix(ingestStatus?.downloads_prefix || liveStatus?.downloads_prefix || 'healthsave')
       setXmlMsg(null)
+      setScanMsg(null)
       setXmlReplaceWin(ingestStatus?.xml_replace_window ?? liveStatus?.xml_replace_window ?? false)
       setXmlWinDays(ingestStatus?.xml_replace_window_days ?? liveStatus?.xml_replace_window_days ?? 90)
     }
@@ -175,6 +178,35 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
       setMessage({ kind: 'err', text: err instanceof Error ? err.message : 'Recompute failed' })
     } finally {
       setBusy(false)
+    }
+  }
+
+  const handleScanNow = async () => {
+    setScanning(true)
+    setScanMsg(null)
+    try {
+      const res = await api.scanIngestNow()
+      const fresh = await api.getIngestStatus().catch(() => null)
+      if (fresh) setLiveStatus(fresh)
+      if (res.files_processed > 0) {
+        setScanMsg({
+          kind: 'ok',
+          text: `${t('scanImportedSummary')}: ${res.files_processed} (+${res.rows_inserted.toLocaleString()} ${t('rowsSuffix')})`,
+        })
+        onIngested()
+      } else if (res.ignored_files.length > 0) {
+        const names = res.ignored_files.map((f) => f.filename).join(', ')
+        setScanMsg({
+          kind: 'warn',
+          text: `${t('scanUnsupportedWarning')} ${names}`,
+        })
+      } else {
+        setScanMsg({ kind: 'ok', text: t('scanNoNewFiles') })
+      }
+    } catch (err) {
+      setScanMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Scan failed' })
+    } finally {
+      setScanning(false)
     }
   }
 
@@ -407,17 +439,52 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
                 {folderMsg.text}
               </div>
             )}
-            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
-              <span>
-                {t('lastScanLabel')}{' '}
-                <span className="text-slate-300">{formatTimestamp(status?.watcher_last_scan_at)}</span>
-              </span>
-              {status && status.icloud_stubs.length > 0 && (
-                <span className="text-amber-300">
-                  {t('icloudPendingStubs')} {status.icloud_stubs.length}
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <span>
+                  {t('lastScanLabel')}{' '}
+                  <span className="text-slate-300">{formatTimestamp(status?.watcher_last_scan_at)}</span>
                 </span>
-              )}
+                {status && status.icloud_stubs.length > 0 && (
+                  <span className="text-amber-300">
+                    {t('icloudPendingStubs')} {status.icloud_stubs.length}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={scanning || busy}
+                onClick={() => void handleScanNow()}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-white disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3 w-3 text-emerald-400 ${scanning ? 'animate-spin' : ''}`} />
+                <span>{scanning ? t('checkingNowBtn') : t('checkNowBtn')}</span>
+              </button>
             </div>
+            {(status?.ignored_files?.length ?? 0) > 0 && (
+              <div className="mt-2 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                <span>
+                  {t('scanUnsupportedWarning')}{' '}
+                  <span className="font-mono text-amber-100">
+                    {(status?.ignored_files ?? []).map((f) => f.filename).join(', ')}
+                  </span>
+                </span>
+              </div>
+            )}
+            {scanMsg && (scanMsg.kind !== 'warn' || (status?.ignored_files?.length ?? 0) === 0) && (
+              <div
+                className={`mt-1.5 text-[11px] ${
+                  scanMsg.kind === 'ok'
+                    ? 'text-emerald-300'
+                    : scanMsg.kind === 'warn'
+                      ? 'text-amber-300'
+                      : 'text-red-300'
+                }`}
+              >
+                {scanMsg.text}
+              </div>
+            )}
           </div>
         </div>
 
