@@ -20,8 +20,8 @@ function Field({
   return (
     <label className="block space-y-1">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-xs font-medium text-slate-300">{label}</span>
-        {hint && <span className="text-[10.5px] text-slate-500">{hint}</span>}
+        <span className="text-xs font-medium text-zinc-300">{label}</span>
+        {hint && <span className="text-[10.5px] text-zinc-500">{hint}</span>}
       </div>
       {children}
     </label>
@@ -29,7 +29,7 @@ function Field({
 }
 
 const inputCls =
-  'w-full rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-1.5 text-xs tabular-nums text-slate-100 focus:border-sky-500/60 focus:outline-none'
+  'w-full rounded-lg border border-zinc-800 bg-zinc-900/80 px-3 py-1.5 text-xs tabular-nums text-zinc-100 focus:border-sky-500/60 focus:outline-none'
 
 export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
   const { lang, t } = useI18n()
@@ -68,7 +68,7 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
 
   if (loading || !form) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-slate-400">
+      <div className="flex h-full items-center justify-center text-sm text-zinc-400">
         {t('loadingConfig')}
       </div>
     )
@@ -149,13 +149,13 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
   return (
     <div className="space-y-5 p-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800/90 bg-[#111520] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
             <SlidersHorizontal className="h-4 w-4" />
           </div>
-          <p className="text-xs text-slate-400">
-            {t('sourceFile')} <code className="text-slate-200">{configPath || 'config/athlete.yaml'}</code>
+          <p className="text-xs text-zinc-400">
+            {t('sourceFile')} <code className="text-zinc-200">{configPath || 'config/athlete.yaml'}</code>
           </p>
         </div>
 
@@ -168,7 +168,7 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
               }
             }}
             disabled={savingMode !== null}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-50"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>{t('resetBtn')}</span>
@@ -186,7 +186,7 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
           <button
             onClick={() => void handleSave(true)}
             disabled={savingMode !== null || !weightsValid}
-            className="flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-rose-500 disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded-lg bg-orange-500 px-3.5 py-1.5 text-xs font-semibold text-black hover:bg-orange-400 disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${savingMode === 'recompute' ? 'animate-spin' : ''}`} />
             <span>
@@ -215,8 +215,8 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {/* Personal & Sleep Goals */}
-        <section className="space-y-3.5 rounded-2xl border border-slate-800/90 bg-[#111520] p-5">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+        <section className="space-y-3.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-5">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
             {t('secPersonal')}
           </h2>
           <div className="grid grid-cols-2 gap-3">
@@ -306,11 +306,11 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
         </section>
 
         {/* Reference Race Calibration */}
-        <section className="space-y-3.5 rounded-2xl border border-slate-800/90 bg-[#111520] p-5">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+        <section className="space-y-3.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-5">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
             {t('secRefRace')}
           </h2>
-          <p className="text-[11.5px] text-slate-400">{t('refRaceDesc')}</p>
+          <p className="text-[11.5px] text-zinc-400">{t('refRaceDesc')}</p>
           <div className="grid grid-cols-2 gap-3">
             <Field label={t('raceDate')} hint="YYYY-MM-DD">
               <input
@@ -389,9 +389,9 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
         </section>
 
         {/* Recovery Score Weights */}
-        <section className="space-y-3.5 rounded-2xl border border-slate-800/90 bg-[#111520] p-5">
+        <section className="space-y-3.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-5">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
               {t('secWeights')}
             </h2>
             <span
@@ -445,8 +445,8 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
         </section>
 
         {/* Baselines & Apple Vitals */}
-        <section className="space-y-3.5 rounded-2xl border border-slate-800/90 bg-[#111520] p-5">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+        <section className="space-y-3.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-5">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
             {t('secBaselines')}
           </h2>
           <div className="grid grid-cols-2 gap-3">
@@ -546,8 +546,8 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
         </section>
 
         {/* ACWR & Banister Training Load */}
-        <section className="space-y-3.5 rounded-2xl border border-slate-800/90 bg-[#111520] p-5">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+        <section className="space-y-3.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-5">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
             {t('secLoad')}
           </h2>
           <div className="grid grid-cols-2 gap-3">
@@ -639,8 +639,8 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
         </section>
 
         {/* Readiness Gate & Run-VDOT */}
-        <section className="space-y-3.5 rounded-2xl border border-slate-800/90 bg-[#111520] p-5">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+        <section className="space-y-3.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-5">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
             {t('secGateVdot')}
           </h2>
           <div className="grid grid-cols-2 gap-3">
@@ -732,8 +732,8 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
       </div>
 
       {/* Workout Intensity Fallbacks */}
-      <section className="space-y-3 rounded-2xl border border-slate-800/90 bg-[#111520] p-5">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+      <section className="space-y-3 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-5">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
           {t('secIntensity')}
         </h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

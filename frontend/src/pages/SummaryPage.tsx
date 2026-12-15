@@ -24,10 +24,10 @@ function parseStatusDot(raw: string): { dotClass: string; text: string } {
   const s = raw.trim()
   const match = /^(✅|🟡|🔴|⚠️?|🔵|⬇️?|⬜)\s*(.*)$/u.exec(s)
   if (!match) {
-    return { dotClass: 'bg-slate-500', text: s }
+    return { dotClass: 'bg-zinc-500', text: s }
   }
   const [, icon, rest] = match
-  let dotClass = 'bg-slate-500'
+  let dotClass = 'bg-zinc-500'
   if (icon === '✅') dotClass = 'bg-emerald-400'
   else if (icon === '🟡') dotClass = 'bg-amber-400'
   else if (icon === '🔴' || icon === '⚠️' || icon === '⚠') dotClass = 'bg-rose-500'
@@ -42,9 +42,9 @@ function ZoneBar({ w }: { w: WorkoutRow }) {
   const z4 = w.z4_min ?? 0
   const z5 = w.z5_min ?? 0
   const tot = z1 + z2 + z3 + z4 + z5
-  if (tot <= 0) return <span className="text-slate-600">—</span>
+  if (tot <= 0) return <span className="text-zinc-600">—</span>
   const segs = [
-    { v: z1, c: 'bg-slate-400', lbl: 'Z1' },
+    { v: z1, c: 'bg-zinc-400', lbl: 'Z1' },
     { v: z2, c: 'bg-sky-400', lbl: 'Z2' },
     { v: z3, c: 'bg-emerald-400', lbl: 'Z3' },
     { v: z4, c: 'bg-amber-400', lbl: 'Z4' },
@@ -52,7 +52,7 @@ function ZoneBar({ w }: { w: WorkoutRow }) {
   ]
   return (
     <div
-      className="flex h-2 w-24 overflow-hidden rounded-full bg-slate-800"
+      className="flex h-2 w-24 overflow-hidden rounded-full bg-zinc-800"
       title={`Z1:${z1}m Z2:${z2}m Z3:${z3}m Z4:${z4}m Z5:${z5}m`}
     >
       {segs.map((s) =>
@@ -69,7 +69,7 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
 
   if (loading) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-slate-400">
+      <div className="flex h-full items-center justify-center text-sm text-zinc-400">
         {t('loadingTelemetry')}
       </div>
     )
@@ -78,12 +78,12 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
   if (!data || !data.has_data || !data.readiness || !data.kpis) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-        <Activity className="h-10 w-10 text-rose-400" />
+        <Activity className="h-10 w-10 text-orange-400" />
         <h2 className="text-lg font-semibold text-white">{t('noHealthDataTitle')}</h2>
-        <p className="max-w-md text-xs text-slate-400">{t('noHealthDataDesc')}</p>
+        <p className="max-w-md text-xs text-zinc-400">{t('noHealthDataDesc')}</p>
         <button
           onClick={onOpenUpload}
-          className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-medium text-white hover:bg-rose-500"
+          className="rounded-lg bg-orange-500 px-4 py-2 text-xs font-semibold text-black hover:bg-orange-400"
         >
           {t('importHealthSaveJson')}
         </button>
@@ -96,17 +96,17 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
   const gateStyles =
     readiness.status === 'GO'
       ? {
-          wrap: 'border-emerald-500/30 bg-emerald-500/10',
-          badge: 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40',
+          wrap: 'border-emerald-500/55 bg-[#0e0e13]',
+          badge: 'border border-emerald-500/55 bg-[#060608] text-emerald-300',
         }
       : readiness.status === 'CAUTION'
         ? {
-            wrap: 'border-amber-500/30 bg-amber-500/10',
-            badge: 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40',
+            wrap: 'border-amber-500/65 bg-[#0e0e13]',
+            badge: 'border border-amber-500/60 bg-[#060608] text-amber-300',
           }
         : {
-            wrap: 'border-rose-500/35 bg-rose-500/10',
-            badge: 'bg-rose-500/20 text-rose-300 ring-1 ring-rose-500/40',
+            wrap: 'border-rose-500/65 bg-[#0e0e13]',
+            badge: 'border border-rose-500/60 bg-[#060608] text-rose-300',
           }
 
   const weights = readiness.weights ?? { hrv: 0.45, rhr: 0.30, sleep: 0.25, stress: 0.0 }
@@ -134,14 +134,14 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
       {/* Readiness Gate Banner */}
       <div className={`rounded-2xl border p-4 ${gateStyles.wrap}`}>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium uppercase tracking-wider text-slate-300">
+          <span className="text-xs font-medium uppercase tracking-wider text-zinc-300">
             {t('readinessGate')}
           </span>
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${gateStyles.badge}`}>
             {readiness.status}
           </span>
         </div>
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-200">
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-zinc-200">
           {readiness.reasons.map((r, idx) => {
             const { dotClass, text } = parseStatusDot(r)
             return (
@@ -159,11 +159,11 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
         {/* Recovery Score Card */}
         <button
           onClick={() => onSelectMetric('recovery-score')}
-          className="@container/card flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-800/90 bg-[#111520] p-4 text-left transition hover:border-slate-700"
+          className="@container/card flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4 text-left transition hover:border-zinc-700"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-            <span className="text-xs font-semibold text-slate-200">{t('recoveryScore')}</span>
-            <span className="text-[11px] text-slate-400">
+            <span className="text-xs font-semibold text-zinc-200">{t('recoveryScore')}</span>
+            <span className="text-[11px] text-zinc-400">
               {readiness.recovery_inputs ?? comps.length}/{comps.length} {t('inputsBaseline')}
             </span>
           </div>
@@ -172,13 +172,13 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
             <div className="min-w-0 space-y-2.5">
               {comps.map((c) => (
                 <div key={c.label}>
-                  <div className="mb-0.5 flex items-center justify-between gap-2 text-[10.5px] text-slate-400">
+                  <div className="mb-0.5 flex items-center justify-between gap-2 text-[10.5px] text-zinc-400">
                     <span className="truncate">{c.label}</span>
-                    <span className="shrink-0 tabular-nums text-slate-200">
+                    <span className="shrink-0 tabular-nums text-zinc-200">
                       {c.val !== null && c.val !== undefined ? `${c.val.toFixed(0)}%` : '—'}
                     </span>
                   </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-800">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
                     <div
                       className={`h-full rounded-full ${c.color}`}
                       style={{ width: `${Math.min(100, Math.max(0, c.val ?? 0))}%` }}
@@ -193,17 +193,17 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
         {/* Current-Week TRIMP Budget (Mon–Sun) */}
         <button
           onClick={() => onSelectMetric('training-load-trimp')}
-          className="@container/card flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-800/90 bg-[#111520] p-4 text-left transition hover:border-slate-700"
+          className="@container/card flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4 text-left transition hover:border-zinc-700"
         >
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
               <Flame className="h-4 w-4 shrink-0 text-orange-400" />
               <span>{t('nextWeekBudget')}</span>
             </span>
-            <span className="text-[11px] text-slate-400">
+            <span className="text-[11px] text-zinc-400">
               {weekRangeShort ? `${weekRangeShort} · ` : ''}
               {t('doneLabel')}:{' '}
-              <span className="font-medium text-slate-200">
+              <span className="font-medium text-zinc-200">
                 {completedTrimp !== undefined ? completedTrimp.toFixed(0) : '—'}
               </span>{' '}
               TRIMP
@@ -213,9 +213,9 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
             <div className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
               {forecast?.safe_budget_min?.toFixed(0) ?? '—'} –{' '}
               {forecast?.safe_budget_max?.toFixed(0) ?? '—'}{' '}
-              <span className="text-xs font-normal text-slate-400">TRIMP</span>
+              <span className="text-xs font-normal text-zinc-400">TRIMP</span>
             </div>
-            <div className="mt-1 text-[11px] text-slate-400">
+            <div className="mt-1 text-[11px] text-zinc-400">
               {t('recommended')}:{' '}
               <span className="font-semibold text-emerald-400">
                 {forecast?.recommended_budget?.toFixed(0) ?? '—'}
@@ -225,11 +225,11 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                 {forecast?.remaining_recommended?.toFixed(0) ?? '—'}
               </span>{' '}
               · {t('repeatAcwr')}:{' '}
-              <span className="text-slate-200">
+              <span className="text-zinc-200">
                 {forecast?.scenario_repeat_acwr?.toFixed(2) ?? '—'}
               </span>{' '}
               · {t('optimalTsb')}:{' '}
-              <span className="text-slate-200">
+              <span className="text-zinc-200">
                 {forecast?.scenario_optimal_tsb !== undefined
                   ? `${forecast.scenario_optimal_tsb >= 0 ? '+' : ''}${forecast.scenario_optimal_tsb.toFixed(1)}`
                   : '—'}
@@ -244,15 +244,15 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                   <div
                     className={`flex h-10 w-full items-end rounded ${
                       d.is_future
-                        ? 'border border-dashed border-slate-700/70 bg-transparent'
-                        : 'bg-slate-800/70'
+                        ? 'border border-dashed border-zinc-700/70 bg-transparent'
+                        : 'bg-zinc-800/70'
                     }`}
                     title={`${d.day}: ${d.trimp} TRIMP`}
                   >
                     {!d.is_future && (
                       <div
                         className={`w-full rounded ${
-                          d.trimp > 0 ? 'bg-orange-500/85' : 'bg-slate-600/60'
+                          d.trimp > 0 ? 'bg-orange-500/85' : 'bg-zinc-600/60'
                         }`}
                         style={{
                           height: d.trimp > 0 ? `${Math.max(10, (d.trimp / maxTrimpBar) * 100)}%` : '3px',
@@ -265,8 +265,8 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                       d.is_today
                         ? 'font-semibold text-orange-300'
                         : d.is_future
-                          ? 'text-slate-600'
-                          : 'text-slate-500'
+                          ? 'text-zinc-600'
+                          : 'text-zinc-500'
                     }`}
                   >
                     {label}
@@ -280,21 +280,21 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
         {/* Marathon Prediction */}
         <button
           onClick={() => onSelectMetric('marathon-prediction')}
-          className="@container/card flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-slate-800/90 bg-[#111520] p-4 text-left transition hover:border-slate-700"
+          className="@container/card flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4 text-left transition hover:border-zinc-700"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
               <Award className="h-4 w-4 shrink-0 text-amber-400" />
               <span>{t('marathonForecast')}</span>
             </span>
-            <span className="whitespace-nowrap rounded bg-amber-500/15 px-2 py-0.5 text-[10.5px] font-medium text-amber-300">
+            <span className="whitespace-nowrap rounded border border-orange-500/50 bg-[#060608] px-2 py-0.5 text-[10.5px] font-medium text-orange-400">
               {t('goalPrefix')} {normalizeHMS(marathon?.goal ?? '3:30:00')}
             </span>
           </div>
 
           <div className="my-2 grid grid-cols-1 gap-2.5 @[280px]/card:grid-cols-2">
-            <div className="min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-              <div className="text-[10.5px] text-slate-400">{t('runBasedVdot')}</div>
+            <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800 bg-[#060608] p-3">
+              <div className="text-[10.5px] text-zinc-400">{t('runBasedVdot')}</div>
               <div
                 title={marathon?.run_vdot_pred_str ?? undefined}
                 className="mt-1 text-[clamp(1.05rem,5.5cqi,1.25rem)] font-bold leading-tight tabular-nums text-emerald-400"
@@ -303,12 +303,12 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                   ? normalizeHMS(marathon.run_vdot_pred_str)
                   : formatDurationHMS(marathon?.run_vdot_pred_min)}
               </div>
-              <div className="mt-0.5 text-[10.5px] text-slate-500">
+              <div className="mt-0.5 text-[10.5px] text-zinc-500">
                 VDOT {marathon?.run_vdot?.toFixed(1) ?? '—'} ({marathon?.run_vdot_runs ?? 0} {t('runsCount')})
               </div>
             </div>
-            <div className="min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-              <div className="text-[10.5px] text-slate-400">{t('appleVo2Max')}</div>
+            <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800 bg-[#060608] p-3">
+              <div className="text-[10.5px] text-zinc-400">{t('appleVo2Max')}</div>
               <div
                 title={marathon?.vo2max_pred_str ?? undefined}
                 className="mt-1 text-[clamp(1.05rem,5.5cqi,1.25rem)] font-bold leading-tight tabular-nums text-sky-400"
@@ -317,13 +317,13 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                   ? normalizeHMS(marathon.vo2max_pred_str)
                   : formatDurationHMS(marathon?.vo2max_pred_min)}
               </div>
-              <div className="mt-0.5 text-[10.5px] text-slate-500">
+              <div className="mt-0.5 text-[10.5px] text-zinc-500">
                 VO2 {marathon?.vo2max?.toFixed(1) ?? '—'} ({formatDate(marathon?.vo2max_day, lang)})
               </div>
             </div>
           </div>
 
-          <div className="text-[11px] text-slate-400">
+          <div className="text-[11px] text-zinc-400">
             {marathon?.reference_race?.time && marathon?.reference_race?.date
               ? `${t('calibratedNotePrefix')} (${normalizeHMS(marathon.reference_race.time)}, ${formatDate(marathon.reference_race.date, lang, { alwaysShowYear: true })}).`
               : t('calibratedNoteDefault')}
@@ -333,28 +333,28 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
 
       {/* Key Physiological Metrics Grid */}
       <div>
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
           {t('keyTelemetryHeading')}
         </h2>
         <div className="grid grid-cols-1 gap-3.5 @[560px]/page:grid-cols-2 @[920px]/page:grid-cols-3">
           {/* HRV */}
           <button
             onClick={() => onSelectMetric('hrv')}
-            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-800/90 bg-[#111520] p-4 text-left transition hover:border-sky-500/40"
+            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4 text-left transition hover:border-sky-500/40"
           >
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
-              <span className="flex items-center gap-1.5 font-medium text-slate-300">
+              <span className="flex items-center gap-1.5 font-medium text-zinc-300">
                 <Heart className="h-3.5 w-3.5 shrink-0 text-rose-400" />
                 <span>{t('overnightHrv')}</span>
               </span>
-              <span className="text-right text-[11px] text-slate-400">
+              <span className="text-right text-[11px] text-zinc-400">
                 {t('base60d')}: {kpis.hrv.baseline?.toFixed(1) ?? '—'} {formatUnit('ms', lang)}
               </span>
             </div>
             <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
               <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
                 {kpis.hrv.value?.toFixed(1) ?? '—'}{' '}
-                <span className="text-xs font-normal text-slate-400">{formatUnit('ms', lang)}</span>
+                <span className="text-xs font-normal text-zinc-400">{formatUnit('ms', lang)}</span>
               </span>
               {kpis.hrv.z_score !== null && kpis.hrv.z_score !== undefined && (
                 <span className="text-[11px] text-sky-300">
@@ -371,21 +371,21 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
           {/* Resting HR */}
           <button
             onClick={() => onSelectMetric('resting-heart-rate')}
-            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-800/90 bg-[#111520] p-4 text-left transition hover:border-rose-500/40"
+            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4 text-left transition hover:border-rose-500/40"
           >
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
-              <span className="flex items-center gap-1.5 font-medium text-slate-300">
+              <span className="flex items-center gap-1.5 font-medium text-zinc-300">
                 <Heart className="h-3.5 w-3.5 shrink-0 text-rose-500" />
                 <span>{t('restingHeartRate')}</span>
               </span>
-              <span className="text-right text-[11px] text-slate-400">
+              <span className="text-right text-[11px] text-zinc-400">
                 {t('base30d')}: {kpis.rhr.baseline?.toFixed(1) ?? '—'} {formatUnit('bpm', lang)}
               </span>
             </div>
             <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
               <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
                 {kpis.rhr.value?.toFixed(0) ?? '—'}{' '}
-                <span className="text-xs font-normal text-slate-400">{formatUnit('bpm', lang)}</span>
+                <span className="text-xs font-normal text-zinc-400">{formatUnit('bpm', lang)}</span>
               </span>
             </div>
             <div className="mt-2">
@@ -396,10 +396,10 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
           {/* Sleep */}
           <button
             onClick={() => onSelectMetric('sleep')}
-            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-800/90 bg-[#111520] p-4 text-left transition hover:border-indigo-500/40"
+            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4 text-left transition hover:border-indigo-500/40"
           >
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
-              <span className="flex items-center gap-1.5 font-medium text-slate-300">
+              <span className="flex items-center gap-1.5 font-medium text-zinc-300">
                 <Moon className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
                 <span>{t('sleepArchitecture')}</span>
               </span>
@@ -412,7 +412,7 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
               <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
                 {formatDurationHM(kpis.sleep.total_min, lang)}
               </span>
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[11px] text-zinc-400">
                 {t('deepLabel')} {formatDurationHM(kpis.sleep.deep_min, lang)} · {t('remLabel')}{' '}
                 {formatDurationHM(kpis.sleep.rem_min, lang)}
               </span>
@@ -425,10 +425,10 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
           {/* Fitness / Fatigue / ACWR */}
           <button
             onClick={() => onSelectMetric('workload-ratio-acwr')}
-            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-800/90 bg-[#111520] p-4 text-left transition hover:border-violet-500/40"
+            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4 text-left transition hover:border-violet-500/40"
           >
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
-              <span className="flex items-center gap-1.5 font-medium text-slate-300">
+              <span className="flex items-center gap-1.5 font-medium text-zinc-300">
                 <TrendingUp className="h-3.5 w-3.5 shrink-0 text-violet-400" />
                 <span>{t('fitnessFatigueAcwr')}</span>
               </span>
@@ -436,22 +436,22 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                 (() => {
                   const { dotClass, text } = parseStatusDot(kpis.load.acwr_risk)
                   return (
-                    <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-300">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] text-zinc-300">
                       <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
                       <span>{text}</span>
                     </span>
                   )
                 })()
               ) : (
-                <span className="text-[11px] text-slate-300">—</span>
+                <span className="text-[11px] text-zinc-300">—</span>
               )}
             </div>
             <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
               <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
                 {kpis.load.acwr?.toFixed(2) ?? '—'}{' '}
-                <span className="text-xs font-normal text-slate-400">ACWR</span>
+                <span className="text-xs font-normal text-zinc-400">ACWR</span>
               </span>
-              <span className="text-[11px] tabular-nums text-slate-400">
+              <span className="text-[11px] tabular-nums text-zinc-400">
                 CTL {kpis.load.ctl?.toFixed(1) ?? '—'} · ATL {kpis.load.atl?.toFixed(1) ?? '—'} · TSB{' '}
                 {kpis.load.tsb !== null && kpis.load.tsb !== undefined
                   ? `${kpis.load.tsb >= 0 ? '+' : ''}${kpis.load.tsb.toFixed(1)}`
@@ -466,18 +466,18 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
           {/* Apple Vitals */}
           <button
             onClick={() => onSelectMetric('wrist-temperature')}
-            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-800/90 bg-[#111520] p-4 text-left transition hover:border-emerald-500/40"
+            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4 text-left transition hover:border-emerald-500/40"
           >
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
-              <span className="flex items-center gap-1.5 font-medium text-slate-300">
+              <span className="flex items-center gap-1.5 font-medium text-zinc-300">
                 <Thermometer className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                 <span>{t('appleVitalsGait')}</span>
               </span>
-              <span className="text-[11px] text-slate-400">{t('illnessBiomech')}</span>
+              <span className="text-[11px] text-zinc-400">{t('illnessBiomech')}</span>
             </div>
             <div className="mt-3 grid flex-1 grid-cols-1 gap-2 text-center @[240px]/card:grid-cols-3">
-              <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg bg-slate-900/70 p-2">
-                <div className="text-[10px] text-slate-400">{t('wristTemp')}</div>
+              <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg bg-zinc-900/70 p-2">
+                <div className="text-[10px] text-zinc-400">{t('wristTemp')}</div>
                 <div
                   className={`text-[clamp(0.75rem,3.6cqi,0.875rem)] font-bold tabular-nums ${
                     kpis.vitals.temp_spike ? 'text-rose-400' : 'text-white'
@@ -488,8 +488,8 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                     : '—'}
                 </div>
               </div>
-              <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg bg-slate-900/70 p-2">
-                <div className="text-[10px] text-slate-400">{t('respRate')}</div>
+              <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg bg-zinc-900/70 p-2">
+                <div className="text-[10px] text-zinc-400">{t('respRate')}</div>
                 <div
                   className={`text-[clamp(0.75rem,3.6cqi,0.875rem)] font-bold tabular-nums ${
                     kpis.vitals.rr_spike ? 'text-amber-400' : 'text-white'
@@ -498,8 +498,8 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                   {kpis.vitals.rr_avg?.toFixed(1) ?? '—'}
                 </div>
               </div>
-              <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg bg-slate-900/70 p-2">
-                <div className="text-[10px] text-slate-400">{t('asymmetry7d')}</div>
+              <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg bg-zinc-900/70 p-2">
+                <div className="text-[10px] text-zinc-400">{t('asymmetry7d')}</div>
                 <div className="text-[clamp(0.75rem,3.6cqi,0.875rem)] font-bold tabular-nums text-white">
                   {kpis.vitals.asymmetry_7d !== null && kpis.vitals.asymmetry_7d !== undefined
                     ? `${kpis.vitals.asymmetry_7d.toFixed(2)}%`
@@ -512,14 +512,14 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
           {/* Daily Steps */}
           <button
             onClick={() => onSelectMetric('steps')}
-            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-800/90 bg-[#111520] p-4 text-left transition hover:border-amber-500/40"
+            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4 text-left transition hover:border-amber-500/40"
           >
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
-              <span className="flex items-center gap-1.5 font-medium text-slate-300">
+              <span className="flex items-center gap-1.5 font-medium text-zinc-300">
                 <Footprints className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                 <span>{t('dailyStepsDedup')}</span>
               </span>
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[11px] text-zinc-400">
                 {t('activeLabel')}: {kpis.activity.active_energy?.toFixed(0) ?? '—'} {formatUnit('kcal', lang)}
               </span>
             </div>
@@ -538,9 +538,9 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
       </div>
 
       {/* Recent Workouts Table */}
-      <div className="rounded-2xl border border-slate-800/90 bg-[#111520] p-4">
+      <div className="rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
             {t('recentWorkouts14d')}
           </h2>
           <button
@@ -551,11 +551,11 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
           </button>
         </div>
         {!recent_workouts || recent_workouts.length === 0 ? (
-          <div className="py-6 text-center text-xs text-slate-500">{t('noWorkouts14d')}</div>
+          <div className="py-6 text-center text-xs text-zinc-500">{t('noWorkouts14d')}</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-800 text-[11px] text-slate-400">
+              <thead className="border-b border-zinc-800 text-[11px] text-zinc-400">
                 <tr>
                   <th className="py-2 pr-3 font-medium">{t('colDate')}</th>
                   <th className="py-2 pr-3 font-medium">{t('colActivity')}</th>
@@ -569,10 +569,10 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                   <th className="py-2 font-medium">{t('colHrr1')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60 text-slate-200">
+              <tbody className="divide-y divide-zinc-800/60 text-zinc-200">
                 {recent_workouts.map((w) => (
-                  <tr key={w.id} className="hover:bg-slate-800/30">
-                    <td className="py-2 pr-3 tabular-nums text-slate-400">
+                  <tr key={w.id} className="hover:bg-zinc-800/30">
+                    <td className="py-2 pr-3 tabular-nums text-zinc-400">
                       {formatDate(w.start_at, lang)}
                     </td>
                     <td className="py-2 pr-3 font-medium text-white">{w.display_type}</td>

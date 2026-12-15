@@ -317,7 +317,7 @@ export default function App() {
 
   return (
     <div
-      className={`flex h-screen w-screen overflow-hidden bg-[#090b10] text-slate-100 ${
+      className={`flex h-screen w-screen overflow-hidden bg-[#060608] text-zinc-100 ${
         resizing || resizingAi ? 'select-none' : ''
       }`}
     >
@@ -350,7 +350,7 @@ export default function App() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Utility Bar (exact h-14 match with Sidebar header) */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-slate-800/80 bg-[#0d1017]/80 px-5 backdrop-blur">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-zinc-800/80 bg-[#09090c]/80 px-5 backdrop-blur">
           <div className="flex min-w-0 items-center gap-2.5">
             {sidebarCollapsed && (
               <button
@@ -358,7 +358,7 @@ export default function App() {
                 onClick={toggleSidebarCollapsed}
                 title={t('expandSidebar')}
                 aria-label={t('expandSidebar')}
-                className="shrink-0 rounded-lg border border-slate-800 bg-slate-900/70 p-1.5 text-slate-400 transition hover:border-slate-700 hover:text-white"
+                className="shrink-0 rounded-lg border border-zinc-800 bg-zinc-900/70 p-1.5 text-zinc-400 transition hover:border-zinc-700 hover:text-white"
               >
                 <PanelLeftOpen className="h-3.5 w-3.5" />
               </button>
@@ -366,15 +366,15 @@ export default function App() {
             <div className="min-w-0 truncate text-sm tracking-tight">
               {breadcrumbPrefix && (
                 <>
-                  <span className="font-medium text-slate-400">{breadcrumbPrefix}</span>
-                  <span className="mx-1.5 text-slate-600">/</span>
+                  <span className="font-medium text-zinc-400">{breadcrumbPrefix}</span>
+                  <span className="mx-1.5 text-zinc-600">/</span>
                 </>
               )}
-              <span className="font-semibold text-slate-100">{breadcrumbTitle}</span>
+              <span className="font-semibold text-zinc-100">{breadcrumbTitle}</span>
               {breadcrumbKey && (
                 <span
                   title={breadcrumbCode ?? undefined}
-                  className="ml-1.5 font-mono text-xs font-normal text-slate-500"
+                  className="ml-1.5 font-mono text-xs font-normal text-zinc-500"
                 >
                   ({breadcrumbKey})
                 </span>
@@ -398,11 +398,11 @@ export default function App() {
             )}
 
             {/* Language Switcher */}
-            <div className="flex items-center rounded-lg border border-slate-800 bg-slate-900 p-0.5 text-[11px] font-semibold">
+            <div className="flex items-center rounded-lg border border-zinc-800 bg-zinc-900 p-0.5 text-[11px] font-semibold">
               <button
                 onClick={() => setLang('en')}
                 className={`rounded-md px-2 py-1 transition ${
-                  lang === 'en' ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-slate-200'
+                  lang === 'en' ? 'bg-zinc-700 text-white' : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 EN
@@ -410,7 +410,7 @@ export default function App() {
               <button
                 onClick={() => setLang('ru')}
                 className={`rounded-md px-2 py-1 transition ${
-                  lang === 'ru' ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-slate-200'
+                  lang === 'ru' ? 'bg-zinc-700 text-white' : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 RU
@@ -421,13 +421,13 @@ export default function App() {
               onClick={() => setAiOpen((prev) => !prev)}
               className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
                 aiOpen
-                  ? 'border-violet-500/60 bg-violet-500/20 text-violet-200'
-                  : 'border-slate-800 bg-slate-900 text-slate-200 hover:border-violet-500/40 hover:text-white'
+                  ? 'border-orange-500/80 bg-[#121218] text-orange-400'
+                  : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:border-orange-500/50 hover:text-white'
               }`}
             >
-              <Sparkles className="h-3.5 w-3.5 text-violet-400" />
+              <Sparkles className="h-3.5 w-3.5 text-orange-400" />
               <span>{t('aiAnalyst')}</span>
-              <kbd className="ml-1 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
+              <kbd className="ml-1 rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
                 {IS_APPLE_OS ? '⌘K' : 'Ctrl+K'}
               </kbd>
             </button>

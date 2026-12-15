@@ -282,15 +282,15 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-800 bg-[#111520] p-5 shadow-2xl">
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-zinc-800 bg-[#0e0e13] p-5 shadow-2xl">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-white">{t('syncImportTitle')}</h2>
-            <p className="text-xs text-slate-400">{t('syncImportDesc')}</p>
+            <p className="text-xs text-zinc-400">{t('syncImportDesc')}</p>
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -299,9 +299,9 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
         {/* Auto-Sync Channels: Downloads + iCloud Drive */}
         <div className="mb-4 space-y-3">
           {/* Channel 1: Universal ~/Downloads Auto-Sync */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3.5">
+          <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5">
             <div className="mb-1.5 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
+              <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
                 <FolderDown className="h-4 w-4 text-emerald-400" />
                 <span>{t('downloadsSyncTitle')}</span>
               </div>
@@ -312,7 +312,7 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
                       ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                       : status?.downloads_mounted === false
                         ? 'border border-amber-500/30 bg-amber-500/10 text-amber-300'
-                        : 'border border-slate-700 bg-slate-800 text-slate-400'
+                        : 'border border-zinc-700 bg-zinc-800 text-zinc-400'
                   }`}
                 >
                   {downloadsActive
@@ -323,9 +323,9 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
                 </span>
               </div>
             </div>
-            <p className="text-[11.5px] text-slate-400">{t('downloadsHint')}</p>
+            <p className="text-[11.5px] text-zinc-400">{t('downloadsHint')}</p>
             <form onSubmit={(e) => void handleSaveDownloads(e)} className="mt-2.5 flex flex-wrap items-center gap-2">
-              <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 py-1 text-[11px] text-slate-300">
+              <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950/60 px-2.5 py-1 text-[11px] text-zinc-300">
                 <input
                   type="checkbox"
                   checked={dlEnabled}
@@ -340,8 +340,8 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
                 <span>{t('downloadsEnabledLabel')}</span>
               </label>
 
-              <div className="flex min-w-0 flex-1 items-center overflow-hidden rounded-lg border border-slate-700 bg-slate-950/70">
-                <span className="shrink-0 border-r border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-400">
+              <div className="flex min-w-0 flex-1 items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950/70">
+                <span className="shrink-0 border-r border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-400">
                   ~/Downloads/
                 </span>
                 <input
@@ -352,15 +352,15 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
                     setDlDirty(true)
                   }}
                   placeholder="healthsave"
-                  className="min-w-0 flex-1 bg-transparent px-2 py-1 font-mono text-xs text-slate-200 focus:outline-none"
+                  className="min-w-0 flex-1 bg-transparent px-2 py-1 font-mono text-xs text-zinc-200 focus:outline-none"
                 />
-                <span className="shrink-0 pr-2 font-mono text-[11px] text-slate-500">*.json|.zip</span>
+                <span className="shrink-0 pr-2 font-mono text-[11px] text-zinc-500">*.json|.zip</span>
               </div>
 
               <button
                 type="submit"
                 disabled={savingDl || dlPrefix.trim().length < 3}
-                className="shrink-0 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+                className="shrink-0 rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-50"
               >
                 {savingDl ? '...' : t('saveFolderBtn')}
               </button>
@@ -377,9 +377,9 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
           </div>
 
           {/* Channel 2: iCloud Drive Auto-Sync */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3.5">
+          <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5">
             <div className="mb-1.5 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
+              <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
                 <Cloud className="h-4 w-4 text-sky-400" />
                 <span>{t('icloudSyncTitle')}</span>
               </div>
@@ -393,16 +393,16 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
                 {status?.inbox_mounted !== false ? t('connectedBadge') : t('disconnectedBadge')}
               </span>
             </div>
-            <p className="text-[11.5px] text-slate-400">
+            <p className="text-[11.5px] text-zinc-400">
               {t('icloudHint')}{' '}
-              <code className="rounded bg-slate-800 px-1.5 py-0.5 text-sky-300">
+              <code className="rounded bg-zinc-800 px-1.5 py-0.5 text-sky-300">
                 {status?.inbox_display_path || `${syncRootLabel} / HealthSync`}
               </code>
             </p>
             <form onSubmit={(e) => void handleSaveFolder(e)} className="mt-2.5 flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] text-slate-500">{t('icloudFolderLabel')}:</span>
-              <div className="flex min-w-0 flex-1 items-center overflow-hidden rounded-lg border border-slate-700 bg-slate-950/70">
-                <span className="shrink-0 border-r border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-400">
+              <span className="text-[11px] text-zinc-500">{t('icloudFolderLabel')}:</span>
+              <div className="flex min-w-0 flex-1 items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950/70">
+                <span className="shrink-0 border-r border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-400">
                   {syncRootLabel} /
                 </span>
                 <input
@@ -414,7 +414,7 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
                     setFolderDirty(true)
                   }}
                   placeholder="HealthSync"
-                  className="min-w-0 flex-1 bg-transparent px-2 py-1 text-xs text-slate-200 focus:outline-none"
+                  className="min-w-0 flex-1 bg-transparent px-2 py-1 text-xs text-zinc-200 focus:outline-none"
                 />
                 <datalist id="icloud-folders-list">
                   {(status?.available_folders ?? []).map((f) => (
@@ -425,7 +425,7 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
               <button
                 type="submit"
                 disabled={savingFolder || !folderInput.trim()}
-                className="shrink-0 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+                className="shrink-0 rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-50"
               >
                 {savingFolder ? '...' : t('saveFolderBtn')}
               </button>
@@ -447,17 +447,17 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
           </div>
 
           {/* Shared Auto-Sync Scan Controls (~/Downloads + iCloud Drive) */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900/40 px-3.5 py-2.5">
+          <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 px-3.5 py-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                <div className="flex items-center gap-2 text-[11px] text-zinc-400">
                   {bgActive && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-sky-400" />}
                   <span>
                     {t('lastScanLabel')}{' '}
-                    <span className="text-slate-200">{formatTimestamp(status?.watcher_last_scan_at)}</span>
+                    <span className="text-zinc-200">{formatTimestamp(status?.watcher_last_scan_at)}</span>
                   </span>
                 </div>
-                <div className="mt-0.5 text-[10.5px] text-slate-500">
+                <div className="mt-0.5 text-[10.5px] text-zinc-500">
                   {t('autoSyncSourcesHint')} {syncRootLabel}
                 </div>
               </div>
@@ -465,7 +465,7 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
                 type="button"
                 disabled={scanning || busy}
                 onClick={() => void handleScanNow()}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-[11px] font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-white disabled:opacity-50"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-[11px] font-medium text-zinc-200 transition hover:border-emerald-500/50 hover:text-white disabled:opacity-50"
               >
                 <RefreshCw className={`h-3.5 w-3.5 text-emerald-400 ${scanning ? 'animate-spin' : ''}`} />
                 <span>{scanning ? t('checkingNowBtn') : t('checkNowBtn')}</span>
@@ -499,7 +499,7 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
         </div>
 
         {/* Unified Manual Upload Dropzone (.json / .zip / .xml) */}
-        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3.5">
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5">
           <div
             onDragOver={(e) => {
               e.preventDefault()
@@ -509,18 +509,18 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
             onDrop={handleDrop}
             className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-5 text-center transition ${
               dragging
-                ? 'border-rose-500 bg-rose-500/10'
-                : 'border-slate-700 bg-slate-950/40 hover:border-slate-600'
+                ? 'border-orange-500 bg-orange-500/10'
+                : 'border-zinc-700 bg-zinc-950/40 hover:border-zinc-600'
             }`}
           >
-            <UploadCloud className="mb-2 h-7 w-7 text-rose-400" />
-            <p className="text-xs text-slate-300">
-              {t('dropJsonPrefix')} <code className="text-rose-300">.json</code> /{' '}
-              <code className="text-rose-300">.zip</code> /{' '}
+            <UploadCloud className="mb-2 h-7 w-7 text-orange-400" />
+            <p className="text-xs text-zinc-300">
+              {t('dropJsonPrefix')} <code className="text-orange-300">.json</code> /{' '}
+              <code className="text-orange-300">.zip</code> /{' '}
               <code className="text-violet-300">.xml</code> {t('dropJsonSuffix')}
             </p>
-            <p className="mt-1 text-[11px] text-slate-500">{t('uploadFormatsHint')}</p>
-            <label className="mt-2.5 cursor-pointer rounded-lg bg-rose-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-rose-500">
+            <p className="mt-1 text-[11px] text-zinc-500">{t('uploadFormatsHint')}</p>
+            <label className="mt-2.5 cursor-pointer rounded-lg bg-orange-500 px-3.5 py-1.5 text-xs font-semibold text-black hover:bg-orange-400">
               {busy ? '...' : t('chooseJsonFile')}
               <input
                 type="file"
@@ -537,9 +537,9 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
           </div>
 
           {/* Apple Health XML overwrite options */}
-          <div className="mt-3 border-t border-slate-800/80 pt-3">
+          <div className="mt-3 border-t border-zinc-800/80 pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 py-1 text-[11px] text-slate-200">
+              <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950/60 px-2.5 py-1 text-[11px] text-zinc-200">
                 <input
                   type="checkbox"
                   checked={xmlReplaceWin}
@@ -551,12 +551,12 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
               </label>
 
               <div className="flex items-center gap-1.5">
-                <span className="text-[11px] text-slate-400">{t('xmlWindowDaysLabel')}:</span>
+                <span className="text-[11px] text-zinc-400">{t('xmlWindowDaysLabel')}:</span>
                 <select
                   value={xmlWinDays}
                   disabled={!xmlReplaceWin || savingXmlCfg || Boolean(status?.xml_reimport?.running)}
                   onChange={(e) => void handleSaveXmlSettings(xmlReplaceWin, Number(e.target.value))}
-                  className="rounded-lg border border-slate-700 bg-slate-950/70 px-2 py-1 text-[11px] text-slate-200 focus:outline-none disabled:opacity-45"
+                  className="rounded-lg border border-zinc-700 bg-zinc-950/70 px-2 py-1 text-[11px] text-zinc-200 focus:outline-none disabled:opacity-45"
                 >
                   <option value={30}>{t('xmlWindow30d')}</option>
                   <option value={90}>{t('xmlWindow90d')}</option>
@@ -566,7 +566,7 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
                 </select>
               </div>
             </div>
-            <p className="mt-1.5 text-[11px] text-slate-400">
+            <p className="mt-1.5 text-[11px] text-zinc-400">
               {xmlReplaceWin ? t('xmlReplaceHint') : t('xmlSkipHint')}
             </p>
             {xmlMsg && (
@@ -587,9 +587,9 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
               <div className="mt-1.5 text-[11px] text-red-300">{status.xml_reimport.last_error}</div>
             )}
             {status?.xml_reimport?.last_result && !status?.xml_reimport?.running && (
-              <div className="mt-1.5 text-[11px] text-slate-400">
+              <div className="mt-1.5 text-[11px] text-zinc-400">
                 {t('xmlReimportDonePrefix')}{' '}
-                <span className="text-slate-200">
+                <span className="text-zinc-200">
                   +{Number(status.xml_reimport.last_result.rows_inserted ?? 0).toLocaleString()} {t('rowsSuffix')}
                 </span>
               </div>
@@ -615,16 +615,16 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
         )}
 
         <div className="mt-4 flex items-center justify-between">
-          <div className="text-[11px] text-slate-400">
+          <div className="text-[11px] text-zinc-400">
             {t('latestSample')}{' '}
-            <span className="text-slate-200">
+            <span className="text-zinc-200">
               {formatDate(status?.latest_sample_day, lang, { alwaysShowYear: true })}
             </span>
           </div>
           <button
             onClick={handleRecompute}
             disabled={busy}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
             <span>{t('recomputeAnalytics')}</span>
@@ -632,21 +632,21 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
         </div>
 
         {status && status.recent_logs.length > 0 && (
-          <div className="mt-4 border-t border-slate-800 pt-3">
-            <div className="mb-1.5 text-[11px] font-medium text-slate-400">{t('recentImports')}</div>
+          <div className="mt-4 border-t border-zinc-800 pt-3">
+            <div className="mb-1.5 text-[11px] font-medium text-zinc-400">{t('recentImports')}</div>
             <div className="max-h-36 space-y-1 overflow-y-auto text-[11px]">
               {status.recent_logs.slice(0, 8).map((log) => (
                 <div
                   key={log.id}
-                  className="flex items-center justify-between gap-2 rounded bg-slate-900/60 px-2.5 py-1 text-slate-300"
+                  className="flex items-center justify-between gap-2 rounded bg-zinc-900/60 px-2.5 py-1 text-zinc-300"
                 >
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[9.5px] font-medium uppercase tracking-wide text-slate-400">
+                    <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-0.5 text-[9.5px] font-medium uppercase tracking-wide text-zinc-400">
                       {log.source_kind}
                     </span>
                     <span className="truncate font-mono text-[10.5px]">{log.filename}</span>
                   </div>
-                  <span className="shrink-0 text-slate-400">
+                  <span className="shrink-0 text-zinc-400">
                     +{log.rows_inserted.toLocaleString()} {t('rowsSuffix')} · {log.status}
                   </span>
                 </div>

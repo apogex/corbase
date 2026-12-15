@@ -93,7 +93,7 @@ export function MetricDetailPage({
 
   if (loading && !data) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-slate-400">
+      <div className="flex h-full items-center justify-center text-sm text-zinc-400">
         {t('loadingMetric')}
       </div>
     )
@@ -139,7 +139,7 @@ export function MetricDetailPage({
               : formatStat(stats.latest, metric.unit, metric.short_key, lang)}
           </span>
           {stats.baseline !== null && (
-            <span className="rounded-md bg-slate-800/80 px-2 py-0.5 text-slate-300">
+            <span className="rounded-md bg-zinc-800/80 px-2 py-0.5 text-zinc-300">
               {t('baselineLabel')}: {formatStat(stats.baseline, metric.unit, metric.short_key, lang)}
             </span>
           )}
@@ -165,16 +165,16 @@ export function MetricDetailPage({
                 : `Analyze my ${metric.display_name} over the ${range} window (${start_date} to ${end_date}) and explain how it affects my readiness and training.`,
             )
           }
-          className="flex items-center gap-1.5 rounded-xl border border-violet-500/40 bg-violet-500/15 px-3.5 py-2 text-xs font-medium text-violet-200 transition hover:bg-violet-500/25"
+          className="flex items-center gap-1.5 rounded-xl border border-orange-500/40 bg-orange-500/15 px-3.5 py-2 text-xs font-medium text-orange-200 transition hover:bg-orange-500/25"
         >
-          <Sparkles className="h-3.5 w-3.5" />
+          <Sparkles className="h-3.5 w-3.5 text-orange-400" />
           <span>{t('askAiAboutMetric')}</span>
         </button>
       </div>
 
       {/* Quick Timeframe Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/90 bg-[#111520] px-4 py-2.5">
-        <div className="flex items-center gap-1 rounded-xl bg-slate-900/90 p-1">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] px-4 py-2.5">
+        <div className="flex items-center gap-1 rounded-xl bg-zinc-900/90 p-1">
           {ranges.map((r) => (
             <button
               key={r.key}
@@ -184,8 +184,8 @@ export function MetricDetailPage({
               }}
               className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
                 range === r.key
-                  ? 'bg-rose-600 text-white shadow'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-orange-500 font-semibold text-black shadow'
+                  : 'text-zinc-400 hover:text-white'
               }`}
             >
               {r.label}
@@ -197,7 +197,7 @@ export function MetricDetailPage({
           {!isAll && endDate !== undefined && canGoNext && (
             <button
               onClick={() => setEndDate(undefined)}
-              className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
+              className="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-700"
             >
               {t('latestBtn')}
             </button>
@@ -205,13 +205,13 @@ export function MetricDetailPage({
           <button
             onClick={() => setEndDate(shiftDate(end_date, -step))}
             disabled={!canGoPrev}
-            className="rounded-lg border border-slate-800 bg-slate-900/70 p-1.5 text-slate-300 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-slate-900/70"
+            className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-1.5 text-zinc-300 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-zinc-900/70"
             title={t('prevPeriod')}
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
           <span
-            className={`${RANGE_DATE_WIDTH[range]} whitespace-nowrap text-center font-medium tabular-nums text-slate-200`}
+            className={`${RANGE_DATE_WIDTH[range]} whitespace-nowrap text-center font-medium tabular-nums text-zinc-200`}
           >
             {formatDateRange(start_date, end_date, lang)}
           </span>
@@ -222,7 +222,7 @@ export function MetricDetailPage({
               setEndDate(nextEnd >= latestBound ? undefined : nextEnd)
             }}
             disabled={!canGoNext}
-            className="rounded-lg border border-slate-800 bg-slate-900/70 p-1.5 text-slate-300 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-slate-900/70"
+            className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-1.5 text-zinc-300 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-zinc-900/70"
             title={t('nextPeriod')}
           >
             <ChevronRight className="h-4 w-4" />
@@ -232,19 +232,19 @@ export function MetricDetailPage({
 
       {/* Main Chart Card or Workouts Table */}
       <div
-        className={`rounded-2xl border border-slate-800/90 bg-[#111520] ${
+        className={`rounded-2xl border border-zinc-800/90 bg-[#0e0e13] ${
           data.chart_type === 'workouts_table' ? 'p-4' : 'px-2.5 py-4'
         }`}
       >
         {data.chart_type === 'workouts_table' ? (
           <div className="overflow-x-auto">
             {data.series.length === 0 ? (
-              <div className="py-12 text-center text-xs text-slate-400">
+              <div className="py-12 text-center text-xs text-zinc-400">
                 {t('noWorkoutsTimeframe')} ({formatDateRange(start_date, end_date, lang)}).
               </div>
             ) : (
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-800 text-[11px] text-slate-400">
+                <thead className="border-b border-zinc-800 text-[11px] text-zinc-400">
                   <tr>
                     <th className="py-2 pr-3">{t('colDate')}</th>
                     <th className="py-2 pr-3">{t('colActivity')}</th>
@@ -258,10 +258,10 @@ export function MetricDetailPage({
                     <th className="py-2">{t('colEffortSrpe')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/60 text-slate-200">
+                <tbody className="divide-y divide-zinc-800/60 text-zinc-200">
                   {[...data.series].reverse().map((w) => (
-                    <tr key={w.id} className="hover:bg-slate-800/30">
-                      <td className="py-2 pr-3 tabular-nums text-slate-400">{formatDate(String(w.t), lang)}</td>
+                    <tr key={w.id} className="hover:bg-zinc-800/30">
+                      <td className="py-2 pr-3 tabular-nums text-zinc-400">{formatDate(String(w.t), lang)}</td>
                       <td className="py-2 pr-3 font-medium text-white">{w.display_type}</td>
                       <td className="py-2 pr-3 tabular-nums">
                         {w.duration_min ? `${Number(w.duration_min).toFixed(0)}${mUnit}` : '—'}
@@ -381,8 +381,8 @@ export function MetricDetailPage({
           return (
             <div className="grid grid-cols-[repeat(auto-fit,minmax(135px,1fr))] gap-3">
               {sleepCards.map((c) => (
-                <div key={c.label} className="min-w-0 overflow-hidden rounded-xl border border-slate-800/90 bg-[#111520] p-3.5">
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                <div key={c.label} className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-[#0e0e13] p-3.5">
+                  <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
                     {c.dot && <span className={`h-2 w-2 shrink-0 rounded-full ${c.dot}`} />}
                     <span className="truncate">{c.label}</span>
                   </div>
@@ -390,12 +390,12 @@ export function MetricDetailPage({
                     <span className="text-base font-semibold tabular-nums text-white">
                       {c.val}
                       {c.inlinePct && (
-                        <span className="ml-1.5 text-xs font-normal text-slate-400">
+                        <span className="ml-1.5 text-xs font-normal text-zinc-400">
                           ({c.inlinePct})
                         </span>
                       )}
                     </span>
-                    {c.sub && <span className="text-[11px] tabular-nums text-slate-400">{c.sub}</span>}
+                    {c.sub && <span className="text-[11px] tabular-nums text-zinc-400">{c.sub}</span>}
                   </div>
                 </div>
               ))}
@@ -420,7 +420,7 @@ export function MetricDetailPage({
               label: t('bpSystolic'),
               val: fmtVal(bpSum.avg_sys),
               sub: fmtRange(bpSum.min_sys, bpSum.max_sys),
-              dot: 'bg-slate-200',
+              dot: 'bg-zinc-200',
             },
             {
               label: t('bpDiastolic'),
@@ -444,14 +444,14 @@ export function MetricDetailPage({
           return (
             <div className="grid grid-cols-[repeat(auto-fit,minmax(135px,1fr))] gap-3">
               {bpCards.map((c) => (
-                <div key={c.label} className="min-w-0 overflow-hidden rounded-xl border border-slate-800/90 bg-[#111520] p-3.5">
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                <div key={c.label} className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-[#0e0e13] p-3.5">
+                  <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
                     {c.dot && <span className={`h-2 w-2 shrink-0 rounded-full ${c.dot}`} />}
                     <span className="truncate">{c.label}</span>
                   </div>
                   <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2">
                     <span className="text-base font-semibold tabular-nums text-white">{c.val}</span>
-                    {c.sub && <span className="text-[11px] tabular-nums text-slate-400">{c.sub}</span>}
+                    {c.sub && <span className="text-[11px] tabular-nums text-zinc-400">{c.sub}</span>}
                   </div>
                 </div>
               ))}
@@ -460,34 +460,34 @@ export function MetricDetailPage({
         })()
       ) : (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(135px,1fr))] gap-3">
-          <div className="min-w-0 overflow-hidden rounded-xl border border-slate-800/90 bg-[#111520] p-3.5">
-            <div className="text-[11px] text-slate-400">{t('periodAverage')}</div>
+          <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-[#0e0e13] p-3.5">
+            <div className="text-[11px] text-zinc-400">{t('periodAverage')}</div>
             <div className="mt-1 text-base font-semibold tabular-nums text-white">
               {formatStat(stats.avg, metric.unit, metric.short_key, lang)}
             </div>
           </div>
-          <div className="min-w-0 overflow-hidden rounded-xl border border-slate-800/90 bg-[#111520] p-3.5">
-            <div className="text-[11px] text-slate-400">{t('minimum')}</div>
+          <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-[#0e0e13] p-3.5">
+            <div className="text-[11px] text-zinc-400">{t('minimum')}</div>
             <div className="mt-1 text-base font-semibold tabular-nums text-white">
               {formatStat(stats.min, metric.unit, metric.short_key, lang)}
             </div>
           </div>
-          <div className="min-w-0 overflow-hidden rounded-xl border border-slate-800/90 bg-[#111520] p-3.5">
-            <div className="text-[11px] text-slate-400">{t('maximum')}</div>
+          <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-[#0e0e13] p-3.5">
+            <div className="text-[11px] text-zinc-400">{t('maximum')}</div>
             <div className="mt-1 text-base font-semibold tabular-nums text-white">
               {formatStat(stats.max, metric.unit, metric.short_key, lang)}
             </div>
           </div>
           {stats.total !== null && (
-            <div className="min-w-0 overflow-hidden rounded-xl border border-slate-800/90 bg-[#111520] p-3.5">
-              <div className="text-[11px] text-slate-400">{t('periodTotal')}</div>
+            <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-[#0e0e13] p-3.5">
+              <div className="text-[11px] text-zinc-400">{t('periodTotal')}</div>
               <div className="mt-1 text-base font-semibold tabular-nums text-white">
                 {formatStat(stats.total, metric.unit, metric.short_key, lang)}
               </div>
             </div>
           )}
-          <div className="min-w-0 overflow-hidden rounded-xl border border-slate-800/90 bg-[#111520] p-3.5">
-            <div className="text-[11px] text-slate-400">{t('dataPoints')}</div>
+          <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-[#0e0e13] p-3.5">
+            <div className="text-[11px] text-zinc-400">{t('dataPoints')}</div>
             <div className="mt-1 text-base font-semibold tabular-nums text-white">
               {stats.count.toLocaleString()}
             </div>
@@ -496,17 +496,17 @@ export function MetricDetailPage({
       )}
 
       {/* Description & Methodology Card */}
-      <div className="rounded-2xl border border-slate-800/90 bg-[#111520] p-5">
-        <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
+      <div className="rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-5">
+        <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-300">
           <Info className="h-4 w-4 text-sky-400" />
           <span>
             {t('aboutPrefix')} {metric.display_name}
           </span>
         </div>
-        <p className="text-sm leading-relaxed text-slate-300">{metric.description}</p>
+        <p className="text-sm leading-relaxed text-zinc-300">{metric.description}</p>
         {metric.methodology && (
-          <div className="mt-3 rounded-xl border border-slate-800 bg-slate-900/60 p-3 text-xs leading-relaxed text-slate-400">
-            <span className="font-semibold text-slate-200">{t('methodologyThresholds')} </span>
+          <div className="mt-3 rounded-xl border border-zinc-800 bg-zinc-900/60 p-3 text-xs leading-relaxed text-zinc-400">
+            <span className="font-semibold text-zinc-200">{t('methodologyThresholds')} </span>
             {metric.methodology}
           </div>
         )}

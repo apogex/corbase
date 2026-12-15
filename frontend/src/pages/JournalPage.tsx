@@ -148,7 +148,7 @@ function getCategoryMeta(catId: string): {
     case 'training':
       return { icon: Flame, iconCls: 'text-orange-400', accentBorderCls: 'border-l-orange-500/75' }
     case UNCATEGORIZED_ID:
-      return { icon: Inbox, iconCls: 'text-slate-400', accentBorderCls: 'border-l-slate-500/60' }
+      return { icon: Inbox, iconCls: 'text-zinc-400', accentBorderCls: 'border-l-zinc-500/60' }
     default:
       return { icon: Folder, iconCls: 'text-cyan-400', accentBorderCls: 'border-l-cyan-500/75' }
   }
@@ -791,7 +791,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
 
   if (loading && !state) {
     return (
-      <div className="flex h-full items-center justify-center p-8 text-sm text-slate-400">
+      <div className="flex h-full items-center justify-center p-8 text-sm text-zinc-400">
         <Loader2 className="mr-2 h-4 w-4 animate-spin text-emerald-400" />
         <span>{t('loadingTelemetry')}</span>
       </div>
@@ -807,13 +807,13 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
             <CalendarDays className="h-5 w-5 text-emerald-400" />
             <h1 className="text-lg font-semibold tracking-tight text-white">{t('journal')}</h1>
           </div>
-          <p className="mt-0.5 text-xs text-slate-400">{t('journalSubtitle')}</p>
+          <p className="mt-0.5 text-xs text-zinc-400">{t('journalSubtitle')}</p>
         </div>
 
         <button
           type="button"
           onClick={() => setBackupOpen(true)}
-          className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-white"
+          className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/80 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-emerald-500/50 hover:text-white"
         >
           <ArchiveRestore className="h-3.5 w-3.5 text-emerald-400" />
           <span>{t('journalBackupExport')}</span>
@@ -836,21 +836,21 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
       {/* Option A 2-Column Split View */}
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[350px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)]">
         {/* Left Card: Calendar & Month Summary */}
-        <section className="flex flex-col rounded-xl border border-slate-800/80 bg-[#0d1017] p-4">
+        <section className="flex flex-col rounded-xl border border-zinc-800/80 bg-[#09090c] p-4">
           <div className="mb-3 flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-white">{formattedViewMonth}</h2>
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => selectDay(todayIso)}
-                className="rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] font-medium text-slate-300 transition hover:border-slate-700 hover:text-white"
+                className="rounded-md border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-zinc-700 hover:text-white"
               >
                 {t('journalToday')}
               </button>
               <button
                 type="button"
                 onClick={() => setViewMonth((prev) => shiftMonth(prev.year, prev.month, -1))}
-                className="rounded-md border border-slate-800 bg-slate-900 p-1 text-slate-400 transition hover:border-slate-700 hover:text-white"
+                className="rounded-md border border-zinc-800 bg-zinc-900 p-1 text-zinc-400 transition hover:border-zinc-700 hover:text-white"
                 aria-label="Previous month"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
@@ -858,7 +858,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
               <button
                 type="button"
                 onClick={() => setViewMonth((prev) => shiftMonth(prev.year, prev.month, 1))}
-                className="rounded-md border border-slate-800 bg-slate-900 p-1 text-slate-400 transition hover:border-slate-700 hover:text-white"
+                className="rounded-md border border-zinc-800 bg-zinc-900 p-1 text-zinc-400 transition hover:border-zinc-700 hover:text-white"
                 aria-label="Next month"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
@@ -867,7 +867,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
           </div>
 
           {/* Weekday Headers */}
-          <div className="mb-1.5 grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-slate-500">
+          <div className="mb-1.5 grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-zinc-500">
             {translations[lang].journalWeekdaysShort.map((wd) => (
               <div key={wd} className="py-1">
                 {wd}
@@ -911,10 +911,10 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
                       : isHighlighted
                         ? 'bg-amber-500/15 font-medium text-amber-200 ring-1 ring-amber-400/70'
                         : isToday
-                          ? 'bg-slate-800/50 font-semibold text-white ring-1 ring-slate-600/80 hover:bg-slate-800/80'
+                          ? 'bg-zinc-800/50 font-semibold text-white ring-1 ring-zinc-600/80 hover:bg-zinc-800/80'
                           : cell.inCurrentMonth
-                            ? 'text-slate-200 hover:bg-slate-800/70'
-                            : 'text-slate-600 hover:bg-slate-800/40'
+                            ? 'text-zinc-200 hover:bg-zinc-800/70'
+                            : 'text-zinc-600 hover:bg-zinc-800/40'
                   }`}
                 >
                   <span>{cell.dayNum}</span>
@@ -932,12 +932,12 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
           </div>
 
           {/* Month Summary */}
-          <div className="mt-5 flex min-h-0 flex-1 flex-col border-t border-slate-800/80 pt-4">
+          <div className="mt-5 flex min-h-0 flex-1 flex-col border-t border-zinc-800/80 pt-4">
             <div className="mb-2.5 flex items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                 {t('journalMonthSummary')}
               </h3>
-              <span className="text-[11px] tabular-nums text-slate-400">
+              <span className="text-[11px] tabular-nums text-zinc-400">
                 {monthSummary.daysLogged} {t('journalDaysLogged')}
               </span>
             </div>
@@ -954,7 +954,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
             )}
 
             {monthSummary.counts.length === 0 ? (
-              <p className="text-xs text-slate-500">{t('journalNoEntriesMonth')}</p>
+              <p className="text-xs text-zinc-500">{t('journalNoEntriesMonth')}</p>
             ) : (
               <div className="space-y-1.5 overflow-y-auto pr-1">
                 {monthSummary.counts.map(({ tag, count }) => {
@@ -967,7 +967,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
                       className={`flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-left text-xs transition ${
                         isHl
                           ? 'border-amber-500/60 bg-amber-500/10 text-amber-100'
-                          : 'border-slate-800/80 bg-slate-900/50 text-slate-300 hover:border-slate-700 hover:text-white'
+                          : 'border-zinc-800/80 bg-zinc-900/50 text-zinc-300 hover:border-zinc-700 hover:text-white'
                       }`}
                     >
                       <span className="flex min-w-0 items-center gap-2">
@@ -977,7 +977,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
                         <span className="truncate">{tagLabel(tag, lang)}</span>
                         {tag.private && <Lock className="h-3 w-3 shrink-0 text-amber-400/80" />}
                       </span>
-                      <span className="ml-2 shrink-0 font-mono text-[11px] tabular-nums text-slate-400">
+                      <span className="ml-2 shrink-0 font-mono text-[11px] tabular-nums text-zinc-400">
                         {count}
                         {t('journalDayCountSuffix')}
                       </span>
@@ -990,14 +990,14 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
         </section>
 
         {/* Right Card: Selected Day Editor */}
-        <section className="flex min-h-0 flex-col rounded-xl border border-slate-800/80 bg-[#0d1017] p-5">
+        <section className="flex min-h-0 flex-col rounded-xl border border-zinc-800/80 bg-[#09090c] p-5">
           {/* Day Header + AI Share Switch */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 pb-3.5">
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => selectDay(shiftIsoDay(selectedDay, -1))}
-                className="rounded-md border border-slate-800 bg-slate-900 p-1.5 text-slate-400 transition hover:border-slate-700 hover:text-white"
+                className="rounded-md border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-400 transition hover:border-zinc-700 hover:text-white"
                 aria-label="Previous day"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
@@ -1006,14 +1006,14 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
               <button
                 type="button"
                 onClick={() => selectDay(shiftIsoDay(selectedDay, 1))}
-                className="rounded-md border border-slate-800 bg-slate-900 p-1.5 text-slate-400 transition hover:border-slate-700 hover:text-white"
+                className="rounded-md border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-400 transition hover:border-zinc-700 hover:text-white"
                 aria-label="Next day"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
 
               {saving ? (
-                <span className="ml-1 inline-flex items-center gap-1 text-[11px] text-slate-400">
+                <span className="ml-1 inline-flex items-center gap-1 text-[11px] text-zinc-400">
                   <Loader2 className="h-3 w-3 animate-spin text-emerald-400" />
                   {t('journalSaving')}
                 </span>
@@ -1030,7 +1030,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
                 <button
                   type="button"
                   onClick={() => void handleClearDay()}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-[11px] font-medium text-slate-400 transition hover:border-rose-500/40 hover:text-rose-300"
+                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-400 transition hover:border-rose-500/40 hover:text-rose-300"
                 >
                   <Trash2 className="h-3 w-3" />
                   <span>{t('journalClearDay')}</span>
@@ -1056,7 +1056,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
                 <span>{t('journalShareWithAi')}</span>
                 <span
                   className={`inline-flex h-4 w-7 items-center rounded-full p-0.5 transition ${
-                    currentEntry.share_with_ai ? 'bg-emerald-500' : 'bg-slate-700'
+                    currentEntry.share_with_ai ? 'bg-emerald-500' : 'bg-zinc-700'
                   }`}
                 >
                   <span
@@ -1079,7 +1079,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
           {/* Frequent Tags */}
           {frequentTags.length > 0 && (
             <div className="mt-4">
-              <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                 {t('journalFrequent')}
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -1093,7 +1093,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
                       className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
                         isActive
                           ? activeChipClass(tag.sentiment)
-                          : 'border-slate-800 bg-slate-900/90 text-slate-300 hover:border-slate-700 hover:text-white'
+                          : 'border-zinc-800 bg-zinc-900/90 text-zinc-300 hover:border-zinc-700 hover:text-white'
                       }`}
                     >
                       <span className={`h-1.5 w-1.5 rounded-full ${sentimentDotClass(tag.sentiment)}`} />
@@ -1112,21 +1112,21 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
           )}
 
           {/* Search + New Tag + Manage Tags Controls */}
-          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-4">
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-800/80 pt-4">
             <div className="relative min-w-[200px] flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('journalSearchTags')}
-                className="w-full rounded-lg border border-slate-700/80 bg-slate-950/90 py-1.5 pr-8 pl-8 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-emerald-500/60"
+                className="w-full rounded-lg border border-zinc-700/80 bg-zinc-950/90 py-1.5 pr-8 pl-8 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-emerald-500/60"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -1144,7 +1144,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
                 showNewTag
                   ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
-                  : 'border-slate-800 bg-slate-900 text-slate-200 hover:border-slate-700 hover:text-white'
+                  : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:border-zinc-700 hover:text-white'
               }`}
             >
               <Plus className="h-3.5 w-3.5 text-emerald-400" />
@@ -1167,7 +1167,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
                 manageMode
                   ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
-                  : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700 hover:text-white'
+                  : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700 hover:text-white'
               }`}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -1187,7 +1187,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
                   className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
                     showNewCategory
                       ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-200'
-                      : 'border-slate-800 bg-slate-900 text-slate-200 hover:border-slate-700 hover:text-white'
+                      : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:border-zinc-700 hover:text-white'
                   }`}
                 >
                   <FolderPlus className="h-3.5 w-3.5 text-cyan-400" />
@@ -1196,7 +1196,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
                 <button
                   type="button"
                   onClick={() => void handleRestoreDefaultTags()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-400 transition hover:border-slate-700 hover:text-slate-200"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200"
                 >
                   <RotateCcw className="h-3 w-3" />
                   <span>{t('journalRestoreDefaults')}</span>
@@ -1206,8 +1206,8 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
           </div>
 
           {manageMode && (
-            <div className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-500">
-              <GripVertical className="h-3 w-3 text-slate-500" />
+            <div className="mt-2 flex items-center gap-1.5 text-[11px] text-zinc-500">
+              <GripVertical className="h-3 w-3 text-zinc-500" />
               <span>{t('journalDragHint')}</span>
             </div>
           )}
@@ -1335,17 +1335,17 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
                     isDropActive
                       ? 'border-emerald-400/80 border-l-emerald-400 bg-emerald-500/10 ring-1 ring-emerald-400/40'
                       : isSystem
-                        ? `border-dashed border-slate-700/80 ${meta.accentBorderCls} bg-slate-900/35`
-                        : `border-slate-800/90 ${meta.accentBorderCls} bg-[#121723]/80`
+                        ? `border-dashed border-zinc-700/80 ${meta.accentBorderCls} bg-zinc-900/35`
+                        : `border-zinc-800/90 ${meta.accentBorderCls} bg-[#14141a]/80`
                   }`}
                 >
-                  <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-slate-800/70 pb-2">
+                  <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-zinc-800/70 pb-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <CatIcon className={`h-3.5 w-3.5 shrink-0 ${meta.iconCls}`} />
-                      <span className="truncate text-xs font-semibold tracking-wide text-slate-100">
+                      <span className="truncate text-xs font-semibold tracking-wide text-zinc-100">
                         {categoryLabel(category, lang)}
                       </span>
-                      <span className="shrink-0 rounded-full bg-slate-800/90 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-slate-400">
+                      <span className="shrink-0 rounded-full bg-zinc-800/90 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-zinc-400">
                         {tags.length}
                       </span>
                     </div>
@@ -1359,7 +1359,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
                           className={`rounded p-1 transition ${
                             editingCategoryId === category.id
                               ? 'bg-amber-500/20 text-amber-300'
-                              : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                              : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'
                           }`}
                         >
                           <Pencil className="h-3 w-3" />
@@ -1377,7 +1377,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
                   </div>
 
                   {tags.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-slate-800 px-3 py-2 text-center text-[11px] text-slate-500">
+                    <div className="rounded-lg border border-dashed border-zinc-800 px-3 py-2 text-center text-[11px] text-zinc-500">
                       {t('journalDropTagsHere')}
                     </div>
                   ) : (
@@ -1401,15 +1401,15 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
                                 setDraggingTagId(null)
                                 setDragOverCatId(null)
                               }}
-                              className={`inline-flex cursor-grab items-center gap-1 rounded-full border px-2.5 py-1 text-xs text-slate-200 transition active:cursor-grabbing ${
+                              className={`inline-flex cursor-grab items-center gap-1 rounded-full border px-2.5 py-1 text-xs text-zinc-200 transition active:cursor-grabbing ${
                                 isDragging
                                   ? 'opacity-45'
                                   : isBeingEdited
                                     ? 'border-amber-500/70 bg-amber-500/10'
-                                    : 'border-slate-700 bg-slate-900 hover:border-slate-600'
+                                    : 'border-zinc-700 bg-zinc-900 hover:border-zinc-600'
                               }`}
                             >
-                              <GripVertical className="h-3 w-3 shrink-0 text-slate-500" />
+                              <GripVertical className="h-3 w-3 shrink-0 text-zinc-500" />
                               <span
                                 className={`h-1.5 w-1.5 rounded-full ${sentimentDotClass(tag.sentiment)}`}
                               />
@@ -1421,7 +1421,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
                                 className={`ml-0.5 rounded p-0.5 transition ${
                                   isBeingEdited
                                     ? 'text-amber-300'
-                                    : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                                    : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'
                                 }`}
                               >
                                 <Pencil className="h-3 w-3" />
@@ -1433,7 +1433,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
                                 className={`rounded p-0.5 transition ${
                                   tag.private
                                     ? 'text-amber-400 hover:bg-amber-500/20'
-                                    : 'text-slate-500 hover:bg-slate-800 hover:text-slate-300'
+                                    : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300'
                                 }`}
                               >
                                 {tag.private ? (
@@ -1475,7 +1475,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
                                 ? 'opacity-45'
                                 : isActive
                                   ? activeChipClass(tag.sentiment)
-                                  : 'border-slate-800 bg-slate-950/75 text-slate-300 hover:border-slate-700 hover:text-white'
+                                  : 'border-zinc-800 bg-zinc-950/75 text-zinc-300 hover:border-zinc-700 hover:text-white'
                             }`}
                           >
                             <span
@@ -1494,7 +1494,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
 
             {removedTagsOnSelectedDay.length > 0 && (
               <div>
-                <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                   {t('journalRemovedTagsOnDay')}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -1503,7 +1503,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
                       key={tid}
                       type="button"
                       onClick={() => handleToggleTag(tid)}
-                      className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-900/60 px-2.5 py-1 text-xs text-slate-400 hover:border-rose-500/50 hover:text-rose-300"
+                      className="inline-flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-900/60 px-2.5 py-1 text-xs text-zinc-400 hover:border-rose-500/50 hover:text-rose-300"
                     >
                       <span>{tid}</span>
                       <X className="h-3 w-3" />
@@ -1515,10 +1515,10 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
           </div>
 
           {/* Notes Section */}
-          <div className="mt-4 border-t border-slate-800/80 pt-3.5">
+          <div className="mt-4 border-t border-zinc-800/80 pt-3.5">
             <label
               htmlFor="journal-notes"
-              className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-400"
+              className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-zinc-400"
             >
               {t('journalNotes')}
             </label>
@@ -1530,7 +1530,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
               onChange={(e) => handleNoteChange(e.target.value)}
               onBlur={flushPendingNote}
               placeholder={t('journalNotesPlaceholder')}
-              className="block w-full min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-slate-800 bg-slate-950/80 px-3.5 py-2.5 text-xs leading-relaxed text-slate-100 placeholder-slate-500 outline-none focus:border-emerald-500/60"
+              className="block w-full min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-zinc-800 bg-zinc-950/80 px-3.5 py-2.5 text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 outline-none focus:border-emerald-500/60"
             />
           </div>
         </section>
@@ -1673,22 +1673,22 @@ function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#0d1017] p-5 shadow-2xl"
+        className="w-full max-w-md rounded-2xl border border-zinc-800 bg-[#09090c] p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
           <h3 className="text-sm font-semibold text-white">{t('journalBackupTitle')}</h3>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+            className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Tabs */}
-        <div className="mt-4 grid grid-cols-2 gap-1 rounded-lg border border-slate-800 bg-slate-900 p-1 text-xs font-medium">
+        <div className="mt-4 grid grid-cols-2 gap-1 rounded-lg border border-zinc-800 bg-zinc-900 p-1 text-xs font-medium">
           <button
             type="button"
             onClick={() => {
@@ -1697,7 +1697,7 @@ function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
               setModalSuccess(null)
             }}
             className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 transition ${
-              tab === 'export' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'
+              tab === 'export' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             <Download className="h-3.5 w-3.5" />
@@ -1711,7 +1711,7 @@ function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
               setModalSuccess(null)
             }}
             className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 transition ${
-              tab === 'import' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'
+              tab === 'import' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             <Upload className="h-3.5 w-3.5" />
@@ -1732,9 +1732,9 @@ function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
 
         {tab === 'export' ? (
           <div className="mt-4 space-y-3">
-            <p className="text-xs leading-relaxed text-slate-400">{t('journalExportDesc')}</p>
+            <p className="text-xs leading-relaxed text-zinc-400">{t('journalExportDesc')}</p>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-300">
+              <label className="mb-1 block text-xs font-medium text-zinc-300">
                 {t('journalEncryptPassword')}
               </label>
               <input
@@ -1742,16 +1742,16 @@ function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
                 value={exportPassword}
                 onChange={(e) => setExportPassword(e.target.value)}
                 placeholder={t('journalEncryptPasswordPlaceholder')}
-                className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-emerald-500"
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-emerald-500"
               />
-              <p className="mt-1 text-[11px] text-slate-500">{t('journalEncryptHint')}</p>
+              <p className="mt-1 text-[11px] text-zinc-500">{t('journalEncryptHint')}</p>
             </div>
 
             <button
               type="button"
               disabled={exporting}
               onClick={() => void handleExport()}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" />
               <span>{t('journalDownloadBackup')}</span>
@@ -1759,7 +1759,7 @@ function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
           </div>
         ) : (
           <div className="mt-4 space-y-3">
-            <p className="text-xs leading-relaxed text-slate-400">{t('journalImportDesc')}</p>
+            <p className="text-xs leading-relaxed text-zinc-400">{t('journalImportDesc')}</p>
 
             <input
               ref={fileInputRef}
@@ -1781,7 +1781,7 @@ function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
                 const file = e.dataTransfer.files?.[0]
                 if (file) void handleFileChosen(file)
               }}
-              className="flex w-full flex-col items-center justify-center rounded-xl border border-dashed border-slate-700 bg-slate-900/50 px-4 py-5 text-xs text-slate-300 transition hover:border-emerald-500/60 hover:text-white"
+              className="flex w-full flex-col items-center justify-center rounded-xl border border-dashed border-zinc-700 bg-zinc-900/50 px-4 py-5 text-xs text-zinc-300 transition hover:border-emerald-500/60 hover:text-white"
             >
               <Upload className="mb-1.5 h-5 w-5 text-emerald-400" />
               <span>{importFilename || t('journalImportDrop')}</span>
@@ -1796,12 +1796,12 @@ function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
                   type="password"
                   value={importPassword}
                   onChange={(e) => setImportPassword(e.target.value)}
-                  className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
                 />
               </div>
             )}
 
-            <div className="space-y-1.5 pt-1 text-xs text-slate-300">
+            <div className="space-y-1.5 pt-1 text-xs text-zinc-300">
               <label className="flex cursor-pointer items-center gap-2">
                 <input
                   type="radio"
@@ -1828,7 +1828,7 @@ function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
               type="button"
               disabled={!importPayload || importing}
               onClick={() => void handleImport()}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-40"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-40"
             >
               <Upload className="h-3.5 w-3.5" />
               <span>{t('journalImportButton')}</span>
@@ -1886,8 +1886,8 @@ function TagEditorCard({
   const { t } = useI18n()
   const isAmber = accent === 'amber'
   const cardCls = isAmber
-    ? 'border-amber-500/40 bg-slate-900/75'
-    : 'border-emerald-500/35 bg-slate-900/70'
+    ? 'border-amber-500/40 bg-zinc-900/75'
+    : 'border-emerald-500/35 bg-zinc-900/70'
   const focusCls = isAmber ? 'focus-within:border-amber-500' : 'focus-within:border-emerald-500'
   const selectFocusCls = isAmber ? 'focus:border-amber-500' : 'focus:border-emerald-500'
   const submitBtnCls = isAmber
@@ -1905,7 +1905,7 @@ function TagEditorCard({
         <button
           type="button"
           onClick={onClose}
-          className="text-slate-400 hover:text-white"
+          className="text-zinc-400 hover:text-white"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -1914,9 +1914,9 @@ function TagEditorCard({
       {/* Vertical EN (top) & RU (bottom) inputs with explicit language badges */}
       <div className="space-y-2">
         <div
-          className={`flex items-center overflow-hidden rounded-lg border border-slate-700 bg-slate-950 ${focusCls}`}
+          className={`flex items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950 ${focusCls}`}
         >
-          <span className="w-10 shrink-0 border-r border-slate-800 bg-slate-900 py-1.5 text-center font-mono text-[11px] font-semibold text-slate-400">
+          <span className="w-10 shrink-0 border-r border-zinc-800 bg-zinc-900 py-1.5 text-center font-mono text-[11px] font-semibold text-zinc-400">
             EN
           </span>
           <input
@@ -1930,14 +1930,14 @@ function TagEditorCard({
               }
             }}
             placeholder={t('journalTagNameEn')}
-            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none"
+            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-zinc-500 outline-none"
           />
         </div>
 
         <div
-          className={`flex items-center overflow-hidden rounded-lg border border-slate-700 bg-slate-950 ${focusCls}`}
+          className={`flex items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950 ${focusCls}`}
         >
-          <span className="w-10 shrink-0 border-r border-slate-800 bg-slate-900 py-1.5 text-center font-mono text-[11px] font-semibold text-slate-400">
+          <span className="w-10 shrink-0 border-r border-zinc-800 bg-zinc-900 py-1.5 text-center font-mono text-[11px] font-semibold text-zinc-400">
             RU
           </span>
           <input
@@ -1951,7 +1951,7 @@ function TagEditorCard({
               }
             }}
             placeholder={t('journalTagNameRu')}
-            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none"
+            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-zinc-500 outline-none"
           />
         </div>
 
@@ -1960,7 +1960,7 @@ function TagEditorCard({
             value={category}
             onChange={(e) => onChangeCategory(e.target.value)}
             aria-label={t('journalTagCategory')}
-            className={`rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 outline-none ${selectFocusCls}`}
+            className={`rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200 outline-none ${selectFocusCls}`}
           >
             {categories.map((cat) => (
               <option key={cat.id} value={cat.id}>
@@ -1970,7 +1970,7 @@ function TagEditorCard({
             <option value={UNCATEGORIZED_ID}>{t('journalUncategorized')}</option>
           </select>
 
-          <div className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 p-0.5 text-[11px]">
+          <div className="flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 p-0.5 text-[11px]">
             {(
               [
                 ['positive', t('journalSentimentPositive'), 'bg-emerald-500/20 text-emerald-300'],
@@ -1983,7 +1983,7 @@ function TagEditorCard({
                 type="button"
                 onClick={() => onChangeSentiment(val)}
                 className={`rounded-md px-2 py-1 font-medium transition ${
-                  sentiment === val ? activeCls : 'text-slate-400 hover:text-slate-200'
+                  sentiment === val ? activeCls : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 {lbl}
@@ -1994,7 +1994,7 @@ function TagEditorCard({
       </div>
 
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
           <input
             type="checkbox"
             checked={isPrivate}
@@ -2009,7 +2009,7 @@ function TagEditorCard({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-lg border border-slate-800 px-3 py-1 text-xs text-slate-400 hover:text-white"
+            className="rounded-lg border border-zinc-800 px-3 py-1 text-xs text-zinc-400 hover:text-white"
           >
             {t('journalCancel')}
           </button>
@@ -2017,7 +2017,7 @@ function TagEditorCard({
             type="button"
             disabled={(!labelEn.trim() && !labelRu.trim()) || submitting}
             onClick={onSubmit}
-            className={`rounded-lg px-3 py-1 text-xs font-semibold text-slate-950 transition disabled:opacity-40 ${submitBtnCls}`}
+            className={`rounded-lg px-3 py-1 text-xs font-semibold text-zinc-950 transition disabled:opacity-40 ${submitBtnCls}`}
           >
             {submitLabel}
           </button>
@@ -2057,8 +2057,8 @@ function CategoryEditorCard({
   const { t } = useI18n()
   const isAmber = accent === 'amber'
   const cardCls = isAmber
-    ? 'border-amber-500/40 bg-slate-900/75'
-    : 'border-cyan-500/35 bg-slate-900/70'
+    ? 'border-amber-500/40 bg-zinc-900/75'
+    : 'border-cyan-500/35 bg-zinc-900/70'
   const focusCls = isAmber ? 'focus-within:border-amber-500' : 'focus-within:border-cyan-500'
   const submitBtnCls = isAmber ? 'bg-amber-500 hover:bg-amber-400' : 'bg-cyan-400 hover:bg-cyan-300'
 
@@ -2070,16 +2070,16 @@ function CategoryEditorCard({
         }`}
       >
         <span>{title}</span>
-        <button type="button" onClick={onClose} className="text-slate-400 hover:text-white">
+        <button type="button" onClick={onClose} className="text-zinc-400 hover:text-white">
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
 
       <div className="space-y-2">
         <div
-          className={`flex items-center overflow-hidden rounded-lg border border-slate-700 bg-slate-950 ${focusCls}`}
+          className={`flex items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950 ${focusCls}`}
         >
-          <span className="w-10 shrink-0 border-r border-slate-800 bg-slate-900 py-1.5 text-center font-mono text-[11px] font-semibold text-slate-400">
+          <span className="w-10 shrink-0 border-r border-zinc-800 bg-zinc-900 py-1.5 text-center font-mono text-[11px] font-semibold text-zinc-400">
             EN
           </span>
           <input
@@ -2093,14 +2093,14 @@ function CategoryEditorCard({
               }
             }}
             placeholder={t('journalCategoryNameEn')}
-            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none"
+            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-zinc-500 outline-none"
           />
         </div>
 
         <div
-          className={`flex items-center overflow-hidden rounded-lg border border-slate-700 bg-slate-950 ${focusCls}`}
+          className={`flex items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950 ${focusCls}`}
         >
-          <span className="w-10 shrink-0 border-r border-slate-800 bg-slate-900 py-1.5 text-center font-mono text-[11px] font-semibold text-slate-400">
+          <span className="w-10 shrink-0 border-r border-zinc-800 bg-zinc-900 py-1.5 text-center font-mono text-[11px] font-semibold text-zinc-400">
             RU
           </span>
           <input
@@ -2114,7 +2114,7 @@ function CategoryEditorCard({
               }
             }}
             placeholder={t('journalCategoryNameRu')}
-            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none"
+            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-zinc-500 outline-none"
           />
         </div>
       </div>
@@ -2123,7 +2123,7 @@ function CategoryEditorCard({
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-lg border border-slate-800 px-3 py-1 text-xs text-slate-400 hover:text-white"
+          className="rounded-lg border border-zinc-800 px-3 py-1 text-xs text-zinc-400 hover:text-white"
         >
           {t('journalCancel')}
         </button>
@@ -2131,7 +2131,7 @@ function CategoryEditorCard({
           type="button"
           disabled={(!nameEn.trim() && !nameRu.trim()) || submitting}
           onClick={onSubmit}
-          className={`rounded-lg px-3 py-1 text-xs font-semibold text-slate-950 transition disabled:opacity-40 ${submitBtnCls}`}
+          className={`rounded-lg px-3 py-1 text-xs font-semibold text-zinc-950 transition disabled:opacity-40 ${submitBtnCls}`}
         >
           {submitLabel}
         </button>
@@ -2207,10 +2207,10 @@ function DeleteCategoryModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#0d1017] p-5 shadow-2xl"
+        className="w-full max-w-md rounded-2xl border border-zinc-800 bg-[#09090c] p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
           <h3 className="text-sm font-semibold text-white">
             {t('journalDeleteCategory')}:{' '}
             <span className="text-rose-300">{categoryLabel(category, lang)}</span>
@@ -2218,13 +2218,13 @@ function DeleteCategoryModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+            className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <p className="mt-3 text-xs text-slate-300">
+        <p className="mt-3 text-xs text-zinc-300">
           {t('journalDeleteCatDescPrefix')}{' '}
           <span className="font-semibold text-white">{tagCount}</span>{' '}
           {t('journalDeleteCatTagsWord')}
@@ -2236,8 +2236,8 @@ function DeleteCategoryModal({
           </div>
         )}
 
-        <div className="mt-3 space-y-2.5 text-xs text-slate-200">
-          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2">
+        <div className="mt-3 space-y-2.5 text-xs text-zinc-200">
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-2">
             <input
               type="radio"
               name="del-cat-mode"
@@ -2248,7 +2248,7 @@ function DeleteCategoryModal({
             <span>{t('journalMoveToUncategorized')}</span>
           </label>
 
-          <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+          <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
             <label
               className={`flex items-center gap-2 ${
                 otherCategories.length === 0 ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'
@@ -2268,7 +2268,7 @@ function DeleteCategoryModal({
               <select
                 value={targetId}
                 onChange={(e) => setTargetId(e.target.value)}
-                className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-emerald-500"
+                className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200 outline-none focus:border-emerald-500"
               >
                 {otherCategories.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -2279,7 +2279,7 @@ function DeleteCategoryModal({
             )}
           </div>
 
-          <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+          <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
             <label className="flex cursor-pointer items-center gap-2">
               <input
                 type="radio"
@@ -2292,8 +2292,8 @@ function DeleteCategoryModal({
             </label>
             {mode === 'new' && (
               <div className="mt-2.5 space-y-2">
-                <div className="flex items-center overflow-hidden rounded-lg border border-slate-700 bg-slate-950 focus-within:border-cyan-500">
-                  <span className="w-10 shrink-0 border-r border-slate-800 bg-slate-900 py-1.5 text-center font-mono text-[11px] font-semibold text-slate-400">
+                <div className="flex items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950 focus-within:border-cyan-500">
+                  <span className="w-10 shrink-0 border-r border-zinc-800 bg-zinc-900 py-1.5 text-center font-mono text-[11px] font-semibold text-zinc-400">
                     EN
                   </span>
                   <input
@@ -2301,11 +2301,11 @@ function DeleteCategoryModal({
                     value={newNameEn}
                     onChange={(e) => setNewNameEn(e.target.value)}
                     placeholder={t('journalCategoryNameEn')}
-                    className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none"
+                    className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-zinc-500 outline-none"
                   />
                 </div>
-                <div className="flex items-center overflow-hidden rounded-lg border border-slate-700 bg-slate-950 focus-within:border-cyan-500">
-                  <span className="w-10 shrink-0 border-r border-slate-800 bg-slate-900 py-1.5 text-center font-mono text-[11px] font-semibold text-slate-400">
+                <div className="flex items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950 focus-within:border-cyan-500">
+                  <span className="w-10 shrink-0 border-r border-zinc-800 bg-zinc-900 py-1.5 text-center font-mono text-[11px] font-semibold text-zinc-400">
                     RU
                   </span>
                   <input
@@ -2313,7 +2313,7 @@ function DeleteCategoryModal({
                     value={newNameRu}
                     onChange={(e) => setNewNameRu(e.target.value)}
                     placeholder={t('journalCategoryNameRu')}
-                    className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none"
+                    className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-zinc-500 outline-none"
                   />
                 </div>
               </div>
@@ -2325,7 +2325,7 @@ function DeleteCategoryModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-800 px-3 py-1.5 text-xs text-slate-400 hover:text-white"
+            className="rounded-lg border border-zinc-800 px-3 py-1.5 text-xs text-zinc-400 hover:text-white"
           >
             {t('journalCancel')}
           </button>
