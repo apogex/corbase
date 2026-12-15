@@ -461,6 +461,7 @@ export default function App() {
       <AiDrawer
         open={aiOpen}
         onClose={() => setAiOpen(false)}
+        summary={summary}
         context={{
           view: activeView.type,
           metric: activeView.type === 'metric' ? activeView.shortKey : null,

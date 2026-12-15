@@ -294,6 +294,10 @@ export const translations = {
     aiStop: 'Stop',
     aiCopy: 'Copy',
     aiCopied: 'Copied',
+    aiExportMd: 'Export .md',
+    aiExportedMd: 'Saved',
+    aiExportObsidianHint: 'Download as Markdown (.md)',
+    aiExportChatObsidian: 'Export full chat as Markdown (.md)',
     aiStoppedNotice: 'Generation stopped.',
     aiIntroTitle: 'Ask about your health & training',
     aiIntroDesc:
@@ -689,6 +693,10 @@ export const translations = {
     aiStop: 'Стоп',
     aiCopy: 'Копировать',
     aiCopied: 'Скопировано',
+    aiExportMd: 'Скачать .md',
+    aiExportedMd: 'Сохранено',
+    aiExportObsidianHint: 'Скачать как Markdown (.md)',
+    aiExportChatObsidian: 'Экспортировать весь чат в Markdown (.md)',
     aiStoppedNotice: 'Генерация остановлена.',
     aiIntroTitle: 'Спросите про здоровье и тренировки',
     aiIntroDesc:

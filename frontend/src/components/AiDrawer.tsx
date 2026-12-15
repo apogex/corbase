@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ChevronUp,
   Copy,
+  FileDown,
   History,
   KeyRound,
   Loader2,
@@ -27,14 +28,17 @@ import {
   type AiSettingsResponse,
   type ChatMessage,
   type ChatSession,
+  type SummaryResponse,
 } from '../api/client'
 import { useI18n } from '../i18n/context'
 import { translations } from '../i18n/translations'
 import { formatDateTime } from '../utils/format'
+import { buildObsidianNote, downloadMarkdownFile } from '../utils/obsidianExport'
 
 interface AiDrawerProps {
   open: boolean
   onClose: () => void
+  summary?: SummaryResponse | null
   context: Record<string, unknown>
   pendingPrompt: string | null
   onClearPendingPrompt: () => void
@@ -55,6 +59,7 @@ const FALLBACK_MODELS = [
 export function AiDrawer({
   open,
   onClose,
+  summary,
   context,
   pendingPrompt,
   onClearPendingPrompt,
@@ -71,6 +76,8 @@ export function AiDrawer({
   const [streaming, setStreaming] = useState(false)
   const [activeTool, setActiveTool] = useState<string | null>(null)
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
+  const [exportedIdx, setExportedIdx] = useState<number | null>(null)
+  const [exportedChat, setExportedChat] = useState(false)
 
   const [aiSettings, setAiSettings] = useState<AiSettingsResponse | null>(null)
   const [liveModels, setLiveModels] = useState<AiModelOption[] | null>(null)
@@ -237,6 +244,35 @@ export function AiDrawer({
     } catch {
       // ignore clipboard errors
     }
+  }
+
+  const exportMessageToObsidian = (idx: number) => {
+    const { filename, content } = buildObsidianNote({
+      mode: 'message',
+      messages,
+      targetIndex: idx,
+      summary,
+      model: selectedModel,
+      lang,
+    })
+    downloadMarkdownFile(filename, content)
+    setExportedIdx(idx)
+    window.setTimeout(() => {
+      setExportedIdx((prev) => (prev === idx ? null : prev))
+    }, 1500)
+  }
+
+  const exportChatToObsidian = () => {
+    const { filename, content } = buildObsidianNote({
+      mode: 'chat',
+      messages,
+      summary,
+      model: selectedModel,
+      lang,
+    })
+    downloadMarkdownFile(filename, content)
+    setExportedChat(true)
+    window.setTimeout(() => setExportedChat(false), 1500)
   }
 
   const handleSelectModel = async (nextModel: string) => {
@@ -496,6 +532,7 @@ export function AiDrawer({
   )
   const hasCustomSelected = !dropdownModels.some((m) => m.id === selectedModel)
   const isConfigured = aiSettings?.configured ?? false
+  const hasExportableReply = messages.some((m) => m.role === 'assistant' && Boolean(m.content.trim()))
 
   const handleTogglePinnedModel = async (modelId: string) => {
     const isPinned = pinnedIds.includes(modelId)
@@ -598,6 +635,19 @@ export function AiDrawer({
             <Settings className="h-4 w-4" />
             {aiSettings && !isConfigured && !settingsOpen && (
               <span className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-amber-400" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={exportChatToObsidian}
+            disabled={!hasExportableReply || streaming}
+            title={t('aiExportChatObsidian')}
+            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-white disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-slate-400"
+          >
+            {exportedChat ? (
+              <Check className="h-4 w-4 text-emerald-400" />
+            ) : (
+              <FileDown className="h-4 w-4" />
             )}
           </button>
           <button
@@ -918,7 +968,7 @@ export function AiDrawer({
                       </div>
                     )}
                     {isMsgDone && (
-                      <div className="mt-2 flex items-center justify-between gap-2">
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/60 pt-2">
                         {m.usage ? (
                           <span className="font-mono text-[9.5px] text-slate-500">
                             {m.usage.api_calls} req ·{' '}
@@ -941,23 +991,47 @@ export function AiDrawer({
                         ) : (
                           <span />
                         )}
-                        <button
-                          type="button"
-                          onClick={() => void copyMessage(i, m.content)}
-                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-slate-500 opacity-0 transition group-hover:opacity-100 hover:bg-slate-800 hover:text-slate-200"
-                        >
-                          {copiedIdx === i ? (
-                            <>
-                              <Check className="h-3 w-3 text-emerald-400" />
-                              <span className="text-emerald-400">{t('aiCopied')}</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3 w-3" />
-                              <span>{t('aiCopy')}</span>
-                            </>
-                          )}
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => exportMessageToObsidian(i)}
+                            title={t('aiExportObsidianHint')}
+                            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] transition ${
+                              exportedIdx === i
+                                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                                : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-violet-500/40 hover:bg-slate-800 hover:text-white'
+                            }`}
+                          >
+                            {exportedIdx === i ? (
+                              <>
+                                <Check className="h-3 w-3 text-emerald-400" />
+                                <span>{t('aiExportedMd')}</span>
+                              </>
+                            ) : (
+                              <>
+                                <FileDown className="h-3 w-3 text-violet-400" />
+                                <span>{t('aiExportMd')}</span>
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void copyMessage(i, m.content)}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-slate-950/60 px-2 py-0.5 text-[10.5px] text-slate-300 transition hover:border-slate-700 hover:bg-slate-800 hover:text-white"
+                          >
+                            {copiedIdx === i ? (
+                              <>
+                                <Check className="h-3 w-3 text-emerald-400" />
+                                <span className="text-emerald-400">{t('aiCopied')}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" />
+                                <span>{t('aiCopy')}</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
                       </div>
                     )}
                   </>
