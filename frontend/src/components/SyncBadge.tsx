@@ -457,7 +457,9 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
                     <span className="text-slate-200">{formatTimestamp(status?.watcher_last_scan_at)}</span>
                   </span>
                 </div>
-                <div className="mt-0.5 text-[10.5px] text-slate-500">{t('autoSyncSourcesHint')}</div>
+                <div className="mt-0.5 text-[10.5px] text-slate-500">
+                  {t('autoSyncSourcesHint')} {syncRootLabel}
+                </div>
               </div>
               <button
                 type="button"

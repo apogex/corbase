@@ -13,6 +13,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app /app/app
+RUN chmod -R a+rX /app/app
 
 EXPOSE 8000
 

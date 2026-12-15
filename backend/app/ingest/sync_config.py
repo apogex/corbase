@@ -26,7 +26,7 @@ def sanitize_subfolder(raw: str) -> str:
     s = raw.strip()
     label = get_sync_root_label()
     for prefix in (label, "Sync Folder", "iCloud Drive"):
-        pattern = rf"^{re.escape(prefix)}\s*/?"
+        pattern = rf"^{re.escape(prefix)}\s*[/\\]+"
         if re.match(pattern, s, flags=re.IGNORECASE):
             s = re.sub(pattern, "", s, count=1, flags=re.IGNORECASE)
             break

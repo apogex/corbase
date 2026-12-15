@@ -26,7 +26,6 @@ class Settings(BaseSettings):
     default_watch_downloads: bool = True
     default_downloads_prefix: str = "healthsave"
     sync_root_label: str = "Sync Folder"
-    inbox_display_path: str = "Sync Folder / HealthSync"
     migrations_dir: Path = Path("/app/migrations")
 
     analytics_debounce_seconds: int = 15

@@ -161,6 +161,7 @@ def test_icloud_folder_settings_api_and_sanitization(tmp_path):
             patch.object(cfg, "icloud_root_dir", icloud_root),
             patch.object(cfg, "sync_config_path", sync_file),
             patch.object(cfg, "downloads_dir", tmp_path / "downloads"),
+            patch.object(cfg, "sync_root_label", "Sync Folder"),
         ):
             r_ok = client.put(
                 "/api/ingest/settings",
@@ -198,6 +199,21 @@ def test_icloud_folder_settings_api_and_sanitization(tmp_path):
                 assert st_body["inbox_display_path"] == "iCloud Drive / CustomSync"
                 assert "CustomSync" in st_body["available_folders"]
                 assert "watcher_ingesting" in st_body
+
+            with patch.object(cfg, "sync_root_label", "Sync"):
+                r_pref = client.put(
+                    "/api/ingest/settings",
+                    json={"icloud_subfolder": "SyncBackup"},
+                )
+                assert r_pref.status_code == 200
+                assert r_pref.json()["icloud_subfolder"] == "SyncBackup"
+
+                r_sep = client.put(
+                    "/api/ingest/settings",
+                    json={"icloud_subfolder": "Sync / Backup"},
+                )
+                assert r_sep.status_code == 200
+                assert r_sep.json()["icloud_subfolder"] == "Backup"
 
             for bad in ("../etc", "", ".hidden"):
                 r_bad = client.put("/api/ingest/settings", json={"icloud_subfolder": bad})
