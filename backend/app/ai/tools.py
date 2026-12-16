@@ -9,6 +9,8 @@ from typing import Any, Optional
 
 from app.db import get_ro_pool
 from app.journal.store import format_ai_journal_block, get_ai_safe_entries
+from app.plan.matcher import match_day_sessions
+from app.plan.store import format_ai_plan_block, get_local_today, list_sessions_in_range
 from app.routers.metrics import get_metric_series
 from app.routers.summary import get_summary
 
@@ -56,7 +58,9 @@ def _fmt_num(val: Any, decimals: int = 1) -> str:
 
 def build_compact_snapshot(context: Optional[dict[str, Any]] = None) -> str:
     """Build a dense plain-text telemetry snapshot (~350-500 tokens) to avoid redundant tool loops."""
-    lines: list[str] = []
+    today = get_local_today()
+    weekday_short = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")[today.weekday()]
+    lines: list[str] = [f"Today={today.isoformat()} ({weekday_short})"]
     as_of_str: Optional[str] = None
 
     try:
@@ -192,6 +196,13 @@ def build_compact_snapshot(context: Optional[dict[str, Any]] = None) -> str:
         journal_block = format_ai_journal_block(end_day=end_d, days=14, max_days=10)
         if journal_block:
             lines.append(journal_block)
+    except Exception:
+        pass
+
+    try:
+        plan_block = format_ai_plan_block(today=today)
+        if plan_block:
+            lines.append(plan_block)
     except Exception:
         pass
 
@@ -411,6 +422,72 @@ def get_journal_entries(days: int = 60) -> dict[str, Any]:
     return _json_safe({"days": clamped, "count": len(entries), "entries": entries})
 
 
+def get_training_plan(days_back: int = 7, days_ahead: int = 14) -> dict[str, Any]:
+    """
+    Retrieve the user's scheduled multi-sport Training Plan and matched Apple Health
+    actual workouts for [today - days_back .. today + days_ahead] (up to 42 days total).
+    """
+    d_back = max(0, min(int(days_back), 28))
+    d_ahead = max(1, min(int(days_ahead), 28))
+    today = get_local_today()
+    start_d = today - timedelta(days=d_back)
+    end_d = today + timedelta(days=d_ahead)
+
+    planned = list_sessions_in_range(start_d, end_d)
+    planned_by_day: dict[str, list[dict[str, Any]]] = {}
+    for p in planned:
+        planned_by_day.setdefault(p["day"], []).append(p)
+
+    actuals_by_day: dict[str, list[dict[str, Any]]] = {}
+    try:
+        pool = get_ro_pool()
+        with pool.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT
+                    w.id, w.activity_type, w.display_type, w.start_at,
+                    ((w.start_at AT TIME ZONE 'UTC') + (COALESCE(w.tz_offset_min, 0) * INTERVAL '1 minute'))::date AS local_day,
+                    w.duration_min, w.distance_km, w.energy_kcal, w.hr_avg, w.hr_max,
+                    w.power_avg, w.indoor, w.source_name,
+                    wa.trimp, wa.ef, wa.decoupling_pct
+                FROM workouts w
+                LEFT JOIN workout_analytics wa ON wa.workout_id = w.id
+                WHERE ((w.start_at AT TIME ZONE 'UTC') + (COALESCE(w.tz_offset_min, 0) * INTERVAL '1 minute'))::date BETWEEN %s AND %s
+                ORDER BY w.start_at ASC
+                """,
+                (start_d, end_d),
+            ).fetchall()
+            for r in rows:
+                actuals_by_day.setdefault(r["local_day"].isoformat(), []).append(r)
+    except Exception:
+        pass
+
+    today_iso = today.isoformat()
+    days_out: list[dict[str, Any]] = []
+    total_days = (end_d - start_d).days + 1
+    for i in range(total_days):
+        d = start_d + timedelta(days=i)
+        d_iso = d.isoformat()
+        matched = match_day_sessions(
+            d_iso,
+            today_iso,
+            planned_by_day.get(d_iso, []),
+            actuals_by_day.get(d_iso, []),
+            lang="en",
+        )
+        if matched:
+            days_out.append({"day": d_iso, "sessions": [_strip_nulls(s) for s in matched]})
+
+    return _json_safe(
+        {
+            "today": today_iso,
+            "start_date": start_d.isoformat(),
+            "end_date": end_d.isoformat(),
+            "days": days_out,
+        }
+    )
+
+
 TOOL_REGISTRY = {
     "get_readiness_summary": get_readiness_summary,
     "get_metric_timeseries": get_metric_timeseries,
@@ -418,5 +495,6 @@ TOOL_REGISTRY = {
     "get_workouts_detail": get_workouts_detail,
     "get_training_load_history": get_training_load_history,
     "get_journal_entries": get_journal_entries,
+    "get_training_plan": get_training_plan,
     "run_readonly_sql": run_readonly_sql,
 }

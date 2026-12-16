@@ -15,9 +15,11 @@ import { MetricDetailPage } from './pages/MetricDetailPage'
 import { JournalPage } from './pages/JournalPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SummaryPage } from './pages/SummaryPage'
+import { TrainingPlanPage } from './pages/TrainingPlanPage'
 
 type ActiveView =
   | { type: 'summary' }
+  | { type: 'plan' }
   | { type: 'journal' }
   | { type: 'settings' }
   | { type: 'metric'; shortKey: string }
@@ -75,6 +77,8 @@ export default function App() {
   const [range, setRange] = useState<TimeRange>('1W')
   const [aiOpen, setAiOpen] = useState(false)
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null)
+  const [planRefreshKey, setPlanRefreshKey] = useState(0)
+  const [planFocusWeek, setPlanFocusWeek] = useState<string | null>(null)
   const [uploadOpen, setUploadOpen] = useState(false)
   const [sidebarWidth, setSidebarWidth] = useState<number>(() =>
     readStoredWidth(SIDEBAR_WIDTH_KEY, DEFAULT_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH),
@@ -119,6 +123,7 @@ export default function App() {
       setCategories(catRes.categories)
       setSummary(sumRes)
       setIngestStatus(ingRes)
+      setPlanRefreshKey((prev) => prev + 1)
     } catch (err) {
       console.error('Failed to load dashboard data:', err)
     } finally {
@@ -136,6 +141,7 @@ export default function App() {
       setCategories(catRes.categories)
       setSummary(sumRes)
       setIngestStatus(ingRes)
+      setPlanRefreshKey((prev) => prev + 1)
     } catch {
       // ignore transient background refresh failures
     }
@@ -292,6 +298,10 @@ export default function App() {
     const parts = t('navOverviewSummary').split(' / ')
     breadcrumbPrefix = parts.length > 1 ? parts[0] : ''
     breadcrumbTitle = parts.length > 1 ? parts.slice(1).join(' / ') : parts[0]
+  } else if (activeView.type === 'plan') {
+    const parts = t('navTrainingPlan').split(' / ')
+    breadcrumbPrefix = parts.length > 1 ? parts[0] : ''
+    breadcrumbTitle = parts.length > 1 ? parts.slice(1).join(' / ') : parts[0]
   } else if (activeView.type === 'journal') {
     const parts = t('navJournal').split(' / ')
     breadcrumbPrefix = parts.length > 1 ? parts[0] : ''
@@ -325,6 +335,7 @@ export default function App() {
         categories={categories}
         activeView={activeView}
         onSelectSummary={() => setActiveView({ type: 'summary' })}
+        onSelectPlan={() => setActiveView({ type: 'plan' })}
         onSelectJournal={() => setActiveView({ type: 'journal' })}
         onSelectSettings={() => setActiveView({ type: 'settings' })}
         onSelectMetric={handleSelectMetric}
@@ -426,7 +437,7 @@ export default function App() {
               }`}
             >
               <Sparkles className="h-3.5 w-3.5 text-orange-400" />
-              <span>{t('aiAnalyst')}</span>
+              <span>{activeView.type === 'plan' ? t('aiCoach') : t('aiAnalyst')}</span>
               <kbd className="ml-1 rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
                 {IS_APPLE_OS ? '⌘K' : 'Ctrl+K'}
               </kbd>
@@ -442,6 +453,12 @@ export default function App() {
               loading={summaryLoading}
               onSelectMetric={handleSelectMetric}
               onOpenUpload={() => setUploadOpen(true)}
+            />
+          ) : activeView.type === 'plan' ? (
+            <TrainingPlanPage
+              refreshKey={planRefreshKey}
+              focusWeekStart={planFocusWeek}
+              onClearFocusWeek={() => setPlanFocusWeek(null)}
             />
           ) : activeView.type === 'journal' ? (
             <JournalPage defaultDate={summary?.as_of ?? undefined} />
@@ -470,6 +487,11 @@ export default function App() {
         }}
         pendingPrompt={pendingPrompt}
         onClearPendingPrompt={() => setPendingPrompt(null)}
+        onPlanApplied={(weekStart) => {
+          setPlanRefreshKey((prev) => prev + 1)
+          if (weekStart) setPlanFocusWeek(weekStart)
+        }}
+        onOpenPlan={() => setActiveView({ type: 'plan' })}
         width={aiWidth}
         resizing={resizingAi}
         onResizeStart={(e) => {

@@ -359,6 +359,111 @@ export interface JournalExportResponse {
   payload: Record<string, unknown>
 }
 
+export type PlanSessionStatus = 'completed' | 'partial' | 'missed' | 'planned' | 'unplanned'
+
+export interface PlannedSessionInput {
+  day: string
+  sport: string
+  title: string
+  duration_min: number
+  trimp: number
+  detail?: string
+  note?: string
+  source?: 'manual' | 'ai'
+}
+
+export interface PlanSessionData {
+  duration_min: number
+  trimp: number
+  detail: string
+  note: string
+  source: 'manual' | 'ai'
+  order: number
+}
+
+export interface ActualWorkoutMatch {
+  workout_id: number
+  activity_type: string | null
+  display_type: string
+  raw_display_type: string
+  start_at: string | null
+  duration_min: number | null
+  distance_km: number | null
+  energy_kcal: number | null
+  hr_avg: number | null
+  hr_max: number | null
+  power_avg: number | null
+  trimp: number | null
+  ef: number | null
+  decoupling_pct: number | null
+  indoor: boolean | null
+  source_name: string | null
+}
+
+export interface CalendarSession {
+  id: string
+  day: string
+  sport: string
+  raw_sport: string
+  title: string
+  status: PlanSessionStatus
+  plan: PlanSessionData | null
+  actual: ActualWorkoutMatch | null
+}
+
+export interface CalendarDay {
+  day: string
+  weekday: number
+  is_today: boolean
+  sessions: CalendarSession[]
+}
+
+export interface CalendarWeek {
+  week_start: string
+  week_end: string
+  is_current: boolean
+  planned_trimp: number
+  actual_trimp: number
+  planned_min: number
+  actual_min: number
+  days: CalendarDay[]
+}
+
+export interface PlanWeekKpis {
+  week_start: string
+  week_end: string
+  done_count: number
+  elapsed_planned_count: number
+  total_planned_count: number
+  compliance_pct: number
+  actual_trimp: number
+  planned_trimp: number
+  actual_min: number
+  planned_min: number
+  safe_trimp_min: number | null
+  safe_trimp_max: number | null
+  recommended_trimp: number | null
+  acwr: number | null
+  sport_mix: { sport: string; raw_sport: string; minutes: number }[]
+}
+
+export interface TrainingPlanResponse {
+  today: string
+  start_date: string
+  end_date: string
+  plan_path: string
+  weeks: CalendarWeek[]
+  current_week_kpis: PlanWeekKpis
+  known_sports: string[]
+}
+
+export interface ApplyPlanRequest {
+  sessions: PlannedSessionInput[]
+  replace_start?: string
+  replace_end?: string
+  mode?: 'replace_range' | 'replace_days' | 'append'
+}
+
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init)
   if (!res.ok) {
@@ -606,4 +711,50 @@ export const api = {
         mode: opts?.mode ?? 'merge',
       }),
     }),
+  getTrainingPlan: (opts?: { start?: string; end?: string; lang?: Lang }) => {
+    const qs = new URLSearchParams()
+    if (opts?.start) qs.set('start', opts.start)
+    if (opts?.end) qs.set('end', opts.end)
+    if (opts?.lang) qs.set('lang', opts.lang)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return fetchJson<TrainingPlanResponse>(`/api/plan${suffix}`)
+  },
+  createPlanSession: (body: PlannedSessionInput) =>
+    fetchJson<{ session: PlannedSessionInput & { id: string } }>('/api/plan/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  updatePlanSession: (
+    sessionId: string,
+    patch: Partial<PlannedSessionInput> & { order?: number },
+  ) =>
+    fetchJson<{ session: PlannedSessionInput & { id: string } }>(
+      `/api/plan/sessions/${encodeURIComponent(sessionId)}`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      },
+    ),
+  deletePlanSession: (sessionId: string) =>
+    fetchJson<{ deleted: boolean }>(`/api/plan/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE',
+    }),
+  applyTrainingPlan: (body: ApplyPlanRequest) =>
+    fetchJson<{
+      applied_count: number
+      replaced_range: { start: string; end: string } | null
+      sessions: (PlannedSessionInput & { id: string })[]
+    }>('/api/plan/apply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  clearPlanRange: (start: string, end: string) => {
+    const qs = new URLSearchParams({ start, end })
+    return fetchJson<{ deleted_count: number }>(`/api/plan/range?${qs.toString()}`, {
+      method: 'DELETE',
+    })
+  },
 }

@@ -419,6 +419,15 @@ RU_WORKOUT_TYPES: dict[str, str] = {
     "Mixed Cardio": "Смешанное кардио",
     "Cooldown": "Заминка",
     "Flexibility": "Растяжка",
+    "Cross Training": "Кросс-тренинг",
+    "Mobility": "Мобильность",
+    "Table Tennis": "Настольный теннис",
+    "Soccer": "Футбол",
+    "Basketball": "Баскетбол",
+    "Paddle Sports": "Водные виды (SUP / каяк)",
+    "Jump Rope": "Скакалка",
+    "Snow Sports": "Зимний спорт",
+    "Skating Sports": "Коньки / ролики",
     "Other Workout": "Другая тренировка",
 }
 

@@ -4,6 +4,8 @@ import remarkGfm from 'remark-gfm'
 import {
   AlertTriangle,
   Bot,
+  CalendarCheck2,
+  CalendarRange,
   Check,
   CheckCircle2,
   ChevronUp,
@@ -32,8 +34,14 @@ import {
 } from '../api/client'
 import { useI18n } from '../i18n/context'
 import { translations } from '../i18n/translations'
-import { formatDateTime } from '../utils/format'
+import { formatDateRange, formatDateTime, formatDurationHM } from '../utils/format'
 import { buildObsidianNote, downloadMarkdownFile } from '../utils/obsidianExport'
+import {
+  enumeratePlanDays,
+  extractTrainingPlanBlock,
+  type ParsedTrainingPlan,
+} from '../utils/trainingPlanParser'
+import { SportIcon } from './SportIcon'
 
 interface AiDrawerProps {
   open: boolean
@@ -42,6 +50,8 @@ interface AiDrawerProps {
   context: Record<string, unknown>
   pendingPrompt: string | null
   onClearPendingPrompt: () => void
+  onPlanApplied?: (weekStart?: string) => void
+  onOpenPlan?: () => void
   width: number
   resizing: boolean
   onResizeStart: (e: MouseEvent<HTMLDivElement>) => void
@@ -63,6 +73,8 @@ export function AiDrawer({
   context,
   pendingPrompt,
   onClearPendingPrompt,
+  onPlanApplied,
+  onOpenPlan,
   width,
   resizing,
   onResizeStart,
@@ -78,6 +90,9 @@ export function AiDrawer({
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
   const [exportedIdx, setExportedIdx] = useState<number | null>(null)
   const [exportedChat, setExportedChat] = useState(false)
+  const [applyingPlanKey, setApplyingPlanKey] = useState<string | null>(null)
+  const [appliedPlanKeys, setAppliedPlanKeys] = useState<Record<string, boolean>>({})
+  const [planApplyError, setPlanApplyError] = useState<{ key: string; message: string } | null>(null)
 
   const [aiSettings, setAiSettings] = useState<AiSettingsResponse | null>(null)
   const [liveModels, setLiveModels] = useState<AiModelOption[] | null>(null)
@@ -273,6 +288,28 @@ export function AiDrawer({
     downloadMarkdownFile(filename, content)
     setExportedChat(true)
     window.setTimeout(() => setExportedChat(false), 1500)
+  }
+
+  const handleApplyAiPlan = async (planKey: string, plan: ParsedTrainingPlan) => {
+    setApplyingPlanKey(planKey)
+    setPlanApplyError(null)
+    try {
+      await api.applyTrainingPlan({
+        sessions: plan.sessions,
+        replace_start: plan.week_start,
+        replace_end: plan.week_end,
+        mode: 'replace_range',
+      })
+      setAppliedPlanKeys((prev) => ({ ...prev, [planKey]: true }))
+      onPlanApplied?.(plan.week_start)
+    } catch (err) {
+      setPlanApplyError({
+        key: planKey,
+        message: err instanceof Error ? err.message : 'Failed to apply training plan',
+      })
+    } finally {
+      setApplyingPlanKey(null)
+    }
   }
 
   const handleSelectModel = async (nextModel: string) => {
@@ -517,7 +554,10 @@ export function AiDrawer({
 
   if (!open) return null
 
-  const quickPrompts = translations[lang].quickPromptList
+  const quickPrompts =
+    context.view === 'plan'
+      ? translations[lang].aiPlanQuickPrompts
+      : translations[lang].quickPromptList
   const allModels =
     liveModels ??
     (aiSettings?.available_models?.length ? aiSettings.available_models : FALLBACK_MODELS)
@@ -594,7 +634,9 @@ export function AiDrawer({
             />
           </div>
           <div>
-            <div className="text-xs font-semibold text-white">Gemini {t('aiAnalyst')}</div>
+            <div className="text-xs font-semibold text-white">
+              Gemini {context.view === 'plan' ? t('aiCoach') : t('aiAnalyst')}
+            </div>
             <div className="text-[10.5px] text-zinc-400">{t('aiSubtitle')}</div>
           </div>
         </div>
@@ -927,6 +969,25 @@ export function AiDrawer({
           messages.map((m, i) => {
             const isLast = i === messages.length - 1
             const isMsgDone = m.role === 'assistant' && Boolean(m.content) && (!streaming || !isLast)
+            const parsedPlan =
+              m.role === 'assistant'
+                ? extractTrainingPlanBlock(m.content, isLast && streaming)
+                : null
+            const planDraft = parsedPlan?.planDraft ?? null
+            const planMsgKey = `${activeSessionId ?? 'live'}:${i}:${planDraft?.week_start ?? ''}`
+            const isPlanApplied = Boolean(appliedPlanKeys[planMsgKey])
+            const isApplyingPlan = applyingPlanKey === planMsgKey
+            const totalPlanMin = planDraft
+              ? planDraft.sessions.reduce((acc, s) => acc + s.duration_min, 0)
+              : 0
+            const totalPlanTrimp = planDraft
+              ? planDraft.sessions.reduce((acc, s) => acc + s.trimp, 0)
+              : 0
+            const draftDays = planDraft
+              ? enumeratePlanDays(planDraft.week_start, planDraft.week_end)
+              : []
+            const weekdayShort = translations[lang].journalWeekdaysShort
+
             return (
               <div
                 key={i}
@@ -953,7 +1014,9 @@ export function AiDrawer({
                   <>
                     <div className="prose-ai leading-relaxed">
                       {m.content ? (
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown>
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          {parsedPlan?.displayMarkdown ?? m.content}
+                        </ReactMarkdown>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 text-zinc-400">
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -961,6 +1024,106 @@ export function AiDrawer({
                         </span>
                       )}
                     </div>
+                    {isLast && streaming && parsedPlan?.isStreamingPlan && (
+                      <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-orange-500/30 bg-[#060608] px-2.5 py-1 text-[11px] text-orange-300">
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                        <span>{t('planPreparingAi')}</span>
+                      </div>
+                    )}
+                    {isMsgDone && planDraft && (
+                      <div className="mt-2.5 space-y-2 rounded-xl border border-orange-500/45 bg-[#060608] p-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-orange-400">
+                              <CalendarRange className="h-3.5 w-3.5 shrink-0" />
+                              <span>{formatDateRange(planDraft.week_start, planDraft.week_end, lang)}</span>
+                            </div>
+                            <div className="mt-0.5 text-[10.5px] tabular-nums text-zinc-400">
+                              {planDraft.sessions.length} {t('planSessionsUnit')} ·{' '}
+                              {formatDurationHM(totalPlanMin, lang)} · {totalPlanTrimp} TRIMP
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={isApplyingPlan}
+                              onClick={() => void handleApplyAiPlan(planMsgKey, planDraft)}
+                              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] transition disabled:opacity-60 ${
+                                isPlanApplied
+                                  ? 'border border-emerald-500/45 bg-[#0e0e13] font-medium text-emerald-400 hover:border-emerald-400'
+                                  : 'bg-orange-500 font-semibold text-black hover:bg-orange-400'
+                              }`}
+                            >
+                              {isApplyingPlan ? (
+                                <>
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                  <span>{t('planApplyingAiBtn')}</span>
+                                </>
+                              ) : isPlanApplied ? (
+                                <>
+                                  <CalendarCheck2 className="h-3.5 w-3.5" />
+                                  <span>{t('planAppliedAiBtn')}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Check className="h-3.5 w-3.5" />
+                                  <span>{t('planApplyAiBtn')}</span>
+                                </>
+                              )}
+                            </button>
+                            {isPlanApplied && onOpenPlan && context.view !== 'plan' && (
+                              <button
+                                type="button"
+                                onClick={onOpenPlan}
+                                className="rounded-lg border border-zinc-700 bg-[#0e0e13] px-2 py-1 text-[10.5px] font-medium text-zinc-200 transition hover:border-orange-500/50 hover:text-white"
+                              >
+                                {t('planOpenCalendarBtn')}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {draftDays.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {draftDays.map((dIso) => {
+                              const [yy, mm, dd] = dIso.split('-').map(Number)
+                              const utc = new Date(Date.UTC(yy, mm - 1, dd))
+                              const wdIdx = (utc.getUTCDay() + 6) % 7
+                              const wdLbl = weekdayShort[wdIdx] ?? dIso.slice(8)
+                              const items = planDraft.sessions.filter((s) => s.day === dIso)
+                              if (items.length === 0) {
+                                return (
+                                  <span
+                                    key={dIso}
+                                    className="rounded border border-zinc-800/80 bg-[#0e0e13] px-1.5 py-0.5 text-[10px] text-zinc-500"
+                                  >
+                                    {wdLbl}: {t('planRestShort')}
+                                  </span>
+                                )
+                              }
+                              return (
+                                <span
+                                  key={dIso}
+                                  className="inline-flex items-center gap-1 rounded border border-zinc-700/80 bg-[#0e0e13] px-1.5 py-0.5 text-[10px] text-zinc-200"
+                                >
+                                  <SportIcon sport={items[0].sport} className="h-2.5 w-2.5 shrink-0" />
+                                  <span>
+                                    {wdLbl}:{' '}
+                                    {items
+                                      .map((it) => `${it.sport} ${it.duration_min}${lang === 'ru' ? 'м' : 'm'}`)
+                                      .join(' + ')}
+                                  </span>
+                                </span>
+                              )
+                            })}
+                          </div>
+                        )}
+
+                        {planApplyError && planApplyError.key === planMsgKey && (
+                          <div className="text-[10.5px] text-rose-400">{planApplyError.message}</div>
+                        )}
+                      </div>
+                    )}
                     {isLast && streaming && m.content && activeTool && (
                       <div className="mt-1.5 inline-flex items-center gap-1.5 text-[10.5px] text-zinc-400">
                         <Loader2 className="h-3 w-3 animate-spin" />

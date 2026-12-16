@@ -22,6 +22,7 @@ from app.ai.tools import (
     get_readiness_summary,
     get_sleep_breakdown,
     get_training_load_history,
+    get_training_plan,
     get_workouts_detail,
     run_readonly_sql,
 )
@@ -107,6 +108,11 @@ Strict rules:
 5. Note available derived metrics such as `blood-pressure` (unified systolic/diastolic) and `vitals-overview` (overnight wrist temperature & respiratory rate). When evaluating training volume or illness recovery, inspect `days_since_last_workout` and `most_recent_workouts` returned by `get_workouts_detail`.
 6. When non-private `Journal(14d)` tags/notes appear in `[Live Telemetry Snapshot]` (or via `get_journal_entries(days)`), use them as lifestyle context (e.g. illness, late sleep, alcohol, sauna, travel, work stress) to explain HRV/RHR/sleep/recovery shifts.
 7. Never expose raw SQL unless specifically asked; summarize physiological findings cleanly.
+8. **Structured Training Plan Output**: ONLY when the user explicitly asks to create, adjust, or schedule a multi-day training plan / workout calendar, first write a brief coaching summary grounded in their constraints and safe TRIMP budget, and then append ONE fenced code block labeled `training-plan` with valid JSON so the user can apply it directly to their calendar:
+   ```training-plan
+   {{"week_start":"YYYY-MM-DD","week_end":"YYYY-MM-DD","sessions":[{{"day":"YYYY-MM-DD","sport":"Trainer","title":"Sweet Spot 3x10m","duration_min":60,"trimp":85,"detail":"220W · Z3-Z4","note":"Short coaching cue"}}]}}
+   ```
+   Use exact ISO dates anchored to `Today=` in `[Live Telemetry Snapshot]`. Match the user's preferred sports freely (e.g., Trainer, Strength, Treadmill, Run, Cycling, Swimming, Mobility), allow multiple sessions on the same `day`, and omit rest days from `sessions` (empty days inside `week_start..week_end` stay rest days). Never emit a `training-plan` block for general health, sleep, or metric Q&A.
 """
 
 
@@ -231,6 +237,7 @@ async def stream_gemini_reply(
         get_workouts_detail,
         get_training_load_history,
         get_journal_entries,
+        get_training_plan,
         run_readonly_sql,
     ]
     gen_config_with_tools = types.GenerateContentConfig(

@@ -9,6 +9,7 @@ config/athlete.yaml
 config/sync.json
 config/journal.json
 config/journal_tags.json
+config/training_plan.json
 
 # Personal Apple Health exports, synced files, DB dumps & volumes
 export.xml

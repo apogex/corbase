@@ -4,6 +4,7 @@ import {
   AlertCircle,
   Brain,
   CalendarDays,
+  CalendarRange,
   ChevronDown,
   ChevronRight,
   Droplet,
@@ -36,10 +37,12 @@ interface SidebarProps {
   categories: CategoryGroup[]
   activeView:
     | { type: 'summary' }
+    | { type: 'plan' }
     | { type: 'journal' }
     | { type: 'settings' }
     | { type: 'metric'; shortKey: string }
   onSelectSummary: () => void
+  onSelectPlan: () => void
   onSelectJournal: () => void
   onSelectSettings: () => void
   onSelectMetric: (shortKey: string) => void
@@ -93,6 +96,7 @@ export function Sidebar({
   categories,
   activeView,
   onSelectSummary,
+  onSelectPlan,
   onSelectJournal,
   onSelectSettings,
   onSelectMetric,
@@ -122,6 +126,11 @@ export function Sidebar({
 
   const handleSelectSummary = () => {
     onSelectSummary()
+    if (collapsed) setHovered(false)
+  }
+
+  const handleSelectPlan = () => {
+    onSelectPlan()
     if (collapsed) setHovered(false)
   }
 
@@ -437,6 +446,21 @@ export function Sidebar({
 
         {/* Footer Actions (Unified Row Style / Icon Rail) */}
         <div className={`space-y-1 border-t border-zinc-800/80 ${showFull ? 'p-2.5' : 'p-1.5'}`}>
+          <button
+            onClick={handleSelectPlan}
+            title={showFull ? undefined : t('trainingPlan')}
+            className={`flex w-full items-center rounded-lg py-2 text-xs font-medium transition ${
+              showFull ? 'gap-2.5 px-2.5 text-left' : 'justify-center px-0'
+            } ${
+              activeView.type === 'plan'
+                ? 'bg-[#121218] text-orange-400 ring-1 ring-orange-500/70'
+                : 'text-zinc-300 hover:bg-zinc-800/60 hover:text-white'
+            }`}
+          >
+            <CalendarRange className="h-4 w-4 shrink-0 text-orange-400" />
+            {showFull && <span>{t('trainingPlan')}</span>}
+          </button>
+
           <button
             onClick={handleSelectJournal}
             title={showFull ? undefined : t('journal')}

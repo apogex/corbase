@@ -1,5 +1,6 @@
 import type { ChatMessage, SummaryResponse } from '../api/client'
 import type { Lang } from '../i18n/translations'
+import { extractTrainingPlanBlock, formatTrainingPlanAsMarkdownTable } from './trainingPlanParser'
 
 export interface BuildObsidianNoteOptions {
   mode: 'message' | 'chat'
@@ -116,6 +117,13 @@ function buildSnapshotCallout(summary: SummaryResponse | null | undefined, isRu:
   return `> [!info] ${label}\n> ${parts.join(' · ')}`
 }
 
+function formatMessageMarkdown(content: string, isRu: boolean): string {
+  const { displayMarkdown, planDraft } = extractTrainingPlanBlock(content, false)
+  if (!planDraft) return content.trim()
+  const table = formatTrainingPlanAsMarkdownTable(planDraft, isRu)
+  return [displayMarkdown, table].filter(Boolean).join('\n\n')
+}
+
 export function buildObsidianNote({
   mode,
   messages,
@@ -201,7 +209,7 @@ export function buildObsidianNote({
       bodyBlocks.push(`> [!question] ${qLabel}\n${qLines}`)
     }
     if (targetMsg?.content.trim()) {
-      bodyBlocks.push(targetMsg.content.trim())
+      bodyBlocks.push(formatMessageMarkdown(targetMsg.content, isRu))
     }
   } else {
     const validMsgs = messages.filter((m) => m.content.trim())
@@ -215,7 +223,7 @@ export function buildObsidianNote({
         bodyBlocks.push(`## ${promptHeading}${suffix}\n\n${msg.content.trim()}`)
       } else {
         const suffix = validMsgs.filter((m) => m.role === 'assistant').length > 1 && turnNum > 0 ? ` ${turnNum}` : ''
-        bodyBlocks.push(`## ${answerHeading}${suffix}\n\n${msg.content.trim()}`)
+        bodyBlocks.push(`## ${answerHeading}${suffix}\n\n${formatMessageMarkdown(msg.content, isRu)}`)
       }
     }
   }

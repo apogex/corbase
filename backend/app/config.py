@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     ai_config_path: Path = Path("/app/config/ai.json")
     journal_tags_path: Path = Path("/app/config/journal_tags.json")
     journal_entries_path: Path = Path("/app/config/journal.json")
+    training_plan_path: Path = Path("/app/config/training_plan.json")
     default_icloud_subfolder: str = "HealthSync"
     default_watch_downloads: bool = True
     default_downloads_prefix: str = "healthsave"

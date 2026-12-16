@@ -15,7 +15,7 @@ from app.catalog.seed import seed_catalog
 from app.config import get_settings
 from app.db import close_pools, get_ro_pool, init_pools, run_migrations
 from app.ingest.watcher import watcher
-from app.routers import ai, categories, config_api, ingest, journal, metrics, summary, workouts
+from app.routers import ai, categories, config_api, ingest, journal, metrics, plan, summary, workouts
 
 logging.basicConfig(
     level=logging.INFO,
@@ -70,6 +70,7 @@ app.include_router(ingest.router)
 app.include_router(ai.router)
 app.include_router(config_api.router)
 app.include_router(journal.router)
+app.include_router(plan.router)
 
 
 @app.get("/api/health", tags=["system"])
