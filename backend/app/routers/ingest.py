@@ -18,6 +18,7 @@ from app.analytics.scheduler import analytics_scheduler
 from app.config import get_settings
 from app.db import get_ro_pool
 from app.ingest.healthsave import ingest_csv_bytes
+from app.ingest.normalize import MAX_INGEST_LOG_ENTRIES
 from app.ingest.sync_config import (
     get_active_inbox_dir,
     get_sync_root_label,
@@ -59,9 +60,10 @@ def get_ingest_status() -> dict[str, Any]:
             SELECT id, filename, source_kind, rows_read, rows_inserted,
                    workouts_upserted, status, error_message, duration_ms, ingested_at
             FROM ingest_log
-            ORDER BY ingested_at DESC
-            LIMIT 15
-            """
+            ORDER BY ingested_at DESC, id DESC
+            LIMIT %s
+            """,
+            (MAX_INGEST_LOG_ENTRIES,),
         ).fetchall()
         latest_sample = conn.execute(
             "SELECT MAX(bucket)::date AS last_day FROM samples_daily"

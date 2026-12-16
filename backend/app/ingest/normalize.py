@@ -293,3 +293,22 @@ def normalize_workout_type(raw_type: str) -> str:
 
 def is_cumulative_metric(code: str) -> bool:
     return any(h in code for h in CUMULATIVE_HINTS)
+
+
+MAX_INGEST_LOG_ENTRIES = 7
+
+
+def prune_ingest_log(conn: object, keep: int = MAX_INGEST_LOG_ENTRIES) -> int:
+    """Keep only the most recent `keep` entries in ingest_log."""
+    res = conn.execute(  # type: ignore[attr-defined]
+        """
+        DELETE FROM ingest_log
+        WHERE id NOT IN (
+            SELECT id FROM ingest_log
+            ORDER BY ingested_at DESC, id DESC
+            LIMIT %s
+        )
+        """,
+        (keep,),
+    )
+    return res.rowcount or 0

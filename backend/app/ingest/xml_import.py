@@ -28,6 +28,7 @@ from app.ingest.normalize import (
     parse_elevation_m,
     parse_float,
     parse_timestamp,
+    prune_ingest_log,
 )
 
 logger = logging.getLogger(__name__)
@@ -629,6 +630,7 @@ def import_xml(
                 """,
                 (rows_read, rows_inserted, workouts_upserted, dur_ms, ingest_id),
             )
+            prune_ingest_log(conn)
             conn.commit()
         except Exception as exc:
             conn.rollback()
@@ -641,6 +643,7 @@ def import_xml(
                 """,
                 (str(exc)[:1000], int((time.monotonic() - t0) * 1000), ingest_id),
             )
+            prune_ingest_log(conn)
             conn.commit()
             raise
 

@@ -28,6 +28,7 @@ from app.ingest.normalize import (
     normalize_workout_type,
     parse_float,
     parse_timestamp,
+    prune_ingest_log,
 )
 
 logger = logging.getLogger(__name__)
@@ -629,6 +630,7 @@ def ingest_csv_bytes(
                 """,
                 (rows_read, rows_inserted, workouts_upserted, dur_ms, ingest_id),
             )
+            prune_ingest_log(conn)
             conn.commit()
         except Exception as exc:
             conn.rollback()
@@ -636,6 +638,7 @@ def ingest_csv_bytes(
                 "UPDATE ingest_log SET status = 'error', error_message = %s WHERE id = %s",
                 (str(exc)[:1000], ingest_id),
             )
+            prune_ingest_log(conn)
             conn.commit()
             raise
 

@@ -62,8 +62,49 @@ def test_ingest_status_fields():
         assert "watcher_ingesting" in body
         assert "analytics_recompute" in body
         assert set(body["analytics_recompute"].keys()) >= {"running", "pending"}
+        assert len(body["recent_logs"]) <= 7
         assert "healthsave_api_key" not in body
         assert "sync_public_url" not in body
+
+
+def test_prune_ingest_log_keeps_latest_seven():
+    from datetime import datetime, timedelta, timezone
+
+    from app.ingest.normalize import prune_ingest_log
+
+    cfg = get_settings()
+    base_dt = datetime(2099, 6, 1, 0, 0, tzinfo=timezone.utc)
+    prefix = f"prune_test_{uuid.uuid4().hex[:6]}"
+    inserted_ids: list[int] = []
+
+    with psycopg.connect(cfg.database_writer_url, autocommit=False) as conn:
+        try:
+            for i in range(10):
+                ts = base_dt + timedelta(minutes=i)
+                row_id = conn.execute(
+                    """
+                    INSERT INTO ingest_log (filename, sha256, source_kind, status, ingested_at)
+                    VALUES (%s, %s, 'healthsave', 'success', %s)
+                    RETURNING id
+                    """,
+                    (f"{prefix}_{i}.csv", f"{prefix}_sha_{i}", ts),
+                ).fetchone()[0]
+                inserted_ids.append(row_id)
+
+            prune_ingest_log(conn, keep=7)
+
+            total_count = conn.execute("SELECT COUNT(*) FROM ingest_log").fetchone()[0]
+            assert total_count == 7
+
+            remaining_ids = [
+                r[0]
+                for r in conn.execute(
+                    "SELECT id FROM ingest_log ORDER BY ingested_at DESC, id DESC"
+                ).fetchall()
+            ]
+            assert remaining_ids == list(reversed(inserted_ids[-7:]))
+        finally:
+            conn.rollback()
 
 
 def test_upload_zip_archive():
