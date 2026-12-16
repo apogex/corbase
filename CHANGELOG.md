@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to **Corbase** are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.0] - 2026-12-16
+
+First public standalone desktop release of **Corbase** — local-first recovery, readiness, and endurance analytics for Apple Health (from Latin *cor* — heart + *base* — your local database and rolling baselines).
+
+### Highlights
+
+- **Standalone Native Desktop App (Tauri v2)** — zero Docker, zero manual terminal setup, and zero cloud lock-in. Packages a native desktop shell (`WKWebView` on macOS, `WebKitGTK` on Linux) with an embedded Python + FastAPI + DuckDB sidecar (`corbase-backend`) running locally on `127.0.0.1` over a per-launch `X-Corbase-Token` authenticated channel.
+- **macOS Apple Silicon (`aarch64`) & Linux (`x86_64`) Releases** — ships as `Corbase_1.0.0_aarch64.dmg` (plus Homebrew Cask formula), `corbase_1.0.0_amd64.deb`, `Corbase_1.0.0_amd64.AppImage`, `corbase_1.0.0_linux_x86_64.tar.gz`, and Arch/Omarchy AUR (`corbase-bin`), with `SHA256SUMS.txt` verification and `WEBKIT_DISABLE_DMABUF_RENDERER=1` / `GTK_USE_PORTAL=1` defaults for Wayland/Hyprland.
+
+### Sports Science & Analytics
+
+- **Recovery Score & Readiness Gate** — composite morning recovery score (`HRV 45%`, `Resting HR 30%`, `Sleep 25%`) anchored to rolling baselines (`baseline 50%`), paired with an actionable `GO` / `CAUTION` / `NO-GO` readiness decision.
+- **Endurance Load Modeling** — Banister TRIMP, CTL (fitness), ATL (fatigue), TSB (form), EWMA ACWR (acute:chronic workload ratio), Monotony & Strain, Monday–Sunday weekly load budget, plus VO2Max and Run-VDOT marathon finish-time predictions.
+- **Metrics Catalog & Baselines** — interactive tree browser across `1D`..`1Y` and `ALL` windows with rolling baselines, trend lines, and full keyboard navigation (`ArrowUp` / `ArrowDown` / `ArrowLeft` / `ArrowRight` / `Enter`).
+- **Multi-Sport Training Plan & Apple Health Matching** — build and track multi-sport training blocks with automatic matching against imported Apple Health workouts, plus one-click Apple Health `export.zip` ingestion and backup exports.
+- **Daily Journal & Encrypted Sync** — quick subjective notes stored as plain JSON outside DuckDB, optional private tag locks, and AES-256-GCM encrypted `.hmjournal` export/import bundles.
+
+### AI Analyst & Desktop UX
+
+- **Optional Gemini AI Analyst (`⌘K` / `Ctrl+K`)** — query your metrics and training history in natural language using your own Gemini API key; reads DuckDB inside a strict read-only `BEGIN ... ROLLBACK` SQL sandbox and supports one-click Obsidian `.md` exports.
+- **Keyboard-First Navigation & Polish** — `⌘B` / `Ctrl+B` toggles the Metrics sidebar from anywhere, `⌘T` / `Ctrl+T` switches `EN` / `RU` (with `EN` as the default), `⌘+` / `⌘-` / `⌘0` (`Ctrl+` / `Ctrl-` / `Ctrl0`) zoom the interface, and `1`–`6` switch main tabs.
+- **OS-Native Storage & Safe Migration** — uses `~/Library/Application Support/Corbase/` on macOS and `~/.local/share/corbase/` + `~/.config/corbase/` on Linux, with automatic one-time migration from legacy `Health Monitor` / `health-monitor` folders, an About modal with copyable paths, and optional custom/iCloud sync paths.
+
+### Installation Notes
+
+- **macOS (unsigned / non-notarized build):** drag `Corbase.app` to `/Applications`, then clear the Gatekeeper quarantine flag with `xattr -cr "/Applications/Corbase.app"` (or allow via **System Settings → Privacy & Security → Open Anyway**). Homebrew users can run `brew install --cask --no-quarantine apogex/tap/corbase`.
+- **Linux (`x86_64`):** install via AUR (`corbase-bin`), `.deb`, `.AppImage`, or `.tar.gz`.
+
+[1.0.0]: https://github.com/apogex/corbase/releases/tag/v1.0.0
