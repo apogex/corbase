@@ -314,7 +314,7 @@ flowchart LR
 - [x] Обновлены SHA-256 в `packaging/homebrew/corbase.rb` и `packaging/aur/PKGBUILD` (`.SRCINFO`) из `SHA256SUMS.txt` релиза `v1.0.0`
 - [ ] Опубликовать `corbase-bin` в AUR (проверить `makepkg -si` / `yay` на Omarchy) и выложить `corbase.rb` в Homebrew tap
 - [x] Настроен **Ko-fi** (`ko-fi.com/apogex`), добавлены `.github/FUNDING.yml`, секция поддержки в `README.md` и кнопка поддержки в окне **About** (`AboutModal.tsx`)
-- [ ] Подключить **GitHub Sponsors** (`github: [apogex]` в `.github/FUNDING.yml`) после одобрения заявки
+- [x] Подключён **GitHub Sponsors** (`github.com/sponsors/apogex`, добавлен `github: [apogex]` в `.github/FUNDING.yml` и `README.md`)
 
 ### Критерии приёмки (Definition of Done)
 - Новый тег `v1.0.0` автоматически создаёт GitHub Release со всеми бинарниками и контрольными суммами.

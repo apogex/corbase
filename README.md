@@ -169,7 +169,7 @@ See [`.env.example`](.env.example) for optional overrides (no `.env` file is req
 
 ## Support
 
-Corbase is free, open-source, and has no subscriptions or telemetry. If it helps your training, you can optionally leave a tip on [**Ko-fi**](https://ko-fi.com/apogex).
+Corbase is free, open-source, and has no subscriptions or telemetry. If it helps your training, you can optionally support development via [**GitHub Sponsors**](https://github.com/sponsors/apogex) or [**Ko-fi**](https://ko-fi.com/apogex).
 
 ## License
 
@@ -336,7 +336,7 @@ make run          # или запустить локальный веб-серв
 
 ## Поддержка проекта
 
-Corbase полностью бесплатен, открыт и работает без подписок и телеметрии. Если приложение полезно в тренировках, поддержать разработку можно на [**Ko-fi**](https://ko-fi.com/apogex).
+Corbase полностью бесплатен, открыт и работает без подписок и телеметрии. Если приложение полезно в тренировках, поддержать разработку можно через [**GitHub Sponsors**](https://github.com/sponsors/apogex) или [**Ko-fi**](https://ko-fi.com/apogex).
 
 ## Лицензия
 
