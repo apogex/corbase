@@ -14,6 +14,7 @@ import {
   History,
   KeyRound,
   Loader2,
+  Mic,
   Plus,
   RefreshCw,
   Send,
@@ -66,6 +67,52 @@ const FALLBACK_MODELS = [
   { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', tier: 'lite' },
 ]
 
+interface BrowserSpeechRecognitionAlternative {
+  transcript: string
+}
+
+interface BrowserSpeechRecognitionResult {
+  isFinal: boolean
+  length: number
+  [index: number]: BrowserSpeechRecognitionAlternative
+}
+
+interface BrowserSpeechRecognitionResultList {
+  length: number
+  [index: number]: BrowserSpeechRecognitionResult
+}
+
+interface BrowserSpeechRecognitionEvent {
+  resultIndex: number
+  results: BrowserSpeechRecognitionResultList
+}
+
+interface BrowserSpeechRecognitionErrorEvent {
+  error: string
+}
+
+interface BrowserSpeechRecognition {
+  lang: string
+  continuous: boolean
+  interimResults: boolean
+  onresult: ((event: BrowserSpeechRecognitionEvent) => void) | null
+  onerror: ((event: BrowserSpeechRecognitionErrorEvent) => void) | null
+  onend: (() => void) | null
+  start: () => void
+  stop: () => void
+}
+
+type BrowserSpeechRecognitionCtor = new () => BrowserSpeechRecognition
+
+function getSpeechRecognitionCtor(): BrowserSpeechRecognitionCtor | null {
+  if (typeof window === 'undefined') return null
+  const win = window as Window & {
+    SpeechRecognition?: BrowserSpeechRecognitionCtor
+    webkitSpeechRecognition?: BrowserSpeechRecognitionCtor
+  }
+  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null
+}
+
 export function AiDrawer({
   open,
   onClose,
@@ -108,6 +155,8 @@ export function AiDrawer({
   const [settingsMsg, setSettingsMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [modelMenuOpen, setModelMenuOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [listening, setListening] = useState(false)
+  const [voiceError, setVoiceError] = useState<string | null>(null)
 
   const endRef = useRef<HTMLDivElement | null>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
@@ -115,6 +164,10 @@ export function AiDrawer({
   const modelMenuRef = useRef<HTMLDivElement | null>(null)
   const historyRef = useRef<HTMLDivElement | null>(null)
   const historyBtnRef = useRef<HTMLButtonElement | null>(null)
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null)
+  const voiceBaseInputRef = useRef('')
+  const voiceFinalTextRef = useRef('')
+  const voiceSupported = Boolean(getSpeechRecognitionCtor())
 
   const refreshSessions = async () => {
     try {
@@ -161,8 +214,16 @@ export function AiDrawer({
     if (open) {
       void refreshSessions()
       void refreshAiSettings()
+    } else {
+      stopVoiceInput()
     }
   }, [open])
+
+  useEffect(() => {
+    return () => {
+      stopVoiceInput()
+    }
+  }, [])
 
   useEffect(() => {
     if (!open || (!settingsOpen && !modelMenuOpen && !historyOpen)) return
@@ -247,6 +308,95 @@ export function AiDrawer({
 
   const stopStreaming = () => {
     abortControllerRef.current?.abort()
+  }
+
+  const stopVoiceInput = () => {
+    const rec = recognitionRef.current
+    recognitionRef.current = null
+    if (rec) {
+      rec.onresult = null
+      rec.onerror = null
+      rec.onend = null
+      try {
+        rec.stop()
+      } catch {
+        // ignore stop errors when already inactive
+      }
+    }
+    setListening(false)
+  }
+
+  const toggleVoiceInput = () => {
+    if (listening) {
+      stopVoiceInput()
+      return
+    }
+    const Ctor = getSpeechRecognitionCtor()
+    if (!Ctor) {
+      setVoiceError(t('aiVoiceUnsupported'))
+      return
+    }
+
+    setVoiceError(null)
+    voiceBaseInputRef.current = input
+    voiceFinalTextRef.current = ''
+
+    const rec = new Ctor()
+    rec.lang = lang === 'ru' ? 'ru-RU' : 'en-US'
+    rec.continuous = true
+    rec.interimResults = true
+
+    rec.onresult = (event) => {
+      let interim = ''
+      for (let idx = event.resultIndex; idx < event.results.length; idx += 1) {
+        const res = event.results[idx]
+        const transcript = res[0]?.transcript ?? ''
+        if (res.isFinal) {
+          const piece = transcript.trim()
+          if (piece) {
+            voiceFinalTextRef.current = voiceFinalTextRef.current
+              ? `${voiceFinalTextRef.current} ${piece}`
+              : piece
+          }
+        } else {
+          interim += transcript
+        }
+      }
+
+      const spoken = [voiceFinalTextRef.current, interim.trim()].filter(Boolean).join(' ')
+      const base = voiceBaseInputRef.current
+      if (!spoken) {
+        setInput(base)
+        return
+      }
+      const needsSpace = base.length > 0 && !/\s$/.test(base)
+      setInput(needsSpace ? `${base} ${spoken}` : `${base}${spoken}`)
+    }
+
+    rec.onerror = (event) => {
+      recognitionRef.current = null
+      setListening(false)
+      if (event.error !== 'aborted' && event.error !== 'no-speech') {
+        const denied = event.error === 'not-allowed' || event.error === 'service-not-allowed'
+        setVoiceError(denied ? t('aiVoicePermissionDenied') : t('aiVoiceError'))
+      }
+    }
+
+    rec.onend = () => {
+      recognitionRef.current = null
+      setListening(false)
+    }
+
+    try {
+      recognitionRef.current = rec
+      rec.start()
+      setListening(true)
+      inputRef.current?.focus()
+    } catch {
+      recognitionRef.current = null
+      setListening(false)
+      setVoiceError(t('aiVoiceError'))
+    }
   }
 
   const copyMessage = async (idx: number, content: string) => {
@@ -406,6 +556,7 @@ export function AiDrawer({
   }
 
   const sendMessage = async (textOverride?: string) => {
+    if (listening) stopVoiceInput()
     const text = (textOverride ?? input).trim()
     if (!text || streaming) return
     if (!textOverride) setInput('')
@@ -596,17 +747,24 @@ export function AiDrawer({
       style={{ width }}
       className="relative flex h-full shrink-0 flex-col border-l border-zinc-800/80 bg-[#09090c]"
     >
-      {/* Left-edge resize handle */}
+      {/* Left-edge separator: single border at rest, double line on hover/resize */}
       <div
         role="separator"
         aria-orientation="vertical"
         onMouseDown={onResizeStart}
         onDoubleClick={onResizeReset}
-        className="group absolute top-0 left-0 z-20 h-full w-1.5 -translate-x-1/2 cursor-col-resize"
+        className={`group absolute top-0 left-0 z-20 flex h-full w-[5px] -translate-x-1/2 cursor-col-resize justify-between transition-colors before:absolute before:-inset-x-1 before:inset-y-0 before:content-[''] ${
+          resizing ? 'bg-[#060608]' : 'bg-transparent hover:bg-[#060608]'
+        }`}
       >
         <div
-          className={`mx-auto h-full w-px transition-colors ${
-            resizing ? 'bg-orange-500/70' : 'bg-transparent group-hover:bg-orange-500/70'
+          className={`h-full w-px transition-colors ${
+            resizing ? 'bg-orange-500/80' : 'bg-transparent group-hover:bg-orange-500/80'
+          }`}
+        />
+        <div
+          className={`h-full w-px transition-colors ${
+            resizing ? 'bg-orange-500/80' : 'bg-transparent group-hover:bg-orange-500/80'
           }`}
         />
       </div>
@@ -1216,10 +1374,16 @@ export function AiDrawer({
         }}
         className="border-t border-zinc-800/80 p-3"
       >
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-2.5 focus-within:border-orange-500/50">
+        <div
+          className={`rounded-xl border bg-zinc-900/80 p-2.5 transition-colors ${
+            listening
+              ? 'border-rose-500/60 focus-within:border-rose-500/70'
+              : 'border-zinc-800 focus-within:border-orange-500/50'
+          }`}
+        >
           <textarea
             ref={inputRef}
-            rows={3}
+            rows={5}
             wrap="soft"
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -1232,6 +1396,21 @@ export function AiDrawer({
             placeholder={t('aiPlaceholder')}
             className="block w-full min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words bg-transparent text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 focus:outline-none"
           />
+
+          {(listening || voiceError) && (
+            <div className="mt-1.5 flex items-center gap-1.5 text-[11px]">
+              {listening ? (
+                <>
+                  <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-rose-400" />
+                  <span className="text-rose-300">
+                    {t('aiVoiceListening')} ({lang.toUpperCase()})
+                  </span>
+                </>
+              ) : (
+                <span className="text-rose-400">{voiceError}</span>
+              )}
+            </div>
+          )}
 
           <div className="mt-2 flex items-center justify-between gap-2 border-t border-zinc-800/70 pt-2">
             <div ref={modelMenuRef} className="relative min-w-0">
@@ -1293,24 +1472,48 @@ export function AiDrawer({
               )}
             </div>
 
-            {streaming ? (
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={stopStreaming}
-                title={t('aiStop')}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-600/80 text-white transition hover:bg-rose-500"
+                onClick={toggleVoiceInput}
+                disabled={!voiceSupported || streaming}
+                aria-label={listening ? t('aiVoiceStop') : t('aiVoiceStart')}
+                aria-pressed={listening}
+                title={
+                  !voiceSupported
+                    ? t('aiVoiceUnsupported')
+                    : listening
+                      ? t('aiVoiceStop')
+                      : t('aiVoiceStart')
+                }
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                  listening
+                    ? 'border-rose-500/70 bg-rose-500/20 text-rose-300 hover:bg-rose-500/30'
+                    : 'border-zinc-800 bg-zinc-950/70 text-zinc-300 hover:border-zinc-700 hover:text-white'
+                }`}
               >
-                <Square className="h-3.5 w-3.5 fill-current" />
+                <Mic className={`h-3.5 w-3.5 ${listening ? 'animate-pulse' : ''}`} />
               </button>
-            ) : (
-              <button
-                type="submit"
-                disabled={!input.trim()}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-orange-500 text-black transition hover:bg-orange-400 disabled:opacity-40"
-              >
-                <Send className="h-3.5 w-3.5" />
-              </button>
-            )}
+
+              {streaming ? (
+                <button
+                  type="button"
+                  onClick={stopStreaming}
+                  title={t('aiStop')}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-600/80 text-white transition hover:bg-rose-500"
+                >
+                  <Square className="h-3.5 w-3.5 fill-current" />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!input.trim()}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-orange-500 text-black transition hover:bg-orange-400 disabled:opacity-40"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </form>
