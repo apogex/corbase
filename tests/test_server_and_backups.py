@@ -1,0 +1,355 @@
+"""Tests for standalone server.py (ephemeral port, X-HM-Token, streaming, CHECKPOINT shutdown) and DuckDB backups."""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import os
+import re
+import signal
+import socket
+import stat
+import subprocess
+import sys
+import threading
+import time
+import uuid
+import zipfile
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import duckdb
+import httpx
+import uvicorn
+from fastapi.testclient import TestClient
+
+from app.backup import create_backup, list_backups
+from app.config import get_settings
+from app.db import open_ro_connection, open_writer_connection
+from app.main import app
+from app.server import HealthMonitorServer
+
+
+def _make_static_bundle(root: Path) -> Path:
+    dist = root / "dist"
+    (dist / "assets").mkdir(parents=True, exist_ok=True)
+    (dist / "index.html").write_text("<html><body>OK</body></html>", encoding="utf-8")
+    (dist / "assets" / "app.js").write_text("console.log(1);", encoding="utf-8")
+    return dist
+
+
+def test_server_subprocess_random_port_token_upload_and_checkpoint_shutdown(tmp_path: Path):
+    data_dir = tmp_path / "server_data"
+    static_dir = _make_static_bundle(tmp_path)
+    token = f"tok_{uuid.uuid4().hex}"
+    backend_dir = Path(__file__).resolve().parents[1] / "backend"
+
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(backend_dir)
+    env["HEALTH_MONITOR_DATA_DIR"] = str(data_dir)
+    env["HEALTH_MONITOR_STATIC_DIR"] = str(static_dir)
+    env["HEALTH_MONITOR_TOKEN"] = token
+    env["USER_TZ"] = "UTC"
+
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "app.server",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "0",
+            "--log-level",
+            "warning",
+            "--no-access-log",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+        cwd=str(tmp_path),
+    )
+
+    port = None
+    try:
+        assert proc.stdout is not None
+        deadline = time.monotonic() + 20.0
+        while time.monotonic() < deadline:
+            line = proc.stdout.readline()
+            if not line:
+                if proc.poll() is not None:
+                    err_out = proc.stderr.read() if proc.stderr else ""
+                    raise AssertionError(f"Server exited early ({proc.returncode}): {err_out}")
+                continue
+            m = re.match(r"^HEALTH_MONITOR_READY port=(\d+)\s*$", line.strip())
+            if m:
+                port = int(m.group(1))
+                break
+
+        assert port is not None and port > 0
+        base_url = f"http://127.0.0.1:{port}"
+
+        with httpx.Client(base_url=base_url, timeout=15.0) as client:
+            # Static SPA available without token
+            r_root = client.get("/")
+            assert r_root.status_code == 200
+            assert "OK" in r_root.text
+            assert "x-frame-options" not in {k.lower(): v for k, v in r_root.headers.items()}
+
+            # /api/* blocked without or with invalid X-HM-Token
+            assert client.get("/api/health").status_code == 401
+            assert client.get("/api/health", headers={"X-HM-Token": "bad"}).status_code == 401
+
+            # CORS preflight allows X-HM-Token
+            r_opt = client.options(
+                "/api/health",
+                headers={
+                    "Origin": "http://localhost:8080",
+                    "Access-Control-Request-Method": "GET",
+                    "Access-Control-Request-Headers": "Content-Type, X-HM-Token",
+                },
+            )
+            assert r_opt.status_code == 200
+            assert "x-hm-token" in r_opt.headers.get("access-control-allow-headers", "").lower()
+
+            # Valid token succeeds
+            r_health = client.get("/api/health", headers={"X-HM-Token": token})
+            assert r_health.status_code == 200
+            assert r_health.json()["db_connected"] is True
+
+            # Large multi-MB ZIP CSV upload streams directly through Uvicorn without Nginx
+            lines = ["Date,Metric,Value,Unit,Source"]
+            for i in range(60_000):
+                day = 1 + (i // 2400)
+                hr = (i % 2400) // 100
+                mn = (i % 100) % 60
+                lines.append(
+                    f"2026-06-{day:02d}T{hr:02d}:{mn:02d}:00Z,heart_rate,{62 + (i % 20)},count/min,UvicornTest"
+                )
+            csv_bytes = ("\n".join(lines) + "\n").encode("utf-8")
+            assert len(csv_bytes) > 3 * 1024 * 1024
+
+            zip_buf = io.BytesIO()
+            with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("large_part.csv", csv_bytes)
+
+            r_up = client.post(
+                "/api/ingest/upload",
+                headers={"X-HM-Token": token},
+                files={"file": ("large_upload.zip", zip_buf.getvalue(), "application/zip")},
+            )
+            assert r_up.status_code == 200
+            assert r_up.json()["ingest"]["status"] == "success"
+            assert r_up.json()["ingest"]["rows_inserted"] > 0
+
+        # Graceful SIGTERM triggers DuckDB CHECKPOINT + clean exit
+        proc.send_signal(signal.SIGTERM)
+        rc = proc.wait(timeout=10.0)
+        assert rc == 0
+
+        db_file = data_dir / "db" / "health.duckdb"
+        wal_file = data_dir / "db" / "health.duckdb.wal"
+        assert db_file.is_file()
+        assert not wal_file.exists()
+
+        ro_conn = duckdb.connect(str(db_file), read_only=True)
+        try:
+            count = ro_conn.execute(
+                "SELECT COUNT(*) FROM health_samples WHERE source_name = 'UvicornTest'"
+            ).fetchone()[0]
+            assert count > 0
+        finally:
+            ro_conn.close()
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=5.0)
+
+
+def test_uvicorn_sse_chat_streams_without_buffering(tmp_path: Path):
+    """Verify /api/ai/chat delivers incremental SSE chunks through a real Uvicorn socket."""
+    from google import genai
+    from google.genai import types
+
+    cfg = get_settings()
+    ai_file = tmp_path / "ai.json"
+    ai_file.write_text(json.dumps({"api_key": "AIzaStreamCheckKey9999"}), encoding="utf-8")
+
+    class SlowStreamModels:
+        async def generate_content_stream(self, *, model, contents, config):
+            async def _gen():
+                yield SimpleNamespace(
+                    candidates=[SimpleNamespace(content=SimpleNamespace(parts=[types.Part(text="chunk-1 ")]))]
+                )
+                await asyncio.sleep(0.15)
+                yield SimpleNamespace(
+                    candidates=[SimpleNamespace(content=SimpleNamespace(parts=[types.Part(text="chunk-2")]))],
+                    usage_metadata=SimpleNamespace(
+                        prompt_token_count=10,
+                        candidates_token_count=2,
+                        thoughts_token_count=0,
+                    ),
+                )
+
+            return _gen()
+
+    fake_client = SimpleNamespace(aio=SimpleNamespace(models=SlowStreamModels()))
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+
+    uv_cfg = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", access_log=False)
+    server = HealthMonitorServer(uv_cfg)
+
+    session_id = None
+    with (
+        patch.object(cfg, "ai_config_path", ai_file),
+        patch.object(genai, "Client", return_value=fake_client),
+    ):
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + 10.0
+            while not server.started and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert server.started
+
+            arrival_times: list[tuple[str, float]] = []
+            with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=10.0) as client:
+                with client.stream(
+                    "POST",
+                    "/api/ai/chat",
+                    json={"message": "Quick SSE check", "lang": "en"},
+                ) as resp:
+                    assert resp.status_code == 200
+                    assert "text/event-stream" in resp.headers.get("content-type", "")
+                    for line in resp.iter_lines():
+                        if line.startswith("data: "):
+                            arrival_times.append((line[6:], time.monotonic()))
+                            if "session_id" in line:
+                                session_id = json.loads(line[6:])["session_id"]
+
+            delta_times = [t for payload, t in arrival_times if '"text"' in payload]
+            assert len(delta_times) == 2
+            assert (delta_times[1] - delta_times[0]) >= 0.08
+        finally:
+            server.should_exit = True
+            thread.join(timeout=10.0)
+            if session_id:
+                with open_writer_connection() as conn:
+                    conn.execute("DELETE FROM chat_messages WHERE session_id = ?", (session_id,))
+                    conn.execute("DELETE FROM chat_sessions WHERE id = ?", (session_id,))
+                    conn.commit()
+
+
+def test_native_duckdb_backup_restore_validation_and_rotation(tmp_path: Path):
+    cfg = get_settings()
+    backups_dir = tmp_path / "db_backups"
+    marker_filename = f"backup_marker_{uuid.uuid4().hex[:8]}.csv"
+
+    try:
+        with (
+            patch.object(cfg, "backups_dir", backups_dir),
+            TestClient(app) as client,
+        ):
+            # 1. Create clean baseline backup
+            r_create = client.post("/api/backups", json={"keep_count": 14})
+            assert r_create.status_code == 200
+            b1 = r_create.json()["backup"]
+            b1_name = b1["filename"]
+            b1_path = backups_dir / b1_name
+            assert b1_path.is_file()
+            assert stat.S_IMODE(os.stat(b1_path).st_mode) == 0o600
+            assert not (Path(str(cfg.duckdb_path) + ".wal")).exists()
+
+            # Verify listing and download
+            r_list = client.get("/api/backups")
+            assert r_list.status_code == 200
+            assert any(item["filename"] == b1_name for item in r_list.json()["backups"])
+
+            r_dl = client.get(f"/api/backups/{b1_name}/download")
+            assert r_dl.status_code == 200
+            assert len(r_dl.content) == b1["size_bytes"]
+
+            # 2. Mutate database AFTER backup was taken
+            with open_writer_connection() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO ingest_log (filename, sha256, source_kind, status)
+                    VALUES (?, ?, 'healthsave', 'success')
+                    """,
+                    (marker_filename, f"sha_{marker_filename}"),
+                )
+                conn.commit()
+
+            with open_ro_connection() as conn:
+                assert (
+                    conn.execute(
+                        "SELECT COUNT(*) FROM ingest_log WHERE filename = ?",
+                        (marker_filename,),
+                    ).fetchone()[0]
+                    == 1
+                )
+
+            # 3. Reject invalid / corrupt / traversal restore attempts
+            bad_file = backups_dir / "corrupt.duckdb"
+            bad_file.write_bytes(b"not a duckdb database")
+            assert client.post("/api/backups/restore", json={"filename": "corrupt.duckdb"}).status_code == 400
+            assert client.post("/api/backups/restore", json={"filename": "../escape.duckdb"}).status_code == 400
+            assert client.post("/api/backups/restore", json={"filename": "missing.duckdb"}).status_code == 404
+
+            # Wrong schema DuckDB rejected
+            wrong_schema = backups_dir / "wrong_schema.duckdb"
+            wc = duckdb.connect(str(wrong_schema))
+            wc.execute("CREATE TABLE unrelated (id INT)")
+            wc.close()
+            assert client.post("/api/backups/restore", json={"filename": "wrong_schema.duckdb"}).status_code == 400
+
+            # 4. Restore baseline backup -> creates safety backup & removes post-backup mutation
+            r_restore = client.post(
+                "/api/backups/restore",
+                json={"filename": b1_name, "create_safety_backup": True},
+            )
+            assert r_restore.status_code == 200
+            res_body = r_restore.json()
+            assert res_body["restored"] is True
+            assert res_body["safety_backup"] is not None
+            assert (backups_dir / res_body["safety_backup"]).is_file()
+            assert res_body["sample_rows"] > 0
+
+            with open_ro_connection() as conn:
+                assert (
+                    conn.execute(
+                        "SELECT COUNT(*) FROM ingest_log WHERE filename = ?",
+                        (marker_filename,),
+                    ).fetchone()[0]
+                    == 0
+                )
+
+            # 5. Upload-restore from downloaded bytes also works
+            r_up_restore = client.post(
+                "/api/backups/upload-restore",
+                files={"file": (b1_name, r_dl.content, "application/octet-stream")},
+            )
+            assert r_up_restore.status_code == 200
+            assert r_up_restore.json()["restored"] is True
+
+            # 6. Delete a backup safely & verify rotation (keep_count=3)
+            assert client.delete(f"/api/backups/{res_body['safety_backup']}").status_code == 200
+            assert client.delete("/api/backups/.hidden.duckdb").status_code == 400
+            assert client.delete("/api/backups/..%5Cevil.duckdb").status_code == 400
+
+            for _ in range(4):
+                create_backup(backup_dir=backups_dir, keep_count=3)
+            remaining = list_backups(backup_dir=backups_dir)
+            # Only 3 backups remain after rotation (plus wrong_schema/corrupt removed? wait: wrong_schema/corrupt also *.duckdb)
+            assert len(remaining) == 3
+    finally:
+        with open_writer_connection() as conn:
+            conn.execute("DELETE FROM ingest_log WHERE filename = ?", (marker_filename,))
+            conn.commit()

@@ -223,16 +223,18 @@ def _isolated_duckdb_test_session(tmp_path_factory: pytest.TempPathFactory):
     """Redirect DuckDB and local config/sync folders to a temp directory and seed synthetic telemetry."""
     tmp_root = tmp_path_factory.mktemp("hm_test_env")
     cfg_dir = tmp_root / "config"
+    backups_dir = tmp_root / "backups"
     inbox_dir = tmp_root / "inbox"
     downloads_dir = tmp_root / "downloads"
     icloud_dir = tmp_root / "icloud"
     custom_dir = tmp_root / "custom"
-    for d in (cfg_dir, inbox_dir, downloads_dir, icloud_dir, custom_dir):
+    for d in (cfg_dir, backups_dir, inbox_dir, downloads_dir, icloud_dir, custom_dir):
         d.mkdir(parents=True, exist_ok=True)
 
     cfg = get_settings()
     orig_values = {
         "duckdb_path": cfg.duckdb_path,
+        "backups_dir": cfg.backups_dir,
         "storage_config_path": cfg.storage_config_path,
         "sync_config_path": cfg.sync_config_path,
         "ai_config_path": cfg.ai_config_path,
@@ -240,10 +242,15 @@ def _isolated_duckdb_test_session(tmp_path_factory: pytest.TempPathFactory):
         "downloads_dir": cfg.downloads_dir,
         "icloud_root_dir": cfg.icloud_root_dir,
         "custom_storage_dir": cfg.custom_storage_dir,
+        "custom_storage_enabled": cfg.custom_storage_enabled,
         "export_xml_path": cfg.export_xml_path,
+        "health_monitor_static_dir": cfg.health_monitor_static_dir,
+        "health_monitor_token": cfg.health_monitor_token,
+        "user_tz": cfg.user_tz,
     }
 
     cfg.duckdb_path = tmp_root / "test_health.duckdb"
+    cfg.backups_dir = backups_dir
     cfg.storage_config_path = cfg_dir / "storage.json"
     cfg.sync_config_path = cfg_dir / "sync.json"
     cfg.ai_config_path = cfg_dir / "ai.json"
@@ -251,7 +258,11 @@ def _isolated_duckdb_test_session(tmp_path_factory: pytest.TempPathFactory):
     cfg.downloads_dir = downloads_dir
     cfg.icloud_root_dir = icloud_dir
     cfg.custom_storage_dir = custom_dir
+    cfg.custom_storage_enabled = ""
     cfg.export_xml_path = tmp_root / "export.xml"
+    cfg.health_monitor_static_dir = None
+    cfg.health_monitor_token = ""
+    cfg.user_tz = "UTC"
 
     close_pools()
     run_migrations()

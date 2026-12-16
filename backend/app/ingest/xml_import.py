@@ -15,6 +15,7 @@ import pandas as pd
 from lxml import etree
 
 from app.catalog.seed import ensure_metrics_registered, seed_catalog
+from app.config import get_settings
 from app.db import open_writer_connection, refresh_sample_aggregates, run_migrations
 from app.ingest.normalize import (
     _DISTANCE_TO_KM,
@@ -664,7 +665,7 @@ def main() -> None:
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
     p = argparse.ArgumentParser(description="Import Apple Health export.xml into DuckDB")
-    p.add_argument("xml_path", nargs="?", default="/data/export.xml")
+    p.add_argument("xml_path", nargs="?", default=None)
     p.add_argument("--force", action="store_true", help="Re-run even if file SHA-256 already succeeded")
     p.add_argument(
         "--replace-window-days",
@@ -673,7 +674,8 @@ def main() -> None:
         help="Delete and replace existing data in the last N days (0 = all history) before importing",
     )
     args = p.parse_args()
-    import_xml(args.xml_path, force=args.force, replace_window_days=args.replace_window_days)
+    target_xml = args.xml_path or str(get_settings().export_xml_path)
+    import_xml(target_xml, force=args.force, replace_window_days=args.replace_window_days)
 
 
 if __name__ == "__main__":

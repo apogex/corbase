@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import shutil
+import sys
+import tempfile
 import threading
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -32,6 +36,11 @@ def _resolve_migrations_dir() -> Path:
     mig_dir = Path(cfg.migrations_dir)
     if mig_dir.exists():
         return mig_dir
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        bundled = Path(meipass) / "db" / "duckdb_migrations"
+        if bundled.exists():
+            return bundled
     repo_fallback = Path(__file__).resolve().parents[2] / "db" / "duckdb_migrations"
     if repo_fallback.exists():
         return repo_fallback
@@ -275,17 +284,86 @@ def init_pools() -> None:
 
 def close_pools() -> None:
     global _writer_pool, _ro_pool, _root_conn, _root_db_path
-    with _init_lock:
-        _writer_pool = None
-        _ro_pool = None
-        if _root_conn is not None:
-            try:
-                _root_conn.execute("CHECKPOINT")
-            except Exception:
-                pass
-            _root_conn.close()
-            _root_conn = None
-            _root_db_path = None
+    with _write_lock:
+        with _init_lock:
+            _writer_pool = None
+            _ro_pool = None
+            if _root_conn is not None:
+                try:
+                    _root_conn.execute("CHECKPOINT")
+                except Exception:
+                    pass
+                _root_conn.close()
+                _root_conn = None
+                _root_db_path = None
+
+
+def _atomic_stream_copy(src: Path, dst: Path) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{dst.stem}_", suffix=f"{dst.suffix}.tmp", dir=str(dst.parent))
+    try:
+        with src.open("rb") as src_fh, os.fdopen(fd, "wb") as dst_fh:
+            shutil.copyfileobj(src_fh, dst_fh, length=1024 * 1024)
+            dst_fh.flush()
+            os.fsync(dst_fh.fileno())
+        try:
+            os.chmod(tmp_name, 0o600)
+        except OSError:
+            pass
+        os.replace(tmp_name, dst)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def checkpoint_database() -> None:
+    """Flush DuckDB WAL to the main database file under the write lock."""
+    with _write_lock:
+        with _init_lock:
+            conn = _get_root_connection()
+            conn.execute("CHECKPOINT")
+
+
+def checkpoint_and_copy(dest_path: Path) -> Path:
+    """Checkpoint the live DuckDB file and atomically stream-copy it to dest_path."""
+    cfg = get_settings()
+    db_path = Path(cfg.duckdb_path)
+    with _write_lock:
+        with _init_lock:
+            conn = _get_root_connection()
+            conn.execute("CHECKPOINT")
+            _atomic_stream_copy(db_path, dest_path)
+    return dest_path
+
+
+def replace_database_file(source_path: Path) -> None:
+    """Safely replace the active DuckDB file with source_path and reopen connections."""
+    global _writer_pool, _ro_pool, _root_conn, _root_db_path
+    cfg = get_settings()
+    db_path = Path(cfg.duckdb_path)
+    with _write_lock:
+        with _init_lock:
+            _writer_pool = None
+            _ro_pool = None
+            if _root_conn is not None:
+                try:
+                    _root_conn.execute("CHECKPOINT")
+                except Exception:
+                    pass
+                _root_conn.close()
+                _root_conn = None
+                _root_db_path = None
+
+            for sidecar in (Path(f"{db_path}.wal"), Path(f"{db_path}.tmp")):
+                sidecar.unlink(missing_ok=True)
+
+            _atomic_stream_copy(source_path, db_path)
+            _get_root_connection()
+        run_migrations()
+        init_pools()
 
 
 def get_writer_pool() -> DuckDBPool:

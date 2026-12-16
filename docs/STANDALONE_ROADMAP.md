@@ -38,7 +38,7 @@ flowchart LR
 | Этап | Название | Статус | Ключевой результат (Definition of Done) | Зависимости |
 | :--- | :--- | :---: | :--- | :--- |
 | **Этап 1** | Миграция БД: TimescaleDB → DuckDB | `[x]` | `psycopg` удалён, все миграции/роутеры/аналитика/AI работают на `health.duckdb`, `pytest` полностью зелёный, есть скрипт переноса из PG | Нет |
-| **Этап 2** | Самодостаточный сервер и нативные пути ОС | `[ ]` | FastAPI сам раздаёт `frontend/dist`, убраны `/app/*` и `/data/*`, нативные пути macOS/Linux, `server.py` со случайным портом и токеном | Этап 1 |
+| **Этап 2** | Самодостаточный сервер и нативные пути ОС | `[x]` | FastAPI сам раздаёт `frontend/dist`, убраны `/app/*` и `/data/*`, нативные пути macOS/Linux, `server.py` со случайным портом и токеном | Этап 1 |
 | **Этап 3** | Python-sidecar и адаптация фронтенда | `[ ]` | Собран бинарь бэкенда (`PyInstaller --onedir`), фронтенд умеет динамический base URL, `X-HM-Token` и нативный выбор папок | Этап 2 |
 | **Этап 4** | Нативная оболочка Tauri v2 (macOS + Linux/Omarchy) | `[ ]` | Окно Tauri v2, жизненный цикл sidecar без зомби-процессов, macOS меню (`⌘C`/`⌘V`), Wayland/WebKitGTK фиксы для Omarchy | Этап 3 |
 | **Этап 5** | Дистрибуция, AUR, Homebrew и «Купи мне кофе» | `[ ]` | GitHub Actions релизы (`.dmg`, `.tar.gz`, `.AppImage`, `.deb`), AUR `health-monitor-bin`, Homebrew tap, `.github/FUNDING.yml` | Этап 4 |
@@ -151,12 +151,12 @@ flowchart LR
    - Обновить (опционально) `Dockerfile` / `docker-compose.yml` до **1 лёгкого контейнера** (FastAPI + статика + DuckDB на volume), чтобы не терять self-host сценарий для NAS/серверов.
 
 ### Чек-лист Этапа 2
-- [ ] Реализованы OS-native пути для macOS и Linux (`HEALTH_MONITOR_DATA_DIR` override)
-- [ ] Добавлен автодетект системной таймзоны, `~/Downloads` и `iCloud Drive` / `~/Sync`
-- [ ] FastAPI раздаёт `frontend/dist` со SPA fallback и security headers
-- [ ] Создан `backend/app/server.py` с `--port 0`, `HEALTH_MONITOR_READY` и `X-HM-Token`
-- [ ] Реализован нативный бэкап `health.duckdb` и проверен graceful shutdown с `CHECKPOINT`
-- [ ] Проверены загрузка крупного файла и SSE-стрим Gemini без Nginx
+- [x] Реализованы OS-native пути для macOS и Linux (`HEALTH_MONITOR_DATA_DIR` override)
+- [x] Добавлен автодетект системной таймзоны, `~/Downloads` и `iCloud Drive` / `~/Sync`
+- [x] FastAPI раздаёт `frontend/dist` со SPA fallback и security headers
+- [x] Создан `backend/app/server.py` с `--port 0`, `HEALTH_MONITOR_READY` и `X-HM-Token`
+- [x] Реализован нативный бэкап `health.duckdb` и проверен graceful shutdown с `CHECKPOINT`
+- [x] Проверены загрузка крупного файла и SSE-стрим Gemini без Nginx
 
 ### Критерии приёмки (Definition of Done)
 - После `cd frontend && npm run build` запуск `python -m app.server --port 8080` поднимает полностью рабочее приложение на `http://127.0.0.1:8080` без Docker и без `.env`.

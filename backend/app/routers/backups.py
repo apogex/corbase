@@ -1,0 +1,152 @@
+"""Native DuckDB backup, download, and restore API endpoints."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+from app.backup import (
+    DEFAULT_BACKUP_KEEP_COUNT,
+    create_backup,
+    delete_backup,
+    get_backups_dir,
+    list_backups,
+    resolve_backup_path,
+    restore_backup_by_filename,
+    restore_backup_from_file,
+)
+from app.config import get_settings
+
+router = APIRouter(prefix="/api/backups", tags=["backups"])
+
+_CHUNK_BYTES = 1024 * 1024
+
+
+class CreateBackupRequest(BaseModel):
+    keep_count: int = Field(default=DEFAULT_BACKUP_KEEP_COUNT, ge=1, le=200)
+
+
+class RestoreBackupRequest(BaseModel):
+    filename: str
+    create_safety_backup: bool = True
+
+
+@router.get("")
+def get_backups_list() -> dict[str, Any]:
+    """List available DuckDB backups and current database file info."""
+    cfg = get_settings()
+    db_path = Path(cfg.duckdb_path)
+    backups_dir = get_backups_dir()
+    db_size = int(db_path.stat().st_size) if db_path.is_file() else 0
+    return {
+        "backups_dir": str(backups_dir),
+        "db_path": str(db_path),
+        "db_size_bytes": db_size,
+        "backups": list_backups(),
+    }
+
+
+@router.post("")
+def create_db_backup(req: CreateBackupRequest | None = None) -> dict[str, Any]:
+    """Run DuckDB CHECKPOINT and create an atomic backup in backups_dir."""
+    keep_count = req.keep_count if req is not None else DEFAULT_BACKUP_KEEP_COUNT
+    try:
+        created = create_backup(keep_count=keep_count)
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to create backup: {exc}") from exc
+    return {
+        "backup": created,
+        "backups": list_backups(),
+    }
+
+
+@router.post("/restore")
+def restore_db_backup(req: RestoreBackupRequest) -> dict[str, Any]:
+    """Restore health.duckdb from a named backup in backups_dir."""
+    try:
+        return restore_backup_by_filename(
+            req.filename,
+            create_safety_backup=req.create_safety_backup,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to restore backup: {exc}") from exc
+
+
+@router.post("/upload-restore")
+async def upload_and_restore_db_backup(
+    file: UploadFile = File(...),
+    create_safety_backup: bool = True,
+) -> dict[str, Any]:
+    """Upload a .duckdb backup file, validate it, and restore health.duckdb safely."""
+    raw_name = Path(file.filename or "").name
+    if not raw_name.lower().endswith(".duckdb"):
+        await file.close()
+        raise HTTPException(status_code=400, detail="Please upload a valid .duckdb backup file.")
+
+    tmp_dir = Path(tempfile.mkdtemp(prefix="hm_restore_"))
+    tmp_path = tmp_dir / "candidate.duckdb"
+    try:
+        total_bytes = 0
+        with tmp_path.open("wb") as dst:
+            while True:
+                chunk = await file.read(_CHUNK_BYTES)
+                if not chunk:
+                    break
+                dst.write(chunk)
+                total_bytes += len(chunk)
+        await file.close()
+
+        if total_bytes == 0:
+            raise HTTPException(status_code=400, detail="Uploaded backup file is empty.")
+
+        return restore_backup_from_file(
+            tmp_path,
+            create_safety_backup=create_safety_backup,
+        )
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to restore uploaded backup: {exc}") from exc
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+@router.get("/{filename}/download")
+def download_db_backup(filename: str) -> FileResponse:
+    """Download a named .duckdb backup file."""
+    try:
+        path = resolve_backup_path(filename)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail=f"Backup not found: {filename}")
+    return FileResponse(
+        path,
+        media_type="application/octet-stream",
+        filename=path.name,
+    )
+
+
+@router.delete("/{filename}")
+def remove_db_backup(filename: str) -> dict[str, Any]:
+    """Delete a named backup file from backups_dir."""
+    try:
+        delete_backup(filename)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"deleted": True, "filename": os.path.basename(filename)}

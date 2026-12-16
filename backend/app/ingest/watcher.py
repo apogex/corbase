@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -25,6 +26,7 @@ class InboxWatcher:
     def __init__(self) -> None:
         self._task: Optional[asyncio.Task] = None
         self._stop_event: Optional[asyncio.Event] = None
+        self._scan_lock = threading.Lock()
         self._size_cache: dict[str, int] = {}
         self.icloud_stubs: list[str] = []
         self.ignored_files: list[dict[str, str]] = []
@@ -114,6 +116,10 @@ class InboxWatcher:
         return ready, stubs, ignored
 
     def scan_once(self, force_immediate: bool = False) -> list[dict]:
+        with self._scan_lock:
+            return self._scan_once_locked(force_immediate=force_immediate)
+
+    def _scan_once_locked(self, force_immediate: bool = False) -> list[dict]:
         self.last_scan_at = datetime.now(timezone.utc)
         inbox = get_active_inbox_dir()
         downloads = get_active_downloads_dir()

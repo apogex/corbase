@@ -12,8 +12,8 @@ from typing import Any, Optional
 from app.config import get_settings
 
 _PREFIX_RE = re.compile(r"^[A-Za-z0-9._-]+$")
-_DEFAULT_INBOX_DIR = Path("/data/inbox")
-_DEFAULT_DOWNLOADS_DIR = Path("/data/downloads")
+_DEFAULT_INBOX_DIR: Optional[Path] = None
+_DEFAULT_DOWNLOADS_DIR: Optional[Path] = None
 
 
 def get_sync_root_label() -> str:
@@ -107,8 +107,9 @@ def list_icloud_folders() -> list[str]:
 
 def get_active_inbox_dir() -> Path:
     cfg = get_settings()
+    default_inbox = _DEFAULT_INBOX_DIR if _DEFAULT_INBOX_DIR is not None else cfg.default_path("inbox_dir")
     # Respect explicit inbox_dir overrides (e.g., pytest tmp_path patches)
-    if Path(cfg.inbox_dir) != _DEFAULT_INBOX_DIR:
+    if Path(cfg.inbox_dir) != default_inbox:
         return Path(cfg.inbox_dir)
     root = Path(cfg.icloud_root_dir)
     if root.exists():
@@ -127,8 +128,14 @@ def get_active_inbox_dir() -> Path:
 
 def get_active_downloads_dir() -> Optional[Path]:
     cfg = get_settings()
+    default_inbox = _DEFAULT_INBOX_DIR if _DEFAULT_INBOX_DIR is not None else cfg.default_path("inbox_dir")
+    default_downloads = (
+        _DEFAULT_DOWNLOADS_DIR
+        if _DEFAULT_DOWNLOADS_DIR is not None
+        else cfg.default_path("downloads_dir")
+    )
     # Isolate tests that only override inbox_dir unless downloads_dir is also overridden
-    if Path(cfg.inbox_dir) != _DEFAULT_INBOX_DIR and Path(cfg.downloads_dir) == _DEFAULT_DOWNLOADS_DIR:
+    if Path(cfg.inbox_dir) != default_inbox and Path(cfg.downloads_dir) == default_downloads:
         return None
     if not load_sync_settings()["watch_downloads"]:
         return None

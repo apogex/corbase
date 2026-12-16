@@ -34,10 +34,12 @@ LOCAL_ONLY_CONFIG_FILES: tuple[str, ...] = (
     "storage.json",
 )
 
-_DEFAULT_ATHLETE_PATH = Path("/app/config/athlete.yaml")
-_DEFAULT_JOURNAL_TAGS_PATH = Path("/app/config/journal_tags.json")
-_DEFAULT_JOURNAL_ENTRIES_PATH = Path("/app/config/journal.json")
-_DEFAULT_TRAINING_PLAN_PATH = Path("/app/config/training_plan.json")
+_MANAGED_CONFIG_FIELDS: dict[str, str] = {
+    "athlete.yaml": "athlete_config_path",
+    "journal_tags.json": "journal_tags_path",
+    "journal.json": "journal_entries_path",
+    "training_plan.json": "training_plan_path",
+}
 
 
 class StorageConflictError(Exception):
@@ -71,6 +73,11 @@ def get_custom_storage_label() -> str:
 
 def _looks_like_home_root(directory: Path) -> bool:
     """Detect OS user home directories so configs aren't saved straight into ~ root."""
+    try:
+        if directory.resolve() == Path.home().resolve():
+            return True
+    except OSError:
+        pass
     markers = ("Desktop", "Documents", "Downloads", "Library")
     hits = 0
     for name in markers:
@@ -197,36 +204,34 @@ def get_active_config_dir() -> Path:
     return get_local_config_dir()
 
 
+def _resolve_managed_config_path(filename: str) -> Path:
+    """Resolve a managed config file path, honoring explicit Settings overrides."""
+    cfg = get_settings()
+    field_name = _MANAGED_CONFIG_FIELDS[filename]
+    configured = Path(getattr(cfg, field_name))
+    if configured != cfg.default_path(field_name):
+        return configured
+    return get_active_config_dir() / filename
+
+
 def get_athlete_config_path() -> Path:
     """Resolve active athlete.yaml path, honoring explicit settings overrides."""
-    cfg = get_settings()
-    if Path(cfg.athlete_config_path) != _DEFAULT_ATHLETE_PATH:
-        return Path(cfg.athlete_config_path)
-    return get_active_config_dir() / "athlete.yaml"
+    return _resolve_managed_config_path("athlete.yaml")
 
 
 def get_journal_tags_path() -> Path:
     """Resolve active journal_tags.json path, honoring explicit settings overrides."""
-    cfg = get_settings()
-    if Path(cfg.journal_tags_path) != _DEFAULT_JOURNAL_TAGS_PATH:
-        return Path(cfg.journal_tags_path)
-    return get_active_config_dir() / "journal_tags.json"
+    return _resolve_managed_config_path("journal_tags.json")
 
 
 def get_journal_entries_path() -> Path:
     """Resolve active journal.json path, honoring explicit settings overrides."""
-    cfg = get_settings()
-    if Path(cfg.journal_entries_path) != _DEFAULT_JOURNAL_ENTRIES_PATH:
-        return Path(cfg.journal_entries_path)
-    return get_active_config_dir() / "journal.json"
+    return _resolve_managed_config_path("journal.json")
 
 
 def get_training_plan_path() -> Path:
     """Resolve active training_plan.json path, honoring explicit settings overrides."""
-    cfg = get_settings()
-    if Path(cfg.training_plan_path) != _DEFAULT_TRAINING_PLAN_PATH:
-        return Path(cfg.training_plan_path)
-    return get_active_config_dir() / "training_plan.json"
+    return _resolve_managed_config_path("training_plan.json")
 
 
 def get_display_config_path(filename: Optional[str] = None) -> str:
