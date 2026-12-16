@@ -41,13 +41,13 @@ def test_cors_blocks_arbitrary_origin_and_allows_localhost():
                 headers={
                     "Origin": allowed_origin,
                     "Access-Control-Request-Method": "POST",
-                    "Access-Control-Request-Headers": "Content-Type, X-HM-Token",
+                    "Access-Control-Request-Headers": "Content-Type, X-Corbase-Token",
                 },
             )
             assert r_opt.status_code == 200
             opt_headers = {k.lower(): v for k, v in r_opt.headers.items()}
             assert opt_headers.get("access-control-allow-origin") == allowed_origin
-            assert "x-hm-token" in opt_headers.get("access-control-allow-headers", "").lower()
+            assert "x-corbase-token" in opt_headers.get("access-control-allow-headers", "").lower()
 
 
 def test_run_readonly_sql_blocks_dangerous_patterns():
@@ -62,6 +62,10 @@ def test_run_readonly_sql_blocks_dangerous_patterns():
         "ATTACH '/tmp/x.duckdb' AS x",
         "PRAGMA show_tables",
         "SELECT * FROM read_csv('/etc/passwd')",
+        "SELECT * FROM read_ndjson('/etc/passwd')",
+        "SELECT * FROM sniff_csv('/etc/passwd')",
+        "SELECT * FROM pragma_database_list()",
+        "SELECT current_setting('access_mode')",
         "COPY workouts TO '/tmp/x.csv'",
     ):
         res = run_readonly_sql(bad_sql)

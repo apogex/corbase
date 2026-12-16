@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller --onedir specification for the Health Monitor FastAPI/DuckDB sidecar."""
+"""PyInstaller --onedir specification for the Corbase FastAPI/DuckDB sidecar."""
 
 from __future__ import annotations
 
@@ -81,7 +81,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="health-monitor-backend",
+    name="corbase-backend",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -101,5 +101,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="health-monitor-backend",
+    name="corbase-backend",
 )

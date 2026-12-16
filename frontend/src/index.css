@@ -92,3 +92,36 @@
   overflow-x: auto;
   margin: 0.5rem 0;
 }
+
+@keyframes hm-heartbeat {
+  0%, 100% {
+    transform: scale(1.06);
+  }
+  14% {
+    transform: scale(1.16);
+  }
+  26% {
+    transform: scale(1.04);
+  }
+  38% {
+    transform: scale(1.12);
+  }
+  54% {
+    transform: scale(1.06);
+  }
+}
+
+.hm-brand-heartbeat {
+  transition: transform 150ms ease;
+}
+
+.hm-brand-heartbeat:hover {
+  animation: hm-heartbeat 1.05s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hm-brand-heartbeat:hover {
+    animation: none;
+    transform: scale(1.05);
+  }
+}

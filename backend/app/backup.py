@@ -160,7 +160,7 @@ def create_backup(
 
 
 def validate_duckdb_backup(source_path: Path) -> dict[str, int]:
-    """Verify that source_path is a readable DuckDB database containing Health Monitor tables."""
+    """Verify that source_path is a readable DuckDB database containing Corbase tables."""
     if not source_path.is_file():
         raise FileNotFoundError(f"Backup file not found: {source_path}")
     if source_path.stat().st_size == 0:

@@ -1,4 +1,4 @@
--- Consolidated DuckDB schema for Health Monitor
+-- Consolidated DuckDB schema for Corbase
 
 CREATE SEQUENCE IF NOT EXISTS seq_workouts_id START 1;
 CREATE SEQUENCE IF NOT EXISTS seq_ingest_log_id START 1;

@@ -177,7 +177,7 @@ def test_icloud_folder_settings_api_and_sanitization(tmp_path):
     sync_file = tmp_path / "sync.json"
     icloud_root = tmp_path / "icloud"
     icloud_root.mkdir()
-    (icloud_root / "Health Monitor" / "Sync Data").mkdir(parents=True)
+    (icloud_root / "Corbase" / "Sync Data").mkdir(parents=True)
 
     with TestClient(app) as client:
         with (
@@ -260,8 +260,8 @@ def test_active_inbox_fallback_and_samefile_dedup(tmp_path):
         patch.object(cfg, "sync_config_path", sync_file),
     ):
         assert sync_cfg_mod.get_active_inbox_dir() == shared_inbox
-        (shared_inbox / "Health Monitor" / "Sync Data").mkdir(parents=True)
-        assert sync_cfg_mod.get_active_inbox_dir() == shared_inbox / "Health Monitor" / "Sync Data"
+        (shared_inbox / "Corbase" / "Sync Data").mkdir(parents=True)
+        assert sync_cfg_mod.get_active_inbox_dir() == shared_inbox / "Corbase" / "Sync Data"
 
     with (
         patch.object(sync_cfg_mod, "_DEFAULT_INBOX_DIR", shared_inbox),
@@ -269,7 +269,7 @@ def test_active_inbox_fallback_and_samefile_dedup(tmp_path):
         patch.object(cfg, "icloud_root_dir", other_root),
         patch.object(cfg, "sync_config_path", sync_file),
     ):
-        assert sync_cfg_mod.get_active_inbox_dir() == other_root / "Health Monitor" / "Sync Data"
+        assert sync_cfg_mod.get_active_inbox_dir() == other_root / "Corbase" / "Sync Data"
 
     dl_alias = tmp_path / "dl_alias"
     dl_alias.mkdir()

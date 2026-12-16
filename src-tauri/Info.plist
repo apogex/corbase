@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.healthcare-fitness</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>Corbase watches your Downloads folder to automatically import exported HealthSave files.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>Corbase accesses synced Corbase configuration and export folders you select.</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>Corbase can access configuration folders you select on your Desktop.</string>
+</dict>
+</plist>

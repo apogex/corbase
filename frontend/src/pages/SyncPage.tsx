@@ -39,7 +39,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [liveStatus, setLiveStatus] = useState<IngestStatusResponse | null>(ingestStatus)
 
-  const [folderInput, setFolderInput] = useState(ingestStatus?.icloud_subfolder || 'Health Monitor/Sync Data')
+  const [folderInput, setFolderInput] = useState(ingestStatus?.icloud_subfolder || 'Corbase/Sync Data')
   const [folderDirty, setFolderDirty] = useState(false)
   const [savingFolder, setSavingFolder] = useState(false)
   const [folderMsg, setFolderMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
@@ -315,8 +315,8 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
     }
   }
 
-  const defaultConfigsSubfolder = storageStatus?.default_configs_subfolder || 'Health Monitor/Configs'
-  const defaultSyncDataSubfolder = storageStatus?.default_sync_data_subfolder || 'Health Monitor/Sync Data'
+  const defaultConfigsSubfolder = storageStatus?.default_configs_subfolder || 'Corbase/Configs'
+  const defaultSyncDataSubfolder = storageStatus?.default_sync_data_subfolder || 'Corbase/Sync Data'
 
   const inTauri = isTauri()
   const downloadsActive = (status?.downloads_mounted ?? true) && dlEnabled
@@ -688,7 +688,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
             <p className="text-xs text-zinc-400">
               {t('icloudHint')}{' '}
               <code className="rounded bg-zinc-800 px-1.5 py-0.5 text-sky-300">
-                {status?.inbox_display_path || `${syncRootLabel}/Health Monitor/Sync Data`}
+                {status?.inbox_display_path || `${syncRootLabel}/Corbase/Sync Data`}
               </code>
             </p>
             <form onSubmit={(e) => void handleSaveFolder(e)} className="mt-3 flex flex-wrap items-center gap-2">
@@ -705,7 +705,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
                     setFolderInput(e.target.value)
                     setFolderDirty(true)
                   }}
-                  placeholder="Health Monitor/Sync Data"
+                  placeholder="Corbase/Sync Data"
                   className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-xs text-zinc-200 focus:outline-none"
                 />
                 <datalist id="icloud-folders-list">
@@ -914,11 +914,6 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
             </div>
             <p className="mt-1 text-xs text-zinc-400">{t('storageSectionDesc')}</p>
           </div>
-
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/80 px-2.5 py-1 text-[10.5px] text-zinc-400">
-            <Lock className="h-3 w-3 text-emerald-400" />
-            <span>{t('storageLocalOnlyBadge')}</span>
-          </span>
         </div>
 
         {/* Synced managed files strip */}
@@ -953,7 +948,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
               setStorageConflict(null)
               setStorageMsg(null)
             }}
-            className={`flex flex-col justify-between rounded-xl border p-3.5 text-left transition ${
+            className={`flex flex-col rounded-xl border p-3.5 text-left transition ${
               storageChoice === 'local'
                 ? 'border-violet-500/70 bg-violet-500/10'
                 : 'border-zinc-800 bg-zinc-950/50 hover:border-zinc-700'
@@ -974,10 +969,9 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
                 {t('storageOptLocalDesc')}
               </p>
             </div>
-            <div className="mt-3 font-mono text-[10.5px] text-zinc-500">config/</div>
           </button>
 
-          {/* Option 2: Sync Root / Health Monitor preset */}
+          {/* Option 2: Sync Root / Corbase preset */}
           <div
             role="button"
             tabIndex={syncRootMounted ? 0 : -1}
@@ -1037,26 +1031,31 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
                 </div>
               </div>
             </div>
-            <label
-              onClick={(e) => e.stopPropagation()}
-              className="mt-2.5 flex cursor-pointer items-center gap-1.5 text-[11px] text-zinc-300"
-            >
-              <input
-                type="checkbox"
-                disabled={!syncRootMounted || savingStorage}
-                checked={alsoSetSyncData}
-                onChange={(e) => {
-                  setAlsoSetSyncData(e.target.checked)
-                  if (storageChoice !== 'preset') {
-                    setStorageChoice('preset')
-                  }
-                  setStorageDirty(true)
-                  setStorageConflict(null)
-                }}
-                className="accent-sky-500"
-              />
-              <span>{t('storageAlsoSetSyncData')}</span>
-            </label>
+            <div className="mt-2.5 space-y-2">
+              <label
+                onClick={(e) => e.stopPropagation()}
+                className="flex cursor-pointer items-center gap-1.5 text-[11px] text-zinc-300"
+              >
+                <input
+                  type="checkbox"
+                  disabled={!syncRootMounted || savingStorage}
+                  checked={alsoSetSyncData}
+                  onChange={(e) => {
+                    setAlsoSetSyncData(e.target.checked)
+                    if (storageChoice !== 'preset') {
+                      setStorageChoice('preset')
+                    }
+                    setStorageDirty(true)
+                    setStorageConflict(null)
+                  }}
+                  className="accent-sky-500"
+                />
+                <span>{t('storageAlsoSetSyncData')}</span>
+              </label>
+              <div className="rounded-lg border border-sky-500/20 bg-sky-500/5 px-2.5 py-1.5 text-[10.5px] leading-snug text-sky-200/80">
+                {t('storageIcloudTip')}
+              </div>
+            </div>
           </div>
 
           {/* Option 3: Platform-agnostic custom folder picker */}
@@ -1246,9 +1245,9 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
 
         {/* Action bar + footnotes */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/80 pt-3">
-          <div className="space-y-0.5 text-[11px] text-zinc-500">
-            <div>{t('storageSecurityNote')}</div>
-            <div>{t('storageIcloudTip')}</div>
+          <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
+            <Lock className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+            <span>{t('storageSecurityNote')}</span>
           </div>
 
           <div className="flex items-center gap-2.5">

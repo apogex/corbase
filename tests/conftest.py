@@ -244,8 +244,8 @@ def _isolated_duckdb_test_session(tmp_path_factory: pytest.TempPathFactory):
         "custom_storage_dir": cfg.custom_storage_dir,
         "custom_storage_enabled": cfg.custom_storage_enabled,
         "export_xml_path": cfg.export_xml_path,
-        "health_monitor_static_dir": cfg.health_monitor_static_dir,
-        "health_monitor_token": cfg.health_monitor_token,
+        "corbase_static_dir": cfg.corbase_static_dir,
+        "corbase_token": cfg.corbase_token,
         "user_tz": cfg.user_tz,
     }
 
@@ -260,8 +260,8 @@ def _isolated_duckdb_test_session(tmp_path_factory: pytest.TempPathFactory):
     cfg.custom_storage_dir = custom_dir
     cfg.custom_storage_enabled = ""
     cfg.export_xml_path = tmp_root / "export.xml"
-    cfg.health_monitor_static_dir = None
-    cfg.health_monitor_token = ""
+    cfg.corbase_static_dir = None
+    cfg.corbase_token = ""
     cfg.user_tz = "UTC"
 
     close_pools()

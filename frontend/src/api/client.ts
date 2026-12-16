@@ -613,14 +613,14 @@ export function buildApiUrl(path: string): string {
 
 /**
  * Execute a `fetch` against the backend API, ensuring `initBackendClient()` has
- * resolved and attaching `apiBase` + `X-HM-Token` when configured.
+ * resolved and attaching `apiBase` + `X-Corbase-Token` when configured.
  */
 export async function backendFetch(url: string, init?: RequestInit): Promise<Response> {
   await initBackendClient()
   const targetUrl = buildApiUrl(url)
   const headers = new Headers(init?.headers)
-  if (backendConfig.token && !headers.has('X-HM-Token')) {
-    headers.set('X-HM-Token', backendConfig.token)
+  if (backendConfig.token && !headers.has('X-Corbase-Token')) {
+    headers.set('X-Corbase-Token', backendConfig.token)
   }
   return fetch(targetUrl, { ...init, headers })
 }
@@ -798,8 +798,8 @@ export const api = {
         mode: body.mode,
         configs_subfolder: payload.preview.configs_subfolder,
         custom_path: payload.preview.custom_path ?? body.custom_path ?? null,
-        default_configs_subfolder: 'Health Monitor/Configs',
-        default_sync_data_subfolder: 'Health Monitor/Sync Data',
+        default_configs_subfolder: 'Corbase/Configs',
+        default_sync_data_subfolder: 'Corbase/Sync Data',
         active_display_path: '',
         sync_root_label: '',
         sync_root_mounted: true,

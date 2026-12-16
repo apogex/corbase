@@ -122,8 +122,8 @@ def test_default_local_storage_status(tmp_path: Path):
             assert body["sync_root_label"] == "Test Cloud"
             assert body["sync_root_mounted"] is True
             assert body["custom_storage_mounted"] is False
-            assert body["default_configs_subfolder"] == "Health Monitor/Configs"
-            assert body["default_sync_data_subfolder"] == "Health Monitor/Sync Data"
+            assert body["default_configs_subfolder"] == "Corbase/Configs"
+            assert body["default_sync_data_subfolder"] == "Corbase/Sync Data"
             assert set(body["local_only_files"]) == {"ai.json", "sync.json", "storage.json"}
             managed = {item["name"]: item for item in body["managed_files"]}
             assert set(managed.keys()) == {"athlete.yaml", "training_plan.json", "journal.json", "journal_tags.json"}
@@ -136,7 +136,7 @@ def test_switch_to_sync_root_preset_moves_managed_and_keeps_secrets_local(tmp_pa
         with TestClient(app) as client:
             prev = client.post(
                 "/api/config/storage/preview",
-                json={"mode": "sync_root", "configs_subfolder": "Health Monitor/Configs"},
+                json={"mode": "sync_root", "configs_subfolder": "Corbase/Configs"},
             )
             assert prev.status_code == 200
             assert prev.json()["has_conflict"] is False
@@ -145,15 +145,15 @@ def test_switch_to_sync_root_preset_moves_managed_and_keeps_secrets_local(tmp_pa
                 "/api/config/storage",
                 json={
                     "mode": "sync_root",
-                    "configs_subfolder": "Health Monitor/Configs",
+                    "configs_subfolder": "Corbase/Configs",
                     "strategy": "copy_to_target",
-                    "set_sync_data_subfolder": "Health Monitor/Sync Data",
+                    "set_sync_data_subfolder": "Corbase/Sync Data",
                 },
             )
             assert upd.status_code == 200
             body = upd.json()
             assert body["mode"] == "sync_root"
-            assert body["active_display_path"] == "Test Cloud/Health Monitor/Configs"
+            assert body["active_display_path"] == "Test Cloud/Corbase/Configs"
             assert set(body["copied_files"]) == {
                 "athlete.yaml",
                 "training_plan.json",
@@ -162,8 +162,8 @@ def test_switch_to_sync_root_preset_moves_managed_and_keeps_secrets_local(tmp_pa
             }
             assert set(body["removed_source_files"]) == set(body["copied_files"])
 
-            configs_dir = sync_root / "Health Monitor" / "Configs"
-            data_dir = sync_root / "Health Monitor" / "Sync Data"
+            configs_dir = sync_root / "Corbase" / "Configs"
+            data_dir = sync_root / "Corbase" / "Sync Data"
             assert configs_dir.is_dir()
             assert data_dir.is_dir()
 
@@ -179,7 +179,7 @@ def test_switch_to_sync_root_preset_moves_managed_and_keeps_secrets_local(tmp_pa
             assert (local_dir / "ai.json").is_file()
             assert (local_dir / "sync.json").is_file()
             assert (local_dir / "storage.json").is_file()
-            assert json.loads((local_dir / "sync.json").read_text())["icloud_subfolder"] == "Health Monitor/Sync Data"
+            assert json.loads((local_dir / "sync.json").read_text())["icloud_subfolder"] == "Corbase/Sync Data"
 
             # Dynamic reads & writes across routers now target synced folder without restart
             j_save = client.put(
@@ -193,7 +193,7 @@ def test_switch_to_sync_root_preset_moves_managed_and_keeps_secrets_local(tmp_pa
 
             ath = client.get("/api/config/athlete")
             assert ath.status_code == 200
-            assert ath.json()["path"] == "Test Cloud/Health Monitor/Configs/athlete.yaml"
+            assert ath.json()["path"] == "Test Cloud/Corbase/Configs/athlete.yaml"
             assert ath.json()["config"]["personal"]["marathon_goal"] == "3:15:00"
 
             pl = client.post(
@@ -217,7 +217,7 @@ def test_switch_to_sync_root_preset_moves_managed_and_keeps_secrets_local(tmp_pa
 def test_storage_conflict_detection_restore_and_overwrite(tmp_path: Path):
     with _isolated_storage_env(tmp_path) as (local_dir, sync_root):
         _seed_local_files(local_dir)
-        remote_dir = sync_root / "Health Monitor" / "Configs"
+        remote_dir = sync_root / "Corbase" / "Configs"
         remote_dir.mkdir(parents=True, exist_ok=True)
         remote_athlete = yaml.safe_load((local_dir / "athlete.yaml").read_text())
         remote_athlete["personal"]["marathon_goal"] = "2:55:00"
@@ -230,7 +230,7 @@ def test_storage_conflict_detection_restore_and_overwrite(tmp_path: Path):
         with TestClient(app) as client:
             conflict = client.put(
                 "/api/config/storage",
-                json={"mode": "sync_root", "configs_subfolder": "Health Monitor/Configs", "strategy": "auto"},
+                json={"mode": "sync_root", "configs_subfolder": "Corbase/Configs", "strategy": "auto"},
             )
             assert conflict.status_code == 409
             c_body = conflict.json()
@@ -240,7 +240,7 @@ def test_storage_conflict_detection_restore_and_overwrite(tmp_path: Path):
             # Restore from cloud without overwriting cloud files and without deleting local files
             restore = client.put(
                 "/api/config/storage",
-                json={"mode": "sync_root", "configs_subfolder": "Health Monitor/Configs", "strategy": "use_existing"},
+                json={"mode": "sync_root", "configs_subfolder": "Corbase/Configs", "strategy": "use_existing"},
             )
             assert restore.status_code == 200
             assert restore.json()["strategy_applied"] == "use_existing"
@@ -296,22 +296,22 @@ def test_custom_root_storage_for_syncthing_alongside_sync_root(tmp_path: Path):
                 assert not (local_dir / name).exists()
             assert (local_dir / "ai.json").is_file()
 
-            # Move into a subfolder inside Syncthing ("HealthMonitor/Configs")
+            # Move into a subfolder inside Syncthing ("Corbase/Configs")
             move_sub = client.put(
                 "/api/config/storage",
-                json={"mode": "custom_root", "configs_subfolder": "HealthMonitor/Configs", "strategy": "copy_to_target"},
+                json={"mode": "custom_root", "configs_subfolder": "Corbase/Configs", "strategy": "copy_to_target"},
             )
             assert move_sub.status_code == 200
             sub_body = move_sub.json()
-            assert sub_body["active_display_path"] == "Syncthing/HealthMonitor/Configs"
-            assert (syncthing_dir / "HealthMonitor" / "Configs" / "athlete.yaml").is_file()
+            assert sub_body["active_display_path"] == "Syncthing/Corbase/Configs"
+            assert (syncthing_dir / "Corbase" / "Configs" / "athlete.yaml").is_file()
             assert not (syncthing_dir / "athlete.yaml").exists()
 
 
 def test_storage_validation_and_icloud_stub_detection(tmp_path: Path):
     with _isolated_storage_env(tmp_path) as (local_dir, sync_root):
         _seed_local_files(local_dir)
-        target_dir = sync_root / "Health Monitor" / "Configs"
+        target_dir = sync_root / "Corbase" / "Configs"
         target_dir.mkdir(parents=True, exist_ok=True)
         (target_dir / ".athlete.yaml.icloud").write_text("stub", encoding="utf-8")
 
@@ -330,7 +330,7 @@ def test_storage_validation_and_icloud_stub_detection(tmp_path: Path):
 
             stub_prev = client.post(
                 "/api/config/storage/preview",
-                json={"mode": "sync_root", "configs_subfolder": "Health Monitor/Configs"},
+                json={"mode": "sync_root", "configs_subfolder": "Corbase/Configs"},
             )
             assert stub_prev.status_code == 200
             assert stub_prev.json()["icloud_stubs"] == ["athlete.yaml"]
@@ -341,9 +341,9 @@ def test_storage_browse_and_mkdir(tmp_path: Path):
     syncthing_dir = tmp_path / "syncthing"
     syncthing_dir.mkdir(parents=True, exist_ok=True)
     with _isolated_storage_env(tmp_path, custom_dir=syncthing_dir, custom_label="Syncthing") as (_local_dir, sync_root):
-        cfg_dir = sync_root / "Health Monitor" / "Configs"
+        cfg_dir = sync_root / "Corbase" / "Configs"
         cfg_dir.mkdir(parents=True, exist_ok=True)
-        (sync_root / "Health Monitor" / "Sync Data").mkdir(parents=True, exist_ok=True)
+        (sync_root / "Corbase" / "Sync Data").mkdir(parents=True, exist_ok=True)
         (cfg_dir / "athlete.yaml").write_text("personal: {}\n", encoding="utf-8")
 
         with TestClient(app) as client:
@@ -353,31 +353,31 @@ def test_storage_browse_and_mkdir(tmp_path: Path):
             assert b_root["display_path"] == "Test Cloud"
             assert b_root["can_go_up"] is False
             assert b_root["can_select_current"] is False
-            assert [f["name"] for f in b_root["folders"]] == ["Health Monitor"]
+            assert [f["name"] for f in b_root["folders"]] == ["Corbase"]
 
-            r_hm = client.get("/api/config/storage/browse", params={"root": "sync_root", "path": "Health Monitor"})
-            assert r_hm.status_code == 200
-            b_hm = r_hm.json()
-            assert b_hm["display_path"] == "Test Cloud/Health Monitor"
-            assert b_hm["can_go_up"] is True
-            assert b_hm["can_select_current"] is True
-            folders_by_name = {f["name"]: f for f in b_hm["folders"]}
+            r_cb = client.get("/api/config/storage/browse", params={"root": "sync_root", "path": "Corbase"})
+            assert r_cb.status_code == 200
+            b_cb = r_cb.json()
+            assert b_cb["display_path"] == "Test Cloud/Corbase"
+            assert b_cb["can_go_up"] is True
+            assert b_cb["can_select_current"] is True
+            folders_by_name = {f["name"]: f for f in b_cb["folders"]}
             assert set(folders_by_name.keys()) == {"Configs", "Sync Data"}
             assert folders_by_name["Configs"]["has_configs"] is True
             assert folders_by_name["Sync Data"]["has_configs"] is False
 
-            r_cfg = client.get("/api/config/storage/browse", params={"root": "sync_root", "path": "Health Monitor/Configs"})
+            r_cfg = client.get("/api/config/storage/browse", params={"root": "sync_root", "path": "Corbase/Configs"})
             assert r_cfg.status_code == 200
             assert r_cfg.json()["current_config_files"] == ["athlete.yaml"]
 
             # Create new directory via mkdir and reject invalid names
             mk = client.post(
                 "/api/config/storage/mkdir",
-                json={"root": "sync_root", "parent_path": "Health Monitor", "name": "Backups"},
+                json={"root": "sync_root", "parent_path": "Corbase", "name": "Backups"},
             )
             assert mk.status_code == 200
-            assert mk.json()["display_path"] == "Test Cloud/Health Monitor/Backups"
-            assert (sync_root / "Health Monitor" / "Backups").is_dir()
+            assert mk.json()["display_path"] == "Test Cloud/Corbase/Backups"
+            assert (sync_root / "Corbase" / "Backups").is_dir()
 
             for bad_name in ("../bad", ".hidden", "nested/dir", ""):
                 bad_mk = client.post(

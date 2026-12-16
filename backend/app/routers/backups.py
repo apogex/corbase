@@ -27,6 +27,7 @@ from app.config import get_settings
 router = APIRouter(prefix="/api/backups", tags=["backups"])
 
 _CHUNK_BYTES = 1024 * 1024
+_MAX_BACKUP_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB
 
 
 class CreateBackupRequest(BaseModel):
@@ -94,7 +95,7 @@ async def upload_and_restore_db_backup(
         await file.close()
         raise HTTPException(status_code=400, detail="Please upload a valid .duckdb backup file.")
 
-    tmp_dir = Path(tempfile.mkdtemp(prefix="hm_restore_"))
+    tmp_dir = Path(tempfile.mkdtemp(prefix="corbase_restore_"))
     tmp_path = tmp_dir / "candidate.duckdb"
     try:
         total_bytes = 0
@@ -103,8 +104,13 @@ async def upload_and_restore_db_backup(
                 chunk = await file.read(_CHUNK_BYTES)
                 if not chunk:
                     break
-                dst.write(chunk)
                 total_bytes += len(chunk)
+                if total_bytes > _MAX_BACKUP_UPLOAD_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="Uploaded backup file exceeds 2 GiB limit.",
+                    )
+                dst.write(chunk)
         await file.close()
 
         if total_bytes == 0:

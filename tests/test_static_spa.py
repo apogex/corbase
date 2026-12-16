@@ -18,11 +18,11 @@ def _create_fake_dist(root: Path) -> Path:
     assets = dist / "assets"
     assets.mkdir(parents=True, exist_ok=True)
     (dist / "index.html").write_text(
-        "<!doctype html><html><body><div id='root'>Health Monitor SPA</div></body></html>",
+        "<!doctype html><html><body><div id='root'>Corbase SPA</div></body></html>",
         encoding="utf-8",
     )
     (dist / "icon.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'></svg>", encoding="utf-8")
-    (dist / "manifest.json").write_text('{"name":"Health Monitor"}', encoding="utf-8")
+    (dist / "manifest.json").write_text('{"name":"Corbase"}', encoding="utf-8")
     (assets / "main-abc123.js").write_text("console.log('hm');", encoding="utf-8")
     (assets / "main-abc123.css").write_text("body { color: #fff; }", encoding="utf-8")
     return dist
@@ -33,13 +33,13 @@ def test_static_dist_assets_spa_fallback_and_traversal_protection(tmp_path: Path
     cfg = get_settings()
 
     with (
-        patch.object(cfg, "health_monitor_static_dir", dist),
+        patch.object(cfg, "corbase_static_dir", dist),
         TestClient(app) as client,
     ):
         # Root & index.html served with no-cache
         r_root = client.get("/")
         assert r_root.status_code == 200
-        assert "Health Monitor SPA" in r_root.text
+        assert "Corbase SPA" in r_root.text
         assert "no-cache" in r_root.headers.get("cache-control", "")
 
         r_head = client.head("/")
@@ -73,7 +73,7 @@ def test_static_dist_assets_spa_fallback_and_traversal_protection(tmp_path: Path
         for spa_route in ("/sync", "/journal", "/plan", "/settings", "/metric/hrv"):
             r_spa = client.get(spa_route)
             assert r_spa.status_code == 200
-            assert "Health Monitor SPA" in r_spa.text
+            assert "Corbase SPA" in r_spa.text
             assert "no-cache" in r_spa.headers.get("cache-control", "")
 
         # Missing /api/* routes MUST return 404 JSON (never index.html)
@@ -97,8 +97,8 @@ def test_security_headers_and_tauri_x_frame_compatibility(tmp_path: Path):
     cfg = get_settings()
 
     with (
-        patch.object(cfg, "health_monitor_static_dir", dist),
-        patch.object(cfg, "health_monitor_token", ""),
+        patch.object(cfg, "corbase_static_dir", dist),
+        patch.object(cfg, "corbase_token", ""),
         TestClient(app) as client,
     ):
         for path in ("/", "/assets/main-abc123.js", "/api/health"):
@@ -111,11 +111,11 @@ def test_security_headers_and_tauri_x_frame_compatibility(tmp_path: Path):
             # Never DENY; SAMEORIGIN in standalone browser mode
             assert hdrs.get("x-frame-options") == "SAMEORIGIN"
 
-    # When HEALTH_MONITOR_TOKEN is set (Tauri sidecar mode), X-Frame-Options is omitted
-    # and static assets stay reachable without requiring X-HM-Token.
+    # When CORBASE_TOKEN is set (Tauri sidecar mode), X-Frame-Options is omitted
+    # and static assets stay reachable without requiring X-Corbase-Token.
     with (
-        patch.object(cfg, "health_monitor_static_dir", dist),
-        patch.object(cfg, "health_monitor_token", "super-secret-launch-token"),
+        patch.object(cfg, "corbase_static_dir", dist),
+        patch.object(cfg, "corbase_token", "super-secret-launch-token"),
         TestClient(app) as client,
     ):
         r_spa = client.get("/")
@@ -125,9 +125,12 @@ def test_security_headers_and_tauri_x_frame_compatibility(tmp_path: Path):
         assert "x-frame-options" not in hdrs
 
         assert client.get("/api/health").status_code == 401
-        assert client.get("/api/health", headers={"X-HM-Token": "wrong"}).status_code == 401
-        r_ok = client.get("/api/health", headers={"X-HM-Token": "super-secret-launch-token"})
+        assert client.get("/api/health", headers={"X-Corbase-Token": "wrong"}).status_code == 401
+        r_ok = client.get("/api/health", headers={"X-Corbase-Token": "super-secret-launch-token"})
         assert r_ok.status_code == 200
+        # Legacy X-HM-Token fallback header continues to work
+        r_legacy = client.get("/api/health", headers={"X-HM-Token": "super-secret-launch-token"})
+        assert r_legacy.status_code == 200
         assert "x-frame-options" not in {k.lower(): v for k, v in r_ok.headers.items()}
 
 
@@ -141,7 +144,7 @@ def test_meipass_resolution_for_static_and_migrations(tmp_path: Path, monkeypatc
     cfg = get_settings()
     monkeypatch.setattr(sys, "_MEIPASS", str(bundle_root), raising=False)
     with (
-        patch.object(cfg, "health_monitor_static_dir", None),
+        patch.object(cfg, "corbase_static_dir", None),
         patch.object(cfg, "migrations_dir", tmp_path / "nonexistent_migrations"),
     ):
         assert resolve_static_dir() == dist

@@ -8,7 +8,18 @@ import {
   initBackendClient,
   resetBackendClient,
 } from '../src/api/client'
-import { isTauri, pickNativeDirectory, selectDirectory } from '../src/utils/platform'
+import {
+  DEFAULT_GITHUB_URL,
+  getDesktopAppInfo,
+  isTauri,
+  openDataFolder,
+  openExternalUrl,
+  pickNativeDirectory,
+  selectDirectory,
+  zoomIn,
+  zoomOut,
+  zoomReset,
+} from '../src/utils/platform'
 
 interface RecordedFetch {
   url: string
@@ -98,11 +109,11 @@ test('browser mode uses relative apiBase, empty token, and web fallback folder p
 
     assert.equal(env.fetchCalls.length, 3)
     assert.equal(env.fetchCalls[0].url, '/api/summary?lang=en')
-    assert.equal(env.fetchCalls[0].headers.get('X-HM-Token'), null)
+    assert.equal(env.fetchCalls[0].headers.get('X-Corbase-Token'), null)
     assert.equal(env.fetchCalls[1].url, '/api/config/storage')
-    assert.equal(env.fetchCalls[1].headers.get('X-HM-Token'), null)
+    assert.equal(env.fetchCalls[1].headers.get('X-Corbase-Token'), null)
     assert.equal(env.fetchCalls[2].url, '/api/ai/chat')
-    assert.equal(env.fetchCalls[2].headers.get('X-HM-Token'), null)
+    assert.equal(env.fetchCalls[2].headers.get('X-Corbase-Token'), null)
 
     let fallbackTriggered = false
     const selected = await selectDirectory({
@@ -114,22 +125,54 @@ test('browser mode uses relative apiBase, empty token, and web fallback folder p
     assert.equal(selected, null)
     assert.equal(fallbackTriggered, true)
     assert.equal(await pickNativeDirectory({ title: 'Ignored' }), null)
+    assert.equal(await openDataFolder('backups'), null)
+    assert.equal(await zoomIn(), null)
+    assert.equal(await zoomOut(), null)
+    assert.equal(await zoomReset(), null)
+    const appInfo = await getDesktopAppInfo()
+    assert.equal(appInfo.platform, 'web')
+    assert.equal(appInfo.githubUrl, DEFAULT_GITHUB_URL)
     assert.equal(env.ipcCalls.length, 0)
   } finally {
     env.restore()
   }
 })
 
-test('tauri mode invokes get_backend_config, injects apiBase and X-HM-Token on all requests, and uses native folder dialog', async () => {
+test('tauri mode invokes get_backend_config, injects apiBase and X-Corbase-Token on all requests, and uses native folder dialog', async () => {
   const env = setupMockEnv()
   try {
-    let dialogResult: string | null = '/Users/dima/Sync/HealthConfigs'
+    let dialogResult: string | null = '/Users/alex/Sync/HealthConfigs'
     env.enableTauriMode((cmd) => {
       if (cmd === 'get_backend_config') {
         return { apiBase: 'http://127.0.0.1:54321/', token: 'tok-secret-123' }
       }
       if (cmd === 'plugin:dialog|open') {
         return dialogResult
+      }
+      if (cmd === 'get_app_info') {
+        return {
+          version: '1.0.0',
+          platform: 'macos',
+          dataDir: '/Users/alex/Library/Application Support/Corbase',
+          configDir: '/Users/alex/Library/Application Support/Corbase/config',
+          backupsDir: '/Users/alex/Library/Application Support/Corbase/backups',
+          githubUrl: DEFAULT_GITHUB_URL,
+        }
+      }
+      if (cmd === 'open_data_folder') {
+        return '/Users/alex/Library/Application Support/Corbase/backups'
+      }
+      if (cmd === 'plugin:opener|open_url') {
+        return null
+      }
+      if (cmd === 'zoom_in') {
+        return 1.1
+      }
+      if (cmd === 'zoom_out') {
+        return 0.9
+      }
+      if (cmd === 'zoom_reset') {
+        return 1.0
       }
       throw new Error(`Unexpected command: ${cmd}`)
     })
@@ -140,7 +183,7 @@ test('tauri mode invokes get_backend_config, injects apiBase and X-HM-Token on a
     await api.getCategories('ru')
     await api.updateStorageConfig({
       mode: 'custom_root',
-      custom_path: '/Users/dima/Sync/HealthConfigs',
+      custom_path: '/Users/alex/Sync/HealthConfigs',
     })
     await api.streamAiChat({
       session_id: 's1',
@@ -161,31 +204,31 @@ test('tauri mode invokes get_backend_config, injects apiBase and X-HM-Token on a
     assert.equal(env.fetchCalls.length, 4)
 
     assert.equal(env.fetchCalls[0].url, 'http://127.0.0.1:54321/api/categories?lang=ru')
-    assert.equal(env.fetchCalls[0].headers.get('X-HM-Token'), 'tok-secret-123')
+    assert.equal(env.fetchCalls[0].headers.get('X-Corbase-Token'), 'tok-secret-123')
 
     assert.equal(env.fetchCalls[1].url, 'http://127.0.0.1:54321/api/config/storage')
     assert.equal(env.fetchCalls[1].method, 'PUT')
-    assert.equal(env.fetchCalls[1].headers.get('X-HM-Token'), 'tok-secret-123')
+    assert.equal(env.fetchCalls[1].headers.get('X-Corbase-Token'), 'tok-secret-123')
     assert.equal(env.fetchCalls[1].headers.get('Content-Type'), 'application/json')
 
     assert.equal(env.fetchCalls[2].url, 'http://127.0.0.1:54321/api/ai/chat')
     assert.equal(env.fetchCalls[2].method, 'POST')
-    assert.equal(env.fetchCalls[2].headers.get('X-HM-Token'), 'tok-secret-123')
+    assert.equal(env.fetchCalls[2].headers.get('X-Corbase-Token'), 'tok-secret-123')
 
     assert.equal(env.fetchCalls[3].url, 'http://127.0.0.1:54321/api/ingest/upload')
-    assert.equal(env.fetchCalls[3].headers.get('X-HM-Token'), 'tok-secret-123')
+    assert.equal(env.fetchCalls[3].headers.get('X-Corbase-Token'), 'tok-secret-123')
     assert.equal(env.fetchCalls[3].headers.get('Content-Type'), null)
 
     // Native directory selection
     let fallbackTriggered = false
     const picked = await selectDirectory({
       title: 'Choose Config Folder',
-      defaultPath: '/Users/dima',
+      defaultPath: '/Users/alex',
       fallbackPicker: () => {
         fallbackTriggered = true
       },
     })
-    assert.equal(picked, '/Users/dima/Sync/HealthConfigs')
+    assert.equal(picked, '/Users/alex/Sync/HealthConfigs')
     assert.equal(fallbackTriggered, false)
 
     const dialogCall = env.ipcCalls.find((c) => c.cmd === 'plugin:dialog|open')
@@ -194,7 +237,7 @@ test('tauri mode invokes get_backend_config, injects apiBase and X-HM-Token on a
       directory: true,
       multiple: false,
       title: 'Choose Config Folder',
-      defaultPath: '/Users/dima',
+      defaultPath: '/Users/alex',
     })
 
     // Cancellation returns null cleanly
@@ -207,6 +250,32 @@ test('tauri mode invokes get_backend_config, injects apiBase and X-HM-Token on a
     })
     assert.equal(cancelled, null)
     assert.equal(fallbackTriggered, false)
+
+    // Desktop app info, data folder opener, and external URL opener
+    const desktopInfo = await getDesktopAppInfo()
+    assert.equal(desktopInfo.platform, 'macos')
+    assert.equal(desktopInfo.version, '1.0.0')
+
+    const openedBackups = await openDataFolder('backups')
+    assert.equal(openedBackups, '/Users/alex/Library/Application Support/Corbase/backups')
+    const openFolderCall = env.ipcCalls.find((c) => c.cmd === 'open_data_folder')
+    assert.deepEqual(openFolderCall?.args, { subfolder: 'backups' })
+
+    await openExternalUrl(DEFAULT_GITHUB_URL)
+    const openerCall = env.ipcCalls.find((c) => c.cmd === 'plugin:opener|open_url')
+    assert.equal(openerCall?.args.url, DEFAULT_GITHUB_URL)
+
+    const openerCountBefore = env.ipcCalls.filter((c) => c.cmd === 'plugin:opener|open_url').length
+    await assert.rejects(() => openExternalUrl('file:///etc/passwd'), /unsupported/i)
+    await assert.rejects(() => openExternalUrl('javascript:alert(1)'), /unsupported/i)
+    assert.equal(
+      env.ipcCalls.filter((c) => c.cmd === 'plugin:opener|open_url').length,
+      openerCountBefore,
+    )
+
+    assert.equal(await zoomIn(), 1.1)
+    assert.equal(await zoomOut(), 0.9)
+    assert.equal(await zoomReset(), 1.0)
   } finally {
     env.restore()
   }
@@ -227,7 +296,7 @@ test('updateStorageConfig preserves 409 conflict preview using backendFetch', as
     globalObj.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       seen.push({
         url: typeof input === 'string' ? input : input.toString(),
-        token: new Headers(init?.headers).get('X-HM-Token'),
+        token: new Headers(init?.headers).get('X-Corbase-Token'),
       })
       return new Response(
         JSON.stringify({
@@ -235,8 +304,8 @@ test('updateStorageConfig preserves 409 conflict preview using backendFetch', as
           preview: {
             mode: 'custom_root',
             configs_subfolder: '',
-            custom_path: '/Users/dima/Sync/Existing',
-            target_display_path: '/Users/dima/Sync/Existing',
+            custom_path: '/Users/alex/Sync/Existing',
+            target_display_path: '/Users/alex/Sync/Existing',
             target_exists: true,
             same_as_current: false,
             target_files: [{ name: 'athlete.yaml', exists: true, size_bytes: 120, modified_at: null }],
@@ -251,14 +320,14 @@ test('updateStorageConfig preserves 409 conflict preview using backendFetch', as
 
     const res = await api.updateStorageConfig({
       mode: 'custom_root',
-      custom_path: '/Users/dima/Sync/Existing',
+      custom_path: '/Users/alex/Sync/Existing',
       strategy: 'auto',
     })
     assert.equal(seen.length, 1)
     assert.equal(seen[0].url, 'http://127.0.0.1:55555/api/config/storage')
     assert.equal(seen[0].token, 'conflict-tok')
     assert.equal(res.conflict, true)
-    assert.equal(res.custom_path, '/Users/dima/Sync/Existing')
+    assert.equal(res.custom_path, '/Users/alex/Sync/Existing')
   } finally {
     env.restore()
   }

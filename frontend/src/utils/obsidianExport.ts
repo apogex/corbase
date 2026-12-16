@@ -76,7 +76,7 @@ function inferNoteKind(promptText: string, mode: 'message' | 'chat'): NoteKindIn
   return {
     slug: mode === 'chat' ? 'health-ai-chat' : 'health-ai-note',
     extraTag: null,
-    titleEn: mode === 'chat' ? 'Health Monitor AI Chat' : 'Health Monitor AI Note',
+    titleEn: mode === 'chat' ? 'Corbase AI Chat' : 'Corbase AI Note',
     titleRu: mode === 'chat' ? 'Чат с ИИ-аналитиком' : 'Заметка ИИ-аналитика',
   }
 }
@@ -185,7 +185,7 @@ export function buildObsidianNote({
   }
   if (model) fmLines.push(`ai_model: ${model}`)
 
-  const tags = ['health-monitor', 'ai-review']
+  const tags = ['corbase', 'ai-review']
   if (kind.extraTag) tags.push(kind.extraTag)
   fmLines.push('tags:')
   for (const tag of tags) {

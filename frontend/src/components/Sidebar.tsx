@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
-  Activity,
   AlertCircle,
   Brain,
   CalendarDays,
@@ -30,8 +29,18 @@ import {
   X,
 } from 'lucide-react'
 import type { CategoryGroup, IngestStatusResponse } from '../api/client'
+import brandIcon from '../assets/brand-icon.png'
 import { useI18n } from '../i18n/context'
 import { formatDate } from '../utils/format'
+import {
+  buildMetricsTree,
+  categoryNodeId,
+  metricNodeId,
+  resolveFallbackNodeId,
+  stepMetricsTreeNav,
+  type MetricsTreeKey,
+} from '../utils/metricsTreeNav'
+import { MOD_KEY } from '../utils/platform'
 
 export const RAIL_WIDTH = 58
 
@@ -55,6 +64,7 @@ interface SidebarProps {
   width: number
   collapsed: boolean
   onToggleCollapse: () => void
+  keyboardNavDisabled?: boolean
   resizing: boolean
   onResizeStart: (e: MouseEvent<HTMLDivElement>) => void
   onResizeReset: () => void
@@ -113,6 +123,7 @@ export function Sidebar({
   width,
   collapsed,
   onToggleCollapse,
+  keyboardNavDisabled = false,
   resizing,
   onResizeStart,
   onResizeReset,
@@ -120,8 +131,11 @@ export function Sidebar({
   const { lang, t } = useI18n()
   const [query, setQuery] = useState('')
   const searchInputRef = useRef<HTMLInputElement | null>(null)
+  const treeNavRef = useRef<HTMLElement | null>(null)
+  const nodeRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
   const [showEmpty, setShowEmpty] = useState(false)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  const [keyboardFocusId, setKeyboardFocusId] = useState<string | null>(null)
 
   const activeMetricShortKey = activeView.type === 'metric' ? activeView.shortKey : null
 
@@ -136,23 +150,14 @@ export function Sidebar({
     }
   }, [activeMetricShortKey, categories])
 
-  const q = query.trim().toLowerCase()
-
   const toggleCat = (catKey: string) => {
     setExpanded((prev) => ({ ...prev, [catKey]: !prev[catKey] }))
   }
 
-  const visibleCategories = categories.filter((c) => {
-    const catKey = c.key ?? c.name
-    if (q) {
-      return (
-        c.name.toLowerCase().includes(q) ||
-        catKey.toLowerCase().includes(q) ||
-        c.metrics.some((m) => m.display_name.toLowerCase().includes(q))
-      )
-    }
-    return showEmpty || c.has_data
-  })
+  const { groups: treeGroups, nodes: treeNodes } = useMemo(
+    () => buildMetricsTree(categories, { query, showEmpty, expanded }),
+    [categories, query, showEmpty, expanded],
+  )
 
   const totalAvailable = categories.reduce((sum, cat) => sum + (cat.available_count || 0), 0)
 
@@ -173,6 +178,98 @@ export function Sidebar({
         : `${t('importSync')} · ${t('noData')}`
 
   const showMetricsDrawer = activeView.type === 'metric' && !collapsed
+
+  const setTreeNodeRef = useCallback((id: string) => {
+    return (el: HTMLButtonElement | null) => {
+      if (el) nodeRefs.current.set(id, el)
+      else nodeRefs.current.delete(id)
+    }
+  }, [])
+
+  const focusTreeNode = useCallback((id: string, viaKeyboard = true) => {
+    const el = nodeRefs.current.get(id)
+    if (el) {
+      el.focus({ preventScroll: true })
+      el.scrollIntoView({ block: 'nearest' })
+    }
+    setKeyboardFocusId(viaKeyboard ? id : null)
+  }, [])
+
+  useEffect(() => {
+    if (!showMetricsDrawer) {
+      setKeyboardFocusId(null)
+    }
+  }, [showMetricsDrawer])
+
+  useEffect(() => {
+    if (!showMetricsDrawer || keyboardNavDisabled) return
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+      if (
+        e.key !== 'ArrowDown' &&
+        e.key !== 'ArrowUp' &&
+        e.key !== 'ArrowLeft' &&
+        e.key !== 'ArrowRight' &&
+        e.key !== 'Enter'
+      ) {
+        return
+      }
+
+      const target = e.target
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable ||
+          Boolean(target.closest('[role="dialog"]')))
+      ) {
+        return
+      }
+
+      const activeEl = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      const focusedTreeId =
+        activeEl && treeNavRef.current?.contains(activeEl)
+          ? (activeEl.dataset.treeId ?? null)
+          : null
+
+      const key = e.key as MetricsTreeKey
+      if (key === 'Enter' && focusedTreeId === null) {
+        return
+      }
+
+      const currentId =
+        focusedTreeId ?? resolveFallbackNodeId(treeNodes, categories, activeMetricShortKey)
+      if (!currentId) return
+
+      e.preventDefault()
+
+      const action = stepMetricsTreeNav(treeNodes, currentId, key)
+      if (action.type === 'focus') {
+        focusTreeNode(action.id, true)
+      } else if (action.type === 'set-expanded') {
+        setExpanded((prev) => ({ ...prev, [action.catKey]: action.expanded }))
+        focusTreeNode(action.focusId, true)
+      } else if (action.type === 'select-metric') {
+        onSelectMetric(action.shortKey)
+        focusTreeNode(action.focusId, true)
+      } else if (focusedTreeId === null) {
+        focusTreeNode(currentId, true)
+      }
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [
+    showMetricsDrawer,
+    keyboardNavDisabled,
+    treeNodes,
+    categories,
+    activeMetricShortKey,
+    focusTreeNode,
+    onSelectMetric,
+  ])
 
   const primaryItems = [
     {
@@ -245,34 +342,16 @@ export function Sidebar({
           <button
             type="button"
             onClick={onSelectSummary}
-            aria-label="Health Monitor"
-            className="group relative flex h-9 w-9 items-center justify-center rounded-xl transition hover:scale-105"
+            aria-label="Corbase"
+            className="hm-brand-heartbeat group relative flex h-9 w-9 items-center justify-center rounded-xl"
           >
-            <div className="relative flex h-8 w-8 shrink-0 items-center justify-center">
-              <svg
-                viewBox="0 0 100 100"
-                aria-hidden="true"
-                className="absolute inset-0 h-full w-full drop-shadow-[0_4px_10px_rgba(255,159,10,0.32)]"
-              >
-                <defs>
-                  <linearGradient id="hm-apple-squircle-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#ffb340" />
-                    <stop offset="100%" stopColor="#ff9f0a" />
-                  </linearGradient>
-                </defs>
-                <path
-                  d="M 27,0 H 73 C 91.5,0 100,8.5 100,27 V 73 C 100,91.5 91.5,100 73,100 H 27 C 8.5,100 0,91.5 0,73 V 27 C 0,8.5 8.5,0 27,0 Z"
-                  fill="url(#hm-apple-squircle-grad)"
-                />
-                <path
-                  d="M 27.5,1.5 H 72.5 C 90,1.5 98.5,10 98.5,27.5 V 72.5 C 98.5,90 90,98.5 72.5,98.5 H 27.5 C 10,98.5 1.5,90 1.5,72.5 V 27.5 C 1.5,10 10,1.5 27.5,1.5 Z"
-                  fill="none"
-                  stroke="rgba(255,255,255,0.18)"
-                  strokeWidth="2.5"
-                />
-              </svg>
-              <Activity className="relative h-4 w-4 text-black" strokeWidth={2.5} />
-            </div>
+            <img
+              src={brandIcon}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              className="h-8 w-8 shrink-0 select-none drop-shadow-[0_4px_10px_rgba(255,110,10,0.32)]"
+            />
           </button>
         </div>
 
@@ -375,7 +454,7 @@ export function Sidebar({
             <button
               type="button"
               onClick={onToggleCollapse}
-              title={t('collapseMetricsPanel')}
+              title={`${t('collapseMetricsPanel')} (${MOD_KEY}B)`}
               aria-label={t('collapseMetricsPanel')}
               className="shrink-0 rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
             >
@@ -393,7 +472,12 @@ export function Sidebar({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Escape' && query) setQuery('')
+                  if (e.key === 'Escape' && query) {
+                    setQuery('')
+                  } else if (e.key === 'ArrowDown' && treeNodes.length > 0) {
+                    e.preventDefault()
+                    focusTreeNode(treeNodes[0].id, true)
+                  }
                 }}
                 placeholder={t('filterMetrics')}
                 className="w-full rounded-lg border border-zinc-800 bg-zinc-900/70 py-1.5 pr-7 pl-8 text-xs text-zinc-200 placeholder-zinc-500 focus:border-orange-500/60 focus:outline-none"
@@ -416,30 +500,41 @@ export function Sidebar({
           </div>
 
           {/* Scrollable Category Tree */}
-          <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-1">
-            {visibleCategories.map((cat) => {
-              const catKey = cat.key ?? cat.name
+          <nav
+            ref={treeNavRef}
+            role="tree"
+            aria-label={t('metrics')}
+            onBlur={(e) => {
+              const next = e.relatedTarget
+              if (!(next instanceof Node) || !treeNavRef.current?.contains(next)) {
+                setKeyboardFocusId(null)
+              }
+            }}
+            className="flex-1 space-y-1 overflow-y-auto px-2.5 py-1"
+          >
+            {treeGroups.map(({ cat, catKey, filteredMetrics, isOpen }) => {
               const Icon = CATEGORY_ICONS[catKey] ?? FolderOpen
               const color = CATEGORY_COLORS[catKey] ?? 'text-zinc-400'
-
-              const filteredMetrics = cat.metrics.filter((m) => {
-                if (q) {
-                  return (
-                    m.display_name.toLowerCase().includes(q) ||
-                    cat.name.toLowerCase().includes(q) ||
-                    catKey.toLowerCase().includes(q)
-                  )
-                }
-                return showEmpty || m.has_data
-              })
-
-              const isOpen = q ? true : Boolean(expanded[catKey])
+              const catId = categoryNodeId(catKey)
+              const isCatKbFocused = keyboardFocusId === catId
 
               return (
                 <div key={catKey} className="space-y-0.5">
                   <button
-                    onClick={() => toggleCat(catKey)}
-                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-zinc-300 transition hover:bg-zinc-800/50 hover:text-white"
+                    ref={setTreeNodeRef(catId)}
+                    type="button"
+                    role="treeitem"
+                    aria-expanded={isOpen}
+                    data-tree-id={catId}
+                    onClick={() => {
+                      setKeyboardFocusId(null)
+                      toggleCat(catKey)
+                    }}
+                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition outline-none focus-visible:ring-1 focus-visible:ring-orange-400/80 ${
+                      isCatKbFocused
+                        ? 'bg-zinc-800/70 text-white ring-1 ring-orange-400/80'
+                        : 'text-zinc-300 hover:bg-zinc-800/50 hover:text-white'
+                    }`}
                   >
                     <span className="flex items-center gap-2 truncate">
                       <Icon className={`h-3.5 w-3.5 shrink-0 ${color}`} />
@@ -473,17 +568,31 @@ export function Sidebar({
                         filteredMetrics.map((m) => {
                           const isActive =
                             activeView.type === 'metric' && activeView.shortKey === m.short_key
+                          const metricId = metricNodeId(m.short_key)
+                          const isMetricKbFocused = keyboardFocusId === metricId
                           return (
                             <button
                               key={m.code}
-                              onClick={() => onSelectMetric(m.short_key)}
+                              ref={setTreeNodeRef(metricId)}
+                              type="button"
+                              role="treeitem"
+                              aria-selected={isActive}
+                              data-tree-id={metricId}
+                              onClick={() => {
+                                setKeyboardFocusId(null)
+                                onSelectMetric(m.short_key)
+                              }}
                               title={m.display_name}
-                              className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[11.5px] transition ${
-                                isActive
-                                  ? 'bg-[#15151e] font-medium text-orange-300 ring-1 ring-orange-500/50'
-                                  : m.has_data
-                                    ? 'text-zinc-300 hover:bg-zinc-800/40 hover:text-white'
-                                    : 'text-zinc-600 hover:bg-zinc-800/30 hover:text-zinc-400'
+                              className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[11.5px] transition outline-none focus-visible:ring-1 focus-visible:ring-orange-400/80 ${
+                                isMetricKbFocused
+                                  ? isActive
+                                    ? 'bg-[#1a1a26] font-medium text-orange-200 ring-1 ring-orange-400'
+                                    : 'bg-zinc-800/70 text-white ring-1 ring-orange-400/80'
+                                  : isActive
+                                    ? 'bg-[#15151e] font-medium text-orange-300 ring-1 ring-orange-500/50'
+                                    : m.has_data
+                                      ? 'text-zinc-300 hover:bg-zinc-800/40 hover:text-white'
+                                      : 'text-zinc-600 hover:bg-zinc-800/30 hover:text-zinc-400'
                               }`}
                             >
                               <span className="truncate">{m.display_name}</span>

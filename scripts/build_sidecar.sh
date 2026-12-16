@@ -12,7 +12,7 @@ usage() {
   cat <<'EOF'
 Usage: scripts/build_sidecar.sh [options]
 
-Build the standalone Health Monitor Python sidecar (--onedir) via PyInstaller
+Build the standalone Corbase Python sidecar (--onedir) via PyInstaller
 for macOS or Linux.
 
 Options:
@@ -93,7 +93,7 @@ if [[ "${SKIP_FRONTEND}" -eq 0 ]]; then
   echo "==> Building frontend bundle (frontend/dist)..."
   (cd "${REPO_ROOT}/frontend" && npm run build)
 elif [[ ! -f "${REPO_ROOT}/frontend/dist/index.html" ]]; then
-  echo "Warning: frontend/dist/index.html not found; sidecar will start in API-only mode unless HEALTH_MONITOR_STATIC_DIR is provided." >&2
+  echo "Warning: frontend/dist/index.html not found; sidecar will start in API-only mode unless CORBASE_STATIC_DIR is provided." >&2
 fi
 
 mkdir -p "${OUT_DIR}" "${WORK_DIR}"
@@ -109,12 +109,12 @@ PYINSTALLER_ARGS=(
 if [[ -n "${CLEAN_FLAG}" ]]; then
   PYINSTALLER_ARGS+=("${CLEAN_FLAG}")
 fi
-PYINSTALLER_ARGS+=("${REPO_ROOT}/backend/health_monitor.spec")
+PYINSTALLER_ARGS+=("${REPO_ROOT}/backend/corbase.spec")
 
 "${PYTHON_BIN}" -m PyInstaller "${PYINSTALLER_ARGS[@]}"
 
-SIDECAR_DIR="${OUT_DIR}/health-monitor-backend"
-SIDECAR_BIN="${SIDECAR_DIR}/health-monitor-backend"
+SIDECAR_DIR="${OUT_DIR}/corbase-backend"
+SIDECAR_BIN="${SIDECAR_DIR}/corbase-backend"
 if [[ ! -f "${SIDECAR_BIN}" ]]; then
   echo "Build failed: expected binary not found at ${SIDECAR_BIN}" >&2
   exit 1

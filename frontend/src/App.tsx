@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Loader2, PanelLeftOpen, Sparkles } from 'lucide-react'
+import { Info, Loader2, PanelLeftOpen, Sparkles } from 'lucide-react'
 import {
   api,
   type CategoryGroup,
@@ -7,6 +7,7 @@ import {
   type SummaryResponse,
   type TimeRange,
 } from './api/client'
+import { AboutModal } from './components/AboutModal'
 import { AiDrawer } from './components/AiDrawer'
 import { Sidebar, RAIL_WIDTH } from './components/Sidebar'
 import { useI18n } from './i18n/context'
@@ -16,6 +17,16 @@ import { SettingsPage } from './pages/SettingsPage'
 import { SummaryPage } from './pages/SummaryPage'
 import { SyncPage } from './pages/SyncPage'
 import { TrainingPlanPage } from './pages/TrainingPlanPage'
+import {
+  IS_APPLE_OS,
+  MOD_KEY,
+  isTauri,
+  subscribeAboutMenu,
+  subscribeZoomChanged,
+  zoomIn,
+  zoomOut,
+  zoomReset,
+} from './utils/platform'
 
 type ActiveView =
   | { type: 'summary' }
@@ -35,14 +46,6 @@ const DEFAULT_AI_WIDTH = 384
 const MIN_AI_WIDTH = 320
 const MAX_AI_WIDTH = 720
 const AI_WIDTH_KEY = 'hm_ai_width'
-
-const IS_APPLE_OS =
-  typeof navigator !== 'undefined' &&
-  /mac|iphone|ipad|ipod/i.test(
-    (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ||
-      navigator.platform ||
-      navigator.userAgent,
-  )
 
 function readStoredWidth(key: string, fallback: number, min: number, max: number): number {
   try {
@@ -77,6 +80,9 @@ export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>({ type: 'summary' })
   const [range, setRange] = useState<TimeRange>('1W')
   const [aiOpen, setAiOpen] = useState(false)
+  const [aboutOpen, setAboutOpen] = useState(false)
+  const [zoomBadgePct, setZoomBadgePct] = useState<number | null>(null)
+  const zoomToastTimerRef = useRef<number | null>(null)
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null)
   const [planRefreshKey, setPlanRefreshKey] = useState(0)
   const [planFocusWeek, setPlanFocusWeek] = useState<string | null>(null)
@@ -151,6 +157,47 @@ export default function App() {
   useEffect(() => {
     void loadGlobalData()
   }, [loadGlobalData])
+
+  useEffect(() => {
+    let cleanup: (() => void) | null = null
+    let mounted = true
+    void subscribeAboutMenu(() => setAboutOpen(true)).then((unlisten) => {
+      if (mounted) cleanup = unlisten
+      else unlisten()
+    })
+    return () => {
+      mounted = false
+      cleanup?.()
+    }
+  }, [])
+
+  useEffect(() => {
+    let cleanup: (() => void) | null = null
+    let mounted = true
+    void subscribeZoomChanged((zoom) => {
+      setZoomBadgePct(Math.round(zoom * 100))
+      if (zoomToastTimerRef.current !== null) {
+        window.clearTimeout(zoomToastTimerRef.current)
+      }
+      zoomToastTimerRef.current = window.setTimeout(() => {
+        setZoomBadgePct(null)
+        zoomToastTimerRef.current = null
+      }, 1200)
+      window.requestAnimationFrame(() => {
+        window.dispatchEvent(new Event('resize'))
+      })
+    }).then((unlisten) => {
+      if (mounted) cleanup = unlisten
+      else unlisten()
+    })
+    return () => {
+      mounted = false
+      cleanup?.()
+      if (zoomToastTimerRef.current !== null) {
+        window.clearTimeout(zoomToastTimerRef.current)
+      }
+    }
+  }, [])
 
   const syncTrackerRef = useRef<{
     wasUpdating: boolean
@@ -232,19 +279,66 @@ export default function App() {
     }
   }, [activeView.type, categories, toggleSidebarCollapsed])
 
-  // Keyboard shortcuts: Cmd/Ctrl+K toggles AI drawer, Cmd/Ctrl+B toggles Metrics panel (when in Metrics), 1-6 switch sections
+  // Keyboard shortcuts: Cmd/Ctrl+K toggles AI drawer, Cmd/Ctrl+B toggles Metrics panel (when in Metrics), zoom shortcuts in Tauri, 1-6 switch sections
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isTauri() && !e.altKey) {
+        const modActive = IS_APPLE_OS ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+        if (modActive) {
+          if (IS_APPLE_OS) {
+            // Unshifted Cmd+=, Cmd+-, Cmd+0 are handled by macOS View menu accelerators;
+            // handle Shift+Cmd+= and Numpad keys here without double-firing.
+            if (e.shiftKey && (e.code === 'Equal' || e.key === '+')) {
+              e.preventDefault()
+              void zoomIn()
+              return
+            }
+            if (e.code === 'NumpadAdd') {
+              e.preventDefault()
+              void zoomIn()
+              return
+            }
+            if (e.code === 'NumpadSubtract') {
+              e.preventDefault()
+              void zoomOut()
+              return
+            }
+            if (e.code === 'Numpad0') {
+              e.preventDefault()
+              void zoomReset()
+              return
+            }
+          } else {
+            if (e.code === 'Equal' || e.code === 'NumpadAdd' || e.key === '+' || e.key === '=') {
+              e.preventDefault()
+              void zoomIn()
+              return
+            }
+            if (e.code === 'Minus' || e.code === 'NumpadSubtract' || e.key === '-' || e.key === '_') {
+              e.preventDefault()
+              void zoomOut()
+              return
+            }
+            if (e.code === 'Digit0' || e.code === 'Numpad0' || e.key === '0') {
+              e.preventDefault()
+              void zoomReset()
+              return
+            }
+          }
+        }
+      }
+
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
         const key = e.key.toLowerCase()
         if (e.code === 'KeyK' || key === 'k') {
           e.preventDefault()
           setAiOpen((prev) => !prev)
         } else if (e.code === 'KeyB' || key === 'b') {
-          if (activeView.type === 'metric') {
-            e.preventDefault()
-            toggleSidebarCollapsed()
-          }
+          e.preventDefault()
+          handleSelectMetrics()
+        } else if (e.code === 'KeyT' || key === 't') {
+          e.preventDefault()
+          setLang(lang === 'en' ? 'ru' : 'en')
         }
         return
       }
@@ -283,7 +377,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeView.type, handleSelectMetrics, toggleSidebarCollapsed])
+  }, [handleSelectMetrics, lang, setLang])
 
   // Drag-resize left Metrics panel and persist width
   useEffect(() => {
@@ -412,6 +506,7 @@ export default function App() {
         width={sidebarWidth}
         collapsed={sidebarCollapsed}
         onToggleCollapse={toggleSidebarCollapsed}
+        keyboardNavDisabled={aiOpen || aboutOpen}
         resizing={resizing}
         onResizeStart={(e) => {
           e.preventDefault()
@@ -435,7 +530,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={toggleSidebarCollapsed}
-                title={t('expandMetricsPanel')}
+                title={`${t('expandMetricsPanel')} (${MOD_KEY}B)`}
                 aria-label={t('expandMetricsPanel')}
                 className="shrink-0 rounded-lg border border-zinc-800 bg-zinc-900/70 p-1.5 text-zinc-400 transition hover:border-zinc-700 hover:text-white"
               >
@@ -477,7 +572,10 @@ export default function App() {
             )}
 
             {/* Language Switcher */}
-            <div className="flex items-center rounded-lg border border-zinc-800 bg-zinc-900 p-0.5 text-[11px] font-semibold">
+            <div
+              title={`${t('aboutShortcutLang')} (${MOD_KEY}T)`}
+              className="flex items-center rounded-lg border border-zinc-800 bg-zinc-900 p-0.5 text-[11px] font-semibold"
+            >
               <button
                 onClick={() => setLang('en')}
                 className={`rounded-md px-2 py-1 transition ${
@@ -495,6 +593,16 @@ export default function App() {
                 RU
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setAboutOpen(true)}
+              title={t('aboutApp')}
+              aria-label={t('aboutApp')}
+              className="flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-400 transition hover:border-zinc-700 hover:text-white"
+            >
+              <Info className="h-3.5 w-3.5" />
+            </button>
 
             <button
               onClick={() => setAiOpen((prev) => !prev)}
@@ -577,6 +685,21 @@ export default function App() {
           }
         }}
       />
+
+      <AboutModal
+        open={aboutOpen}
+        isAppleOs={IS_APPLE_OS}
+        onClose={() => setAboutOpen(false)}
+      />
+
+      {zoomBadgePct !== null && (
+        <div
+          aria-live="polite"
+          className="pointer-events-none fixed right-5 bottom-5 z-50 rounded-lg border border-zinc-700/80 bg-[#14141c]/95 px-2.5 py-1 font-mono text-xs font-medium text-zinc-100 shadow-xl backdrop-blur"
+        >
+          {zoomBadgePct}%
+        </div>
+      )}
     </div>
   )
 }

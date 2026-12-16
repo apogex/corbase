@@ -1,6 +1,6 @@
 {
-  "name": "Health Monitor",
-  "short_name": "Health",
+  "name": "Corbase",
+  "short_name": "Corbase",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#060608",

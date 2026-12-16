@@ -1,1 +1,1 @@
-"""Sports-science analytics pipeline for Health Monitor."""
+"""Sports-science analytics pipeline for Corbase."""

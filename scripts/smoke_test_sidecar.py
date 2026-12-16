@@ -31,17 +31,17 @@ def _wait_for_ready(proc: subprocess.Popen[str], timeout_sec: float = 30.0) -> i
                 raise RuntimeError(f"Sidecar exited early (rc={proc.returncode}): {err_out}")
             time.sleep(0.05)
             continue
-        match = re.match(r"^HEALTH_MONITOR_READY port=(\d+)\s*$", line.strip())
+        match = re.match(r"^CORBASE_READY port=(\d+)\s*$", line.strip())
         if match:
             return int(match.group(1))
-    raise TimeoutError("Timed out waiting for HEALTH_MONITOR_READY from sidecar")
+    raise TimeoutError("Timed out waiting for CORBASE_READY from sidecar")
 
 
 def run_smoke_test(binary_path: Path) -> None:
     if not binary_path.is_file():
         raise FileNotFoundError(f"Sidecar binary not found: {binary_path}")
 
-    with tempfile.TemporaryDirectory(prefix="hm_sidecar_smoke_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="corbase_sidecar_smoke_") as tmp:
         tmp_root = Path(tmp)
         isolated_cwd = tmp_root / "isolated_cwd"
         isolated_cwd.mkdir(parents=True, exist_ok=True)
@@ -53,8 +53,8 @@ def run_smoke_test(binary_path: Path) -> None:
             "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
             "HOME": str(tmp_root / "home"),
             "TMPDIR": str(tmp_root / "tmp"),
-            "HEALTH_MONITOR_DATA_DIR": str(data_dir),
-            "HEALTH_MONITOR_TOKEN": token,
+            "CORBASE_DATA_DIR": str(data_dir),
+            "CORBASE_TOKEN": token,
             "TZ": "America/New_York",
             "LANG": "en_US.UTF-8",
             "LC_ALL": "en_US.UTF-8",
@@ -83,7 +83,7 @@ def run_smoke_test(binary_path: Path) -> None:
         try:
             port = _wait_for_ready(proc)
             base_url = f"http://127.0.0.1:{port}"
-            auth_headers = {"X-HM-Token": token}
+            auth_headers = {"X-Corbase-Token": token}
 
             with httpx.Client(base_url=base_url, timeout=30.0) as client:
                 # 1. Bundled SPA UI serves without token and omits X-Frame-Options
@@ -94,7 +94,7 @@ def run_smoke_test(binary_path: Path) -> None:
 
                 # 2. Token auth enforced on /api/*
                 assert client.get("/api/health").status_code == 401
-                assert client.get("/api/health", headers={"X-HM-Token": "wrong"}).status_code == 401
+                assert client.get("/api/health", headers={"X-Corbase-Token": "wrong"}).status_code == 401
 
                 # 3. CORS allows Tauri origins and blocks arbitrary origins
                 for origin in ("tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"):
@@ -265,15 +265,15 @@ def run_smoke_test(binary_path: Path) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Smoke-test built Health Monitor sidecar binary")
+    parser = argparse.ArgumentParser(description="Smoke-test built Corbase sidecar binary")
     parser.add_argument(
         "--binary",
         type=Path,
         default=Path(__file__).resolve().parents[1]
         / "dist"
         / "sidecar"
-        / "health-monitor-backend"
-        / "health-monitor-backend",
+        / "corbase-backend"
+        / "corbase-backend",
         help="Path to built PyInstaller sidecar executable",
     )
     args = parser.parse_args()

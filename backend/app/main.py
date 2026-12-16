@@ -19,7 +19,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.ai.config import load_ai_settings
 from app.analytics.scheduler import analytics_scheduler
 from app.catalog.seed import seed_catalog
-from app.config import get_settings
+from app.config import get_settings, migrate_legacy_os_dirs
 from app.db import close_pools, get_ro_pool, init_pools, open_writer_connection, run_migrations
 from app.ingest.watcher import watcher
 from app.routers import (
@@ -76,7 +76,7 @@ class SecurityHeadersMiddleware:
                     (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
                 ]
                 # Skip X-Frame-Options when running with a desktop sidecar token so WebViews are never blocked.
-                if not (get_settings().health_monitor_token or "").strip():
+                if not (get_settings().corbase_token or "").strip():
                     defaults.append((b"x-frame-options", b"SAMEORIGIN"))
 
                 for key, val in defaults:
@@ -91,7 +91,7 @@ class SecurityHeadersMiddleware:
 
 
 class TokenAuthMiddleware:
-    """Zero-buffering pure ASGI middleware enforcing X-HM-Token on /api/* when configured."""
+    """Zero-buffering pure ASGI middleware enforcing X-Corbase-Token on /api/* when configured."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -101,7 +101,7 @@ class TokenAuthMiddleware:
             await self.app(scope, receive, send)
             return
 
-        expected = (get_settings().health_monitor_token or "").strip()
+        expected = (get_settings().corbase_token or "").strip()
         if not expected:
             await self.app(scope, receive, send)
             return
@@ -114,12 +114,13 @@ class TokenAuthMiddleware:
 
         provided = ""
         for k, v in scope.get("headers", ()):
-            if k.lower() == b"x-hm-token":
+            low = k.lower()
+            if low in (b"x-corbase-token", b"x-hm-token"):
                 provided = v.decode("latin-1").strip()
                 break
 
         if not provided or not hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8")):
-            body = json.dumps({"detail": "Missing or invalid X-HM-Token."}).encode("utf-8")
+            body = json.dumps({"detail": "Missing or invalid X-Corbase-Token."}).encode("utf-8")
             await send(
                 {
                     "type": "http.response.start",
@@ -140,8 +141,8 @@ class TokenAuthMiddleware:
 def resolve_static_dir() -> Optional[Path]:
     """Locate built frontend/dist static bundle if present."""
     cfg = get_settings()
-    if cfg.health_monitor_static_dir is not None:
-        cand = Path(cfg.health_monitor_static_dir)
+    if cfg.corbase_static_dir is not None:
+        cand = Path(cfg.corbase_static_dir)
         return cand if (cand / "index.html").is_file() else None
 
     candidates: list[Path] = []
@@ -161,12 +162,18 @@ def resolve_static_dir() -> Optional[Path]:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     cfg = get_settings()
+    if (
+        cfg.corbase_data_dir is None
+        and cfg.corbase_config_dir is None
+        and cfg.duckdb_path == cfg.default_path("duckdb_path")
+    ):
+        migrate_legacy_os_dirs()
     run_migrations()
     init_pools()
     with open_writer_connection() as conn:
         seed_catalog(conn)
     watcher.start()
-    logger.info("Health Monitor backend started (TZ=%s, config=%s)", cfg.user_tz, get_athlete_config_path())
+    logger.info("Corbase backend started (TZ=%s, config=%s)", cfg.user_tz, get_athlete_config_path())
     try:
         yield
     finally:
@@ -176,7 +183,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="Health Monitor API",
+    title="Corbase API",
     version="1.0.0",
     lifespan=lifespan,
 )
@@ -203,7 +210,7 @@ app.add_middleware(
     allow_origins=allowed_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "X-HM-Token"],
+    allow_headers=["Content-Type", "X-Corbase-Token", "X-HM-Token"],
 )
 app.add_middleware(SecurityHeadersMiddleware)
 

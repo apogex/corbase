@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Mapping, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import PrivateAttr, field_validator
+from pydantic import AliasChoices, Field, PrivateAttr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -109,12 +109,26 @@ def resolve_os_paths(
     raw_data_dir = (
         str(data_dir_override).strip()
         if data_dir_override is not None
-        else (str(env_map.get("HEALTH_MONITOR_DATA_DIR", "")).strip() if read_env_data_override else "")
+        else (
+            (
+                str(env_map.get("CORBASE_DATA_DIR", "")).strip()
+                or str(env_map.get("HEALTH_MONITOR_DATA_DIR", "")).strip()
+            )
+            if read_env_data_override
+            else ""
+        )
     )
     raw_config_dir = (
         str(config_dir_override).strip()
         if config_dir_override is not None
-        else (str(env_map.get("HEALTH_MONITOR_CONFIG_DIR", "")).strip() if read_env_data_override else "")
+        else (
+            (
+                str(env_map.get("CORBASE_CONFIG_DIR", "")).strip()
+                or str(env_map.get("HEALTH_MONITOR_CONFIG_DIR", "")).strip()
+            )
+            if read_env_data_override
+            else ""
+        )
     )
 
     if raw_data_dir:
@@ -127,7 +141,7 @@ def resolve_os_paths(
         custom_storage_enabled = ""
         custom_storage_label = "Custom Folder"
     elif plat == "darwin":
-        data_dir = home / "Library" / "Application Support" / "Health Monitor"
+        data_dir = home / "Library" / "Application Support" / "Corbase"
         config_dir = Path(raw_config_dir).expanduser() if raw_config_dir else (data_dir / "config")
         downloads_dir = home / "Downloads"
         icloud_root_dir = home / "Library" / "Mobile Documents" / "com~apple~CloudDocs"
@@ -138,7 +152,7 @@ def resolve_os_paths(
     elif plat == "win32":
         local_appdata = str(env_map.get("LOCALAPPDATA", "")).strip()
         data_base = Path(local_appdata).expanduser() if local_appdata else (home / "AppData" / "Local")
-        data_dir = data_base / "Health Monitor"
+        data_dir = data_base / "Corbase"
         config_dir = Path(raw_config_dir).expanduser() if raw_config_dir else (data_dir / "config")
         downloads_dir = home / "Downloads"
         icloud_root_dir = home / "Sync"
@@ -151,8 +165,8 @@ def resolve_os_paths(
         xdg_config = str(env_map.get("XDG_CONFIG_HOME", "")).strip()
         data_base = Path(xdg_data).expanduser() if xdg_data else (home / ".local" / "share")
         config_base = Path(xdg_config).expanduser() if xdg_config else (home / ".config")
-        data_dir = data_base / "health-monitor"
-        config_dir = Path(raw_config_dir).expanduser() if raw_config_dir else (config_base / "health-monitor")
+        data_dir = data_base / "corbase"
+        config_dir = Path(raw_config_dir).expanduser() if raw_config_dir else (config_base / "corbase")
         downloads_dir = home / "Downloads"
         icloud_root_dir = home / "Sync"
         sync_root_label = "Syncthing"
@@ -176,6 +190,59 @@ def resolve_os_paths(
     )
 
 
+def migrate_legacy_os_dirs(
+    *,
+    platform_name: Optional[str] = None,
+    home_dir: Optional[Path] = None,
+    env: Optional[Mapping[str, str]] = None,
+) -> list[tuple[Path, Path]]:
+    """Migrate legacy Health Monitor OS folders to Corbase once when the target is missing/empty."""
+    plat = platform_name or sys.platform
+    env_map = env if env is not None else os.environ
+    for var_name in (
+        "CORBASE_DATA_DIR",
+        "HEALTH_MONITOR_DATA_DIR",
+        "CORBASE_CONFIG_DIR",
+        "HEALTH_MONITOR_CONFIG_DIR",
+    ):
+        if str(env_map.get(var_name, "")).strip():
+            return []
+
+    home = (home_dir or Path.home()).expanduser()
+    pairs: list[tuple[Path, Path]] = []
+    if plat == "darwin":
+        app_support = home / "Library" / "Application Support"
+        pairs.append((app_support / "Health Monitor", app_support / "Corbase"))
+    elif plat == "win32":
+        local_appdata = str(env_map.get("LOCALAPPDATA", "")).strip()
+        data_base = Path(local_appdata).expanduser() if local_appdata else (home / "AppData" / "Local")
+        pairs.append((data_base / "Health Monitor", data_base / "Corbase"))
+    else:
+        xdg_data = str(env_map.get("XDG_DATA_HOME", "")).strip()
+        xdg_config = str(env_map.get("XDG_CONFIG_HOME", "")).strip()
+        data_base = Path(xdg_data).expanduser() if xdg_data else (home / ".local" / "share")
+        config_base = Path(xdg_config).expanduser() if xdg_config else (home / ".config")
+        pairs.append((data_base / "health-monitor", data_base / "corbase"))
+        pairs.append((config_base / "health-monitor", config_base / "corbase"))
+
+    migrated: list[tuple[Path, Path]] = []
+    for legacy_dir, new_dir in pairs:
+        if not legacy_dir.is_dir():
+            continue
+        try:
+            if new_dir.exists():
+                if not new_dir.is_dir() or any(new_dir.iterdir()):
+                    continue
+                new_dir.rmdir()
+            new_dir.parent.mkdir(parents=True, exist_ok=True)
+            legacy_dir.rename(new_dir)
+            migrated.append((legacy_dir, new_dir))
+            logger.info("Migrated legacy directory %s -> %s", legacy_dir, new_dir)
+        except OSError as exc:
+            logger.warning("Failed to migrate legacy directory %s -> %s: %s", legacy_dir, new_dir, exc)
+    return migrated
+
+
 def _default_migrations_dir() -> Path:
     meipass = getattr(sys, "_MEIPASS", None)
     if meipass:
@@ -189,12 +256,24 @@ def _default_migrations_dir() -> Path:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", populate_by_name=True)
 
-    health_monitor_data_dir: Optional[Path] = None
-    health_monitor_config_dir: Optional[Path] = None
-    health_monitor_static_dir: Optional[Path] = None
-    health_monitor_token: str = ""
+    corbase_data_dir: Optional[Path] = Field(
+        default=None,
+        validation_alias=AliasChoices("corbase_data_dir", "CORBASE_DATA_DIR", "HEALTH_MONITOR_DATA_DIR"),
+    )
+    corbase_config_dir: Optional[Path] = Field(
+        default=None,
+        validation_alias=AliasChoices("corbase_config_dir", "CORBASE_CONFIG_DIR", "HEALTH_MONITOR_CONFIG_DIR"),
+    )
+    corbase_static_dir: Optional[Path] = Field(
+        default=None,
+        validation_alias=AliasChoices("corbase_static_dir", "CORBASE_STATIC_DIR", "HEALTH_MONITOR_STATIC_DIR"),
+    )
+    corbase_token: str = Field(
+        default="",
+        validation_alias=AliasChoices("corbase_token", "CORBASE_TOKEN", "HEALTH_MONITOR_TOKEN"),
+    )
 
     duckdb_path: Path = Path("health.duckdb")
     backups_dir: Path = Path("backups")
@@ -211,7 +290,7 @@ class Settings(BaseSettings):
     journal_tags_path: Path = Path("journal_tags.json")
     journal_entries_path: Path = Path("journal.json")
     training_plan_path: Path = Path("training_plan.json")
-    default_icloud_subfolder: str = "Health Monitor/Sync Data"
+    default_icloud_subfolder: str = "Corbase/Sync Data"
     default_watch_downloads: bool = True
     default_downloads_prefix: str = "healthsave"
     sync_root_label: str = "Sync Folder"
@@ -236,9 +315,9 @@ class Settings(BaseSettings):
     _resolved_defaults: dict[str, Path] = PrivateAttr(default_factory=dict)
 
     @field_validator(
-        "health_monitor_data_dir",
-        "health_monitor_config_dir",
-        "health_monitor_static_dir",
+        "corbase_data_dir",
+        "corbase_config_dir",
+        "corbase_static_dir",
         mode="before",
     )
     @classmethod
@@ -282,8 +361,8 @@ class Settings(BaseSettings):
 
     def model_post_init(self, __context: Any) -> None:
         resolved = resolve_os_paths(
-            data_dir_override=self.health_monitor_data_dir,
-            config_dir_override=self.health_monitor_config_dir,
+            data_dir_override=self.corbase_data_dir,
+            config_dir_override=self.corbase_config_dir,
             read_env_data_override=False,
         )
         mig_default = _default_migrations_dir()

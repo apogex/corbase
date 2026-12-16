@@ -1,4 +1,4 @@
-"""Standalone Uvicorn server entrypoint for Health Monitor desktop and local runs."""
+"""Standalone Uvicorn server entrypoint for Corbase desktop and local runs."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ if str(_BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(_BACKEND_DIR))
 
 
-class HealthMonitorServer(uvicorn.Server):
+class CorbaseServer(uvicorn.Server):
     """Uvicorn server subclass announcing the bound port and ensuring clean DuckDB CHECKPOINT exit."""
 
     def _extract_bound_port(self, sockets: Optional[list[socket.socket]]) -> Optional[int]:
@@ -37,7 +37,7 @@ class HealthMonitorServer(uvicorn.Server):
         await super().startup(sockets=sockets)
         bound_port = self._extract_bound_port(sockets)
         if bound_port is not None:
-            sys.stdout.write(f"HEALTH_MONITOR_READY port={bound_port}\n")
+            sys.stdout.write(f"CORBASE_READY port={bound_port}\n")
             sys.stdout.flush()
 
     async def shutdown(self, sockets: Optional[list[socket.socket]] = None) -> None:
@@ -60,37 +60,37 @@ class HealthMonitorServer(uvicorn.Server):
 
 
 def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Run standalone Health Monitor server")
+    parser = argparse.ArgumentParser(description="Run standalone Corbase server")
     parser.add_argument(
         "--host",
-        default=os.environ.get("HEALTH_MONITOR_HOST", "127.0.0.1"),
+        default=os.environ.get("CORBASE_HOST") or os.environ.get("HEALTH_MONITOR_HOST", "127.0.0.1"),
         help="Bind interface (default: 127.0.0.1)",
     )
     parser.add_argument(
         "--port",
         type=int,
-        default=int(os.environ.get("HEALTH_MONITOR_PORT", "8000")),
+        default=int(os.environ.get("CORBASE_PORT") or os.environ.get("HEALTH_MONITOR_PORT", "8000")),
         help="Bind port (use 0 for an OS-assigned ephemeral port)",
     )
     parser.add_argument(
         "--log-level",
-        default=os.environ.get("HEALTH_MONITOR_LOG_LEVEL", "info"),
+        default=os.environ.get("CORBASE_LOG_LEVEL") or os.environ.get("HEALTH_MONITOR_LOG_LEVEL", "info"),
         help="Uvicorn log level",
     )
     parser.add_argument(
         "--data-dir",
         default=None,
-        help="Override HEALTH_MONITOR_DATA_DIR",
+        help="Override CORBASE_DATA_DIR",
     )
     parser.add_argument(
         "--static-dir",
         default=None,
-        help="Override HEALTH_MONITOR_STATIC_DIR",
+        help="Override CORBASE_STATIC_DIR",
     )
     parser.add_argument(
         "--token",
         default=None,
-        help="Override HEALTH_MONITOR_TOKEN for X-HM-Token API auth",
+        help="Override CORBASE_TOKEN for X-Corbase-Token API auth",
     )
     parser.add_argument(
         "--no-access-log",
@@ -104,11 +104,11 @@ def main(argv: Optional[list[str]] = None) -> None:
     args = parse_args(argv)
 
     if args.data_dir is not None:
-        os.environ["HEALTH_MONITOR_DATA_DIR"] = args.data_dir
+        os.environ["CORBASE_DATA_DIR"] = args.data_dir
     if args.static_dir is not None:
-        os.environ["HEALTH_MONITOR_STATIC_DIR"] = args.static_dir
+        os.environ["CORBASE_STATIC_DIR"] = args.static_dir
     if args.token is not None:
-        os.environ["HEALTH_MONITOR_TOKEN"] = args.token
+        os.environ["CORBASE_TOKEN"] = args.token
 
     from app.config import get_settings
 
@@ -125,7 +125,7 @@ def main(argv: Optional[list[str]] = None) -> None:
         access_log=not args.no_access_log,
         timeout_graceful_shutdown=5,
     )
-    server = HealthMonitorServer(config)
+    server = CorbaseServer(config)
     try:
         server.run()
     finally:

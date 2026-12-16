@@ -1,4 +1,4 @@
-"""Tests for standalone server.py (ephemeral port, X-HM-Token, streaming, CHECKPOINT shutdown) and DuckDB backups."""
+"""Tests for standalone server.py (ephemeral port, X-Corbase-Token, streaming, CHECKPOINT shutdown) and DuckDB backups."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from app.backup import create_backup, list_backups
 from app.config import get_settings
 from app.db import open_ro_connection, open_writer_connection
 from app.main import app
-from app.server import HealthMonitorServer
+from app.server import CorbaseServer
 
 
 def _make_static_bundle(root: Path) -> Path:
@@ -48,9 +48,9 @@ def test_server_subprocess_random_port_token_upload_and_checkpoint_shutdown(tmp_
 
     env = dict(os.environ)
     env["PYTHONPATH"] = str(backend_dir)
-    env["HEALTH_MONITOR_DATA_DIR"] = str(data_dir)
-    env["HEALTH_MONITOR_STATIC_DIR"] = str(static_dir)
-    env["HEALTH_MONITOR_TOKEN"] = token
+    env["CORBASE_DATA_DIR"] = str(data_dir)
+    env["CORBASE_STATIC_DIR"] = str(static_dir)
+    env["CORBASE_TOKEN"] = token
     env["USER_TZ"] = "UTC"
 
     proc = subprocess.Popen(
@@ -84,7 +84,7 @@ def test_server_subprocess_random_port_token_upload_and_checkpoint_shutdown(tmp_
                     err_out = proc.stderr.read() if proc.stderr else ""
                     raise AssertionError(f"Server exited early ({proc.returncode}): {err_out}")
                 continue
-            m = re.match(r"^HEALTH_MONITOR_READY port=(\d+)\s*$", line.strip())
+            m = re.match(r"^CORBASE_READY port=(\d+)\s*$", line.strip())
             if m:
                 port = int(m.group(1))
                 break
@@ -99,24 +99,24 @@ def test_server_subprocess_random_port_token_upload_and_checkpoint_shutdown(tmp_
             assert "OK" in r_root.text
             assert "x-frame-options" not in {k.lower(): v for k, v in r_root.headers.items()}
 
-            # /api/* blocked without or with invalid X-HM-Token
+            # /api/* blocked without or with invalid X-Corbase-Token
             assert client.get("/api/health").status_code == 401
-            assert client.get("/api/health", headers={"X-HM-Token": "bad"}).status_code == 401
+            assert client.get("/api/health", headers={"X-Corbase-Token": "bad"}).status_code == 401
 
-            # CORS preflight allows X-HM-Token
+            # CORS preflight allows X-Corbase-Token
             r_opt = client.options(
                 "/api/health",
                 headers={
                     "Origin": "http://localhost:8080",
                     "Access-Control-Request-Method": "GET",
-                    "Access-Control-Request-Headers": "Content-Type, X-HM-Token",
+                    "Access-Control-Request-Headers": "Content-Type, X-Corbase-Token",
                 },
             )
             assert r_opt.status_code == 200
-            assert "x-hm-token" in r_opt.headers.get("access-control-allow-headers", "").lower()
+            assert "x-corbase-token" in r_opt.headers.get("access-control-allow-headers", "").lower()
 
             # Valid token succeeds
-            r_health = client.get("/api/health", headers={"X-HM-Token": token})
+            r_health = client.get("/api/health", headers={"X-Corbase-Token": token})
             assert r_health.status_code == 200
             assert r_health.json()["db_connected"] is True
 
@@ -138,7 +138,7 @@ def test_server_subprocess_random_port_token_upload_and_checkpoint_shutdown(tmp_
 
             r_up = client.post(
                 "/api/ingest/upload",
-                headers={"X-HM-Token": token},
+                headers={"X-Corbase-Token": token},
                 files={"file": ("large_upload.zip", zip_buf.getvalue(), "application/zip")},
             )
             assert r_up.status_code == 200
@@ -204,7 +204,7 @@ def test_uvicorn_sse_chat_streams_without_buffering(tmp_path: Path):
     sock.close()
 
     uv_cfg = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", access_log=False)
-    server = HealthMonitorServer(uv_cfg)
+    server = CorbaseServer(uv_cfg)
 
     session_id = None
     with (

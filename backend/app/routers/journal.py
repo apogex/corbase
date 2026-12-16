@@ -191,13 +191,13 @@ def export_journal(body: Optional[ExportJournalRequest] = None) -> dict[str, Any
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {
             "encrypted": True,
-            "filename": f"health-monitor-journal-{today_str}.hmjournal",
+            "filename": f"corbase-journal-{today_str}.hmjournal",
             "payload": encrypted,
         }
 
     return {
         "encrypted": False,
-        "filename": f"health-monitor-journal-{today_str}.json",
+        "filename": f"corbase-journal-{today_str}.json",
         "payload": bundle,
     }
 

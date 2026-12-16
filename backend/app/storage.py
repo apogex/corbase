@@ -18,9 +18,9 @@ from app.ingest.sync_config import (
     save_sync_settings,
 )
 
-DEFAULT_SYNC_ROOT_BASE = "Health Monitor"
-DEFAULT_SYNC_CONFIGS_SUBFOLDER = "Health Monitor/Configs"
-DEFAULT_SYNC_DATA_SUBFOLDER = "Health Monitor/Sync Data"
+DEFAULT_SYNC_ROOT_BASE = "Corbase"
+DEFAULT_SYNC_CONFIGS_SUBFOLDER = "Corbase/Configs"
+DEFAULT_SYNC_DATA_SUBFOLDER = "Corbase/Sync Data"
 
 MANAGED_CONFIG_FILES: tuple[str, ...] = (
     "athlete.yaml",

@@ -91,7 +91,7 @@ def _build_system_prompt(lang: str) -> str:
         else "1. Respond strictly in clear, evidence-based English."
     )
 
-    return f"""You are an expert sports-science & endurance performance analyst inside the user's personal Health Monitor dashboard.
+    return f"""You are an expert sports-science & endurance performance analyst inside the user's personal Corbase dashboard.
 
 Strict rules:
 {lang_rule}

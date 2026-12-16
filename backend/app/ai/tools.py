@@ -386,8 +386,9 @@ def run_readonly_sql(sql: str) -> dict[str, Any]:
     if re.search(
         r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE|COPY|EXECUTE|CALL|"
         r"ATTACH|DETACH|PRAGMA|SET|LOAD|INSTALL|EXPORT|IMPORT|MERGE|"
-        r"read_csv|read_csv_auto|read_parquet|read_json|read_json_auto|read_text|read_blob|glob|"
-        r"duckdb_settings|duckdb_secrets|duckdb_extensions|httpfs|"
+        r"read_csv|read_csv_auto|read_parquet|read_json|read_json_auto|read_ndjson|read_ndjson_auto|"
+        r"read_text|read_blob|sniff_csv|glob|"
+        r"duckdb_settings|duckdb_secrets|duckdb_extensions|pragma_database_list|current_setting|httpfs|"
         r"pg_read_file|pg_read_binary_file|pg_ls_dir|pg_stat_file|lo_import|lo_export|"
         r"dblink|pg_sleep|pg_terminate_backend|pg_cancel_backend|set_config)\b",
         cleaned,

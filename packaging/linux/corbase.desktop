@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Corbase
+Comment=Local-first Apple Health and endurance training analytics
+Exec=corbase %U
+Icon=corbase
+Terminal=false
+Type=Application
+Categories=Utility;Sports;MedicalSoftware;
+StartupNotify=true
+StartupWMClass=corbase

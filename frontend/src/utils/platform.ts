@@ -1,5 +1,28 @@
-import { isTauri as tauriCoreIsTauri } from '@tauri-apps/api/core'
+import { invoke, isTauri as tauriCoreIsTauri } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { open as openNativeDialog } from '@tauri-apps/plugin-dialog'
+import { openUrl } from '@tauri-apps/plugin-opener'
+
+export const DEFAULT_GITHUB_URL = 'https://github.com/dolgovd/corbase'
+
+export const IS_APPLE_OS =
+  typeof navigator !== 'undefined' &&
+  /mac|iphone|ipad|ipod/i.test(
+    (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ||
+      navigator.platform ||
+      navigator.userAgent,
+  )
+
+export const MOD_KEY = IS_APPLE_OS ? '⌘' : 'Ctrl+'
+
+export interface DesktopAppInfo {
+  version: string
+  platform: string
+  dataDir: string
+  configDir: string
+  backupsDir: string
+  githubUrl: string
+}
 
 export interface PickDirectoryOptions {
   title?: string
@@ -53,4 +76,85 @@ export async function selectDirectory(
   }
   await options.fallbackPicker()
   return null
+}
+
+/** Fetch desktop application version and native data/backups directories. */
+export async function getDesktopAppInfo(): Promise<DesktopAppInfo> {
+  if (!isTauri()) {
+    return {
+      version: '1.0.0',
+      platform: 'web',
+      dataDir: '',
+      configDir: '',
+      backupsDir: '',
+      githubUrl: DEFAULT_GITHUB_URL,
+    }
+  }
+  return invoke<DesktopAppInfo>('get_app_info')
+}
+
+/** Open the Corbase data directory (or a safe subfolder) in the OS file manager. */
+export async function openDataFolder(
+  subfolder?: 'backups' | 'config' | 'inbox',
+): Promise<string | null> {
+  if (!isTauri()) return null
+  return invoke<string>('open_data_folder', { subfolder: subfolder ?? null })
+}
+
+/** Open an external http(s) URL using Tauri's opener plugin in desktop mode or window.open in web mode. */
+export async function openExternalUrl(url: string): Promise<void> {
+  const parsed = new URL(url)
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error(`Blocked unsupported URL scheme: ${parsed.protocol}`)
+  }
+  const safeUrl = parsed.toString()
+  if (isTauri()) {
+    await openUrl(safeUrl)
+    return
+  }
+  if (typeof window !== 'undefined') {
+    window.open(safeUrl, '_blank', 'noopener,noreferrer')
+  }
+}
+
+/** Subscribe to the native macOS "About Corbase" menu event when running in Tauri. */
+export async function subscribeAboutMenu(onOpen: () => void): Promise<() => void> {
+  if (!isTauri()) {
+    return () => {}
+  }
+  return listen('open-about', () => {
+    onOpen()
+  })
+}
+
+/** Increase desktop WebView zoom by one step and persist the preference. */
+export async function zoomIn(): Promise<number | null> {
+  if (!isTauri()) return null
+  return invoke<number>('zoom_in')
+}
+
+/** Decrease desktop WebView zoom by one step and persist the preference. */
+export async function zoomOut(): Promise<number | null> {
+  if (!isTauri()) return null
+  return invoke<number>('zoom_out')
+}
+
+/** Reset desktop WebView zoom to 100% (1.0) and persist the preference. */
+export async function zoomReset(): Promise<number | null> {
+  if (!isTauri()) return null
+  return invoke<number>('zoom_reset')
+}
+
+/** Subscribe to desktop WebView zoom updates emitted by native menus or commands. */
+export async function subscribeZoomChanged(
+  onChange: (zoom: number) => void,
+): Promise<() => void> {
+  if (!isTauri()) {
+    return () => {}
+  }
+  return listen<number>('zoom-changed', (event) => {
+    if (typeof event.payload === 'number' && Number.isFinite(event.payload)) {
+      onChange(event.payload)
+    }
+  })
 }
