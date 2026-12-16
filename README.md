@@ -85,11 +85,12 @@ Download pre-built desktop installers from [**GitHub Releases**](https://github.
      ```
    - **Via System Settings:** try opening Corbase once → open **System Settings → Privacy & Security** → scroll down and click **Open Anyway**.
 
-**Option B — Homebrew Cask** *(formula ready in [`packaging/homebrew/corbase.rb`](packaging/homebrew/corbase.rb))*
+**Option B — Homebrew Cask** *(via [`apogex/homebrew-tap`](https://github.com/apogex/homebrew-tap))*
 ```bash
-brew install --cask --no-quarantine apogex/tap/corbase
+brew install --cask apogex/tap/corbase
+xattr -cr "/Applications/Corbase.app"
 ```
-> `--no-quarantine` tells Homebrew not to attach `com.apple.quarantine`, so the app opens right away without a Gatekeeper warning.
+> Homebrew 5+ removed `--no-quarantine`, so run `xattr -cr` once after installing an unsigned build (subsequent `brew upgrade --cask corbase` preserves approval).
 
 ---
 
@@ -252,11 +253,12 @@ Apple Watch отлично собирают физиологию — ночно�
      ```
    - **Через Системные настройки:** попробуйте открыть Corbase один раз → зайдите в **Системные настройки → Конфиденциальность и безопасность** → прокрутите вниз и нажмите **Всё равно открыть**.
 
-**Способ 2 — Homebrew Cask** *(формула подготовлена в [`packaging/homebrew/corbase.rb`](packaging/homebrew/corbase.rb))*
+**Способ 2 — Homebrew Cask** *(через [`apogex/homebrew-tap`](https://github.com/apogex/homebrew-tap))*
 ```bash
-brew install --cask --no-quarantine apogex/tap/corbase
+brew install --cask apogex/tap/corbase
+xattr -cr "/Applications/Corbase.app"
 ```
-> Флаг `--no-quarantine` сразу отключает карантин macOS, поэтому приложение запустится без предупреждений Gatekeeper.
+> Начиная с Homebrew 5 флаг `--no-quarantine` удалён, поэтому после первой установки неподписанной сборки выполните `xattr -cr` (последующие обновления через `brew upgrade --cask corbase` сохраняют разрешение).
 
 ---
 

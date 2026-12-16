@@ -4,8 +4,13 @@ cask "corbase" do
 
   url "https://github.com/apogex/corbase/releases/download/v#{version}/Corbase_#{version}_aarch64.dmg"
   name "Corbase"
-  desc "Local-first Apple Health & endurance training analytics powered by DuckDB and FastAPI"
+  desc "Local-first Apple Health and endurance training analytics desktop app"
   homepage "https://github.com/apogex/corbase"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
 
   depends_on macos: ">= :monterey"
   depends_on arch: :arm64
@@ -17,5 +22,12 @@ cask "corbase" do
     "~/Library/Caches/com.apogex.corbase",
     "~/Library/Preferences/com.apogex.corbase.plist",
     "~/Library/Saved Application State/com.apogex.corbase.savedState",
+    "~/Library/WebKit/com.apogex.corbase",
   ]
+
+  caveats <<~EOS
+    Corbase is currently unsigned (no paid Apple Developer certificate).
+    If macOS blocks the first launch, clear the quarantine flag with:
+      xattr -cr "/Applications/Corbase.app"
+  EOS
 end
