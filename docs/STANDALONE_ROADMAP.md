@@ -300,17 +300,21 @@ flowchart LR
    - Зарегистрировать пакет `corbase-bin` на `aur.archlinux.org`, настроить SSH-ключ и (по желанию) авто-обновление `PKGBUILD`/`.SRCINFO` из GitHub Actions или локальным скриптом после релиза.
    - Проверить установку на Omarchy через `makepkg -si`, затем через `yay -S corbase-bin` / `paru -S corbase-bin`.
 
-4. **Поддержка автора («Купи мне кофе») и публичный GitHub**
-   - Добавить [.github/FUNDING.yml](../.github/FUNDING.yml) (например, `buy_me_a_coffee: <handle>` / `ko_fi: <handle>` / `github: <handle>`) — включает нативную кнопку **Sponsor** вверху страницы репозитория.
-   - Добавить аккуратный бейдж/кнопку **Buy Me a Coffee** в `README.md` (в обе версии — EN и RU).
-   - Добавить `LICENSE` (например, MIT) и скриншоты интерфейса в `README.md`.
+4. **Поддержка автора (GitHub Sponsors + Ko-fi) и публичный GitHub**
+   - Завести и подключить аккаунты **GitHub Sponsors** (`apogex`) и **Ko-fi**.
+   - Добавить `.github/FUNDING.yml` (`github: [apogex]` и `ko_fi: <handle>`) — включает нативную кнопку **♥ Sponsor** вверху страницы репозитория.
+   - Добавить ненавязчивую ссылку поддержки в `README.md` (EN и RU) и кнопку/ссылку поддержки в окно **About** приложения (`frontend/src/components/AboutModal.tsx`, через `openExternalUrl`).
+   - Добавить `LICENSE` (MIT), `CHANGELOG.md` и скриншоты интерфейса в `README.md`.
 
 ### Чек-лист Этапа 5
-- [x] Настроены `.github/workflows/ci.yml` и `.github/workflows/release.yml` (остаётся прогнать реальный тег `v1.0.0` на GitHub)
+- [x] Настроены `.github/workflows/ci.yml` и `.github/workflows/release.yml`; отправлен тег `v1.0.0`
+- [x] Добавлен `LICENSE` (MIT), переписан `README.md` со скриншотами и добавлен `CHANGELOG.md`
 - [x] Подготовлен Homebrew Cask `packaging/homebrew/corbase.rb` (`--no-quarantine`) и обновлена инструкция установки для macOS в `README.md`
 - [x] Подготовлены файлы `packaging/aur/` (`PKGBUILD`, `.SRCINFO`) + скрипт обновления хэшей `scripts/update_packaging_checksums.py` (остаётся локальная сборка `makepkg -si` на Omarchy)
-- [ ] Пакет `corbase-bin` опубликован в AUR и ставится через `yay`/`paru` *(ждёт релиза `v1.0.0` и проверки на Omarchy)*
-- [x] Добавлен `LICENSE` (MIT); `.github/FUNDING.yml` и бейдж донатов пока сознательно отложены пользователем
+- [x] Обновлены SHA-256 в `packaging/homebrew/corbase.rb` и `packaging/aur/PKGBUILD` (`.SRCINFO`) из `SHA256SUMS.txt` релиза `v1.0.0`
+- [ ] Опубликовать `corbase-bin` в AUR (проверить `makepkg -si` / `yay` на Omarchy) и выложить `corbase.rb` в Homebrew tap
+- [x] Настроен **Ko-fi** (`ko-fi.com/apogex`), добавлены `.github/FUNDING.yml`, секция поддержки в `README.md` и кнопка поддержки в окне **About** (`AboutModal.tsx`)
+- [ ] Подключить **GitHub Sponsors** (`github: [apogex]` в `.github/FUNDING.yml`) после одобрения заявки
 
 ### Критерии приёмки (Definition of Done)
 - Новый тег `v1.0.0` автоматически создаёт GitHub Release со всеми бинарниками и контрольными суммами.

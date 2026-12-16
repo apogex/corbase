@@ -11,7 +11,7 @@ provides=('corbase')
 conflicts=('corbase')
 options=('!strip' '!debug')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/releases/download/v${pkgver}/corbase_${pkgver}_linux_x86_64.tar.gz")
-sha256sums=('0000000000000000000000000000000000000000000000000000000000000000')
+sha256sums=('f51d6e655efc9db0b0a036c670bb74fc7f0d912c2572b9239f9b19a1e0422284')
 
 package() {
   local src_dir="${srcdir}/corbase-${pkgver}-linux-x86_64"

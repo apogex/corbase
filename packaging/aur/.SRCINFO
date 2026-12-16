@@ -14,6 +14,6 @@ pkgbase = corbase-bin
 	options = !strip
 	options = !debug
 	source = corbase-bin-1.0.0.tar.gz::https://github.com/apogex/corbase/releases/download/v1.0.0/corbase_1.0.0_linux_x86_64.tar.gz
-	sha256sums = 0000000000000000000000000000000000000000000000000000000000000000
+	sha256sums = f51d6e655efc9db0b0a036c670bb74fc7f0d912c2572b9239f9b19a1e0422284
 
 pkgname = corbase-bin

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Copy, ExternalLink, FolderOpen, HardDrive, X } from 'lucide-react'
+import { Check, Copy, ExternalLink, FolderOpen, HardDrive, Heart, X } from 'lucide-react'
 import brandIcon from '../assets/brand-icon.png'
 import { useI18n } from '../i18n/context'
 import {
   DEFAULT_GITHUB_URL,
+  DEFAULT_SUPPORT_URL,
   getDesktopAppInfo,
   isTauri,
   openDataFolder,
@@ -276,14 +277,24 @@ export function AboutModal({ open, isAppleOs, onClose }: AboutModalProps) {
         </div>
 
         <div className="mt-4 flex items-center justify-between gap-2 border-t border-zinc-800/80 pt-3">
-          <button
-            type="button"
-            onClick={() => void openExternalUrl(githubUrl)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-800"
-          >
-            <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
-            <span>{t('aboutGitHub')}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void openExternalUrl(githubUrl)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-800"
+            >
+              <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
+              <span>{t('aboutGitHub')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void openExternalUrl(DEFAULT_SUPPORT_URL)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-orange-500/30 bg-orange-500/10 px-3 py-1.5 text-xs font-medium text-orange-200 transition hover:border-orange-500/50 hover:bg-orange-500/20"
+            >
+              <Heart className="h-3.5 w-3.5 text-orange-400" />
+              <span>{t('aboutSupport')}</span>
+            </button>
+          </div>
           <button
             type="button"
             onClick={onClose}

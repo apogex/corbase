@@ -4,6 +4,7 @@ import { open as openNativeDialog } from '@tauri-apps/plugin-dialog'
 import { openUrl } from '@tauri-apps/plugin-opener'
 
 export const DEFAULT_GITHUB_URL = 'https://github.com/apogex/corbase'
+export const DEFAULT_SUPPORT_URL = 'https://ko-fi.com/apogex'
 
 export const IS_APPLE_OS =
   typeof navigator !== 'undefined' &&

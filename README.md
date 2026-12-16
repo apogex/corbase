@@ -167,6 +167,10 @@ make run          # alternatively run standalone local web server on http://127.
 
 See [`.env.example`](.env.example) for optional overrides (no `.env` file is required).
 
+## Support
+
+Corbase is free, open-source, and has no subscriptions or telemetry. If it helps your training, you can optionally leave a tip on [**Ko-fi**](https://ko-fi.com/apogex).
+
 ## License
 
 [MIT License](LICENSE) © 2026 apogex
@@ -329,6 +333,10 @@ make run          # или запустить локальный веб-серв
 ```
 
 Необязательные переменные окружения описаны в [`.env.example`](.env.example) (для работы `.env` не требуется).
+
+## Поддержка проекта
+
+Corbase полностью бесплатен, открыт и работает без подписок и телеметрии. Если приложение полезно в тренировках, поддержать разработку можно на [**Ko-fi**](https://ko-fi.com/apogex).
 
 ## Лицензия
 
