@@ -85,7 +85,7 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
           onClick={onOpenUpload}
           className="rounded-lg bg-orange-500 px-4 py-2 text-xs font-semibold text-black hover:bg-orange-400"
         >
-          {t('importHealthSaveJson')}
+          {t('importHealthSaveCsv')}
         </button>
       </div>
     )

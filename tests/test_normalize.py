@@ -56,7 +56,10 @@ def test_energy_distance_decimal_comma():
 def test_elevation_and_workout_names():
     assert parse_elevation_m("6517 cm") == 65.2
     assert normalize_workout_type("running") == "HKWorkoutActivityTypeRunning"
+    assert normalize_workout_type("Weights") == "HKWorkoutActivityTypeTraditionalStrengthTraining"
+    assert normalize_workout_type("Cycling") == "HKWorkoutActivityTypeCycling"
     assert format_workout_display_type("HKWorkoutActivityTypeRunning", indoor=False) == "Outdoor Run"
     assert format_workout_display_type("HKWorkoutActivityTypeCycling", indoor=True) == "Indoor Cycling"
+    assert format_workout_display_type("HKWorkoutActivityTypeCycling", indoor=None) == "Cycling"
     assert make_value_key(62.0, "") == "n:62"
     assert make_value_key(None, "Deep") == "t:Deep"

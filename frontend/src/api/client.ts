@@ -531,7 +531,7 @@ export const api = {
         body: JSON.stringify(opts ?? {}),
       },
     ),
-  uploadJson: async (
+  uploadExport: async (
     file: File,
     opts?: { replace_window?: boolean; replace_window_days?: number },
   ) => {

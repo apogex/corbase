@@ -69,21 +69,14 @@ def test_ingest_status_fields():
 def test_upload_zip_archive():
     cfg = get_settings()
     unique_src = f"ZipUpload-{uuid.uuid4().hex[:6]}"
-    inner_json = json.dumps(
-        [
-            {
-                "date": "2099-01-17T07:45:00Z",
-                "metric": "step_count",
-                "value": 420,
-                "unit": "count",
-                "source": unique_src,
-            }
-        ]
+    inner_csv = (
+        "Date,Metric,Value,Unit,Source\n"
+        f"2099-01-17T07:45:00Z,step_count,420,count,{unique_src}\n"
     ).encode("utf-8")
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("export/healthsave_part.json", inner_json)
+        zf.writestr("export/healthsave_part.csv", inner_csv)
     zip_name = f"test_{uuid.uuid4().hex[:6]}.zip"
 
     try:
@@ -112,20 +105,11 @@ def test_upload_zip_archive():
 def test_watcher_deletes_processed_file(tmp_path):
     cfg = get_settings()
     unique_src = f"WatcherDel-{uuid.uuid4().hex[:6]}"
-    fname = f"watch_{uuid.uuid4().hex[:8]}.json"
+    fname = f"watch_{uuid.uuid4().hex[:8]}.csv"
     sample_file = tmp_path / fname
     sample_file.write_text(
-        json.dumps(
-            [
-                {
-                    "date": "2099-01-18T08:00:00Z",
-                    "metric": "resting_heart_rate",
-                    "value": 51,
-                    "unit": "count/min",
-                    "source": unique_src,
-                }
-            ]
-        ),
+        "Date,Metric,Value,Unit,Source\n"
+        f"2099-01-18T08:00:00Z,resting_heart_rate,51,count/min,{unique_src}\n",
         encoding="utf-8",
     )
 
@@ -250,15 +234,15 @@ def test_active_inbox_fallback_and_samefile_dedup(tmp_path):
 
     dl_alias = tmp_path / "dl_alias"
     dl_alias.mkdir()
-    hs_file = shared_inbox / "healthsave_samefile.json"
-    hs_file.write_text("[]", encoding="utf-8")
+    hs_file = shared_inbox / "healthsave_samefile.csv"
+    hs_file.write_text("Date,Metric,Value,Unit,Source\n", encoding="utf-8")
     watcher = InboxWatcher()
     with (
         patch.object(cfg, "inbox_dir", shared_inbox),
         patch.object(cfg, "downloads_dir", dl_alias),
         patch.object(cfg, "sync_config_path", sync_file),
         patch("app.ingest.watcher.os.path.samefile", return_value=True),
-        patch("app.ingest.watcher.ingest_json_bytes", return_value={"status": "skipped"}) as mock_ingest,
+        patch("app.ingest.watcher.ingest_csv_bytes", return_value={"status": "skipped"}) as mock_ingest,
     ):
         results = watcher.scan_once(force_immediate=True)
         assert len(results) == 1
@@ -274,25 +258,16 @@ def test_downloads_watcher_filters_prefix_and_preserves_other_files(tmp_path):
     sync_file = tmp_path / "sync.json"
 
     unique_src = f"DlWatch-{uuid.uuid4().hex[:6]}"
-    hs_name = f"healthsave_export_{uuid.uuid4().hex[:8]}.json"
+    hs_name = f"healthsave_export_{uuid.uuid4().hex[:8]}.csv"
     hs_file = dl_dir / hs_name
-    other_file = dl_dir / "other_file.json"
+    other_file = dl_dir / "other_file.csv"
 
     hs_file.write_text(
-        json.dumps(
-            [
-                {
-                    "date": "2099-01-21T08:00:00Z",
-                    "metric": "resting_heart_rate",
-                    "value": 52,
-                    "unit": "count/min",
-                    "source": unique_src,
-                }
-            ]
-        ),
+        "Date,Metric,Value,Unit,Source\n"
+        f"2099-01-21T08:00:00Z,resting_heart_rate,52,count/min,{unique_src}\n",
         encoding="utf-8",
     )
-    other_file.write_text('{"unrelated": true}', encoding="utf-8")
+    other_file.write_text("Date,Metric,Value\n2099-01-21,steps,1\n", encoding="utf-8")
 
     try:
         with (
@@ -488,6 +463,12 @@ def test_upload_rejects_unsupported_and_empty_zip():
         )
         assert r_ext.status_code == 400
 
+        r_json = client.post(
+            "/api/ingest/upload",
+            files={"file": ("legacy.json", b"[]", "application/json")},
+        )
+        assert r_json.status_code == 400
+
         r_zip = client.post(
             "/api/ingest/upload",
             files={"file": ("empty_export.zip", buf.getvalue(), "application/zip")},
@@ -495,7 +476,7 @@ def test_upload_rejects_unsupported_and_empty_zip():
         assert r_zip.status_code == 400
 
 
-def test_manual_scan_immediate_and_reports_unsupported_csv(tmp_path):
+def test_manual_scan_immediate_and_reports_unsupported_json(tmp_path):
     from app.ingest.watcher import watcher as global_watcher
 
     cfg = get_settings()
@@ -504,24 +485,15 @@ def test_manual_scan_immediate_and_reports_unsupported_csv(tmp_path):
     inbox_dir.mkdir()
     downloads_dir.mkdir()
 
-    csv_file = inbox_dir / "healthsave_export_test.csv"
-    csv_file.write_text("date,metric,value\n2099-01-19,step_count,100\n", encoding="utf-8")
+    json_file = inbox_dir / "healthsave_export_test.json"
+    json_file.write_text("[]", encoding="utf-8")
 
     unique_src = f"ManualScan-{uuid.uuid4().hex[:6]}"
-    hs_name = f"healthsave_{uuid.uuid4().hex[:6]}.json"
+    hs_name = f"healthsave_{uuid.uuid4().hex[:6]}.csv"
     hs_file = downloads_dir / hs_name
     hs_file.write_text(
-        json.dumps(
-            [
-                {
-                    "date": "2099-01-19T08:30:00Z",
-                    "metric": "step_count",
-                    "value": 321,
-                    "unit": "count",
-                    "source": unique_src,
-                }
-            ]
-        ),
+        "Date,Metric,Value,Unit,Source\n"
+        f"2099-01-19T08:30:00Z,step_count,321,count,{unique_src}\n",
         encoding="utf-8",
     )
 
@@ -540,11 +512,11 @@ def test_manual_scan_immediate_and_reports_unsupported_csv(tmp_path):
             assert body["files_processed"] == 1
             assert body["rows_inserted"] == 1
             assert not hs_file.exists()
-            assert csv_file.exists()
-            assert any(item["filename"] == csv_file.name for item in body["ignored_files"])
+            assert json_file.exists()
+            assert any(item["filename"] == json_file.name for item in body["ignored_files"])
 
             st = client.get("/api/ingest/status").json()
-            assert any(item["filename"] == csv_file.name for item in st["ignored_files"])
+            assert any(item["filename"] == json_file.name for item in st["ignored_files"])
     finally:
         global_watcher.reset_cache()
         with psycopg.connect(cfg.database_writer_url) as conn:

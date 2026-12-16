@@ -1,4 +1,4 @@
-"""Ingest status, sync settings, manual JSON/ZIP/XML upload, and analytics recompute endpoints."""
+"""Ingest status, sync settings, manual CSV/ZIP/XML upload, and analytics recompute endpoints."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from app.analytics.scheduler import analytics_scheduler
 from app.config import get_settings
 from app.db import get_ro_pool
-from app.ingest.healthsave import ingest_json_bytes
+from app.ingest.healthsave import ingest_csv_bytes
 from app.ingest.sync_config import (
     get_active_inbox_dir,
     get_sync_root_label,
@@ -33,8 +33,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["ingest"])
 
 _CHUNK_BYTES = 1024 * 1024
-_MAX_JSON_UPLOAD_BYTES = 100 * 1024 * 1024
-_MAX_ZIP_JSON_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
+_MAX_CSV_UPLOAD_BYTES = 100 * 1024 * 1024
+_MAX_ZIP_CSV_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
 _MAX_ZIP_XML_UNCOMPRESSED_BYTES = 4 * 1024 * 1024 * 1024
 
 _xml_import_lock = asyncio.Lock()
@@ -157,8 +157,8 @@ async def scan_ingest_now() -> dict[str, Any]:
 
 
 def _pick_zip_entries(zip_path: Path) -> tuple[list[str], Optional[str]]:
-    """Return (json_entry_names, preferred_xml_entry_name) from a ZIP archive."""
-    json_entries: list[str] = []
+    """Return (csv_entry_names, preferred_xml_entry_name) from a ZIP archive."""
+    csv_entries: list[str] = []
     xml_entries: list[str] = []
     with zipfile.ZipFile(zip_path) as zf:
         for info in zf.infolist():
@@ -168,8 +168,8 @@ def _pick_zip_entries(zip_path: Path) -> tuple[list[str], Optional[str]]:
             if name.startswith("__MACOSX/") or name.split("/")[-1].startswith("."):
                 continue
             low = name.lower()
-            if low.endswith(".json"):
-                json_entries.append(name)
+            if low.endswith(".csv"):
+                csv_entries.append(name)
             elif low.endswith(".xml"):
                 xml_entries.append(name)
 
@@ -186,10 +186,10 @@ def _pick_zip_entries(zip_path: Path) -> tuple[list[str], Optional[str]]:
                     break
         if xml_entry is None:
             xml_entry = xml_entries[0]
-    return json_entries, xml_entry
+    return csv_entries, xml_entry
 
 
-def _read_zip_json_entries(zip_path: Path, entries: list[str], zip_filename: str) -> list[tuple[str, bytes]]:
+def _read_zip_csv_entries(zip_path: Path, entries: list[str], zip_filename: str) -> list[tuple[str, bytes]]:
     results: list[tuple[str, bytes]] = []
     total_bytes = 0
     with zipfile.ZipFile(zip_path) as zf:
@@ -201,8 +201,8 @@ def _read_zip_json_entries(zip_path: Path, entries: list[str], zip_filename: str
                     if not chunk:
                         break
                     total_bytes += len(chunk)
-                    if total_bytes > _MAX_ZIP_JSON_UNCOMPRESSED_BYTES:
-                        raise ValueError("ZIP archive JSON content exceeds maximum allowed size.")
+                    if total_bytes > _MAX_ZIP_CSV_UNCOMPRESSED_BYTES:
+                        raise ValueError("ZIP archive CSV content exceeds maximum allowed size.")
                     chunks.append(chunk)
             results.append((f"{zip_filename}:{name}", b"".join(chunks)))
     return results
@@ -280,7 +280,7 @@ async def _run_xml_reimport(
 
 
 @router.post("/ingest/upload")
-async def upload_health_json(
+async def upload_health_export(
     file: UploadFile = File(...),
     replace_window: Optional[bool] = Form(default=None),
     replace_window_days: Optional[int] = Form(default=None),
@@ -288,13 +288,13 @@ async def upload_health_json(
     raw_fname = Path(file.filename or "").name
     fname = raw_fname[:200]
     low_name = fname.lower()
-    if not (low_name.endswith(".json") or low_name.endswith(".zip") or low_name.endswith(".xml")):
+    if not (low_name.endswith(".csv") or low_name.endswith(".zip") or low_name.endswith(".xml")):
         raise HTTPException(
             status_code=400,
-            detail="Please upload a valid .json, .zip, or .xml export file.",
+            detail="Please upload a valid .csv, .zip, or .xml export file.",
         )
 
-    if low_name.endswith(".json"):
+    if low_name.endswith(".csv"):
         chunks: list[bytes] = []
         total_bytes = 0
         while True:
@@ -302,11 +302,11 @@ async def upload_health_json(
             if not chunk:
                 break
             total_bytes += len(chunk)
-            if total_bytes > _MAX_JSON_UPLOAD_BYTES:
+            if total_bytes > _MAX_CSV_UPLOAD_BYTES:
                 await file.close()
                 raise HTTPException(
                     status_code=413,
-                    detail="Uploaded JSON file exceeds maximum allowed size (100 MB).",
+                    detail="Uploaded CSV file exceeds maximum allowed size (100 MB).",
                 )
             chunks.append(chunk)
         await file.close()
@@ -314,7 +314,7 @@ async def upload_health_json(
         if not raw:
             raise HTTPException(status_code=400, detail="Uploaded file is empty.")
         try:
-            res = await asyncio.to_thread(ingest_json_bytes, raw, fname, "upload")
+            res = await asyncio.to_thread(ingest_csv_bytes, raw, fname, "upload")
         except HTTPException:
             raise
         except Exception as exc:
@@ -373,21 +373,21 @@ async def upload_health_json(
                 "analytics": None,
             }
 
-        # .zip: inspect entries (HealthSave .json archive vs Apple Health export.zip)
+        # .zip: inspect entries (HealthSave .csv archive vs Apple Health export.zip)
         try:
-            json_entries, xml_entry = await asyncio.to_thread(_pick_zip_entries, upload_path)
+            csv_entries, xml_entry = await asyncio.to_thread(_pick_zip_entries, upload_path)
         except zipfile.BadZipFile as exc:
             raise HTTPException(status_code=400, detail="Uploaded file is not a valid ZIP archive.") from exc
 
-        if json_entries:
+        if csv_entries:
             try:
-                payloads = await asyncio.to_thread(_read_zip_json_entries, upload_path, json_entries, fname)
+                payloads = await asyncio.to_thread(_read_zip_csv_entries, upload_path, csv_entries, fname)
                 total_read = 0
                 total_inserted = 0
                 total_workouts = 0
                 all_skipped = True
                 for inner_name, inner_raw in payloads:
-                    part = await asyncio.to_thread(ingest_json_bytes, inner_raw, inner_name, "upload")
+                    part = await asyncio.to_thread(ingest_csv_bytes, inner_raw, inner_name, "upload")
                     total_read += int(part.get("rows_read", 0) or 0)
                     total_inserted += int(part.get("rows_inserted", 0) or 0)
                     total_workouts += int(part.get("workouts_upserted", 0) or 0)
@@ -446,7 +446,7 @@ async def upload_health_json(
 
         raise HTTPException(
             status_code=400,
-            detail="ZIP archive does not contain any .json or Apple Health export.xml files.",
+            detail="ZIP archive does not contain any .csv or Apple Health export.xml files.",
         )
     finally:
         if not task_dispatched:

@@ -133,7 +133,7 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
     setBusy(true)
     setMessage(null)
     try {
-      const res = await api.uploadJson(file, {
+      const res = await api.uploadExport(file, {
         replace_window: xmlReplaceWin,
         replace_window_days: xmlWinDays,
       })
@@ -354,7 +354,7 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
                   placeholder="healthsave"
                   className="min-w-0 flex-1 bg-transparent px-2 py-1 font-mono text-xs text-zinc-200 focus:outline-none"
                 />
-                <span className="shrink-0 pr-2 font-mono text-[11px] text-zinc-500">*.json|.zip</span>
+                <span className="shrink-0 pr-2 font-mono text-[11px] text-zinc-500">*.csv|.zip</span>
               </div>
 
               <button
@@ -498,7 +498,7 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
           </div>
         </div>
 
-        {/* Unified Manual Upload Dropzone (.json / .zip / .xml) */}
+        {/* Unified Manual Upload Dropzone (.csv / .zip / .xml) */}
         <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5">
           <div
             onDragOver={(e) => {
@@ -515,16 +515,16 @@ export function UploadModal({ open, onClose, ingestStatus, onIngested }: UploadM
           >
             <UploadCloud className="mb-2 h-7 w-7 text-orange-400" />
             <p className="text-xs text-zinc-300">
-              {t('dropJsonPrefix')} <code className="text-orange-300">.json</code> /{' '}
+              {t('dropExportPrefix')} <code className="text-orange-300">.csv</code> /{' '}
               <code className="text-orange-300">.zip</code> /{' '}
-              <code className="text-violet-300">.xml</code> {t('dropJsonSuffix')}
+              <code className="text-violet-300">.xml</code> {t('dropExportSuffix')}
             </p>
             <p className="mt-1 text-[11px] text-zinc-500">{t('uploadFormatsHint')}</p>
             <label className="mt-2.5 cursor-pointer rounded-lg bg-orange-500 px-3.5 py-1.5 text-xs font-semibold text-black hover:bg-orange-400">
-              {busy ? '...' : t('chooseJsonFile')}
+              {busy ? '...' : t('chooseExportFile')}
               <input
                 type="file"
-                accept=".json,.zip,.xml,application/json,application/zip,text/xml,application/xml"
+                accept=".csv,.zip,.xml,text/csv,application/zip,text/xml,application/xml"
                 className="hidden"
                 disabled={busy}
                 onChange={(e) => {

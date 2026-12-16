@@ -1,4 +1,4 @@
-"""Async polling watcher for iCloud Drive /HealthSync and filtered ~/Downloads JSON/ZIP exports."""
+"""Async polling watcher for iCloud Drive /HealthSync and filtered ~/Downloads CSV/ZIP exports."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typing import Optional
 
 from app.analytics.scheduler import analytics_scheduler
 from app.config import get_settings
-from app.ingest.healthsave import extract_json_payloads_from_zip, ingest_json_bytes
+from app.ingest.healthsave import extract_csv_payloads_from_zip, ingest_csv_bytes
 from app.ingest.sync_config import (
     get_active_downloads_dir,
     get_active_inbox_dir,
@@ -97,7 +97,7 @@ class InboxWatcher:
                 continue
             if prefix_low is not None and not name.lower().startswith(prefix_low):
                 continue
-            if entry.suffix.lower() not in (".json", ".zip"):
+            if entry.suffix.lower() not in (".csv", ".zip"):
                 if len(ignored) < 10:
                     ignored.append({"source": source_kind, "filename": name})
                 continue
@@ -167,9 +167,9 @@ class InboxWatcher:
                 try:
                     raw = path.read_bytes()
                     if path.suffix.lower() == ".zip":
-                        payloads = extract_json_payloads_from_zip(raw, path.name)
+                        payloads = extract_csv_payloads_from_zip(raw, path.name)
                         if not payloads:
-                            logger.warning("ZIP archive %s contained no .json files", path.name)
+                            logger.warning("ZIP archive %s contained no .csv files", path.name)
                             if source_kind != "downloads":
                                 path.unlink(missing_ok=True)
                                 logger.info("Deleted processed inbox file: %s", path.name)
@@ -177,7 +177,7 @@ class InboxWatcher:
                             continue
                         all_ok = True
                         for inner_name, inner_raw in payloads:
-                            res = ingest_json_bytes(inner_raw, filename=inner_name, source_kind=source_kind)
+                            res = ingest_csv_bytes(inner_raw, filename=inner_name, source_kind=source_kind)
                             results.append(res)
                             if res.get("status") not in ("success", "skipped"):
                                 all_ok = False
@@ -186,7 +186,7 @@ class InboxWatcher:
                             logger.info("Deleted processed %s file: %s", source_kind, path.name)
                             self._size_cache.pop(cache_key, None)
                     else:
-                        res = ingest_json_bytes(raw, filename=path.name, source_kind=source_kind)
+                        res = ingest_csv_bytes(raw, filename=path.name, source_kind=source_kind)
                         results.append(res)
                         if res.get("status") in ("success", "skipped"):
                             path.unlink(missing_ok=True)

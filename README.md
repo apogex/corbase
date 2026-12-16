@@ -39,10 +39,10 @@ Local-first Apple Health & endurance training analytics dashboard powered by **T
 ## Importing Data
 
 Open **Import & Sync** in the bottom-left sidebar:
-- **Supported iPhone apps**: Incremental JSON/ZIP sync and manual upload are built and tested for **HealthSave: Export Health Data** (iOS). As an alternative, **Health Auto Export - JSON+CSV** could be adapted to feed the same pipeline, though compatibility with it has **not** been tested.
-- **Drag & drop / File picker**: Upload Apple Health `export.zip` / `export.xml` or HealthSave `.json` / `.zip` exports directly in the browser. You can enable overwrite-by-window (`30`–`365` days or all history) for XML re-imports.
+- **Supported iPhone apps**: Incremental CSV/ZIP sync and manual upload are built and tested for **HealthSave: Export Health Data** (iOS) using its default CSV export format.
+- **Drag & drop / File picker**: Upload Apple Health `export.zip` / `export.xml` or HealthSave `.csv` / `.zip` exports directly in the browser. You can enable overwrite-by-window (`30`–`365` days or all history) for XML re-imports.
 - **Cross-platform auto-sync (Linux / macOS / Windows WSL2)**:
-  - **Downloads folder**: Set `DOWNLOADS_HOST_DIR="$HOME/Downloads"` in `.env` and send HealthSave exports via **LocalSend**, **Taildrop**, **AirDrop**, or browser download — matching files (`healthsave*.json` / `.zip`) are imported and deleted automatically.
+  - **Downloads folder**: Set `DOWNLOADS_HOST_DIR="$HOME/Downloads"` in `.env` and send HealthSave exports via **LocalSend**, **Taildrop**, **AirDrop**, or browser download — matching files (`healthsave*.csv` / `.zip`) are imported and deleted automatically.
   - **Synced folder (Syncthing / Nextcloud / iCloud Drive)**: Set `SYNC_ROOT_HOST_DIR` (e.g. `$HOME/Sync` on Linux/Windows or `$HOME/Library/Mobile Documents/com~apple~CloudDocs` on macOS) and optionally `SYNC_ROOT_LABEL` (e.g. `"Syncthing"` or `"iCloud Drive"`), then recreate `backend` (`docker compose up -d backend`). Legacy `ICLOUD_ROOT_HOST_DIR` is still supported as a fallback.
 
 ## Enabling Gemini AI
@@ -111,10 +111,10 @@ make recompute # Recompute all daily_analytics & workout_analytics
 ## Импорт данных
 
 Откройте **Импорт и синхронизация** внизу левой панели:
-- **Приложения для iPhone**: регулярная JSON/ZIP-синхронизация и загрузка сделаны и проверены под **HealthSave: Export Health Data** (iOS). В качестве альтернативы код можно адаптировать под **Health Auto Export - JSON+CSV**, но работа с этим приложением **не проверялась**.
-- **Drag & drop / выбор файла**: загружайте `export.zip` / `export.xml` из Apple Health или `.json` / `.zip` из HealthSave прямо через браузер. Для XML доступна перезапись выбранного окна (`30`–`365` дней или вся история).
+- **Приложения для iPhone**: регулярная CSV/ZIP-синхронизация и загрузка сделаны и проверены под **HealthSave: Export Health Data** (iOS) в его формате CSV по умолчанию.
+- **Drag & drop / выбор файла**: загружайте `export.zip` / `export.xml` из Apple Health или `.csv` / `.zip` из HealthSave прямо через браузер. Для XML доступна перезапись выбранного окна (`30`–`365` дней или вся история).
 - **Кроссплатформенный авто-импорт (Linux / macOS / Windows WSL2)**:
-  - **Папка Загрузок**: задайте `DOWNLOADS_HOST_DIR="$HOME/Downloads"` в `.env` и передавайте файлы из HealthSave через **LocalSend**, **Taildrop**, **AirDrop** или браузер — подходящие файлы (`healthsave*.json` / `.zip`) подбираются и удаляются автоматически.
+  - **Папка Загрузок**: задайте `DOWNLOADS_HOST_DIR="$HOME/Downloads"` в `.env` и передавайте файлы из HealthSave через **LocalSend**, **Taildrop**, **AirDrop** или браузер — подходящие файлы (`healthsave*.csv` / `.zip`) подбираются и удаляются автоматически.
   - **Папка синхронизации (Syncthing / Nextcloud / iCloud Drive)**: задайте `SYNC_ROOT_HOST_DIR` (например, `$HOME/Sync` на Linux/Windows или `$HOME/Library/Mobile Documents/com~apple~CloudDocs` на macOS) и при желании `SYNC_ROOT_LABEL` (`"Syncthing"` или `"iCloud Drive"`), затем пересоздайте `backend` (`docker compose up -d backend`). Прежняя переменная `ICLOUD_ROOT_HOST_DIR` также поддерживается.
 
 ## Подключение Gemini ИИ
