@@ -95,8 +95,10 @@ impl SidecarManager {
         }
 
         let recent_stderr = Arc::new(Mutex::new(VecDeque::<String>::with_capacity(MAX_STDERR_LINES)));
+        let stderr_done = Arc::new((Mutex::new(false), Condvar::new()));
 
         let stderr_tail = Arc::clone(&recent_stderr);
+        let stderr_done_tx = Arc::clone(&stderr_done);
         std::thread::Builder::new()
             .name("corbase-sidecar-stderr".into())
             .spawn(move || {
@@ -109,11 +111,16 @@ impl SidecarManager {
                     }
                     buf.push_back(line);
                 }
+                let (lock, cvar) = &*stderr_done_tx;
+                let mut done = lock.lock().unwrap_or_else(|e| e.into_inner());
+                *done = true;
+                cvar.notify_all();
             })
             .ok();
 
         let mgr = Arc::clone(self);
         let stderr_for_fail = Arc::clone(&recent_stderr);
+        let stderr_done_rx = Arc::clone(&stderr_done);
         std::thread::Builder::new()
             .name("corbase-sidecar-stdout".into())
             .spawn(move || {
@@ -137,8 +144,23 @@ impl SidecarManager {
                 }
 
                 if !announced {
-                    // Brief grace period so stderr reader flushes final traceback lines.
-                    std::thread::sleep(Duration::from_millis(80));
+                    // Wait for the stderr reader thread to finish draining final traceback lines.
+                    let (lock, cvar) = &*stderr_done_rx;
+                    let deadline = Instant::now() + Duration::from_millis(500);
+                    let mut done = lock.lock().unwrap_or_else(|e| e.into_inner());
+                    while !*done {
+                        let now = Instant::now();
+                        if now >= deadline {
+                            break;
+                        }
+                        let (guard, wait_res) = cvar
+                            .wait_timeout(done, deadline.saturating_duration_since(now))
+                            .unwrap_or_else(|e| e.into_inner());
+                        done = guard;
+                        if wait_res.timed_out() {
+                            break;
+                        }
+                    }
                     let tail = {
                         let buf = stderr_for_fail.lock().unwrap_or_else(|e| e.into_inner());
                         buf.iter().cloned().collect::<Vec<_>>().join("\n")
@@ -396,7 +418,8 @@ mod tests {
         use std::os::unix::process::CommandExt;
 
         let mut cmd = Command::new("sh");
-        cmd.args(["-c", "trap '' TERM; sleep 30"]);
+        cmd.args(["-c", "trap '' TERM; echo READY; sleep 30"]);
+        cmd.stdout(Stdio::piped());
         unsafe {
             cmd.pre_exec(|| {
                 libc::setpgid(0, 0);
@@ -405,13 +428,27 @@ mod tests {
         }
         let mut child = cmd.spawn().unwrap();
         let pgid = Some(child.id() as libc::pid_t);
+        let mut ready_line = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut ready_line)
+            .unwrap();
+        assert_eq!(ready_line.trim(), "READY");
 
         let started = Instant::now();
         terminate_process(&mut child, pgid, Duration::from_millis(150));
         assert!(started.elapsed() < Duration::from_secs(2));
         // try_wait after wait() should confirm the process is already reaped (or returns status without blocking)
         assert!(matches!(child.try_wait(), Ok(Some(_))));
-        assert_eq!(unsafe { libc::kill(-pgid.unwrap(), 0) }, -1);
+
+        let mut group_gone = false;
+        for _ in 0..20 {
+            if unsafe { libc::kill(-pgid.unwrap(), 0) } == -1 {
+                group_gone = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        assert!(group_gone, "process group should be completely terminated");
     }
 
     #[cfg(unix)]
@@ -420,7 +457,11 @@ mod tests {
         use std::os::unix::process::CommandExt;
 
         let mut cmd = Command::new("sh");
-        cmd.args(["-c", "trap 'exit 0' TERM; while true; do sleep 0.05; done"]);
+        cmd.args([
+            "-c",
+            "trap 'exit 0' TERM; echo READY; while true; do sleep 0.05; done",
+        ]);
+        cmd.stdout(Stdio::piped());
         unsafe {
             cmd.pre_exec(|| {
                 libc::setpgid(0, 0);
@@ -429,7 +470,11 @@ mod tests {
         }
         let mut child = cmd.spawn().unwrap();
         let pgid = Some(child.id() as libc::pid_t);
-        std::thread::sleep(Duration::from_millis(50));
+        let mut ready_line = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut ready_line)
+            .unwrap();
+        assert_eq!(ready_line.trim(), "READY");
 
         terminate_process(&mut child, pgid, Duration::from_secs(2));
         let status = child.try_wait().unwrap().unwrap();
@@ -482,7 +527,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
 
         let tmp = std::env::temp_dir().join(format!(
-            "hm_sidecar_mgr_err_{}_{}",
+            "corbase_sidecar_mgr_err_{}_{}",
             std::process::id(),
             generate_token().unwrap().get(..8).unwrap()
         ));
