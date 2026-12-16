@@ -162,6 +162,10 @@ flowchart LR
 - После `cd frontend && npm run build` запуск `python -m app.server --port 8080` поднимает полностью рабочее приложение на `http://127.0.0.1:8080` без Docker и без `.env`.
 - Все данные сохраняются в `~/Library/Application Support/Health Monitor/` (macOS) или `~/.local/share/health-monitor/` (Linux).
 
+### Уборка старого Docker-стека (после проверки новой выгрузки)
+- [ ] После успешного импорта свежей утренней выгрузки HealthSave удалить остановленные Docker-контейнеры и том `pgdata` в OrbStack (`docker compose down -v` из старого `main` или через интерфейс OrbStack)
+- [ ] Удалить неиспользуемые локальные файлы в корне репо: `.env` и `config/{ai,sync,storage}.json` (актуальные копии уже перенесены в `~/Library/Application Support/Health Monitor/config/`)
+
 ### Стартовый промпт для нового чата (Этап 2)
 > Продолжаем проект по дорожной карте `standalone_app_roadmap.md` — переходим к **Этапу 2 (Самодостаточный локальный сервер и нативные пути ОС)** в ветке `feat/standalone-server`.
 > Этап 1 (DuckDB) завершён. Нужно перенести раздачу `frontend/dist` в FastAPI, убрать хардкод `/app/*` и `/data/*` в `config.py`/`storage.py` в пользу нативных путей macOS/Linux (`HEALTH_MONITOR_DATA_DIR` override), добавить автодетект таймзоны и `backend/app/server.py` с поддержкой `--port 0` и `X-HM-Token`.
@@ -299,7 +303,7 @@ flowchart LR
 4. **Поддержка автора («Купи мне кофе») и публичный GitHub**
    - Добавить [.github/FUNDING.yml](file:///Users/dima/Documents/Git/health-monitor/.github/FUNDING.yml) (например, `buy_me_a_coffee: <handle>` / `ko_fi: <handle>` / `github: <handle>`) — включает нативную кнопку **Sponsor** вверху страницы репозитория.
    - Добавить аккуратный бейдж/кнопку **Buy Me a Coffee** в `README.md` (в обе версии — EN и RU).
-   - Добавить `LICENSE` (например, MIT), скриншоты интерфейса в `README.md` и короткий гайд «Миграция со старой Docker-версии в Desktop App» (со ссылкой на `scripts/migrate_pg_to_duckdb.py`).
+   - Добавить `LICENSE` (например, MIT) и скриншоты интерфейса в `README.md`.
 
 ### Чек-лист Этапа 5
 - [ ] Настроен `.github/workflows/release.yml`, тест-тег `v0.x.x-rc1` собирает артефакты для macOS и Linux

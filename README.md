@@ -15,9 +15,13 @@ Local-first Apple Health & endurance training analytics dashboard powered by **D
 
 ## Stack
 
-- **Database**: embedded **DuckDB** — a single `health.duckdb` file.
-- **Server**: **FastAPI + Uvicorn** in one process: XML/HealthSave ingestion, analytics pipeline, journal storage, Gemini SSE proxy, and serving the built web UI.
-- **Web UI**: React + TypeScript + Tailwind CSS + Apache ECharts (built into `frontend/dist`).
+- **Runtime & HTTP Server**: **Python 3.12**, **FastAPI**, **Uvicorn** (`uvicorn[standard]`), and **pydantic-settings** running in a single local process (`python -m app.server`). Serves both `/api/*` and the built `frontend/dist` React SPA (immutable `Cache-Control` for `/assets/*`, `no-cache` SPA fallback, zero-buffering pure-ASGI security headers, and optional `X-HM-Token` local API auth middleware).
+- **Embedded Database & Backups**: **DuckDB** (`health.duckdb`) managed via a thread-safe single read-write connection with concurrent read-only cursors (`enable_external_access=false`), precomputed `samples_daily` and `samples_hourly` aggregate tables, and atomic `CHECKPOINT` + stream-copied backups with 14-copy rotation and read-only integrity-checked restore.
+- **Ingestion & Analytics Engine**: streaming Apple Health `export.xml` importer (`lxml.etree.iterparse` with XXE neutralization), background HealthSave `.csv`/`.zip` watcher (`~/Downloads`, iCloud Drive / Syncthing), and a sports-science pipeline (`pandas`, `numpy`) computing Banister TRIMP, CTL/ATL/TSB, EWMA ACWR, Recovery Score, Readiness Gate, sleep stages, and VO2Max / Run-VDOT marathon predictions.
+- **Local Configs, Journal & Encryption**: **PyYAML** (`athlete.yaml`), JSON Daily Journal and Training Plan stored outside DuckDB with `0600` permissions, optional **AES-256-GCM** encrypted `.hmjournal` export/import (`cryptography`), and OS-native paths (macOS `Application Support`, Linux XDG, or `HEALTH_MONITOR_DATA_DIR` override).
+- **AI Analyst (optional)**: Google Gemini (`google-genai`) via unbuffered SSE streaming, live model discovery, compact telemetry + privacy-filtered journal snapshots, and read-only SQL/analytical tools (`BEGIN ... ROLLBACK` + keyword blocklist).
+- **Frontend**: **React 19**, **TypeScript 5.7**, **Vite 6**, **Tailwind CSS 4**, **Apache ECharts 5**, `lucide-react` / `@tabler/icons-react`, `react-markdown` + `remark-gfm`, with instant **EN / RU** i18n.
+- **Testing**: **pytest** with **httpx** and Starlette `TestClient` running against an isolated temporary DuckDB seeded with synthetic telemetry.
 
 ## Requirements
 
@@ -75,17 +79,6 @@ make dev                      # backend with auto-reload on :8000; run `npm run 
 
 Backups can also be created, downloaded, and restored over the API (`/api/backups`).
 
-### Migrating from the old Docker / TimescaleDB version
-
-With the old `db` container still running, import everything (configs from `./config` + the database, read-only) into the new native location:
-
-```bash
-make migrate-native ARGS="--from-postgres --dry-run"   # preview
-make migrate-native ARGS="--from-postgres"
-```
-
-Existing target files are never overwritten unless you pass `--overwrite` (the previous database is backed up first). See [scripts/migrate_to_native_paths.py](scripts/migrate_to_native_paths.py).
-
 ## Privacy, Security & Limitations
 
 - **Local-only binding**: The server listens on `127.0.0.1` with no built-in user login. Do **not** expose it to the internet or untrusted LANs without an authenticating reverse proxy. When `HEALTH_MONITOR_TOKEN` is set, every `/api/*` request must carry a matching `X-HM-Token` header.
@@ -114,9 +107,13 @@ Existing target files are never overwritten unless you pass `--overwrite` (the p
 
 ## Стек
 
-- **База данных**: встроенная **DuckDB** — один файл `health.duckdb`.
-- **Сервер**: **FastAPI + Uvicorn** в одном процессе: импорт XML/HealthSave, аналитический движок, хранилище дневника, SSE-прокси для Gemini и раздача собранного веб-интерфейса.
-- **Веб-интерфейс**: React + TypeScript + Tailwind CSS + Apache ECharts (собирается в `frontend/dist`).
+- **Рантайм и HTTP-сервер**: **Python 3.12**, **FastAPI**, **Uvicorn** (`uvicorn[standard]`) и **pydantic-settings** в одном локальном процессе (`python -m app.server`). Одновременно обслуживает `/api/*` и собранную React SPA из `frontend/dist` (immutable-кэш для `/assets/*`, `no-cache` SPA fallback, zero-buffering pure-ASGI middleware для security headers и опциональная защита локального API через `X-HM-Token`).
+- **Встроенная БД и бэкапы**: **DuckDB** (`health.duckdb`) через потокобезопасное единое RW-соединение с конкурентными read-only курсорами (`enable_external_access=false`), предрасчитанные таблицы агрегатов `samples_daily` и `samples_hourly`, а также атомарные бэкапы (`CHECKPOINT` + потоковое копирование) с ротацией последних 14 копий и проверкой целостности перед восстановлением.
+- **Импорт и аналитический движок**: потоковый импорт Apple Health `export.xml` (`lxml.etree.iterparse` с защитой от XXE), фоновый watcher для HealthSave `.csv`/`.zip` (`~/Downloads`, iCloud Drive / Syncthing) и пайплайн спортивной аналитики (`pandas`, `numpy`): TRIMP по Банистеру, CTL/ATL/TSB, EWMA ACWR, Recovery Score, Readiness Gate, стадии сна и прогнозы марафона по VO2Max / Run-VDOT.
+- **Локальные конфиги, дневник и шифрование**: **PyYAML** (`athlete.yaml`), JSON-файлы дневника и плана тренировок вне DuckDB с правами `0600`, опциональный шифрованный экспорт/импорт `.hmjournal` на базе **AES-256-GCM** (`cryptography`) и нативные пути ОС (macOS `Application Support`, Linux XDG или override через `HEALTH_MONITOR_DATA_DIR`).
+- **ИИ-аналитик (опционально)**: Google Gemini (`google-genai`) через небуферизованный SSE-стрим, автозагрузка списка моделей, компактный срез телеметрии с фильтрацией приватных записей дневника и read-only SQL/аналитические инструменты (`BEGIN ... ROLLBACK` + блок-лист опасных конструкций).
+- **Фронтенд**: **React 19**, **TypeScript 5.7**, **Vite 6**, **Tailwind CSS 4**, **Apache ECharts 5**, `lucide-react` / `@tabler/icons-react`, `react-markdown` + `remark-gfm` со встроенным переключением **EN / RU**.
+- **Тестирование**: **pytest** с **httpx** и Starlette `TestClient` на изолированной временной DuckDB с синтетической телеметрией.
 
 ## Требования
 
@@ -173,17 +170,6 @@ make dev                      # бэкенд с автоперезагрузко
 ```
 
 Бэкапы также можно создавать, скачивать и восстанавливать через API (`/api/backups`).
-
-### Переход со старой Docker / TimescaleDB версии
-
-Пока старый контейнер `db` запущен, перенесите всё (конфиги из `./config` и базу, только чтение) в новое место:
-
-```bash
-make migrate-native ARGS="--from-postgres --dry-run"   # предпросмотр
-make migrate-native ARGS="--from-postgres"
-```
-
-Существующие файлы не перезаписываются без `--overwrite` (при этом прежняя база сначала сохраняется в бэкап). Подробнее — [scripts/migrate_to_native_paths.py](scripts/migrate_to_native_paths.py).
 
 ## Приватность, безопасность и ограничения
 

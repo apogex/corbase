@@ -1,4 +1,4 @@
-.PHONY: help install frontend run dev test backup backups restore import-xml recompute migrate-native
+.PHONY: help install frontend run dev test backup backups restore import-xml recompute
 
 PY      ?= .venv/bin/python
 PORT    ?= 8080
@@ -15,7 +15,6 @@ help:
 	@echo "make restore FILE=.. Restore health.duckdb from a .duckdb backup (stop the server first)"
 	@echo "make import-xml XML_PATH=..  Import an Apple Health export.xml"
 	@echo "make recompute       Recompute daily_analytics & workout_analytics"
-	@echo "make migrate-native ARGS=..  One-time migration into OS-native paths"
 
 install:
 	test -x $(PY) || python3.12 -m venv .venv
@@ -49,6 +48,3 @@ import-xml:
 
 recompute:
 	$(BACKEND) $(PY) -m app.analytics.pipeline
-
-migrate-native:
-	$(PY) scripts/migrate_to_native_paths.py $(ARGS)
