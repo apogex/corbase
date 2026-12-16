@@ -1,4 +1,4 @@
-.PHONY: help install frontend run dev test backup backups restore import-xml recompute
+.PHONY: help install frontend sidecar run dev test backup backups restore import-xml recompute
 
 PY      ?= .venv/bin/python
 PORT    ?= 8080
@@ -7,6 +7,7 @@ BACKEND := PYTHONPATH=backend
 help:
 	@echo "make install         Create .venv and install backend + frontend dependencies"
 	@echo "make frontend        Build frontend/dist"
+	@echo "make sidecar         Build standalone PyInstaller (--onedir) backend binary"
 	@echo "make run [PORT=8080] Run standalone server (serves UI + API on 127.0.0.1)"
 	@echo "make dev             Run backend with auto-reload on :8000 (use 'npm run dev' in frontend/)"
 	@echo "make test            Run backend pytest suite"
@@ -23,6 +24,9 @@ install:
 
 frontend:
 	cd frontend && npm run build
+
+sidecar:
+	./scripts/build_sidecar.sh --clean
 
 run:
 	$(BACKEND) $(PY) -m app.server --host 127.0.0.1 --port $(PORT)

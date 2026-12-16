@@ -1,4 +1,6 @@
+import { invoke } from '@tauri-apps/api/core'
 import type { Lang } from '../i18n/translations'
+import { isTauri } from '../utils/platform'
 
 export type TimeRange = '1D' | '1W' | '1M' | '3M' | '6M' | '1Y' | 'ALL'
 
@@ -474,6 +476,7 @@ export interface StorageFileInfo {
 export interface StorageStatusResponse {
   mode: 'local' | 'sync_root' | 'custom_root'
   configs_subfolder: string
+  custom_path?: string | null
   default_configs_subfolder: string
   default_sync_data_subfolder: string
   active_display_path: string
@@ -491,6 +494,7 @@ export interface StorageStatusResponse {
 export interface StoragePreviewResponse {
   mode: 'local' | 'sync_root' | 'custom_root'
   configs_subfolder: string
+  custom_path?: string | null
   target_display_path: string
   target_exists: boolean
   same_as_current: boolean
@@ -538,8 +542,91 @@ export interface StorageBrowseResponse {
   current_config_files: string[]
 }
 
+export interface BackendClientConfig {
+  apiBase: string
+  token: string
+}
+
+interface RawBackendConfig {
+  apiBase?: string
+  api_base?: string
+  token?: string
+}
+
+let backendConfig: BackendClientConfig = { apiBase: '', token: '' }
+let initPromise: Promise<BackendClientConfig> | null = null
+
+function normalizeApiBase(raw: string | undefined | null): string {
+  return (raw ?? '').trim().replace(/\/+$/, '')
+}
+
+/**
+ * Initialize backend base URL and per-launch auth token.
+ * In Tauri desktop mode, fetches `{ apiBase, token }` from Rust via `invoke('get_backend_config')`.
+ * In standard browser mode, uses same-origin relative paths (`apiBase = ''`) and no token.
+ */
+export function initBackendClient(force = false): Promise<BackendClientConfig> {
+  if (!force && initPromise) {
+    return initPromise
+  }
+
+  initPromise = (async () => {
+    if (!isTauri()) {
+      backendConfig = { apiBase: '', token: '' }
+      return backendConfig
+    }
+    try {
+      const raw = await invoke<RawBackendConfig>('get_backend_config')
+      backendConfig = {
+        apiBase: normalizeApiBase(raw?.apiBase ?? raw?.api_base ?? ''),
+        token: (raw?.token ?? '').trim(),
+      }
+      return backendConfig
+    } catch (err) {
+      initPromise = null
+      throw err
+    }
+  })()
+
+  return initPromise
+}
+
+/** Return the currently resolved backend client configuration. */
+export function getBackendConfig(): BackendClientConfig {
+  return { ...backendConfig }
+}
+
+/** Reset cached backend configuration (intended for unit tests). */
+export function resetBackendClient(): void {
+  backendConfig = { apiBase: '', token: '' }
+  initPromise = null
+}
+
+/** Resolve a relative API path against the configured backend base URL. */
+export function buildApiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) {
+    return path
+  }
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`
+  return backendConfig.apiBase ? `${backendConfig.apiBase}${normalizedPath}` : normalizedPath
+}
+
+/**
+ * Execute a `fetch` against the backend API, ensuring `initBackendClient()` has
+ * resolved and attaching `apiBase` + `X-HM-Token` when configured.
+ */
+export async function backendFetch(url: string, init?: RequestInit): Promise<Response> {
+  await initBackendClient()
+  const targetUrl = buildApiUrl(url)
+  const headers = new Headers(init?.headers)
+  if (backendConfig.token && !headers.has('X-HM-Token')) {
+    headers.set('X-HM-Token', backendConfig.token)
+  }
+  return fetch(targetUrl, { ...init, headers })
+}
+
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init)
+  const res = await backendFetch(url, init)
   if (!res.ok) {
     const text = await res.text()
     throw new Error(text || `HTTP ${res.status}`)
@@ -623,6 +710,22 @@ export const api = {
     })
   },
   recomputeAnalytics: () => fetchJson<Record<string, unknown>>('/api/analytics/recompute', { method: 'POST' }),
+  streamAiChat: (
+    body: {
+      session_id: string | null
+      message: string
+      context: Record<string, unknown>
+      lang: Lang
+      model: string
+    },
+    signal?: AbortSignal,
+  ) =>
+    backendFetch('/api/ai/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal,
+      body: JSON.stringify(body),
+    }),
   listSessions: () => fetchJson<{ sessions: ChatSession[] }>('/api/ai/sessions'),
   getSession: (id: string) =>
     fetchJson<{ session: ChatSession; messages: ChatMessage[] }>(`/api/ai/sessions/${id}`),
@@ -665,7 +768,11 @@ export const api = {
       },
     ),
   getStorageConfig: () => fetchJson<StorageStatusResponse>('/api/config/storage'),
-  previewStorageConfig: (body: { mode: 'local' | 'sync_root' | 'custom_root'; configs_subfolder?: string }) =>
+  previewStorageConfig: (body: {
+    mode: 'local' | 'sync_root' | 'custom_root'
+    configs_subfolder?: string
+    custom_path?: string
+  }) =>
     fetchJson<StoragePreviewResponse>('/api/config/storage/preview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -674,10 +781,11 @@ export const api = {
   updateStorageConfig: async (body: {
     mode: 'local' | 'sync_root' | 'custom_root'
     configs_subfolder?: string
+    custom_path?: string
     strategy?: 'auto' | 'copy_to_target' | 'use_existing' | 'overwrite_target'
     set_sync_data_subfolder?: string
   }): Promise<StorageUpdateResponse> => {
-    const res = await fetch('/api/config/storage', {
+    const res = await backendFetch('/api/config/storage', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -689,6 +797,7 @@ export const api = {
         preview: payload.preview,
         mode: body.mode,
         configs_subfolder: payload.preview.configs_subfolder,
+        custom_path: payload.preview.custom_path ?? body.custom_path ?? null,
         default_configs_subfolder: 'Health Monitor/Configs',
         default_sync_data_subfolder: 'Health Monitor/Sync Data',
         active_display_path: '',

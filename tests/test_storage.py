@@ -411,3 +411,57 @@ def test_home_like_custom_root_requires_subfolder_selection(tmp_path: Path):
             b_sync = r_sync.json()
             assert b_sync["display_path"] == "/Users/alice/Sync"
             assert b_sync["can_select_current"] is True
+
+
+def test_custom_abs_path_storage_for_tauri_native_dialog(tmp_path: Path):
+    native_dir = tmp_path / "ExternalDrive" / "HealthConfigs"
+    native_dir.mkdir(parents=True, exist_ok=True)
+    home_like = tmp_path / "home_bob"
+    for sub in ("Desktop", "Documents", "Downloads"):
+        (home_like / sub).mkdir(parents=True, exist_ok=True)
+
+    with _isolated_storage_env(tmp_path) as (local_dir, _sync_root):
+        _seed_local_files(local_dir)
+        with TestClient(app) as client:
+            # Invalid paths rejected
+            for bad_path in ("relative/folder", "/", str(tmp_path / ".hidden" / "cfg"), str(tmp_path / ".." / "x"), str(home_like)):
+                r_bad = client.post(
+                    "/api/config/storage/preview",
+                    json={"mode": "custom_root", "custom_path": bad_path},
+                )
+                assert r_bad.status_code == 400
+
+            prev = client.post(
+                "/api/config/storage/preview",
+                json={"mode": "custom_root", "custom_path": str(native_dir)},
+            )
+            assert prev.status_code == 200
+            assert prev.json()["has_conflict"] is False
+            assert prev.json()["custom_path"] == str(native_dir.resolve())
+
+            upd = client.put(
+                "/api/config/storage",
+                json={
+                    "mode": "custom_root",
+                    "custom_path": str(native_dir),
+                    "strategy": "copy_to_target",
+                },
+            )
+            assert upd.status_code == 200
+            body = upd.json()
+            assert body["mode"] == "custom_root"
+            assert body["custom_path"] == str(native_dir.resolve())
+            assert body["active_display_path"] == str(native_dir.resolve())
+            for name in ("athlete.yaml", "training_plan.json", "journal.json", "journal_tags.json"):
+                assert (native_dir / name).is_file()
+                assert not (local_dir / name).exists()
+            assert (local_dir / "ai.json").is_file()
+            assert (local_dir / "storage.json").is_file()
+
+            st = client.get("/api/config/storage")
+            assert st.status_code == 200
+            assert st.json()["custom_path"] == str(native_dir.resolve())
+
+            ath = client.get("/api/config/athlete")
+            assert ath.status_code == 200
+            assert ath.json()["path"] == f"{native_dir.resolve()}/athlete.yaml"

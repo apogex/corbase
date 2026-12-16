@@ -16,14 +16,38 @@ from app.main import app
 
 def test_cors_blocks_arbitrary_origin_and_allows_localhost():
     with TestClient(app) as client:
-        r_evil = client.get("/api/health", headers={"Origin": "https://evil.example"})
-        assert r_evil.status_code == 200
-        assert "access-control-allow-origin" not in {k.lower(): v for k, v in r_evil.headers.items()}
+        for evil_origin in (
+            "https://evil.example",
+            "http://tauri.localhost.evil.com",
+            "https://tauri.localhost:8443",
+        ):
+            r_evil = client.get("/api/health", headers={"Origin": evil_origin})
+            assert r_evil.status_code == 200
+            assert "access-control-allow-origin" not in {k.lower(): v for k, v in r_evil.headers.items()}
 
-        r_ok = client.get("/api/health", headers={"Origin": "http://localhost:8080"})
-        assert r_ok.status_code == 200
-        headers_low = {k.lower(): v for k, v in r_ok.headers.items()}
-        assert headers_low.get("access-control-allow-origin") == "http://localhost:8080"
+        for allowed_origin in (
+            "http://localhost:8080",
+            "tauri://localhost",
+            "http://tauri.localhost",
+            "https://tauri.localhost",
+        ):
+            r_ok = client.get("/api/health", headers={"Origin": allowed_origin})
+            assert r_ok.status_code == 200
+            headers_low = {k.lower(): v for k, v in r_ok.headers.items()}
+            assert headers_low.get("access-control-allow-origin") == allowed_origin
+
+            r_opt = client.options(
+                "/api/ai/chat",
+                headers={
+                    "Origin": allowed_origin,
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "Content-Type, X-HM-Token",
+                },
+            )
+            assert r_opt.status_code == 200
+            opt_headers = {k.lower(): v for k, v in r_opt.headers.items()}
+            assert opt_headers.get("access-control-allow-origin") == allowed_origin
+            assert "x-hm-token" in opt_headers.get("access-control-allow-headers", "").lower()
 
 
 def test_run_readonly_sql_blocks_dangerous_patterns():

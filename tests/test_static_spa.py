@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from app.config import get_settings
-from app.main import app
+from app.config import _default_migrations_dir, get_settings
+from app.db import _resolve_migrations_dir
+from app.main import app, resolve_static_dir
 
 
 def _create_fake_dist(root: Path) -> Path:
@@ -127,3 +129,21 @@ def test_security_headers_and_tauri_x_frame_compatibility(tmp_path: Path):
         r_ok = client.get("/api/health", headers={"X-HM-Token": "super-secret-launch-token"})
         assert r_ok.status_code == 200
         assert "x-frame-options" not in {k.lower(): v for k, v in r_ok.headers.items()}
+
+
+def test_meipass_resolution_for_static_and_migrations(tmp_path: Path, monkeypatch):
+    bundle_root = tmp_path / "meipass_bundle"
+    dist = _create_fake_dist(bundle_root / "frontend")
+    mig = bundle_root / "db" / "duckdb_migrations"
+    mig.mkdir(parents=True, exist_ok=True)
+    (mig / "001_init_schema.sql").write_text("SELECT 1;", encoding="utf-8")
+
+    cfg = get_settings()
+    monkeypatch.setattr(sys, "_MEIPASS", str(bundle_root), raising=False)
+    with (
+        patch.object(cfg, "health_monitor_static_dir", None),
+        patch.object(cfg, "migrations_dir", tmp_path / "nonexistent_migrations"),
+    ):
+        assert resolve_static_dir() == dist
+        assert _default_migrations_dir() == mig
+        assert _resolve_migrations_dir() == mig

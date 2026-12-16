@@ -137,6 +137,27 @@ def _sanitize_custom_subfolder(raw: str) -> str:
     return sanitize_subfolder(s)
 
 
+def _sanitize_custom_abs_path(raw: str) -> Path:
+    """Validate an explicit OS directory path selected via native desktop dialog."""
+    s = raw.strip()
+    if not s:
+        raise ValueError("Custom folder path cannot be empty.")
+    candidate = Path(s).expanduser()
+    if not candidate.is_absolute():
+        raise ValueError("Custom folder path must be an absolute path.")
+    for part in candidate.parts:
+        if part in ("/", "\\", ""):
+            continue
+        if part in (".", "..") or part.startswith("."):
+            raise ValueError(f"Invalid folder segment: {part!r}")
+    resolved = candidate.resolve()
+    if resolved == resolved.parent:
+        raise ValueError("Cannot use filesystem root as config storage folder.")
+    if _looks_like_home_root(resolved):
+        raise ValueError("Please choose a subfolder instead of your home root directory.")
+    return resolved
+
+
 def resolve_custom_configs_dir(configs_subfolder: str) -> Path:
     """Resolve and validate a config directory inside the mounted custom storage directory."""
     clean = _sanitize_custom_subfolder(configs_subfolder)
@@ -163,6 +184,7 @@ def load_storage_settings() -> dict[str, Any]:
     cfg = get_settings()
     mode = "local"
     subfolder = DEFAULT_SYNC_CONFIGS_SUBFOLDER
+    custom_path: Optional[str] = None
     path = Path(cfg.storage_config_path)
     if path.exists():
         try:
@@ -171,6 +193,12 @@ def load_storage_settings() -> dict[str, Any]:
                 raw_mode = data.get("mode")
                 if raw_mode in ("local", "sync_root", "custom_root"):
                     mode = raw_mode
+                raw_custom_path = data.get("custom_path")
+                if mode == "custom_root" and isinstance(raw_custom_path, str) and raw_custom_path.strip():
+                    try:
+                        custom_path = str(_sanitize_custom_abs_path(raw_custom_path))
+                    except ValueError:
+                        custom_path = None
                 raw_sub = data.get("configs_subfolder")
                 if isinstance(raw_sub, str):
                     if mode == "custom_root":
@@ -184,6 +212,7 @@ def load_storage_settings() -> dict[str, Any]:
     return {
         "mode": mode,
         "configs_subfolder": subfolder,
+        "custom_path": custom_path,
     }
 
 
@@ -191,11 +220,17 @@ def get_active_config_dir() -> Path:
     """Return the currently active directory holding synced user configs."""
     settings = load_storage_settings()
     cfg = get_settings()
-    if settings["mode"] == "custom_root" and is_custom_storage_mounted():
-        try:
-            return resolve_custom_configs_dir(settings["configs_subfolder"])
-        except ValueError:
-            pass
+    if settings["mode"] == "custom_root":
+        raw_custom_path = settings.get("custom_path")
+        if raw_custom_path:
+            target = Path(raw_custom_path)
+            if target.is_dir():
+                return target
+        if is_custom_storage_mounted():
+            try:
+                return resolve_custom_configs_dir(settings["configs_subfolder"])
+            except ValueError:
+                pass
     if settings["mode"] == "sync_root" and Path(cfg.icloud_root_dir).exists():
         try:
             return resolve_sync_configs_dir(settings["configs_subfolder"])
@@ -238,11 +273,16 @@ def get_display_config_path(filename: Optional[str] = None) -> str:
     """Return human-readable active config directory (or file) path for UI display."""
     settings = load_storage_settings()
     cfg = get_settings()
-    if settings["mode"] == "custom_root" and is_custom_storage_mounted():
-        label = get_custom_storage_label()
-        sub = settings["configs_subfolder"]
-        base = f"{label}/{sub}" if sub else label
-        return f"{base}/{filename}" if filename else base
+    if settings["mode"] == "custom_root":
+        raw_custom_path = settings.get("custom_path")
+        if raw_custom_path and Path(raw_custom_path).is_dir():
+            base = str(raw_custom_path)
+            return f"{base}/{filename}" if filename else base
+        if is_custom_storage_mounted():
+            label = get_custom_storage_label()
+            sub = settings["configs_subfolder"]
+            base = f"{label}/{sub}" if sub else label
+            return f"{base}/{filename}" if filename else base
     if settings["mode"] == "sync_root" and Path(cfg.icloud_root_dir).exists():
         base = f"{get_sync_root_label()}/{settings['configs_subfolder']}"
         return f"{base}/{filename}" if filename else base
@@ -293,6 +333,7 @@ def get_storage_status() -> dict[str, Any]:
     return {
         "mode": settings["mode"],
         "configs_subfolder": settings["configs_subfolder"],
+        "custom_path": settings.get("custom_path"),
         "default_configs_subfolder": DEFAULT_SYNC_CONFIGS_SUBFOLDER,
         "default_sync_data_subfolder": DEFAULT_SYNC_DATA_SUBFOLDER,
         "active_display_path": get_display_config_path(),
@@ -308,13 +349,21 @@ def get_storage_status() -> dict[str, Any]:
     }
 
 
-def _resolve_target_dir(mode: str, configs_subfolder: Optional[str]) -> tuple[Path, str, str]:
+def _resolve_target_dir(
+    mode: str,
+    configs_subfolder: Optional[str],
+    custom_path: Optional[str] = None,
+) -> tuple[Path, str, str, Optional[str]]:
     if mode not in ("local", "sync_root", "custom_root"):
         raise ValueError("Storage mode must be 'local', 'sync_root', or 'custom_root'.")
     current_settings = load_storage_settings()
     cfg = get_settings()
 
     if mode == "custom_root":
+        if custom_path is not None and custom_path.strip():
+            target_dir = _sanitize_custom_abs_path(custom_path)
+            resolved_str = str(target_dir)
+            return target_dir, "", resolved_str, resolved_str
         if not is_custom_storage_mounted():
             raise ValueError("Custom storage folder is not mounted.")
         if configs_subfolder is not None:
@@ -326,7 +375,7 @@ def _resolve_target_dir(mode: str, configs_subfolder: Optional[str]) -> tuple[Pa
         target_dir = resolve_custom_configs_dir(clean_subfolder)
         label = get_custom_storage_label()
         display_path = f"{label}/{clean_subfolder}" if clean_subfolder else label
-        return target_dir, clean_subfolder, display_path
+        return target_dir, clean_subfolder, display_path, None
 
     if mode == "sync_root":
         if not Path(cfg.icloud_root_dir).exists():
@@ -340,7 +389,7 @@ def _resolve_target_dir(mode: str, configs_subfolder: Optional[str]) -> tuple[Pa
         clean_subfolder = sanitize_subfolder(raw_sub)
         target_dir = resolve_sync_configs_dir(clean_subfolder)
         display_path = f"{get_sync_root_label()}/{clean_subfolder}"
-        return target_dir, clean_subfolder, display_path
+        return target_dir, clean_subfolder, display_path, None
 
     clean_subfolder = (
         sanitize_subfolder(configs_subfolder)
@@ -351,12 +400,20 @@ def _resolve_target_dir(mode: str, configs_subfolder: Optional[str]) -> tuple[Pa
             else DEFAULT_SYNC_CONFIGS_SUBFOLDER
         )
     )
-    return get_local_config_dir(), clean_subfolder, "config"
+    return get_local_config_dir(), clean_subfolder, "config", None
 
 
-def inspect_storage_target(mode: str, configs_subfolder: Optional[str] = None) -> dict[str, Any]:
+def inspect_storage_target(
+    mode: str,
+    configs_subfolder: Optional[str] = None,
+    custom_path: Optional[str] = None,
+) -> dict[str, Any]:
     """Inspect a candidate storage target and report whether existing config files conflict."""
-    target_dir, clean_subfolder, display_path = _resolve_target_dir(mode, configs_subfolder)
+    target_dir, clean_subfolder, display_path, resolved_custom_path = _resolve_target_dir(
+        mode,
+        configs_subfolder,
+        custom_path=custom_path,
+    )
     current_dir = get_active_config_dir()
     try:
         same_as_current = target_dir.resolve() == current_dir.resolve()
@@ -372,6 +429,7 @@ def inspect_storage_target(mode: str, configs_subfolder: Optional[str] = None) -
     return {
         "mode": mode,
         "configs_subfolder": clean_subfolder,
+        "custom_path": resolved_custom_path,
         "target_display_path": display_path,
         "target_exists": target_exists,
         "same_as_current": same_as_current,
@@ -401,11 +459,18 @@ def _atomic_copy_file(src: Path, dst: Path) -> None:
         raise
 
 
-def _atomic_write_storage_settings(mode: str, configs_subfolder: str) -> None:
+def _atomic_write_storage_settings(
+    mode: str,
+    configs_subfolder: str,
+    custom_path: Optional[str] = None,
+) -> None:
     cfg = get_settings()
     storage_path = Path(cfg.storage_config_path)
     storage_path.parent.mkdir(parents=True, exist_ok=True)
-    raw = json.dumps({"mode": mode, "configs_subfolder": configs_subfolder}, indent=2) + "\n"
+    payload: dict[str, Any] = {"mode": mode, "configs_subfolder": configs_subfolder}
+    if mode == "custom_root" and custom_path:
+        payload["custom_path"] = custom_path
+    raw = json.dumps(payload, indent=2) + "\n"
     fd, tmp_name = tempfile.mkstemp(prefix=".storage_", suffix=".json.tmp", dir=str(storage_path.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -427,19 +492,24 @@ def apply_storage_settings(
     configs_subfolder: Optional[str] = None,
     strategy: str = "auto",
     set_sync_data_subfolder: Optional[str] = None,
+    custom_path: Optional[str] = None,
 ) -> dict[str, Any]:
     """Move config storage location cleanly, removing old duplicates only after durable commit."""
     if strategy not in ("auto", "copy_to_target", "use_existing", "overwrite_target"):
         raise ValueError("Invalid migration strategy.")
 
-    preview = inspect_storage_target(mode, configs_subfolder)
+    preview = inspect_storage_target(mode, configs_subfolder, custom_path=custom_path)
     if strategy == "auto" and preview["has_conflict"]:
         raise StorageConflictError(
             "Target folder already contains existing configuration files.",
             preview,
         )
 
-    target_dir, clean_subfolder, _ = _resolve_target_dir(mode, configs_subfolder)
+    target_dir, clean_subfolder, _, resolved_custom_path = _resolve_target_dir(
+        mode,
+        configs_subfolder,
+        custom_path=custom_path,
+    )
     current_dir = get_active_config_dir()
     target_dir.mkdir(parents=True, exist_ok=True)
 
@@ -460,7 +530,7 @@ def apply_storage_settings(
                 _atomic_copy_file(src, target_dir / name)
                 copied_files.append(name)
 
-    _atomic_write_storage_settings(mode, clean_subfolder)
+    _atomic_write_storage_settings(mode, clean_subfolder, custom_path=resolved_custom_path)
 
     if should_move and copied_files:
         for name in copied_files:

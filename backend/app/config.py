@@ -177,6 +177,11 @@ def resolve_os_paths(
 
 
 def _default_migrations_dir() -> Path:
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        bundled = Path(meipass) / "db" / "duckdb_migrations"
+        if bundled.exists():
+            return bundled
     repo_candidate = Path(__file__).resolve().parents[2] / "db" / "duckdb_migrations"
     if repo_candidate.exists():
         return repo_candidate
@@ -222,7 +227,8 @@ class Settings(BaseSettings):
     cors_origins: str = (
         "http://localhost:8080,http://127.0.0.1:8080,"
         "http://localhost:8000,http://127.0.0.1:8000,"
-        "http://localhost:5173"
+        "http://localhost:5173,"
+        "tauri://localhost,http://tauri.localhost,https://tauri.localhost"
     )
 
     watcher_poll_seconds: int = 15

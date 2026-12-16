@@ -6,10 +6,13 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "test": "esbuild tests/platform_and_client.test.ts --bundle --platform=node --format=esm --outfile=../build/frontend-tests.mjs && node --test ../build/frontend-tests.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
     "@tabler/icons-react": "^3.59.0",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
     "echarts": "^5.6.0",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",

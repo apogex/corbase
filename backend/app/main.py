@@ -181,12 +181,20 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+TAURI_CORS_ORIGINS: tuple[str, ...] = (
+    "tauri://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+)
+
 cfg = get_settings()
-allowed_origins = [
-    origin.strip()
-    for origin in (cfg.cors_origins or "").split(",")
-    if origin.strip()
-]
+allowed_origins: list[str] = []
+for origin in [
+    *[item.strip() for item in (cfg.cors_origins or "").split(",") if item.strip()],
+    *TAURI_CORS_ORIGINS,
+]:
+    if origin not in allowed_origins:
+        allowed_origins.append(origin)
 
 # Middleware stack (outermost added last): SecurityHeaders -> CORS -> TokenAuth -> Router
 app.add_middleware(TokenAuthMiddleware)

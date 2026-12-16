@@ -25,6 +25,7 @@ import {
 } from '../api/client'
 import { useI18n } from '../i18n/context'
 import { formatDate, formatDateTime } from '../utils/format'
+import { isTauri, selectDirectory } from '../utils/platform'
 
 interface SyncPageProps {
   ingestStatus: IngestStatusResponse | null
@@ -62,6 +63,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
   const [customSelection, setCustomSelection] = useState<{
     mode: 'sync_root' | 'custom_root'
     subfolder: string
+    customPath?: string
     displayPath: string
   } | null>(null)
   const [alsoSetSyncData, setAlsoSetSyncData] = useState(true)
@@ -134,6 +136,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
         setCustomSelection({
           mode: 'custom_root',
           subfolder: storageStatus.configs_subfolder,
+          customPath: storageStatus.custom_path ?? undefined,
           displayPath: storageStatus.active_display_path,
         })
       } else if (storageStatus.configs_subfolder === storageStatus.default_configs_subfolder) {
@@ -315,12 +318,13 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
   const defaultConfigsSubfolder = storageStatus?.default_configs_subfolder || 'Health Monitor/Configs'
   const defaultSyncDataSubfolder = storageStatus?.default_sync_data_subfolder || 'Health Monitor/Sync Data'
 
+  const inTauri = isTauri()
   const downloadsActive = (status?.downloads_mounted ?? true) && dlEnabled
   const syncRootLabel = storageStatus?.sync_root_label || status?.sync_root_label || 'Sync Folder'
   const syncRootMounted = storageStatus?.sync_root_mounted ?? true
   const customStorageMounted = storageStatus?.custom_storage_mounted ?? false
   const customStorageLabel = storageStatus?.custom_storage_label || 'Custom Folder'
-  const customCardEnabled = customStorageMounted || syncRootMounted
+  const customCardEnabled = inTauri || customStorageMounted || syncRootMounted
 
   const loadBrowse = async (root: 'sync_root' | 'custom_root', path: string) => {
     setPickerRoot(root)
@@ -336,22 +340,48 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
     }
   }
 
-  const openFolderPicker = () => {
+  const openFolderPicker = async () => {
     if (!customCardEnabled || savingStorage) return
-    const initialRoot: 'sync_root' | 'custom_root' =
-      customSelection &&
-      ((customSelection.mode === 'custom_root' && customStorageMounted) ||
-        (customSelection.mode === 'sync_root' && syncRootMounted))
-        ? customSelection.mode
-        : customStorageMounted
-          ? 'custom_root'
-          : 'sync_root'
-    const initialPath = customSelection && customSelection.mode === initialRoot ? customSelection.subfolder : ''
-    setPickerOpen(true)
-    setShowNewFolderForm(false)
-    setNewFolderName('')
-    setBrowseError(null)
-    void loadBrowse(initialRoot, initialPath)
+    try {
+      const nativePath = await selectDirectory({
+        title: t('storagePickerTitle'),
+        defaultPath: customSelection?.customPath ?? storageStatus?.custom_path ?? undefined,
+        fallbackPicker: () => {
+          const initialRoot: 'sync_root' | 'custom_root' =
+            customSelection &&
+            ((customSelection.mode === 'custom_root' && customStorageMounted) ||
+              (customSelection.mode === 'sync_root' && syncRootMounted))
+              ? customSelection.mode
+              : customStorageMounted
+                ? 'custom_root'
+                : 'sync_root'
+          const initialPath =
+            customSelection && customSelection.mode === initialRoot ? customSelection.subfolder : ''
+          setPickerOpen(true)
+          setShowNewFolderForm(false)
+          setNewFolderName('')
+          setBrowseError(null)
+          void loadBrowse(initialRoot, initialPath)
+        },
+      })
+      if (nativePath) {
+        setCustomSelection({
+          mode: 'custom_root',
+          subfolder: '',
+          customPath: nativePath,
+          displayPath: nativePath,
+        })
+        setStorageChoice('custom')
+        setStorageDirty(true)
+        setStorageConflict(null)
+        setStorageMsg(null)
+      }
+    } catch (err) {
+      setStorageMsg({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Failed to open folder picker',
+      })
+    }
   }
 
   const handleCreateFolder = async (e: FormEvent) => {
@@ -402,9 +432,11 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
     const targetSubfolder =
       storageChoice === 'preset'
         ? defaultConfigsSubfolder
-        : storageChoice === 'custom'
+        : storageChoice === 'custom' && !customSelection?.customPath
           ? customSelection?.subfolder
           : undefined
+    const targetCustomPath =
+      storageChoice === 'custom' ? customSelection?.customPath : undefined
     const syncDataToSet =
       storageChoice === 'preset' && alsoSetSyncData ? defaultSyncDataSubfolder : undefined
 
@@ -425,6 +457,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
         const preview = await api.previewStorageConfig({
           mode: targetMode,
           configs_subfolder: targetSubfolder,
+          custom_path: targetCustomPath,
         })
         if (preview.has_conflict) {
           setStorageConflict(preview)
@@ -436,6 +469,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
       const res = await api.updateStorageConfig({
         mode: targetMode,
         configs_subfolder: targetSubfolder,
+        custom_path: targetCustomPath,
         strategy,
         set_sync_data_subfolder: syncDataToSet,
       })
@@ -496,7 +530,10 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
       (storageChoice === 'custom' &&
         customSelection != null &&
         storageStatus.mode === customSelection.mode &&
-        storageStatus.configs_subfolder === customSelection.subfolder))
+        (customSelection.customPath
+          ? storageStatus.custom_path === customSelection.customPath
+          : !storageStatus.custom_path &&
+            storageStatus.configs_subfolder === customSelection.subfolder)))
 
   const applyStorageDisabled =
     savingStorage ||
@@ -1033,7 +1070,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
               setStorageConflict(null)
               setStorageMsg(null)
               if (!customSelection) {
-                openFolderPicker()
+                void openFolderPicker()
               }
             }}
             onKeyDown={(e) => {
@@ -1044,7 +1081,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
                 setStorageConflict(null)
                 setStorageMsg(null)
                 if (!customSelection) {
-                  openFolderPicker()
+                  void openFolderPicker()
                 }
               }
             }}
@@ -1077,9 +1114,9 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
                 />
               </div>
               <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
-                {customStorageMounted ? t('storageCustomMountedDesc') : t('storageOptCustomDesc')}
+                {inTauri || customStorageMounted ? t('storageCustomMountedDesc') : t('storageOptCustomDesc')}
               </p>
-              {!customStorageMounted && (
+              {!customStorageMounted && !inTauri && (
                 <p className="mt-1.5 text-[10.5px] leading-snug text-zinc-500">
                   {t('storageCustomEnvHint')}
                 </p>
@@ -1098,7 +1135,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
                   <button
                     type="button"
                     disabled={!customCardEnabled || savingStorage}
-                    onClick={() => openFolderPicker()}
+                    onClick={() => void openFolderPicker()}
                     className="shrink-0 rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1 text-[10.5px] font-medium text-zinc-200 transition hover:bg-zinc-700 disabled:opacity-50"
                   >
                     {t('storageChangeFolderBtn')}
@@ -1108,7 +1145,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
                 <button
                   type="button"
                   disabled={!customCardEnabled || savingStorage}
-                  onClick={() => openFolderPicker()}
+                  onClick={() => void openFolderPicker()}
                   className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-emerald-500/50 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <FolderOpen className="h-3.5 w-3.5 text-emerald-400" />

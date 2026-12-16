@@ -573,18 +573,16 @@ export function AiDrawer({
     ])
 
     try {
-      const res = await fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
+      const res = await api.streamAiChat(
+        {
           session_id: activeSessionId,
           message: text,
           context,
           lang,
           model: selectedModel,
-        }),
-      })
+        },
+        controller.signal,
+      )
 
       if (!res.ok || !res.body) {
         throw new Error(`HTTP ${res.status}`)

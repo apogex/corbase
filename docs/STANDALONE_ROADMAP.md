@@ -39,7 +39,7 @@ flowchart LR
 | :--- | :--- | :---: | :--- | :--- |
 | **Этап 1** | Миграция БД: TimescaleDB → DuckDB | `[x]` | `psycopg` удалён, все миграции/роутеры/аналитика/AI работают на `health.duckdb`, `pytest` полностью зелёный, есть скрипт переноса из PG | Нет |
 | **Этап 2** | Самодостаточный сервер и нативные пути ОС | `[x]` | FastAPI сам раздаёт `frontend/dist`, убраны `/app/*` и `/data/*`, нативные пути macOS/Linux, `server.py` со случайным портом и токеном | Этап 1 |
-| **Этап 3** | Python-sidecar и адаптация фронтенда | `[ ]` | Собран бинарь бэкенда (`PyInstaller --onedir`), фронтенд умеет динамический base URL, `X-HM-Token` и нативный выбор папок | Этап 2 |
+| **Этап 3** | Python-sidecar и адаптация фронтенда | `[x]` | Собран бинарь бэкенда (`PyInstaller --onedir`), фронтенд умеет динамический base URL, `X-HM-Token` и нативный выбор папок | Этап 2 |
 | **Этап 4** | Нативная оболочка Tauri v2 (macOS + Linux/Omarchy) | `[ ]` | Окно Tauri v2, жизненный цикл sidecar без зомби-процессов, macOS меню (`⌘C`/`⌘V`), Wayland/WebKitGTK фиксы для Omarchy | Этап 3 |
 | **Этап 5** | Дистрибуция, AUR, Homebrew и «Купи мне кофе» | `[ ]` | GitHub Actions релизы (`.dmg`, `.tar.gz`, `.AppImage`, `.deb`), AUR `health-monitor-bin`, Homebrew tap, `.github/FUNDING.yml` | Этап 4 |
 
@@ -164,7 +164,7 @@ flowchart LR
 
 ### Уборка старого Docker-стека (после проверки новой выгрузки)
 - [ ] После успешного импорта свежей утренней выгрузки HealthSave удалить остановленные Docker-контейнеры и том `pgdata` в OrbStack (`docker compose down -v` из старого `main` или через интерфейс OrbStack)
-- [ ] Удалить неиспользуемые локальные файлы в корне репо: `.env` и `config/{ai,sync,storage}.json` (актуальные копии уже перенесены в `~/Library/Application Support/Health Monitor/config/`)
+- [x] Удалить неиспользуемые локальные файлы в корне репо: `.env` и `config/{ai,sync,storage}.json` (актуальные копии уже перенесены в `~/Library/Application Support/Health Monitor/config/`)
 
 ### Стартовый промпт для нового чата (Этап 2)
 > Продолжаем проект по дорожной карте `standalone_app_roadmap.md` — переходим к **Этапу 2 (Самодостаточный локальный сервер и нативные пути ОС)** в ветке `feat/standalone-server`.
@@ -200,11 +200,11 @@ flowchart LR
    - В [backend/app/analytics/engine/](file:///Users/dima/Documents/Git/health-monitor/backend/app/analytics/engine) заменить `pandas`/`numpy` в 7 модулях на DuckDB SQL + стандартный Python → размер дистрибутива уменьшится примерно со ~180–250 МБ до ~45–60 МБ. Делать только при желании после рабочего релиза.
 
 ### Чек-лист Этапа 3
-- [ ] Настроен `backend/health_monitor.spec` и скрипт сборки sidecar под macOS и Linux
-- [ ] Собранный бинарь стартует без системного Python, применяет миграции и проходит smoke-тест API
-- [ ] Обновлён `frontend/src/api/client.ts` (динамический `apiBase`, `X-HM-Token`, SSE, все `fetch`)
-- [ ] Добавлена платформенная обёртка `frontend/src/utils/platform.ts` с fallback для браузера
-- [ ] CORS в `main.py` совместим с `tauri://localhost` и `http://tauri.localhost`
+- [x] Настроен `backend/health_monitor.spec` и скрипт сборки sidecar под macOS и Linux
+- [x] Собранный бинарь стартует без системного Python, применяет миграции и проходит smoke-тест API
+- [x] Обновлён `frontend/src/api/client.ts` (динамический `apiBase`, `X-HM-Token`, SSE, все `fetch`)
+- [x] Добавлена платформенная обёртка `frontend/src/utils/platform.ts` с fallback для браузера
+- [x] CORS в `main.py` совместим с `tauri://localhost` и `http://tauri.localhost`
 
 ### Критерии приёмки (Definition of Done)
 - Бинарь `health-monitor-backend` запускается в изолированном окружении, отдаёт UI и работает с `health.duckdb`.

@@ -296,11 +296,13 @@ async def update_athlete_config(req: AthleteConfigUpdateRequest) -> dict[str, An
 class StoragePreviewRequest(BaseModel):
     mode: Literal["local", "sync_root", "custom_root"]
     configs_subfolder: Optional[str] = None
+    custom_path: Optional[str] = None
 
 
 class StorageUpdateRequest(BaseModel):
     mode: Literal["local", "sync_root", "custom_root"]
     configs_subfolder: Optional[str] = None
+    custom_path: Optional[str] = None
     strategy: Literal["auto", "copy_to_target", "use_existing", "overwrite_target"] = "auto"
     set_sync_data_subfolder: Optional[str] = None
 
@@ -315,7 +317,7 @@ def get_config_storage_status() -> dict[str, Any]:
 def preview_config_storage(req: StoragePreviewRequest) -> dict[str, Any]:
     """Inspect a target storage location for existing files prior to switching."""
     try:
-        return inspect_storage_target(req.mode, req.configs_subfolder)
+        return inspect_storage_target(req.mode, req.configs_subfolder, custom_path=req.custom_path)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -329,6 +331,7 @@ async def update_config_storage(req: StorageUpdateRequest) -> dict[str, Any] | J
             configs_subfolder=req.configs_subfolder,
             strategy=req.strategy,
             set_sync_data_subfolder=req.set_sync_data_subfolder,
+            custom_path=req.custom_path,
         )
     except StorageConflictError as exc:
         return JSONResponse(
