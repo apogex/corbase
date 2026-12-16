@@ -1,4 +1,4 @@
-"""Standalone analytics recomputation pipeline backed by PostgreSQL + internal engine."""
+"""Standalone analytics recomputation pipeline backed by DuckDB + internal engine."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ from typing import Any, Optional
 
 import numpy as np
 import pandas as pd
-import psycopg
 
 from app.analytics.engine.helpers import (
     _ACWR_THRESHOLD_KEYS,
@@ -43,7 +42,7 @@ from app.analytics.engine.zones import (
     workout_hr_from_samples,
     workout_zone_minutes,
 )
-from app.config import get_settings
+from app.db import open_writer_connection
 from app.storage import get_athlete_config_path
 
 logger = logging.getLogger(__name__)
@@ -64,11 +63,10 @@ def _clean_int(v: Any) -> Optional[int]:
 
 def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
     """
-    Load relevant metrics and workouts from PostgreSQL, run all sports-science
+    Load relevant metrics and workouts from DuckDB, run all sports-science
     models, and upsert daily_analytics + workout_analytics.
     """
     t0 = time.monotonic()
-    cfg = get_settings()
 
     config = load_config(str(get_athlete_config_path()))
     personal = config.get("personal", {})
@@ -79,15 +77,15 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
     gender = personal.get("gender", "male")
     max_hr = int(personal.get("max_hr") or tanaka_max_hr(age))
 
-    with psycopg.connect(cfg.database_writer_url) as conn:
+    with open_writer_connection() as conn:
         # 1. Fetch non-HeartRate, non-Sleep modeled samples (wall-clock naive local time)
         rows_health = conn.execute(
             """
             SELECT
-                (hs.start_at AT TIME ZONE 'UTC') + (hs.tz_offset_min * INTERVAL '1 minute') AS date,
-                (hs.end_at AT TIME ZONE 'UTC') + (hs.tz_offset_min * INTERVAL '1 minute') AS end,
+                (hs.start_at AT TIME ZONE 'UTC') + to_minutes(CAST(hs.tz_offset_min AS BIGINT)) AS date,
+                (hs.end_at AT TIME ZONE 'UTC') + to_minutes(CAST(hs.tz_offset_min AS BIGINT)) AS end,
                 mc.extractor_type AS type,
-                COALESCE(NULLIF(hs.value_text, ''), hs.value_num::text) AS value,
+                COALESCE(NULLIF(hs.value_text, ''), CAST(hs.value_num AS TEXT)) AS value,
                 hs.value_num AS value_num
             FROM health_samples hs
             JOIN metric_catalog mc ON mc.code = hs.metric_code
@@ -101,11 +99,11 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
         rows_sleep = conn.execute(
             """
             SELECT
-                (start_at AT TIME ZONE 'UTC') + (tz_offset_min * INTERVAL '1 minute') AS date,
-                (end_at AT TIME ZONE 'UTC') + (tz_offset_min * INTERVAL '1 minute') AS end,
-                'Sleep'::text AS type,
+                (start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)) AS date,
+                (end_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)) AS end,
+                'Sleep' AS type,
                 stage AS value,
-                NULL::double precision AS value_num
+                CAST(NULL AS DOUBLE) AS value_num
             FROM sleep_segments
             ORDER BY start_at ASC
             """
@@ -116,8 +114,8 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
             """
             SELECT
                 id AS workout_id,
-                (start_at AT TIME ZONE 'UTC') + (tz_offset_min * INTERVAL '1 minute') AS start,
-                (end_at AT TIME ZONE 'UTC') + (tz_offset_min * INTERVAL '1 minute') AS end,
+                (start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)) AS start,
+                (end_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)) AS end,
                 activity_type AS type,
                 duration_min AS duration,
                 energy_kcal AS energy,
@@ -138,10 +136,10 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
         rows_hr = conn.execute(
             """
             SELECT
-                (hs.start_at AT TIME ZONE 'UTC') + (hs.tz_offset_min * INTERVAL '1 minute') AS date,
-                (hs.end_at AT TIME ZONE 'UTC') + (hs.tz_offset_min * INTERVAL '1 minute') AS end,
-                'HeartRate'::text AS type,
-                hs.value_num::text AS value,
+                (hs.start_at AT TIME ZONE 'UTC') + to_minutes(CAST(hs.tz_offset_min AS BIGINT)) AS date,
+                (hs.end_at AT TIME ZONE 'UTC') + to_minutes(CAST(hs.tz_offset_min AS BIGINT)) AS end,
+                'HeartRate' AS type,
+                CAST(hs.value_num AS TEXT) AS value,
                 hs.value_num AS value_num
             FROM health_samples hs
             WHERE hs.metric_code = 'HKQuantityTypeIdentifierHeartRate'
@@ -150,7 +148,7 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
                   WHERE hs.start_at >= w.start_at - INTERVAL '1 minute'
                     AND hs.start_at <= COALESCE(
                         w.end_at,
-                        w.start_at + make_interval(mins => COALESCE(CEIL(w.duration_min)::int, 180))
+                        w.start_at + to_minutes(CAST(COALESCE(CEIL(w.duration_min), 180) AS BIGINT))
                     ) + INTERVAL '5 minutes'
               )
             ORDER BY hs.start_at ASC
@@ -579,7 +577,7 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
                 }
             )
 
-    with psycopg.connect(cfg.database_writer_url) as conn:
+    with open_writer_connection() as conn:
         with conn.cursor() as cur:
             cur.executemany(
                 """
@@ -596,17 +594,17 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
                     wrist_temp_c, wrist_temp_delta, temp_spike, rr_avg, rr_spike,
                     asymmetry_7d, steps_dedup, forecast_json, computed_at
                 ) VALUES (
-                    %(day)s, %(recovery_score)s, %(recovery_inputs)s, %(readiness_status)s, %(readiness_reasons)s,
-                    %(hrv_overnight)s, %(hrv_baseline_60d)s, %(hrv_z_7d)s, %(hrv_cv_7d)s,
-                    %(rhr)s, %(rhr_baseline_30d)s,
-                    %(sleep_total_min)s, %(sleep_deep_min)s, %(sleep_rem_min)s, %(sleep_core_min)s,
-                    %(sleep_awake_min)s, %(sleep_inbed_min)s, %(sleep_score)s, %(sleep_efficiency)s,
-                    %(sleep_bedtime)s, %(sleep_wake_time)s, %(sleep_bedtime_sd_min)s, %(sleep_wake_sd_min)s,
-                    %(sleep_regularity_min)s,
-                    %(trimp_daily)s, %(ctl)s, %(atl)s, %(tsb)s, %(acwr)s, %(acwr_risk)s, %(monotony)s, %(strain)s,
-                    %(vo2max)s, %(marathon_pred_vo2_min)s, %(run_vdot)s, %(marathon_pred_vdot_min)s,
-                    %(wrist_temp_c)s, %(wrist_temp_delta)s, %(temp_spike)s, %(rr_avg)s, %(rr_spike)s,
-                    %(asymmetry_7d)s, %(steps_dedup)s, %(forecast_json)s, NOW()
+                    $day, $recovery_score, $recovery_inputs, $readiness_status, $readiness_reasons,
+                    $hrv_overnight, $hrv_baseline_60d, $hrv_z_7d, $hrv_cv_7d,
+                    $rhr, $rhr_baseline_30d,
+                    $sleep_total_min, $sleep_deep_min, $sleep_rem_min, $sleep_core_min,
+                    $sleep_awake_min, $sleep_inbed_min, $sleep_score, $sleep_efficiency,
+                    $sleep_bedtime, $sleep_wake_time, $sleep_bedtime_sd_min, $sleep_wake_sd_min,
+                    $sleep_regularity_min,
+                    $trimp_daily, $ctl, $atl, $tsb, $acwr, $acwr_risk, $monotony, $strain,
+                    $vo2max, $marathon_pred_vo2_min, $run_vdot, $marathon_pred_vdot_min,
+                    $wrist_temp_c, $wrist_temp_delta, $temp_spike, $rr_avg, $rr_spike,
+                    $asymmetry_7d, $steps_dedup, $forecast_json, NOW()
                 )
                 ON CONFLICT (day) DO UPDATE SET
                     recovery_score = EXCLUDED.recovery_score,
@@ -652,7 +650,7 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
                     asymmetry_7d = EXCLUDED.asymmetry_7d,
                     steps_dedup = EXCLUDED.steps_dedup,
                     forecast_json = EXCLUDED.forecast_json,
-                    computed_at = NOW();
+                    computed_at = NOW()
                 """,
                 daily_records,
             )
@@ -664,9 +662,9 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
                         workout_id, trimp, load_method, z1_min, z2_min, z3_min, z4_min, z5_min,
                         ef, decoupling_pct, hrr1_bpm, effort, srpe, srpe_per_trimp, computed_at
                     ) VALUES (
-                        %(workout_id)s, %(trimp)s, %(load_method)s, %(z1_min)s, %(z2_min)s,
-                        %(z3_min)s, %(z4_min)s, %(z5_min)s, %(ef)s, %(decoupling_pct)s,
-                        %(hrr1_bpm)s, %(effort)s, %(srpe)s, %(srpe_per_trimp)s, NOW()
+                        $workout_id, $trimp, $load_method, $z1_min, $z2_min,
+                        $z3_min, $z4_min, $z5_min, $ef, $decoupling_pct,
+                        $hrr1_bpm, $effort, $srpe, $srpe_per_trimp, NOW()
                     )
                     ON CONFLICT (workout_id) DO UPDATE SET
                         trimp = EXCLUDED.trimp,
@@ -682,7 +680,7 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
                         effort = EXCLUDED.effort,
                         srpe = EXCLUDED.srpe,
                         srpe_per_trimp = EXCLUDED.srpe_per_trimp,
-                        computed_at = NOW();
+                        computed_at = NOW()
                     """,
                     workout_records,
                 )

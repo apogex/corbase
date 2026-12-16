@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Optional
-
-import psycopg
+from typing import Any, Optional
 
 
 GLOBAL_CATEGORIES: list[str] = [
@@ -1099,7 +1097,7 @@ def infer_category(code: str) -> str:
     return "Other Data"
 
 
-def seed_catalog(conn: psycopg.Connection) -> None:
+def seed_catalog(conn: Any) -> None:
     """Idempotently upsert all curated catalog metrics."""
     sql = """
         INSERT INTO metric_catalog (
@@ -1107,9 +1105,9 @@ def seed_catalog(conn: psycopg.Connection) -> None:
             display_name, unit, aggregation, chart_type, description,
             methodology, is_derived, sort_order
         ) VALUES (
-            %(code)s, %(short_key)s, %(extractor_type)s, %(healthsave_key)s, %(category)s,
-            %(display_name)s, %(unit)s, %(aggregation)s, %(chart_type)s, %(description)s,
-            %(methodology)s, %(is_derived)s, %(sort_order)s
+            $code, $short_key, $extractor_type, $healthsave_key, $category,
+            $display_name, $unit, $aggregation, $chart_type, $description,
+            $methodology, $is_derived, $sort_order
         )
         ON CONFLICT (code) DO UPDATE SET
             short_key = EXCLUDED.short_key,
@@ -1123,7 +1121,7 @@ def seed_catalog(conn: psycopg.Connection) -> None:
             description = EXCLUDED.description,
             methodology = EXCLUDED.methodology,
             is_derived = EXCLUDED.is_derived,
-            sort_order = EXCLUDED.sort_order;
+            sort_order = EXCLUDED.sort_order
     """
     with conn.cursor() as cur:
         for m in METRICS_CATALOG:
@@ -1149,7 +1147,7 @@ def seed_catalog(conn: psycopg.Connection) -> None:
 
 
 def ensure_metrics_registered(
-    conn: psycopg.Connection,
+    conn: Any,
     discovered: dict[str, tuple[str, bool]],
 ) -> None:
     """
@@ -1191,7 +1189,7 @@ def ensure_metrics_registered(
                 INSERT INTO metric_catalog (
                     code, short_key, category, display_name, unit,
                     aggregation, chart_type, description, is_derived, sort_order
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, FALSE, 500)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, FALSE, 500)
                 ON CONFLICT (code) DO NOTHING
                 """,
                 (

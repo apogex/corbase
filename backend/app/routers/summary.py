@@ -43,7 +43,7 @@ def _compute_current_week_budget(
         """
         SELECT day, trimp_daily, ctl, atl, tsb, acwr
         FROM daily_analytics
-        WHERE day BETWEEN %s AND %s
+        WHERE day BETWEEN ? AND ?
         ORDER BY day ASC
         """,
         (prev_monday, min(ref_day, week_end)),
@@ -138,7 +138,7 @@ def get_summary(
     with pool.connection() as conn:
         if as_of is not None:
             latest = conn.execute(
-                "SELECT * FROM daily_analytics WHERE day <= %s ORDER BY day DESC LIMIT 1",
+                "SELECT * FROM daily_analytics WHERE day <= ? ORDER BY day DESC LIMIT 1",
                 (as_of,),
             ).fetchone()
         else:
@@ -158,7 +158,7 @@ def get_summary(
             SELECT day, recovery_score, hrv_overnight, rhr, sleep_score, sleep_total_min,
                    trimp_daily, ctl, atl, tsb, acwr, wrist_temp_delta, rr_avg, steps_dedup
             FROM daily_analytics
-            WHERE day BETWEEN %s AND %s
+            WHERE day BETWEEN ? AND ?
             ORDER BY day ASC
             """,
             (start_14, ref_day),
@@ -170,7 +170,7 @@ def get_summary(
             SELECT bucket::date AS day, sum_val
             FROM samples_daily
             WHERE metric_code = 'HKQuantityTypeIdentifierActiveEnergyBurned'
-              AND bucket::date BETWEEN %s AND %s
+              AND bucket::date BETWEEN ? AND ?
             ORDER BY day ASC
             """,
             (start_14, ref_day),
@@ -187,7 +187,7 @@ def get_summary(
                 wa.ef, wa.decoupling_pct, wa.hrr1_bpm, wa.effort, wa.srpe, wa.srpe_per_trimp
             FROM workouts w
             LEFT JOIN workout_analytics wa ON wa.workout_id = w.id
-            WHERE w.start_at >= %s::date AND w.start_at < (%s::date + INTERVAL '1 day')
+            WHERE w.start_at >= ?::date AND w.start_at < (?::date + INTERVAL '1 day')
             ORDER BY w.start_at DESC
             LIMIT 25
             """,
@@ -199,7 +199,7 @@ def get_summary(
             """
             SELECT day, vo2max, marathon_pred_vo2_min
             FROM daily_analytics
-            WHERE day <= %s AND vo2max IS NOT NULL
+            WHERE day <= ? AND vo2max IS NOT NULL
             ORDER BY day DESC
             LIMIT 1
             """,

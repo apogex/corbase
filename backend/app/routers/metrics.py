@@ -32,7 +32,7 @@ RANGE_DAYS: dict[str, int] = {
 
 def _get_metric_row(conn: Any, short_key: str) -> dict[str, Any]:
     row = conn.execute(
-        "SELECT * FROM metric_catalog WHERE short_key = %s",
+        "SELECT * FROM metric_catalog WHERE short_key = ?",
         (short_key,),
     ).fetchone()
     if not row:
@@ -47,7 +47,7 @@ def _default_end_date(conn: Any, metric: dict[str, Any]) -> date:
             """
             SELECT MAX(bucket)::date AS d
             FROM samples_daily
-            WHERE metric_code IN (%s, %s) AND bucket <= NOW() + INTERVAL '1 day'
+            WHERE metric_code IN (?, ?) AND bucket <= NOW() + INTERVAL '1 day'
             """,
             (_BP_SYS_CODE, _BP_DIA_CODE),
         ).fetchone()
@@ -70,7 +70,7 @@ def _default_end_date(conn: Any, metric: dict[str, Any]) -> date:
         """
         SELECT MAX(bucket)::date AS d
         FROM samples_daily
-        WHERE metric_code = %s AND bucket <= NOW() + INTERVAL '1 day'
+        WHERE metric_code = ? AND bucket <= NOW() + INTERVAL '1 day'
         """,
         (code,),
     ).fetchone()
@@ -116,7 +116,7 @@ def _default_start_date(conn: Any, metric: dict[str, Any], end_d: date) -> date:
             """
             SELECT MIN(bucket)::date AS d
             FROM samples_daily
-            WHERE metric_code = %s AND bucket <= NOW() + INTERVAL '1 day'
+            WHERE metric_code = ? AND bucket <= NOW() + INTERVAL '1 day'
             """,
             (code,),
         ).fetchone()
@@ -181,7 +181,7 @@ def get_metric_detail(
                 """
                 SELECT bucket::date AS day, avg_val, sum_val, sample_count
                 FROM samples_daily
-                WHERE metric_code = %s
+                WHERE metric_code = ?
                 ORDER BY bucket DESC
                 LIMIT 1
                 """,
@@ -234,12 +234,12 @@ def get_metric_series(
                 bp_rows = conn.execute(
                     """
                     SELECT
-                        (start_at AT TIME ZONE 'UTC') + (tz_offset_min * INTERVAL '1 minute') AS t_local,
+                        (start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)) AS t_local,
                         metric_code,
                         value_num
                     FROM health_samples
-                    WHERE metric_code IN (%s, %s)
-                      AND ((start_at AT TIME ZONE 'UTC') + (tz_offset_min * INTERVAL '1 minute'))::date = %s
+                    WHERE metric_code IN (?, ?)
+                      AND ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date = ?
                       AND value_num IS NOT NULL
                     ORDER BY t_local ASC
                     """,
@@ -278,15 +278,15 @@ def get_metric_series(
                 bp_rows = conn.execute(
                     """
                     SELECT
-                        (bucket AT TIME ZONE %s)::date AS day,
+                        (bucket AT TIME ZONE ?)::date AS day,
                         metric_code,
                         avg_val,
                         min_val,
                         max_val,
                         sample_count
                     FROM samples_daily
-                    WHERE metric_code IN (%s, %s)
-                      AND (bucket AT TIME ZONE %s)::date BETWEEN %s AND %s
+                    WHERE metric_code IN (?, ?)
+                      AND (bucket AT TIME ZONE ?)::date BETWEEN ? AND ?
                     ORDER BY day ASC
                     """,
                     (cfg.user_tz, _BP_SYS_CODE, _BP_DIA_CODE, cfg.user_tz, start_d, end_d),
@@ -332,8 +332,8 @@ def get_metric_series(
                         """
                         SELECT avg_val
                         FROM samples_daily
-                        WHERE metric_code = %s
-                          AND (bucket AT TIME ZONE %s)::date BETWEEN %s AND %s
+                        WHERE metric_code = ?
+                          AND (bucket AT TIME ZONE ?)::date BETWEEN ? AND ?
                         """,
                         (_BP_SYS_CODE, cfg.user_tz, prev_start, prev_end),
                     ).fetchall()
@@ -388,7 +388,7 @@ def get_metric_series(
             rows = conn.execute(
                 """
                 SELECT * FROM daily_analytics
-                WHERE day BETWEEN %s AND %s
+                WHERE day BETWEEN ? AND ?
                 ORDER BY day ASC
                 """,
                 (start_d, end_d),
@@ -397,7 +397,7 @@ def get_metric_series(
                 conn.execute(
                     """
                     SELECT * FROM daily_analytics
-                    WHERE day BETWEEN %s AND %s
+                    WHERE day BETWEEN ? AND ?
                     ORDER BY day ASC
                     """,
                     (prev_start, prev_end),
@@ -541,7 +541,7 @@ def get_metric_series(
                            wa.z1_min, wa.z2_min, wa.z3_min, wa.z4_min, wa.z5_min, wa.effort, wa.srpe
                     FROM workouts w
                     LEFT JOIN workout_analytics wa ON wa.workout_id = w.id
-                    WHERE w.start_at::date BETWEEN %s AND %s
+                    WHERE w.start_at::date BETWEEN ? AND ?
                     ORDER BY w.start_at ASC
                     """,
                     (start_d, end_d),
@@ -593,18 +593,18 @@ def get_metric_series(
                 segs = conn.execute(
                     """
                     SELECT
-                        (start_at AT TIME ZONE 'UTC') + (tz_offset_min * INTERVAL '1 minute') AS start_local,
-                        (end_at AT TIME ZONE 'UTC') + (tz_offset_min * INTERVAL '1 minute') AS end_local,
+                        (start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)) AS start_local,
+                        (end_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)) AS end_local,
                         stage,
                         source_name
                     FROM sleep_segments
-                    WHERE ((start_at AT TIME ZONE 'UTC') + (tz_offset_min * INTERVAL '1 minute')) BETWEEN %s AND %s
+                    WHERE ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT))) BETWEEN ? AND ?
                     ORDER BY start_local ASC
                     """,
                     (win_start, win_end),
                 ).fetchall()
                 daily_row = conn.execute(
-                    "SELECT * FROM daily_analytics WHERE day = %s",
+                    "SELECT * FROM daily_analytics WHERE day = ?",
                     (end_d,),
                 ).fetchone()
                 series = [
@@ -646,7 +646,7 @@ def get_metric_series(
                 SELECT day, sleep_total_min, sleep_deep_min, sleep_core_min, sleep_rem_min,
                        sleep_awake_min, sleep_score, sleep_efficiency
                 FROM daily_analytics
-                WHERE day BETWEEN %s AND %s
+                WHERE day BETWEEN ? AND ?
                   AND sleep_total_min IS NOT NULL
                 ORDER BY day ASC
                 """,
@@ -656,7 +656,7 @@ def get_metric_series(
                 conn.execute(
                     """
                     SELECT sleep_total_min FROM daily_analytics
-                    WHERE day BETWEEN %s AND %s AND sleep_total_min IS NOT NULL
+                    WHERE day BETWEEN ? AND ? AND sleep_total_min IS NOT NULL
                     """,
                     (prev_start, prev_end),
                 ).fetchall()
@@ -698,15 +698,15 @@ def get_metric_series(
                     """
                     WITH buckets AS (
                         SELECT
-                            time_bucket('10 seconds', (start_at AT TIME ZONE 'UTC') + (tz_offset_min * INTERVAL '1 minute')) AS b10,
+                            time_bucket(INTERVAL '10 seconds', (start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT))) AS b10,
                             MAX(value_num) AS v
                         FROM health_samples
-                        WHERE metric_code = %s
-                          AND ((start_at AT TIME ZONE 'UTC') + (tz_offset_min * INTERVAL '1 minute'))::date = %s
+                        WHERE metric_code = ?
+                          AND ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date = ?
                           AND value_num IS NOT NULL
                         GROUP BY 1
                     )
-                    SELECT date_trunc('hour', b10) AS hr, ROUND(SUM(v))::int AS steps
+                    SELECT date_trunc('hour', b10) AS hr, ROUND(SUM(v))::INTEGER AS steps
                     FROM buckets
                     GROUP BY 1
                     ORDER BY 1 ASC
@@ -730,7 +730,7 @@ def get_metric_series(
             rows = conn.execute(
                 """
                 SELECT day, steps_dedup FROM daily_analytics
-                WHERE day BETWEEN %s AND %s AND steps_dedup IS NOT NULL
+                WHERE day BETWEEN ? AND ? AND steps_dedup IS NOT NULL
                 ORDER BY day ASC
                 """,
                 (start_d, end_d),
@@ -739,7 +739,7 @@ def get_metric_series(
                 conn.execute(
                     """
                     SELECT steps_dedup FROM daily_analytics
-                    WHERE day BETWEEN %s AND %s AND steps_dedup IS NOT NULL
+                    WHERE day BETWEEN ? AND ? AND steps_dedup IS NOT NULL
                     """,
                     (prev_start, prev_end),
                 ).fetchall()
@@ -768,7 +768,7 @@ def get_metric_series(
                 """
                 SELECT day, wrist_temp_c, wrist_temp_delta
                 FROM daily_analytics
-                WHERE day BETWEEN %s AND %s
+                WHERE day BETWEEN ? AND ?
                   AND wrist_temp_c IS NOT NULL
                 ORDER BY day ASC
                 """,
@@ -778,7 +778,7 @@ def get_metric_series(
                 conn.execute(
                     """
                     SELECT wrist_temp_c FROM daily_analytics
-                    WHERE day BETWEEN %s AND %s AND wrist_temp_c IS NOT NULL
+                    WHERE day BETWEEN ? AND ? AND wrist_temp_c IS NOT NULL
                     """,
                     (prev_start, prev_end),
                 ).fetchall()
@@ -823,7 +823,7 @@ def get_metric_series(
             b_rows = conn.execute(
                 """
                 SELECT day, hrv_overnight, hrv_baseline_60d FROM daily_analytics
-                WHERE day BETWEEN %s AND %s ORDER BY day ASC
+                WHERE day BETWEEN ? AND ? ORDER BY day ASC
                 """,
                 (start_d, end_d),
             ).fetchall()
@@ -835,7 +835,7 @@ def get_metric_series(
             b_rows = conn.execute(
                 """
                 SELECT day, rhr_baseline_30d FROM daily_analytics
-                WHERE day BETWEEN %s AND %s ORDER BY day ASC
+                WHERE day BETWEEN ? AND ? ORDER BY day ASC
                 """,
                 (start_d, end_d),
             ).fetchall()
@@ -848,7 +848,7 @@ def get_metric_series(
             b_rows = conn.execute(
                 """
                 SELECT day, wrist_temp_c, wrist_temp_delta FROM daily_analytics
-                WHERE day BETWEEN %s AND %s ORDER BY day ASC
+                WHERE day BETWEEN ? AND ? ORDER BY day ASC
                 """,
                 (start_d, end_d),
             ).fetchall()
@@ -866,14 +866,14 @@ def get_metric_series(
                 rows = conn.execute(
                     """
                     SELECT
-                        date_trunc('hour', (start_at AT TIME ZONE 'UTC') + (tz_offset_min * INTERVAL '1 minute')) AS t_local,
+                        date_trunc('hour', (start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT))) AS t_local,
                         AVG(value_num) AS avg_val,
                         MIN(value_num) AS min_val,
                         MAX(value_num) AS max_val,
                         SUM(value_num) AS sum_val
                     FROM health_samples
-                    WHERE metric_code = %s
-                      AND ((start_at AT TIME ZONE 'UTC') + (tz_offset_min * INTERVAL '1 minute'))::date = %s
+                    WHERE metric_code = ?
+                      AND ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date = ?
                       AND value_num IS NOT NULL
                     GROUP BY 1
                     ORDER BY 1 ASC
@@ -895,11 +895,11 @@ def get_metric_series(
                 rows = conn.execute(
                     """
                     SELECT
-                        (start_at AT TIME ZONE 'UTC') + (tz_offset_min * INTERVAL '1 minute') AS t_local,
+                        (start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)) AS t_local,
                         value_num
                     FROM health_samples
-                    WHERE metric_code = %s
-                      AND ((start_at AT TIME ZONE 'UTC') + (tz_offset_min * INTERVAL '1 minute'))::date = %s
+                    WHERE metric_code = ?
+                      AND ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date = ?
                       AND value_num IS NOT NULL
                     ORDER BY t_local ASC
                     """,
@@ -927,13 +927,13 @@ def get_metric_series(
                 "stats": _stats_from_values(vals, [], is_cumulative=is_sum, baseline=latest_baseline),
             }
 
-        # Multi-day (1W .. ALL) from samples_daily continuous aggregate
+        # Multi-day (1W .. ALL) from samples_daily precomputed aggregate
         rows = conn.execute(
             """
-            SELECT (bucket AT TIME ZONE %s)::date AS day, avg_val, min_val, max_val, sum_val
+            SELECT (bucket AT TIME ZONE ?)::date AS day, avg_val, min_val, max_val, sum_val
             FROM samples_daily
-            WHERE metric_code = %s
-              AND (bucket AT TIME ZONE %s)::date BETWEEN %s AND %s
+            WHERE metric_code = ?
+              AND (bucket AT TIME ZONE ?)::date BETWEEN ? AND ?
             ORDER BY day ASC
             """,
             (cfg.user_tz, code, cfg.user_tz, start_d, end_d),
@@ -943,8 +943,8 @@ def get_metric_series(
                 """
                 SELECT avg_val, sum_val
                 FROM samples_daily
-                WHERE metric_code = %s
-                  AND (bucket AT TIME ZONE %s)::date BETWEEN %s AND %s
+                WHERE metric_code = ?
+                  AND (bucket AT TIME ZONE ?)::date BETWEEN ? AND ?
                 """,
                 (code, cfg.user_tz, prev_start, prev_end),
             ).fetchall()
@@ -995,17 +995,17 @@ def get_sleep_night(day: date) -> dict[str, Any]:
         segs = conn.execute(
             """
             SELECT
-                (start_at AT TIME ZONE 'UTC') + (tz_offset_min * INTERVAL '1 minute') AS start_local,
-                (end_at AT TIME ZONE 'UTC') + (tz_offset_min * INTERVAL '1 minute') AS end_local,
+                (start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)) AS start_local,
+                (end_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)) AS end_local,
                 stage, source_name
             FROM sleep_segments
-            WHERE ((start_at AT TIME ZONE 'UTC') + (tz_offset_min * INTERVAL '1 minute')) BETWEEN %s AND %s
+            WHERE ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT))) BETWEEN ? AND ?
             ORDER BY start_local ASC
             """,
             (win_start, win_end),
         ).fetchall()
         summary = conn.execute(
-            "SELECT * FROM daily_analytics WHERE day = %s",
+            "SELECT * FROM daily_analytics WHERE day = ?",
             (day,),
         ).fetchone()
     return {

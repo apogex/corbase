@@ -1,4 +1,4 @@
-"""Read-only analytical tools backed by the health_ro PostgreSQL role."""
+"""Read-only analytical tools backed by the local DuckDB database."""
 
 from __future__ import annotations
 
@@ -282,7 +282,7 @@ def get_sleep_breakdown(days: int = 7) -> dict[str, Any]:
             FROM daily_analytics
             WHERE sleep_total_min IS NOT NULL
             ORDER BY day DESC
-            LIMIT %s
+            LIMIT ?
             """,
             (days,),
         ).fetchall()
@@ -317,7 +317,7 @@ def get_workouts_detail(days: int = 14) -> dict[str, Any]:
                    wa.ef, wa.decoupling_pct, wa.hrr1_bpm, wa.effort, wa.srpe, wa.srpe_per_trimp
             FROM workouts w
             LEFT JOIN workout_analytics wa ON wa.workout_id = w.id
-            WHERE w.start_at::date BETWEEN %s AND %s
+            WHERE w.start_at::date BETWEEN ? AND ?
             ORDER BY w.start_at DESC
             LIMIT 15
             """,
@@ -333,7 +333,7 @@ def get_workouts_detail(days: int = 14) -> dict[str, Any]:
                        wa.ef, wa.decoupling_pct, wa.hrr1_bpm, wa.effort, wa.srpe, wa.srpe_per_trimp
                 FROM workouts w
                 LEFT JOIN workout_analytics wa ON wa.workout_id = w.id
-                WHERE w.start_at::date < %s
+                WHERE w.start_at::date < ?
                 ORDER BY w.start_at DESC
                 LIMIT 3
                 """,
@@ -363,7 +363,7 @@ def get_training_load_history(days: int = 30) -> dict[str, Any]:
             FROM daily_analytics
             WHERE ctl IS NOT NULL
             ORDER BY day DESC
-            LIMIT %s
+            LIMIT ?
             """,
             (days,),
         ).fetchall()
@@ -372,9 +372,9 @@ def get_training_load_history(days: int = 30) -> dict[str, Any]:
 
 def run_readonly_sql(sql: str) -> dict[str, Any]:
     """
-    Execute an ad-hoc read-only PostgreSQL SELECT/WITH query against the health database
+    Execute an ad-hoc read-only DuckDB SELECT/WITH query against the health database
     (tables: metric_catalog, daily_analytics, workout_analytics, workouts, sleep_segments,
-    samples_daily, samples_hourly, activity_summaries). Limited to 50 rows and 5s timeout.
+    samples_daily, samples_hourly, activity_summaries). Limited to 50 rows.
     """
     cleaned = sql.strip().rstrip(";").strip()
     if ";" in cleaned:
@@ -385,6 +385,9 @@ def run_readonly_sql(sql: str) -> dict[str, Any]:
         return {"error": "Only SELECT or WITH queries are permitted."}
     if re.search(
         r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE|COPY|EXECUTE|CALL|"
+        r"ATTACH|DETACH|PRAGMA|SET|LOAD|INSTALL|EXPORT|IMPORT|MERGE|"
+        r"read_csv|read_csv_auto|read_parquet|read_json|read_json_auto|read_text|read_blob|glob|"
+        r"duckdb_settings|duckdb_secrets|duckdb_extensions|httpfs|"
         r"pg_read_file|pg_read_binary_file|pg_ls_dir|pg_stat_file|lo_import|lo_export|"
         r"dblink|pg_sleep|pg_terminate_backend|pg_cancel_backend|set_config)\b",
         cleaned,
@@ -394,8 +397,12 @@ def run_readonly_sql(sql: str) -> dict[str, Any]:
 
     pool = get_ro_pool()
     with pool.connection() as conn:
-        cur = conn.execute(f"SELECT * FROM ({cleaned}) AS _sub LIMIT 50")
-        rows = [_strip_nulls(r) for r in cur.fetchall()]
+        conn.execute("BEGIN TRANSACTION")
+        try:
+            cur = conn.execute(f"SELECT * FROM ({cleaned}) AS _sub LIMIT 50")
+            rows = [_strip_nulls(r) for r in cur.fetchall()]
+        finally:
+            conn.execute("ROLLBACK")
     payload = _json_safe({"row_count": len(rows), "rows": rows})
     serialized = json.dumps(payload, default=str)
     if len(serialized) > 4000:
@@ -446,13 +453,13 @@ def get_training_plan(days_back: int = 7, days_ahead: int = 14) -> dict[str, Any
                 """
                 SELECT
                     w.id, w.activity_type, w.display_type, w.start_at,
-                    ((w.start_at AT TIME ZONE 'UTC') + (COALESCE(w.tz_offset_min, 0) * INTERVAL '1 minute'))::date AS local_day,
+                    ((w.start_at AT TIME ZONE 'UTC') + to_minutes(CAST(COALESCE(w.tz_offset_min, 0) AS BIGINT)))::date AS local_day,
                     w.duration_min, w.distance_km, w.energy_kcal, w.hr_avg, w.hr_max,
                     w.power_avg, w.indoor, w.source_name,
                     wa.trimp, wa.ef, wa.decoupling_pct
                 FROM workouts w
                 LEFT JOIN workout_analytics wa ON wa.workout_id = w.id
-                WHERE ((w.start_at AT TIME ZONE 'UTC') + (COALESCE(w.tz_offset_min, 0) * INTERVAL '1 minute'))::date BETWEEN %s AND %s
+                WHERE ((w.start_at AT TIME ZONE 'UTC') + to_minutes(CAST(COALESCE(w.tz_offset_min, 0) AS BIGINT)))::date BETWEEN ? AND ?
                 ORDER BY w.start_at ASC
                 """,
                 (start_d, end_d),

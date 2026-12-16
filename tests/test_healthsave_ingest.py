@@ -3,11 +3,11 @@
 import csv
 import io
 import uuid
+from datetime import datetime, timezone
 
-import psycopg
 import pytest
 
-from app.config import get_settings
+from app.db import open_ro_connection, open_writer_connection, refresh_sample_aggregates
 from app.ingest.healthsave import ingest_csv_bytes
 
 
@@ -32,7 +32,6 @@ def _build_csv(rows: list[tuple[str, str, str, str, str]]) -> bytes:
 
 
 def test_healthsave_csv_ingest_idempotent_workouts_and_preserves_richer_xml_workout():
-    cfg = get_settings()
     marker_ts = "2099-01-15T08:00:00Z"
     run_ts = "2099-01-15T09:00:00Z"
     cycling_ts = "2099-01-15T12:00:00+01:00"
@@ -41,15 +40,15 @@ def test_healthsave_csv_ingest_idempotent_workouts_and_preserves_richer_xml_work
     fname = f"test_hs_{uuid.uuid4().hex[:6]}.csv"
 
     # Pre-insert a richer XML workout row
-    with psycopg.connect(cfg.database_writer_url) as conn:
+    with open_writer_connection() as conn:
         conn.execute(
             """
             INSERT INTO workouts (
                 activity_type, display_type, start_at, end_at, duration_min,
                 energy_kcal, distance_km, hr_avg, hr_max, power_avg, source_name, origin
             ) VALUES (
-                'HKWorkoutActivityTypeRunning', 'Outdoor Run', %s, '2099-01-15T09:45:00Z',
-                45.0, 520.0, 10.0, 152.0, 174.0, 285.0, %s, 'xml'
+                'HKWorkoutActivityTypeRunning', 'Outdoor Run', ?, '2099-01-15T09:45:00Z',
+                45.0, 520.0, 10.0, 152.0, 174.0, 285.0, ?, 'xml'
             )
             """,
             (run_ts, unique_src),
@@ -84,10 +83,10 @@ def test_healthsave_csv_ingest_idempotent_workouts_and_preserves_richer_xml_work
         res2 = ingest_csv_bytes(raw, filename=fname, source_kind="healthsave")
         assert res2["status"] == "skipped"
 
-        with psycopg.connect(cfg.database_ro_url) as conn:
+        with open_ro_connection() as conn:
             # Richer XML workout power_avg=285 & hr_avg=152 must NOT be wiped
             row = conn.execute(
-                "SELECT power_avg, hr_avg, display_type FROM workouts WHERE start_at = %s AND source_name = %s",
+                "SELECT power_avg, hr_avg, display_type FROM workouts WHERE start_at = ? AND source_name = ?",
                 (run_ts, unique_src),
             ).fetchone()
             assert row is not None
@@ -100,7 +99,7 @@ def test_healthsave_csv_ingest_idempotent_workouts_and_preserves_richer_xml_work
                 """
                 SELECT activity_type, display_type, duration_min, energy_kcal, distance_km, indoor, source_name
                 FROM workouts
-                WHERE start_at = %s AND source_name = %s
+                WHERE start_at = ? AND source_name = ?
                 """,
                 (cycling_ts, unique_src),
             ).fetchone()
@@ -118,7 +117,7 @@ def test_healthsave_csv_ingest_idempotent_workouts_and_preserves_richer_xml_work
                 """
                 SELECT activity_type, display_type, duration_min, energy_kcal, distance_km
                 FROM workouts
-                WHERE start_at = %s AND source_name = %s
+                WHERE start_at = ? AND source_name = ?
                 """,
                 (weights_ts, unique_src),
             ).fetchone()
@@ -133,7 +132,7 @@ def test_healthsave_csv_ingest_idempotent_workouts_and_preserves_richer_xml_work
             leaked_samples = conn.execute(
                 """
                 SELECT COUNT(*) FROM health_samples
-                WHERE source_name LIKE %s
+                WHERE source_name LIKE ?
                   AND metric_code IN (
                       'HKQuantityTypeIdentifierWorkoutDuration',
                       'HKQuantityTypeIdentifierWorkoutCalories',
@@ -159,26 +158,23 @@ def test_healthsave_csv_ingest_idempotent_workouts_and_preserves_richer_xml_work
         with pytest.raises(ValueError, match="missing required Date/Metric columns"):
             ingest_csv_bytes(b"foo,bar\n1,2\n", filename="bad.csv", source_kind="healthsave")
     finally:
-        with psycopg.connect(cfg.database_writer_url) as conn:
+        with open_writer_connection() as conn:
             conn.execute(
-                "DELETE FROM health_samples WHERE source_name = %s AND start_at >= '2099-01-01'::timestamptz",
+                "DELETE FROM health_samples WHERE source_name = ? AND start_at >= '2099-01-01'::timestamptz",
                 (unique_src,),
             )
-            conn.execute("DELETE FROM sleep_segments WHERE source_name = %s", (unique_src,))
-            conn.execute("DELETE FROM workouts WHERE source_name = %s", (unique_src,))
-            conn.execute("DELETE FROM ingest_log WHERE filename = %s", (fname,))
+            conn.execute("DELETE FROM sleep_segments WHERE source_name = ?", (unique_src,))
+            conn.execute("DELETE FROM workouts WHERE source_name = ?", (unique_src,))
+            conn.execute("DELETE FROM ingest_log WHERE filename = ?", (fname,))
+            refresh_sample_aggregates(
+                conn,
+                datetime(2099, 1, 13, tzinfo=timezone.utc),
+                datetime(2099, 1, 17, tzinfo=timezone.utc),
+            )
             conn.commit()
-        with psycopg.connect(cfg.database_admin_url, autocommit=True) as aconn:
-            aconn.execute(
-                "CALL refresh_continuous_aggregate('samples_daily', '2099-01-13'::timestamptz, '2099-01-17'::timestamptz);"
-            )
-            aconn.execute(
-                "CALL refresh_continuous_aggregate('samples_hourly', '2099-01-13'::timestamptz, '2099-01-17'::timestamptz);"
-            )
 
 
 def test_healthsave_csv_dedup_daily_summaries_sleep_and_hr_overlap():
-    cfg = get_settings()
     unique_src = f"DedupWatch-{uuid.uuid4().hex[:6]}"
     watch_src = f"{unique_src}-Watch"
     iphone_src = f"{unique_src}-iPhone"
@@ -190,22 +186,22 @@ def test_healthsave_csv_dedup_daily_summaries_sleep_and_hr_overlap():
     f2_name = f"test_hs_dedup_2_{uuid.uuid4().hex[:6]}.csv"
 
     # Pre-insert XML-like raw records for 2099-01-19
-    with psycopg.connect(cfg.database_writer_url) as conn:
+    with open_writer_connection() as conn:
         conn.execute(
             """
             INSERT INTO health_samples (
                 metric_code, start_at, end_at, value_num, value_text,
                 value_key, unit, source_name, tz_offset_min
             ) VALUES
-            ('HKQuantityTypeIdentifierHeartRate', %s, %s, 72.0, '', 'n:72', 'bpm', %s, 60),
-            ('HKQuantityTypeIdentifierStepCount', '2099-01-19T09:00:00+01:00', '2099-01-19T09:30:00+01:00', 10000.0, '', 'n:10000', 'steps', %s, 60)
+            ('HKQuantityTypeIdentifierHeartRate', ?, ?, 72.0, '', 'n:72', 'bpm', ?, 60),
+            ('HKQuantityTypeIdentifierStepCount', '2099-01-19T09:00:00+01:00', '2099-01-19T09:30:00+01:00', 10000.0, '', 'n:10000', 'steps', ?, 60)
             """,
             (hr_ts, hr_end_xml, unique_src, unique_src),
         )
         conn.execute(
             """
             INSERT INTO sleep_segments (start_at, end_at, stage, source_name, tz_offset_min)
-            VALUES (%s, %s, 'Deep', %s, 60)
+            VALUES (?, ?, 'Deep', ?, 60)
             """,
             (sleep_ts, sleep_end_xml, unique_src),
         )
@@ -239,16 +235,16 @@ def test_healthsave_csv_dedup_daily_summaries_sleep_and_hr_overlap():
         # Only the 2099-01-20 Total (deduplicated) step row should be inserted
         assert res1["rows_inserted"] == 1
 
-        with psycopg.connect(cfg.database_ro_url) as conn:
+        with open_ro_connection() as conn:
             assert conn.execute(
                 "SELECT COUNT(*) FROM metric_catalog WHERE code = 'HKQuantityTypeIdentifierSleepTotal'"
             ).fetchone()[0] == 0
             assert conn.execute(
-                "SELECT COUNT(*) FROM health_samples WHERE metric_code = 'HKQuantityTypeIdentifierHeartRate' AND source_name = %s AND start_at = %s",
+                "SELECT COUNT(*) FROM health_samples WHERE metric_code = 'HKQuantityTypeIdentifierHeartRate' AND source_name = ? AND start_at = ?",
                 (unique_src, hr_ts),
             ).fetchone()[0] == 1
             assert conn.execute(
-                "SELECT COUNT(*) FROM sleep_segments WHERE source_name = %s AND start_at = %s",
+                "SELECT COUNT(*) FROM sleep_segments WHERE source_name = ? AND start_at = ?",
                 (unique_src, sleep_ts),
             ).fetchone()[0] == 1
             # 2099-01-19 keeps XML 10000 without Total (deduplicated) overlap
@@ -271,27 +267,25 @@ def test_healthsave_csv_dedup_daily_summaries_sleep_and_hr_overlap():
         assert res2["status"] == "success"
         assert res2["rows_inserted"] == 1
 
-        with psycopg.connect(cfg.database_ro_url) as conn:
+        with open_ro_connection() as conn:
             s20_after = conn.execute(
                 "SELECT COUNT(*), SUM(value_num) FROM health_samples WHERE metric_code = 'HKQuantityTypeIdentifierStepCount' AND start_at >= '2099-01-20T00:00:00+01:00' AND start_at < '2099-01-21T00:00:00+01:00'",
             ).fetchone()
             assert s20_after[0] == 1 and abs(s20_after[1] - 15000.0) < 0.01
     finally:
-        with psycopg.connect(cfg.database_writer_url) as conn:
+        with open_writer_connection() as conn:
             conn.execute(
-                "DELETE FROM health_samples WHERE source_name IN (%s, %s, %s) AND start_at >= '2099-01-01'::timestamptz",
+                "DELETE FROM health_samples WHERE source_name IN (?, ?, ?) AND start_at >= '2099-01-01'::timestamptz",
                 (unique_src, watch_src, iphone_src),
             )
             conn.execute(
                 "DELETE FROM health_samples WHERE source_name = 'Total (deduplicated)' AND start_at >= '2099-01-18'::timestamptz AND start_at < '2099-01-22'::timestamptz"
             )
-            conn.execute("DELETE FROM sleep_segments WHERE source_name = %s", (unique_src,))
-            conn.execute("DELETE FROM ingest_log WHERE filename IN (%s, %s)", (f1_name, f2_name))
+            conn.execute("DELETE FROM sleep_segments WHERE source_name = ?", (unique_src,))
+            conn.execute("DELETE FROM ingest_log WHERE filename IN (?, ?)", (f1_name, f2_name))
+            refresh_sample_aggregates(
+                conn,
+                datetime(2099, 1, 18, tzinfo=timezone.utc),
+                datetime(2099, 1, 22, tzinfo=timezone.utc),
+            )
             conn.commit()
-        with psycopg.connect(cfg.database_admin_url, autocommit=True) as aconn:
-            aconn.execute(
-                "CALL refresh_continuous_aggregate('samples_daily', '2099-01-18'::timestamptz, '2099-01-22'::timestamptz);"
-            )
-            aconn.execute(
-                "CALL refresh_continuous_aggregate('samples_hourly', '2099-01-18'::timestamptz, '2099-01-22'::timestamptz);"
-            )

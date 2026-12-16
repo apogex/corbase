@@ -8,35 +8,33 @@ import threading
 import time
 import uuid
 import zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
-import psycopg
 from fastapi.testclient import TestClient
 
 from app.analytics.scheduler import analytics_scheduler
 from app.config import get_settings
+from app.db import open_ro_connection, open_writer_connection, refresh_sample_aggregates
 from app.ingest.watcher import InboxWatcher
 from app.main import app
 
 
 def _cleanup_test_rows(source_name: str) -> None:
-    cfg = get_settings()
-    with psycopg.connect(cfg.database_writer_url) as conn:
+    with open_writer_connection() as conn:
         conn.execute(
-            "DELETE FROM health_samples WHERE source_name = %s AND start_at >= '2099-01-01'::timestamptz",
+            "DELETE FROM health_samples WHERE source_name = ? AND start_at >= '2099-01-01'::timestamptz",
             (source_name,),
         )
-        conn.execute("DELETE FROM sleep_segments WHERE source_name = %s", (source_name,))
-        conn.execute("DELETE FROM workouts WHERE source_name = %s", (source_name,))
+        conn.execute("DELETE FROM sleep_segments WHERE source_name = ?", (source_name,))
+        conn.execute("DELETE FROM workouts WHERE source_name = ?", (source_name,))
+        refresh_sample_aggregates(
+            conn,
+            datetime(2099, 1, 10, tzinfo=timezone.utc),
+            datetime(2099, 1, 25, tzinfo=timezone.utc),
+        )
         conn.commit()
-    with psycopg.connect(cfg.database_admin_url, autocommit=True) as aconn:
-        aconn.execute(
-            "CALL refresh_continuous_aggregate('samples_daily', '2099-01-10'::timestamptz, '2099-01-25'::timestamptz);"
-        )
-        aconn.execute(
-            "CALL refresh_continuous_aggregate('samples_hourly', '2099-01-10'::timestamptz, '2099-01-25'::timestamptz);"
-        )
 
 
 def test_ingest_status_fields():
@@ -77,14 +75,14 @@ def test_prune_ingest_log_keeps_latest_seven():
     prefix = f"prune_test_{uuid.uuid4().hex[:6]}"
     inserted_ids: list[int] = []
 
-    with psycopg.connect(cfg.database_writer_url, autocommit=False) as conn:
+    with open_writer_connection(autocommit=False) as conn:
         try:
             for i in range(10):
                 ts = base_dt + timedelta(minutes=i)
                 row_id = conn.execute(
                     """
                     INSERT INTO ingest_log (filename, sha256, source_kind, status, ingested_at)
-                    VALUES (%s, %s, 'healthsave', 'success', %s)
+                    VALUES (?, ?, 'healthsave', 'success', ?)
                     RETURNING id
                     """,
                     (f"{prefix}_{i}.csv", f"{prefix}_sha_{i}", ts),
@@ -137,8 +135,8 @@ def test_upload_zip_archive():
                 assert data["ingest"]["files_processed"] == 1
                 assert data["ingest"]["rows_inserted"] == 1
     finally:
-        with psycopg.connect(cfg.database_writer_url) as conn:
-            conn.execute("DELETE FROM ingest_log WHERE filename LIKE %s", (f"{zip_name}:%",))
+        with open_writer_connection() as conn:
+            conn.execute("DELETE FROM ingest_log WHERE filename LIKE ?", (f"{zip_name}:%",))
             conn.commit()
         _cleanup_test_rows(unique_src)
 
@@ -168,8 +166,8 @@ def test_watcher_deletes_processed_file(tmp_path):
             assert not sample_file.exists()
             assert not (tmp_path / "archive").exists()
     finally:
-        with psycopg.connect(cfg.database_writer_url) as conn:
-            conn.execute("DELETE FROM ingest_log WHERE filename = %s", (fname,))
+        with open_writer_connection() as conn:
+            conn.execute("DELETE FROM ingest_log WHERE filename = ?", (fname,))
             conn.commit()
         _cleanup_test_rows(unique_src)
 
@@ -329,9 +327,9 @@ def test_downloads_watcher_filters_prefix_and_preserves_other_files(tmp_path):
             assert not hs_file.exists()
             assert other_file.exists()
 
-            with psycopg.connect(cfg.database_ro_url) as conn:
+            with open_ro_connection() as conn:
                 log_row = conn.execute(
-                    "SELECT source_kind FROM ingest_log WHERE filename = %s",
+                    "SELECT source_kind FROM ingest_log WHERE filename = ?",
                     (hs_name,),
                 ).fetchone()
                 assert log_row is not None
@@ -349,8 +347,8 @@ def test_downloads_watcher_filters_prefix_and_preserves_other_files(tmp_path):
                 assert st["watch_downloads"] is False
                 assert st["downloads_prefix"] == "healthsave"
     finally:
-        with psycopg.connect(cfg.database_writer_url) as conn:
-            conn.execute("DELETE FROM ingest_log WHERE filename = %s", (hs_name,))
+        with open_writer_connection() as conn:
+            conn.execute("DELETE FROM ingest_log WHERE filename = ?", (hs_name,))
             conn.commit()
         _cleanup_test_rows(unique_src)
 
@@ -560,7 +558,7 @@ def test_manual_scan_immediate_and_reports_unsupported_json(tmp_path):
             assert any(item["filename"] == json_file.name for item in st["ignored_files"])
     finally:
         global_watcher.reset_cache()
-        with psycopg.connect(cfg.database_writer_url) as conn:
-            conn.execute("DELETE FROM ingest_log WHERE filename = %s", (hs_name,))
+        with open_writer_connection() as conn:
+            conn.execute("DELETE FROM ingest_log WHERE filename = ?", (hs_name,))
             conn.commit()
         _cleanup_test_rows(unique_src)

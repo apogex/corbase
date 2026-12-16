@@ -37,7 +37,7 @@ flowchart LR
 
 | Этап | Название | Статус | Ключевой результат (Definition of Done) | Зависимости |
 | :--- | :--- | :---: | :--- | :--- |
-| **Этап 1** | Миграция БД: TimescaleDB → DuckDB | `[ ]` | `psycopg` удалён, все миграции/роутеры/аналитика/AI работают на `health.duckdb`, `pytest` полностью зелёный, есть скрипт переноса из PG | Нет |
+| **Этап 1** | Миграция БД: TimescaleDB → DuckDB | `[x]` | `psycopg` удалён, все миграции/роутеры/аналитика/AI работают на `health.duckdb`, `pytest` полностью зелёный, есть скрипт переноса из PG | Нет |
 | **Этап 2** | Самодостаточный сервер и нативные пути ОС | `[ ]` | FastAPI сам раздаёт `frontend/dist`, убраны `/app/*` и `/data/*`, нативные пути macOS/Linux, `server.py` со случайным портом и токеном | Этап 1 |
 | **Этап 3** | Python-sidecar и адаптация фронтенда | `[ ]` | Собран бинарь бэкенда (`PyInstaller --onedir`), фронтенд умеет динамический base URL, `X-HM-Token` и нативный выбор папок | Этап 2 |
 | **Этап 4** | Нативная оболочка Tauri v2 (macOS + Linux/Omarchy) | `[ ]` | Окно Tauri v2, жизненный цикл sidecar без зомби-процессов, macOS меню (`⌘C`/`⌘V`), Wayland/WebKitGTK фиксы для Omarchy | Этап 3 |
@@ -93,15 +93,15 @@ flowchart LR
    - Перевести [tests/conftest.py](file:///Users/dima/Documents/Git/health-monitor/tests/conftest.py) и все 13 файлов `tests/test_*.py` на временный `health.duckdb` в `tmp_path` (без поднятого Postgres).
 
 ### Чек-лист Этапа 1
-- [ ] Создана ветка `feature/duckdb-migration`
-- [ ] Обновлены `backend/requirements.txt` и `backend/app/db.py`
-- [ ] Написаны и проверены миграции `db/duckdb_migrations/` (с явным каскадным удалением в коде вместо `ON DELETE CASCADE`)
-- [ ] Реализована функция `refresh_sample_aggregates` для `samples_daily` и `samples_hourly`
-- [ ] Переведены `xml_import.py` и `healthsave.py` (bulk insert через DataFrame/Arrow + дедупликация)
-- [ ] Переведены все роутеры, `analytics/`, `catalog/seed.py`, `journal/store.py`, `main.py`
-- [ ] Обновлён и защищён `run_readonly_sql` в `backend/app/ai/tools.py`
-- [ ] Написан `scripts/migrate_pg_to_duckdb.py` и проверен перенос реальной БД автора
-- [ ] Все тесты `pytest` проходят на чистой DuckDB без Postgres
+- [x] Создана ветка `feature/duckdb-migration`
+- [x] Обновлены `backend/requirements.txt` и `backend/app/db.py`
+- [x] Написаны и проверены миграции `db/duckdb_migrations/` (с явным каскадным удалением в коде вместо `ON DELETE CASCADE`)
+- [x] Реализована функция `refresh_sample_aggregates` для `samples_daily` и `samples_hourly`
+- [x] Переведены `xml_import.py` и `healthsave.py` (bulk insert через DataFrame/Arrow + дедупликация)
+- [x] Переведены все роутеры, `analytics/`, `catalog/seed.py`, `journal/store.py`, `main.py`
+- [x] Обновлён и защищён `run_readonly_sql` в `backend/app/ai/tools.py`
+- [x] Написан `scripts/migrate_pg_to_duckdb.py` и проверен перенос реальной БД автора
+- [x] Все тесты `pytest` проходят на чистой DuckDB без Postgres
 
 ### Критерии приёмки (Definition of Done)
 - В `backend/app/` нет ни одного импорта `psycopg`.

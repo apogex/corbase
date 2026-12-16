@@ -6,14 +6,13 @@ import logging
 from contextlib import asynccontextmanager
 from typing import Any
 
-import psycopg
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.analytics.scheduler import analytics_scheduler
 from app.catalog.seed import seed_catalog
 from app.config import get_settings
-from app.db import close_pools, get_ro_pool, init_pools, run_migrations
+from app.db import close_pools, get_ro_pool, init_pools, open_writer_connection, run_migrations
 from app.ingest.watcher import watcher
 from app.routers import ai, categories, config_api, ingest, journal, metrics, plan, summary, workouts
 from app.storage import get_athlete_config_path
@@ -30,7 +29,7 @@ async def lifespan(_: FastAPI):
     cfg = get_settings()
     run_migrations()
     init_pools()
-    with psycopg.connect(cfg.database_writer_url) as conn:
+    with open_writer_connection() as conn:
         seed_catalog(conn)
     watcher.start()
     logger.info("Health Monitor backend started (TZ=%s, config=%s)", cfg.user_tz, get_athlete_config_path())

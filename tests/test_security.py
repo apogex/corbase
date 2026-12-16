@@ -6,11 +6,10 @@ import uuid
 
 from unittest.mock import patch
 
-import psycopg
 from fastapi.testclient import TestClient
 
 from app.ai.tools import run_readonly_sql
-from app.config import get_settings
+from app.db import open_ro_connection, open_writer_connection
 from app.ingest.xml_import import import_xml
 from app.main import app
 
@@ -36,6 +35,10 @@ def test_run_readonly_sql_blocks_dangerous_patterns():
         "DROP TABLE health_samples",
         "SELECT pg_read_file('/etc/passwd')",
         "SELECT pg_sleep(5)",
+        "ATTACH '/tmp/x.duckdb' AS x",
+        "PRAGMA show_tables",
+        "SELECT * FROM read_csv('/etc/passwd')",
+        "COPY workouts TO '/tmp/x.csv'",
     ):
         res = run_readonly_sql(bad_sql)
         assert "error" in res
@@ -55,29 +58,28 @@ def test_xml_import_neutralizes_xxe_entities(tmp_path):
         encoding="utf-8",
     )
 
-    cfg = get_settings()
-    with patch("app.ingest.xml_import._enable_compression_and_refresh"):
+    with patch("app.ingest.xml_import._refresh_aggregates"):
         res = import_xml(xxe_xml, force=True, display_filename=fname)
     assert res["status"] == "success"
 
     ingest_id = None
     try:
-        with psycopg.connect(cfg.database_ro_url) as conn:
+        with open_ro_connection() as conn:
             log_row = conn.execute(
-                "SELECT id FROM ingest_log WHERE filename = %s ORDER BY id DESC LIMIT 1",
+                "SELECT id FROM ingest_log WHERE filename = ? ORDER BY id DESC LIMIT 1",
                 (fname,),
             ).fetchone()
             assert log_row is not None
             ingest_id = log_row[0]
             row = conn.execute(
-                "SELECT source_name FROM health_samples WHERE ingest_id = %s LIMIT 1",
+                "SELECT source_name FROM health_samples WHERE ingest_id = ? LIMIT 1",
                 (ingest_id,),
             ).fetchone()
         if row is not None:
             assert "root:" not in (row[0] or "")
     finally:
         if ingest_id is not None:
-            with psycopg.connect(cfg.database_writer_url) as conn:
-                conn.execute("DELETE FROM health_samples WHERE ingest_id = %s", (ingest_id,))
-                conn.execute("DELETE FROM ingest_log WHERE id = %s", (ingest_id,))
+            with open_writer_connection() as conn:
+                conn.execute("DELETE FROM health_samples WHERE ingest_id = ?", (ingest_id,))
+                conn.execute("DELETE FROM ingest_log WHERE id = ?", (ingest_id,))
                 conn.commit()

@@ -88,7 +88,7 @@ def get_session(session_id: UUID) -> dict[str, Any]:
     pool = get_writer_pool()
     with pool.connection() as conn:
         sess = conn.execute(
-            "SELECT id, title, created_at, updated_at FROM chat_sessions WHERE id = %s",
+            "SELECT id, title, created_at, updated_at FROM chat_sessions WHERE id = ?",
             (session_id,),
         ).fetchone()
         if not sess:
@@ -97,7 +97,7 @@ def get_session(session_id: UUID) -> dict[str, Any]:
             """
             SELECT id, role, content, tool_calls, created_at
             FROM chat_messages
-            WHERE session_id = %s
+            WHERE session_id = ?
             ORDER BY created_at ASC, id ASC
             """,
             (session_id,),
@@ -109,6 +109,7 @@ def get_session(session_id: UUID) -> dict[str, Any]:
 def delete_all_sessions() -> dict[str, Any]:
     pool = get_writer_pool()
     with pool.connection() as conn:
+        conn.execute("DELETE FROM chat_messages")
         cur = conn.execute("DELETE FROM chat_sessions")
         deleted = cur.rowcount or 0
         conn.commit()
@@ -119,7 +120,8 @@ def delete_all_sessions() -> dict[str, Any]:
 def delete_session(session_id: UUID) -> dict[str, Any]:
     pool = get_writer_pool()
     with pool.connection() as conn:
-        conn.execute("DELETE FROM chat_sessions WHERE id = %s", (session_id,))
+        conn.execute("DELETE FROM chat_messages WHERE session_id = ?", (session_id,))
+        conn.execute("DELETE FROM chat_sessions WHERE id = ?", (session_id,))
         conn.commit()
     return {"deleted": True}
 
@@ -136,13 +138,13 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
         if session_id is None:
             title = (msg_text[:60] + "...") if len(msg_text) > 60 else msg_text
             row = conn.execute(
-                "INSERT INTO chat_sessions (title) VALUES (%s) RETURNING id",
+                "INSERT INTO chat_sessions (title) VALUES (?) RETURNING id",
                 (title,),
             ).fetchone()
             session_id = row["id"]
         else:
             exists = conn.execute(
-                "SELECT id FROM chat_sessions WHERE id = %s", (session_id,)
+                "SELECT id FROM chat_sessions WHERE id = ?", (session_id,)
             ).fetchone()
             if not exists:
                 raise HTTPException(status_code=404, detail="Chat session not found")
@@ -150,17 +152,17 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
         history = conn.execute(
             """
             SELECT role, content FROM chat_messages
-            WHERE session_id = %s
+            WHERE session_id = ?
             ORDER BY created_at ASC, id ASC
             """,
             (session_id,),
         ).fetchall()
 
         conn.execute(
-            "INSERT INTO chat_messages (session_id, role, content) VALUES (%s, 'user', %s)",
+            "INSERT INTO chat_messages (session_id, role, content) VALUES (?, 'user', ?)",
             (session_id, msg_text),
         )
-        conn.execute("UPDATE chat_sessions SET updated_at = NOW() WHERE id = %s", (session_id,))
+        conn.execute("UPDATE chat_sessions SET updated_at = NOW() WHERE id = ?", (session_id,))
         conn.commit()
 
     async def event_generator():
@@ -190,11 +192,11 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
                 wconn.execute(
                     """
                     INSERT INTO chat_messages (session_id, role, content, tool_calls)
-                    VALUES (%s, 'assistant', %s, %s)
+                    VALUES (?, 'assistant', ?, ?)
                     """,
                     (session_id, final_content, json.dumps(final_tools)),
                 )
-                wconn.execute("UPDATE chat_sessions SET updated_at = NOW() WHERE id = %s", (session_id,))
+                wconn.execute("UPDATE chat_sessions SET updated_at = NOW() WHERE id = ?", (session_id,))
                 wconn.commit()
 
     return StreamingResponse(

@@ -22,6 +22,11 @@ inbox/*
 !inbox/.gitkeep
 
 # Build / runtime / OS artifacts
+.venv/
+data/
+*.duckdb
+*.duckdb.wal
+*.duckdb.tmp
 __pycache__/
 *.py[cod]
 .pytest_cache/

@@ -306,7 +306,7 @@ def prune_ingest_log(conn: object, keep: int = MAX_INGEST_LOG_ENTRIES) -> int:
         WHERE id NOT IN (
             SELECT id FROM ingest_log
             ORDER BY ingested_at DESC, id DESC
-            LIMIT %s
+            LIMIT ?
         )
         """,
         (keep,),

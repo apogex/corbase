@@ -8,9 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    database_admin_url: str = "postgresql://health_admin:health_local_admin_pass@db:5432/apple_health"
-    database_writer_url: str = "postgresql://health_writer:health_local_writer_pass@db:5432/apple_health"
-    database_ro_url: str = "postgresql://health_ro:health_local_ro_pass@db:5432/apple_health"
+    duckdb_path: Path = Path("data/health.duckdb")
 
     user_tz: str = "UTC"
     athlete_config_path: Path = Path("/app/config/athlete.yaml")
@@ -31,7 +29,7 @@ class Settings(BaseSettings):
     custom_storage_dir: Path = Path("/data/custom-storage")
     custom_storage_enabled: str = ""
     custom_storage_label: str = "Custom Folder"
-    migrations_dir: Path = Path("/app/migrations")
+    migrations_dir: Path = Path("db/duckdb_migrations")
 
     analytics_debounce_seconds: int = 15
 

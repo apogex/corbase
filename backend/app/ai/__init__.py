@@ -1,1 +1,1 @@
-"""Gemini AI Analyst & read-only Postgres tools."""
+"""Gemini AI Analyst & read-only DuckDB tools."""

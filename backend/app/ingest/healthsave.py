@@ -1,4 +1,4 @@
-"""HealthSave CSV export parser & idempotent Postgres ingester."""
+"""HealthSave CSV export parser & idempotent DuckDB ingester."""
 
 from __future__ import annotations
 
@@ -13,10 +13,11 @@ from datetime import date, datetime, time as dt_time, timedelta, timezone
 from typing import Any, Optional
 from zoneinfo import ZoneInfo
 
-import psycopg
+import pandas as pd
 
 from app.catalog.seed import METRICS_CATALOG, ensure_metrics_registered
 from app.config import get_settings
+from app.db import open_writer_connection, refresh_sample_aggregates
 from app.ingest.normalize import (
     _DISTANCE_TO_KM,
     _ENERGY_TO_KCAL,
@@ -227,9 +228,9 @@ def ingest_csv_bytes(
     unit_col = header_map.get("unit")
     source_col = header_map.get("source")
 
-    with psycopg.connect(cfg.database_writer_url) as conn:
+    with open_writer_connection() as conn:
         existing = conn.execute(
-            "SELECT id, status FROM ingest_log WHERE sha256 = %s",
+            "SELECT id, status FROM ingest_log WHERE sha256 = ?",
             (sha,),
         ).fetchone()
         if existing and existing[1] == "success":
@@ -238,7 +239,7 @@ def ingest_csv_bytes(
         ingest_id = conn.execute(
             """
             INSERT INTO ingest_log (filename, sha256, source_kind, status)
-            VALUES (%s, %s, %s, 'running')
+            VALUES (?, ?, ?, 'running')
             ON CONFLICT (sha256) DO UPDATE SET status = 'running', ingested_at = NOW()
             RETURNING id
             """,
@@ -467,9 +468,9 @@ def ingest_csv_bytes(
                     """
                     SELECT source_name, SUM(value_num)
                     FROM health_samples
-                    WHERE metric_code = %s
-                      AND start_at >= %s
-                      AND start_at < %s
+                    WHERE metric_code = ?
+                      AND start_at >= ?
+                      AND start_at < ?
                     GROUP BY source_name
                     """,
                     (m_code, day_start_utc, day_end_utc),
@@ -485,9 +486,9 @@ def ingest_csv_bytes(
                 conn.execute(
                     """
                     DELETE FROM health_samples
-                    WHERE metric_code = %s
-                      AND start_at >= %s
-                      AND start_at < %s
+                    WHERE metric_code = ?
+                      AND start_at >= ?
+                      AND start_at < ?
                     """,
                     (m_code, day_start_utc, day_end_utc),
                 )
@@ -518,7 +519,7 @@ def ingest_csv_bytes(
                         """
                         SELECT start_at, stage, source_name
                         FROM sleep_segments
-                        WHERE start_at >= %s AND start_at <= %s
+                        WHERE start_at >= ? AND start_at <= ?
                         """,
                         (min_sl, max_sl),
                     ).fetchall()
@@ -544,9 +545,9 @@ def ingest_csv_bytes(
                         """
                         SELECT metric_code, start_at, source_name, value_key
                         FROM health_samples
-                        WHERE metric_code = ANY(%s)
-                          AND start_at >= %s
-                          AND start_at <= %s
+                        WHERE list_contains(?, metric_code)
+                          AND start_at >= ?
+                          AND start_at <= ?
                         """,
                         (codes, min_sm, max_sm),
                     ).fetchall()
@@ -565,25 +566,56 @@ def ingest_csv_bytes(
 
             rows_inserted = 0
             if sample_rows:
-                with conn.cursor() as cur:
-                    cur.executemany(
+                sample_cols = [
+                    "metric_code", "start_at", "end_at", "value_num", "value_text",
+                    "value_key", "unit", "source_name", "device", "tz_offset_min", "ingest_id",
+                ]
+                df_hs = pd.DataFrame(sample_rows, columns=sample_cols)
+                conn.register("_hs_batch", df_hs)
+                try:
+                    res = conn.execute(
                         """
                         INSERT INTO health_samples (
                             metric_code, start_at, end_at, value_num, value_text,
                             value_key, unit, source_name, device, tz_offset_min, ingest_id
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                        ON CONFLICT (metric_code, start_at, end_at, source_name, value_key) DO NOTHING
-                        """,
-                        sample_rows,
+                        )
+                        SELECT
+                            CAST(s.metric_code AS TEXT),
+                            CAST(s.start_at AS TIMESTAMPTZ),
+                            CAST(s.end_at AS TIMESTAMPTZ),
+                            CAST(s.value_num AS DOUBLE),
+                            CAST(s.value_text AS TEXT),
+                            CAST(s.value_key AS TEXT),
+                            CAST(s.unit AS TEXT),
+                            CAST(s.source_name AS TEXT),
+                            CAST(s.device AS TEXT),
+                            CAST(s.tz_offset_min AS SMALLINT),
+                            CAST(s.ingest_id AS BIGINT)
+                        FROM (
+                            SELECT DISTINCT ON (metric_code, start_at, end_at, source_name, value_key)
+                                metric_code, start_at, end_at, value_num, value_text,
+                                value_key, unit, source_name, device, tz_offset_min, ingest_id
+                            FROM _hs_batch
+                            ORDER BY metric_code, start_at, end_at, source_name, value_key
+                        ) s
+                        ANTI JOIN health_samples h
+                          ON h.metric_code = CAST(s.metric_code AS TEXT)
+                         AND h.start_at = CAST(s.start_at AS TIMESTAMPTZ)
+                         AND h.end_at = CAST(s.end_at AS TIMESTAMPTZ)
+                         AND h.source_name = CAST(s.source_name AS TEXT)
+                         AND h.value_key = CAST(s.value_key AS TEXT)
+                        """
                     )
-                    rows_inserted = cur.rowcount or 0
+                    rows_inserted = res.rowcount or 0
+                finally:
+                    conn.unregister("_hs_batch")
 
             if sleep_rows:
                 with conn.cursor() as cur:
                     cur.executemany(
                         """
                         INSERT INTO sleep_segments (start_at, end_at, stage, source_name, tz_offset_min, ingest_id)
-                        VALUES (%s, %s, %s, %s, %s, %s)
+                        VALUES (?, ?, ?, ?, ?, ?)
                         ON CONFLICT (start_at, end_at, stage, source_name) DO NOTHING
                         """,
                         sleep_rows,
@@ -600,9 +632,9 @@ def ingest_csv_bytes(
                                 energy_kcal, distance_km, hr_avg, hr_max, power_avg, elevation_m,
                                 cadence_avg, indoor, source_name, tz_offset_min, origin, stats_json, ingest_id
                             ) VALUES (
-                                %(activity_type)s, %(display_type)s, %(start_at)s, %(end_at)s, %(duration_min)s,
-                                %(energy_kcal)s, %(distance_km)s, %(hr_avg)s, %(hr_max)s, %(power_avg)s, %(elevation_m)s,
-                                %(cadence_avg)s, %(indoor)s, %(source_name)s, %(tz_offset_min)s, %(origin)s, %(stats_json)s, %(ingest_id)s
+                                $activity_type, $display_type, $start_at, $end_at, $duration_min,
+                                $energy_kcal, $distance_km, $hr_avg, $hr_max, $power_avg, $elevation_m,
+                                $cadence_avg, $indoor, $source_name, $tz_offset_min, $origin, $stats_json, $ingest_id
                             )
                             ON CONFLICT (activity_type, start_at, source_name) DO UPDATE SET
                                 end_at = COALESCE(workouts.end_at, EXCLUDED.end_at),
@@ -624,9 +656,9 @@ def ingest_csv_bytes(
             conn.execute(
                 """
                 UPDATE ingest_log
-                SET rows_read = %s, rows_inserted = %s, workouts_upserted = %s,
-                    status = 'success', duration_ms = %s
-                WHERE id = %s
+                SET rows_read = ?, rows_inserted = ?, workouts_upserted = ?,
+                    status = 'success', duration_ms = ?
+                WHERE id = ?
                 """,
                 (rows_read, rows_inserted, workouts_upserted, dur_ms, ingest_id),
             )
@@ -635,20 +667,20 @@ def ingest_csv_bytes(
         except Exception as exc:
             conn.rollback()
             conn.execute(
-                "UPDATE ingest_log SET status = 'error', error_message = %s WHERE id = %s",
+                "UPDATE ingest_log SET status = 'error', error_message = ? WHERE id = ?",
                 (str(exc)[:1000], ingest_id),
             )
             prune_ingest_log(conn)
             conn.commit()
             raise
 
-    # Refresh continuous aggregates for the touched window
+    # Refresh daily & hourly aggregates for the touched window
     if min_start is not None and max_start is not None:
-        with psycopg.connect(cfg.database_admin_url, autocommit=True) as aconn:
+        with open_writer_connection() as aconn:
             w_start = min_start - timedelta(days=1)
             w_end = max_start + timedelta(days=1)
-            aconn.execute("CALL refresh_continuous_aggregate('samples_daily', %s, %s);", (w_start, w_end))
-            aconn.execute("CALL refresh_continuous_aggregate('samples_hourly', %s, %s);", (w_start, w_end))
+            refresh_sample_aggregates(aconn, w_start, w_end)
+            aconn.commit()
 
     return {
         "status": "success",

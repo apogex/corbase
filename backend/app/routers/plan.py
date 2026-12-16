@@ -253,13 +253,13 @@ def get_training_plan(
                 """
                 SELECT
                     w.id, w.activity_type, w.display_type, w.start_at, w.end_at,
-                    ((w.start_at AT TIME ZONE 'UTC') + (COALESCE(w.tz_offset_min, 0) * INTERVAL '1 minute'))::date AS local_day,
+                    ((w.start_at AT TIME ZONE 'UTC') + to_minutes(CAST(COALESCE(w.tz_offset_min, 0) AS BIGINT)))::date AS local_day,
                     w.duration_min, w.distance_km, w.energy_kcal, w.hr_avg, w.hr_max,
                     w.power_avg, w.indoor, w.source_name,
                     wa.trimp, wa.ef, wa.decoupling_pct
                 FROM workouts w
                 LEFT JOIN workout_analytics wa ON wa.workout_id = w.id
-                WHERE ((w.start_at AT TIME ZONE 'UTC') + (COALESCE(w.tz_offset_min, 0) * INTERVAL '1 minute'))::date BETWEEN %s AND %s
+                WHERE ((w.start_at AT TIME ZONE 'UTC') + to_minutes(CAST(COALESCE(w.tz_offset_min, 0) AS BIGINT)))::date BETWEEN ? AND ?
                 ORDER BY w.start_at ASC
                 """,
                 (start_d, end_d),
@@ -300,7 +300,7 @@ def get_training_plan(
                 safe_max = budget.get("safe_budget_max")
                 rec_trimp = budget.get("recommended_budget")
     except Exception:
-        # Gracefully degrade if Postgres is unpopulated or temporarily unavailable
+        # Gracefully degrade if DuckDB is unpopulated or temporarily unavailable
         pass
 
     today_iso = today_local.isoformat()

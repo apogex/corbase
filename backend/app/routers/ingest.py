@@ -61,7 +61,7 @@ def get_ingest_status() -> dict[str, Any]:
                    workouts_upserted, status, error_message, duration_ms, ingested_at
             FROM ingest_log
             ORDER BY ingested_at DESC, id DESC
-            LIMIT %s
+            LIMIT ?
             """,
             (MAX_INGEST_LOG_ENTRIES,),
         ).fetchall()

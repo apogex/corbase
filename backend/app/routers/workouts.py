@@ -32,10 +32,10 @@ def list_workouts(
         else:
             start_d = end_d - timedelta(days=RANGE_DAYS[range] - 1)
 
-        where = ["w.start_at::date BETWEEN %s AND %s"]
+        where = ["w.start_at::date BETWEEN ? AND ?"]
         params: list[Any] = [start_d, end_d]
         if activity_type:
-            where.append("w.display_type = %s")
+            where.append("w.display_type = ?")
             params.append(activity_type)
 
         params.append(limit)
@@ -51,7 +51,7 @@ def list_workouts(
             LEFT JOIN workout_analytics wa ON wa.workout_id = w.id
             WHERE {' AND '.join(where)}
             ORDER BY w.start_at DESC
-            LIMIT %s
+            LIMIT ?
             """,
             params,
         ).fetchall()

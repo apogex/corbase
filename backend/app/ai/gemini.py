@@ -95,7 +95,7 @@ def _build_system_prompt(lang: str) -> str:
 
 Strict rules:
 {lang_rule}
-2. A [Live Telemetry Snapshot] is attached directly to the user's message from Postgres. Answer directly in ONE response without calling tools whenever the snapshot already contains the needed metrics. Call a tool ONLY if the user asks for older history (>7d/14d), a metric missing from the snapshot, or a custom SQL breakdown. Never fabricate metrics.
+2. A [Live Telemetry Snapshot] is attached directly to the user's message from DuckDB. Answer directly in ONE response without calling tools whenever the snapshot already contains the needed metrics. Call a tool ONLY if the user asks for older history (>7d/14d), a metric missing from the snapshot, or a custom SQL breakdown. Never fabricate metrics.
 3. Keep responses **brief and scannable** (target ~100-180 words / 4-7 concise bullet points or one small table) unless the user explicitly asks for a full/detailed breakdown:
    - Start directly with the **bottom line** in 1-2 sentences (no preamble or restating the question).
    - Cite only the 3-5 most decisive metrics/signals; skip exhaustive raw metric dumps, filler, and long disclaimers.
