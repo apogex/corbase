@@ -3,7 +3,7 @@ import { listen } from '@tauri-apps/api/event'
 import { open as openNativeDialog } from '@tauri-apps/plugin-dialog'
 import { openUrl } from '@tauri-apps/plugin-opener'
 
-export const DEFAULT_GITHUB_URL = 'https://github.com/dolgovd/corbase'
+export const DEFAULT_GITHUB_URL = 'https://github.com/apogex/corbase'
 
 export const IS_APPLE_OS =
   typeof navigator !== 'undefined' &&

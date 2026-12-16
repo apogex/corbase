@@ -3,7 +3,7 @@
   "productName": "Corbase",
   "mainBinaryName": "corbase",
   "version": "1.0.0",
-  "identifier": "com.dolgovd.corbase",
+  "identifier": "com.apogex.corbase",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:5173",

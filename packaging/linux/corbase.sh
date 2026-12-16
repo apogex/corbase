@@ -11,6 +11,8 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ -x "${SCRIPT_DIR}/corbase-bin" ]]; then
   exec -a corbase "${SCRIPT_DIR}/corbase-bin" "$@"
+elif [[ -x "${SCRIPT_DIR}/corbase" ]]; then
+  exec -a corbase "${SCRIPT_DIR}/corbase" "$@"
 elif [[ -x "/usr/lib/corbase/corbase" ]]; then
   exec -a corbase "/usr/lib/corbase/corbase" "$@"
 else

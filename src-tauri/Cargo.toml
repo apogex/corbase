@@ -2,9 +2,9 @@
 name = "corbase"
 version = "1.0.0"
 description = "Local-first Apple Health & endurance training analytics dashboard"
-authors = ["dolgovd"]
+authors = ["apogex"]
 license = "MIT"
-repository = "https://github.com/dolgovd/corbase"
+repository = "https://github.com/apogex/corbase"
 edition = "2021"
 
 [lib]

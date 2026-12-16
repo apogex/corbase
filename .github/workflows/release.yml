@@ -1,0 +1,241 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: 'Optional version override without leading v (defaults to tauri.conf.json)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          elif [[ -n "${{ github.event.inputs.release_version }}" ]]; then
+            VER="${{ github.event.inputs.release_version }}"
+          else
+            VER="$(python3 -c "import json; print(json.load(open('src-tauri/tauri.conf.json'))['version'])")"
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install Python and frontend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt -r backend/requirements-build.txt
+          cd frontend && npm ci
+
+      - name: Run Python and frontend tests
+        run: |
+          PYTHONPATH=backend pytest -v tests
+          cd frontend && npm test
+
+      - name: Build Python sidecar and run smoke test
+        run: |
+          ./scripts/build_sidecar.sh --clean --python "$(which python)"
+          python scripts/smoke_test_sidecar.py
+
+      - name: Run Rust unit tests
+        run: |
+          cd src-tauri && cargo test
+
+      - name: Build macOS Tauri app and DMG
+        env:
+          CI: 'true'
+        run: |
+          PATH="$PWD/frontend/node_modules/.bin:$PATH" ./frontend/node_modules/.bin/tauri build --bundles app,dmg
+
+      - name: Stage macOS release asset
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          DMG_SRC="$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)"
+          test -n "$DMG_SRC"
+          cp "$DMG_SRC" "release-assets/Corbase_${{ steps.meta.outputs.version }}_aarch64.dmg"
+          ls -lh release-assets/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-aarch64
+          path: release-assets/*
+
+  build-linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          elif [[ -n "${{ github.event.inputs.release_version }}" ]]; then
+            VER="${{ github.event.inputs.release_version }}"
+          else
+            VER="$(python3 -c "import json; print(json.load(open('src-tauri/tauri.conf.json'))['version'])")"
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Install Linux Tauri and PyInstaller build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            librsvg2-dev \
+            patchelf \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libssl-dev \
+            libxdo-dev \
+            xdg-utils
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install Python and frontend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt -r backend/requirements-build.txt
+          cd frontend && npm ci
+
+      - name: Run Python and frontend tests
+        run: |
+          PYTHONPATH=backend pytest -v tests
+          cd frontend && npm test
+
+      - name: Build Python sidecar and run smoke test
+        run: |
+          ./scripts/build_sidecar.sh --clean --python "$(which python)"
+          python scripts/smoke_test_sidecar.py
+
+      - name: Run Rust unit tests
+        run: |
+          cd src-tauri && cargo test
+
+      - name: Build Linux Tauri bundles (.deb and .AppImage)
+        env:
+          CI: 'true'
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          PATH="$PWD/frontend/node_modules/.bin:$PATH" ./frontend/node_modules/.bin/tauri build --bundles deb,appimage
+
+      - name: Stage Linux release assets (.tar.gz, .deb, .AppImage)
+        shell: bash
+        run: |
+          VER="${{ steps.meta.outputs.version }}"
+          PKG_DIR="build/corbase-${VER}-linux-x86_64"
+          rm -rf "$PKG_DIR" release-assets
+          mkdir -p "$PKG_DIR/sidecar" "$PKG_DIR/icons" release-assets
+
+          cp src-tauri/target/release/corbase "$PKG_DIR/corbase"
+          chmod +x "$PKG_DIR/corbase"
+          cp packaging/linux/corbase.sh "$PKG_DIR/corbase.sh"
+          chmod +x "$PKG_DIR/corbase.sh"
+          cp packaging/linux/corbase.desktop "$PKG_DIR/corbase.desktop"
+          cp LICENSE "$PKG_DIR/LICENSE"
+          cp -a dist/sidecar/corbase-backend "$PKG_DIR/sidecar/corbase-backend"
+
+          cp src-tauri/icons/32x32.png "$PKG_DIR/icons/32x32.png"
+          cp src-tauri/icons/64x64.png "$PKG_DIR/icons/64x64.png"
+          cp src-tauri/icons/128x128.png "$PKG_DIR/icons/128x128.png"
+          cp src-tauri/icons/128x128@2x.png "$PKG_DIR/icons/256x256.png"
+
+          tar -C build -czf "release-assets/corbase_${VER}_linux_x86_64.tar.gz" "corbase-${VER}-linux-x86_64"
+
+          DEB_SRC="$(find src-tauri/target/release/bundle/deb -maxdepth 1 -name '*.deb' | head -n 1)"
+          if [[ -n "$DEB_SRC" ]]; then
+            cp "$DEB_SRC" "release-assets/corbase_${VER}_amd64.deb"
+          fi
+          APP_SRC="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' | head -n 1)"
+          if [[ -n "$APP_SRC" ]]; then
+            cp "$APP_SRC" "release-assets/Corbase_${VER}_amd64.AppImage"
+          fi
+          ls -lh release-assets/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x86_64
+          path: release-assets/*
+
+  publish-release:
+    needs: [build-macos, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Collect assets and generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          find artifacts -type f -exec mv {} release-assets/ \;
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: corbase-release-bundle
+          path: release-assets/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}

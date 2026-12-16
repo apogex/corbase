@@ -19,7 +19,7 @@ use sidecar::{BackendConfig, SidecarManager};
 use zoom::{ZoomState, ZOOM_STEP};
 
 const SIDECAR_READY_TIMEOUT: Duration = Duration::from_secs(30);
-const GITHUB_URL: &str = "https://github.com/dolgovd/corbase";
+const GITHUB_URL: &str = "https://github.com/apogex/corbase";
 
 pub struct AppState {
     pub sidecar: Arc<SidecarManager>,

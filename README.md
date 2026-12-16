@@ -13,6 +13,28 @@
 - **Gemini AI Analyst**: Compact telemetry + non-private journal context with read-only analytical tools, live model discovery, and streaming replies (`⌘K` / `Ctrl+K`).
 - **Desktop UX**: Native macOS `.app` / `.dmg` and Linux Tauri v2 build with `⌘B`/`Ctrl+B` metrics drawer, persistent UI zoom (`⌘+`/`⌘-`/`⌘0`), `⌘T`/`Ctrl+T` instant **EN / RU** switcher, and clean DuckDB `CHECKPOINT` shutdown.
 
+## Installation
+
+Pre-built binaries are published on [GitHub Releases](https://github.com/apogex/corbase/releases).
+
+### macOS (Apple Silicon)
+- **DMG installer**: download `Corbase_<version>_aarch64.dmg` and drag **Corbase** to *Applications*. Because the app is not notarized with a paid Apple Developer certificate yet, on first launch choose **Open Anyway** in *System Settings → Privacy & Security*, or run:
+  ```bash
+  xattr -cr "/Applications/Corbase.app"
+  ```
+- **Homebrew Cask** (when published via tap, using `packaging/homebrew/corbase.rb`):
+  ```bash
+  brew install --cask --no-quarantine apogex/tap/corbase
+  ```
+
+### Linux (`x86_64`)
+- **Arch Linux / Omarchy (AUR)**:
+  ```bash
+  yay -S corbase-bin   # or paru -S corbase-bin (packaging/aur/PKGBUILD)
+  ```
+- **Debian / Ubuntu**: install `corbase_<version>_amd64.deb` via `sudo apt install ./corbase_<version>_amd64.deb`.
+- **Portable `.AppImage` / `.tar.gz`**: run `Corbase_<version>_amd64.AppImage` or extract `corbase_<version>_linux_x86_64.tar.gz` and launch `./corbase.sh` (automatically sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` and `GTK_USE_PORTAL=1` on Wayland unless already overridden).
+
 ## Stack
 
 - **Desktop Shell**: **Tauri v2** (`WKWebView` on macOS, `WebKitGTK` on Linux with `WEBKIT_DISABLE_DMABUF_RENDERER=1` + `GTK_USE_PORTAL=1` support), native OS dialogs & file opener, single-instance lock, and automatic sidecar process-group lifecycle management.
@@ -92,6 +114,10 @@ Backups can also be created, downloaded, and restored over the API (`/api/backup
 - **Platform notes**: `iCloud Drive` auto-sync relies on macOS keeping files downloaded locally (right-click the `Corbase` folder in Finder → *Keep Downloaded*). Large Apple Health `export.xml` archives (hundreds of MB / GB) take time to stream-import on the first load.
 - **Disclaimer**: Informational sports-science tool only — not medical advice.
 
+## License
+
+[MIT License](LICENSE) © 2026 apogex
+
 ---
 
 <a id="corbase-ru"></a>
@@ -109,6 +135,28 @@ Backups can also be created, downloaded, and restored over the API (`/api/backup
 - **Дневник и план тренировок**: календарь, настраиваемый каталог тегов и записи по дням в обычных JSON-файлах (отдельно от базы), с замком приватности для отдельных тегов, переключателем отправки в ИИ и экспортом/импортом с шифрованием **AES-256-GCM** (`.hmjournal`).
 - **ИИ-аналитик (Gemini)**: компактный срез телеметрии + открытые записи дневника, read-only инструменты к БД, автозагрузка доступных моделей и потоковые ответы (`⌘K` / `Ctrl+K`).
 - **Десктоп-оболочка**: нативные `.app` / `.dmg` для macOS и сборка под Linux на **Tauri v2**, панель метрик по `⌘B` / `Ctrl+B`, сохраняемый масштаб интерфейса (`⌘+`/`⌘-`/`⌘0`), мгновенная смена языка **EN / RU** (`⌘T` / `Ctrl+T`) и чистое закрытие БД с `CHECKPOINT`.
+
+## Установка
+
+Готовые сборки публикуются в [GitHub Releases](https://github.com/apogex/corbase/releases).
+
+### macOS (Apple Silicon)
+- **Образ `.dmg`**: скачайте `Corbase_<версия>_aarch64.dmg` и перетащите **Corbase** в *Программы*. Поскольку сборка не подписана платным сертификатом Apple, при первом запуске откройте *Системные настройки → Конфиденциальность и безопасность → Всё равно открыть* или выполните:
+  ```bash
+  xattr -cr "/Applications/Corbase.app"
+  ```
+- **Homebrew Cask** (формула подготовлена в `packaging/homebrew/corbase.rb`):
+  ```bash
+  brew install --cask --no-quarantine apogex/tap/corbase
+  ```
+
+### Linux (`x86_64`)
+- **Arch Linux / Omarchy (AUR)**:
+  ```bash
+  yay -S corbase-bin   # или paru -S corbase-bin (файл в packaging/aur/PKGBUILD)
+  ```
+- **Debian / Ubuntu**: установите `corbase_<версия>_amd64.deb` командой `sudo apt install ./corbase_<версия>_amd64.deb`.
+- **Универсальные `.AppImage` / `.tar.gz`**: запустите `Corbase_<версия>_amd64.AppImage` или распакуйте `corbase_<версия>_linux_x86_64.tar.gz` и запустите `./corbase.sh` (автоматически включает `WEBKIT_DISABLE_DMABUF_RENDERER=1` и `GTK_USE_PORTAL=1` под Wayland, если вы не задали свои значения).
 
 ## Стек
 
@@ -188,3 +236,7 @@ make dev                      # бэкенд с автоперезагрузко
 - **Граница облака**: при использовании Gemini в Google API уходят только агрегированная сводка и открытые записи дневника. Теги с замочком и дни с выключенным «Передавать в ИИ» никогда не отправляются.
 - **Ограничения**: авто-синк с iCloud Drive рассчитан на macOS с включённым локальным хранением файлов (правой кнопкой по папке `Corbase` в Finder → *Сохранять загруженным*); первый импорт большого `export.xml` может занять несколько минут.
 - **Дисклеймер**: инструмент носит информационный спортивно-аналитический характер и не является медицинской рекомендацией.
+
+## Лицензия
+
+[MIT License](LICENSE) © 2026 apogex

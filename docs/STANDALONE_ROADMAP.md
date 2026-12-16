@@ -41,7 +41,7 @@ flowchart LR
 | **Этап 2** | Самодостаточный сервер и нативные пути ОС | `[x]` | FastAPI сам раздаёт `frontend/dist`, убраны `/app/*` и `/data/*`, нативные пути macOS/Linux, `server.py` со случайным портом и токеном | Этап 1 |
 | **Этап 3** | Python-sidecar и адаптация фронтенда | `[x]` | Собран бинарь бэкенда (`PyInstaller --onedir`), фронтенд умеет динамический base URL, `X-Corbase-Token` и нативный выбор папок | Этап 2 |
 | **Этап 4** | Нативная оболочка Tauri v2 (macOS + Linux/Omarchy) | `[~]` | Окно Tauri v2, `.app`/`.dmg`, жизненный цикл sidecar без зомби-процессов, macOS меню (`⌘C`/`⌘V`), Wayland/WebKitGTK фиксы (остаётся живая проверка на Linux/Omarchy) | Этап 3 |
-| **Этап 5** | Дистрибуция, AUR, Homebrew и «Купи мне кофе» | `[ ]` | GitHub Actions релизы (`.dmg`, `.tar.gz`, `.AppImage`, `.deb`), AUR `corbase-bin`, Homebrew tap, `.github/FUNDING.yml` | Этап 4 |
+| **Этап 5** | Дистрибуция, AUR, Homebrew и релизный CI | `[~]` | GitHub Actions CI + релизы (`.dmg`, `.tar.gz`, `.AppImage`, `.deb`), `packaging/aur/` (`corbase-bin`), `packaging/homebrew/corbase.rb`, `LICENSE`, `README` (остаётся тег релиза и проверка на живом Linux/Omarchy) | Этап 4 |
 
 ---
 
@@ -306,11 +306,11 @@ flowchart LR
    - Добавить `LICENSE` (например, MIT) и скриншоты интерфейса в `README.md`.
 
 ### Чек-лист Этапа 5
-- [ ] Настроен `.github/workflows/release.yml`, тест-тег `v0.x.x-rc1` собирает артефакты для macOS и Linux
-- [ ] Настроен Homebrew Cask (`--no-quarantine`) и обновлена инструкция установки для macOS в `README.md`
-- [ ] Подготовлены файлы `packaging/aur/` и проверена локальная сборка `makepkg -si` на Omarchy
-- [ ] Пакет `corbase-bin` опубликован в AUR и ставится через `yay`/`paru`
-- [ ] Добавлены `.github/FUNDING.yml`, кнопка «Купи мне кофе» в `README.md`, `LICENSE` и скриншоты
+- [x] Настроены `.github/workflows/ci.yml` и `.github/workflows/release.yml` (остаётся прогнать реальный тег `v1.0.0` на GitHub)
+- [x] Подготовлен Homebrew Cask `packaging/homebrew/corbase.rb` (`--no-quarantine`) и обновлена инструкция установки для macOS в `README.md`
+- [x] Подготовлены файлы `packaging/aur/` (`PKGBUILD`, `.SRCINFO`) + скрипт обновления хэшей `scripts/update_packaging_checksums.py` (остаётся локальная сборка `makepkg -si` на Omarchy)
+- [ ] Пакет `corbase-bin` опубликован в AUR и ставится через `yay`/`paru` *(ждёт релиза `v1.0.0` и проверки на Omarchy)*
+- [x] Добавлен `LICENSE` (MIT); `.github/FUNDING.yml` и бейдж донатов пока сознательно отложены пользователем
 
 ### Критерии приёмки (Definition of Done)
 - Новый тег `v1.0.0` автоматически создаёт GitHub Release со всеми бинарниками и контрольными суммами.

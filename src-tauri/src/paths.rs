@@ -282,6 +282,16 @@ fn find_repo_root_from(start: &Path) -> Option<PathBuf> {
     None
 }
 
+pub fn find_sidecar_near_dir(dir: &Path, bin_name: &str) -> Option<PathBuf> {
+    let candidates = [
+        dir.join("sidecar").join("corbase-backend").join(bin_name),
+        dir.join("corbase-backend").join(bin_name),
+        // Tauri resource mapping sometimes nests or flattens depending on glob/dir form
+        dir.join("sidecar").join(bin_name),
+    ];
+    candidates.into_iter().find(|cand| cand.is_file())
+}
+
 pub fn resolve_sidecar_command(resource_dir: Option<&Path>) -> Result<SidecarCommand, String> {
     let bin_name = sidecar_binary_name();
 
@@ -307,34 +317,38 @@ pub fn resolve_sidecar_command(resource_dir: Option<&Path>) -> Result<SidecarCom
     }
 
     if let Some(res_dir) = resource_dir {
-        let candidates = [
-            res_dir
-                .join("sidecar")
-                .join("corbase-backend")
-                .join(bin_name),
-            res_dir.join("corbase-backend").join(bin_name),
-            // Tauri resource mapping sometimes nests or flattens depending on glob/dir form
-            res_dir.join("sidecar").join(bin_name),
-        ];
-        for cand in candidates {
-            if cand.is_file() {
-                let working_dir = cand
-                    .parent()
-                    .map(Path::to_path_buf)
-                    .unwrap_or_else(|| res_dir.to_path_buf());
-                return Ok(SidecarCommand::Binary {
-                    executable: cand,
-                    working_dir,
-                });
-            }
+        if let Some(cand) = find_sidecar_near_dir(res_dir, bin_name) {
+            let working_dir = cand
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|| res_dir.to_path_buf());
+            return Ok(SidecarCommand::Binary {
+                executable: cand,
+                working_dir,
+            });
+        }
+    }
+
+    let exe_dir = env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf));
+
+    if let Some(ref dir) = exe_dir {
+        if let Some(cand) = find_sidecar_near_dir(dir, bin_name) {
+            let working_dir = cand
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|| dir.clone());
+            return Ok(SidecarCommand::Binary {
+                executable: cand,
+                working_dir,
+            });
         }
     }
 
     let mut search_roots = Vec::new();
-    if let Ok(exe) = env::current_exe() {
-        if let Some(parent) = exe.parent() {
-            search_roots.push(parent.to_path_buf());
-        }
+    if let Some(parent) = exe_dir {
+        search_roots.push(parent);
     }
     if let Ok(cwd) = env::current_dir() {
         search_roots.push(cwd);
@@ -480,5 +494,24 @@ mod tests {
         assert!(resolve_data_subfolder(&base, Some("../etc")).is_err());
         assert!(resolve_data_subfolder(&base, Some("/etc")).is_err());
         assert!(resolve_data_subfolder(&base, Some("unknown")).is_err());
+    }
+
+    #[test]
+    fn finds_sidecar_near_executable_or_resource_dir() {
+        let uniq = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let base = std::env::temp_dir().join(format!("corbase_sidecar_near_{uniq}"));
+        let bin_name = sidecar_binary_name();
+
+        let sidecar_file = base.join("sidecar").join("corbase-backend").join(bin_name);
+        std::fs::create_dir_all(sidecar_file.parent().unwrap()).unwrap();
+        std::fs::write(&sidecar_file, b"stub").unwrap();
+
+        assert_eq!(find_sidecar_near_dir(&base, bin_name), Some(sidecar_file));
+        assert_eq!(find_sidecar_near_dir(&base.join("missing"), bin_name), None);
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
