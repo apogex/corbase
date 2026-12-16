@@ -64,7 +64,7 @@ def get_local_config_dir() -> Path:
 
 
 def get_custom_storage_label() -> str:
-    """Return display label for an independently mounted CUSTOM_STORAGE_HOST_DIR."""
+    """Return display label for the folder-picker root (CUSTOM_STORAGE_DIR, $HOME by default)."""
     raw = (get_settings().custom_storage_label or "Custom Folder").strip()
     if len(raw) > 1:
         raw = raw.rstrip("/\\")
@@ -90,7 +90,7 @@ def _looks_like_home_root(directory: Path) -> bool:
 
 
 def is_custom_storage_mounted() -> bool:
-    """Return True when CUSTOM_STORAGE_HOST_DIR is configured and mounted in backend."""
+    """Return True when the folder-picker root is enabled and exists."""
     cfg = get_settings()
     enabled = str(cfg.custom_storage_enabled or "").strip().lower() in ("1", "true", "yes", "on")
     return enabled and Path(cfg.custom_storage_dir).is_dir()

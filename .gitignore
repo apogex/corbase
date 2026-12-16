@@ -16,10 +16,8 @@ config/training_plan.json
 export.xml
 export.zip
 *.hmjournal
-pgdata/
 backups/
-inbox/*
-!inbox/.gitkeep
+inbox/
 
 # Build / runtime / OS artifacts
 .venv/
