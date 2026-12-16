@@ -129,7 +129,7 @@ export function MetricDetailPage({
   return (
     <div className="@container/page space-y-5 p-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <span className="text-2xl font-bold tabular-nums text-sky-300">
             {data.chart_type === 'blood_pressure' &&

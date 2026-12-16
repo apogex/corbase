@@ -130,7 +130,7 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
   const weekRangeShort = formatWeekRange(forecast?.week_start, forecast?.week_end, lang)
 
   return (
-    <div className="@container/page space-y-6 p-6">
+    <div className="@container/page space-y-5 p-6">
       {/* Readiness Gate Banner */}
       <div className={`rounded-2xl border p-4 ${gateStyles.wrap}`}>
         <div className="flex flex-wrap items-center gap-2">

@@ -5,6 +5,8 @@ export const translations = {
     brandSubtitle: 'Apple Health & Fitness',
     filterMetrics: 'Filter metrics...',
     summary: 'Summary',
+    metrics: 'Metrics',
+    metricsCatalogSubtitle: 'Apple Health catalog',
     noMetricsRecorded: 'No metrics recorded',
     showEmptyCategories: 'Show empty categories',
     athleteSettings: 'Athlete Settings',
@@ -20,10 +22,13 @@ export const translations = {
     aiClearAllHistory: 'Clear all',
     collapseSidebar: 'Collapse sidebar',
     expandSidebar: 'Pin sidebar open',
+    collapseMetricsPanel: 'Hide metrics panel (⌘B)',
+    expandMetricsPanel: 'Show metrics panel (⌘B)',
     navOverviewSummary: 'Overview / Summary',
     navJournal: 'Overview / Daily Journal',
     navTrainingPlan: 'Training / Plan & Calendar',
     navAthleteSettings: 'Configuration / Athlete Settings',
+    navImportSync: 'Configuration / Import & Sync',
     navMetricPrefix: 'Metric',
 
     // Summary Page
@@ -201,6 +206,7 @@ export const translations = {
     recomputeDone: 'Analytics recomputation completed.',
     recentImports: 'Recent Imports',
     rowsSuffix: 'rows',
+    workoutsSuffix: 'workouts',
 
     // Settings Page
     loadingConfig: 'Loading athlete configuration...',
@@ -478,6 +484,8 @@ export const translations = {
     brandSubtitle: 'Apple Health & Fitness',
     filterMetrics: 'Поиск метрик...',
     summary: 'Сводка',
+    metrics: 'Метрики',
+    metricsCatalogSubtitle: 'Каталог Apple Health',
     noMetricsRecorded: 'Нет записанных данных',
     showEmptyCategories: 'Показать пустые разделы',
     athleteSettings: 'Настройки атлета',
@@ -493,10 +501,13 @@ export const translations = {
     aiClearAllHistory: 'Очистить всё',
     collapseSidebar: 'Свернуть панель',
     expandSidebar: 'Закрепить панель',
+    collapseMetricsPanel: 'Скрыть каталог метрик (⌘B)',
+    expandMetricsPanel: 'Показать каталог метрик (⌘B)',
     navOverviewSummary: 'Обзор / Сводка',
     navJournal: 'Обзор / Дневник',
     navTrainingPlan: 'Тренировки / План и календарь',
     navAthleteSettings: 'Конфигурация / Настройки атлета',
+    navImportSync: 'Конфигурация / Импорт и синхронизация',
     navMetricPrefix: 'Метрика',
 
     // Summary Page
@@ -674,6 +685,7 @@ export const translations = {
     recomputeDone: 'Пересчёт аналитики завершён.',
     recentImports: 'Последние импорты',
     rowsSuffix: 'строк',
+    workoutsSuffix: 'трен.',
 
     // Settings Page
     loadingConfig: 'Загрузка настроек атлета...',

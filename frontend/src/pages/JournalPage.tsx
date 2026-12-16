@@ -799,15 +799,17 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
   }
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-[1600px] flex-col gap-4 p-5">
+    <div className="flex h-full w-full flex-col gap-5 p-6">
       {/* Header Row */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <CalendarDays className="h-5 w-5 text-emerald-400" />
-            <h1 className="text-lg font-semibold tracking-tight text-white">{t('journal')}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+            <CalendarDays className="h-4 w-4" />
           </div>
-          <p className="mt-0.5 text-xs text-zinc-400">{t('journalSubtitle')}</p>
+          <div className="min-w-0">
+            <h1 className="text-sm font-semibold text-white">{t('journal')}</h1>
+            <p className="mt-0.5 text-xs text-zinc-400">{t('journalSubtitle')}</p>
+          </div>
         </div>
 
         <button

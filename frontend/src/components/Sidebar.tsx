@@ -14,10 +14,10 @@ import {
   Footprints,
   Heart,
   LayoutDashboard,
+  LineChart,
   Loader2,
   Moon,
   PanelLeftClose,
-  PanelLeftOpen,
   Pill,
   Scale,
   Search,
@@ -33,6 +33,8 @@ import type { CategoryGroup, IngestStatusResponse } from '../api/client'
 import { useI18n } from '../i18n/context'
 import { formatDate } from '../utils/format'
 
+export const RAIL_WIDTH = 58
+
 interface SidebarProps {
   categories: CategoryGroup[]
   activeView:
@@ -40,14 +42,16 @@ interface SidebarProps {
     | { type: 'plan' }
     | { type: 'journal' }
     | { type: 'settings' }
+    | { type: 'sync' }
     | { type: 'metric'; shortKey: string }
   onSelectSummary: () => void
+  onSelectMetrics: () => void
   onSelectPlan: () => void
   onSelectJournal: () => void
   onSelectSettings: () => void
+  onSelectSync: () => void
   onSelectMetric: (shortKey: string) => void
   ingestStatus: IngestStatusResponse | null
-  onOpenUpload: () => void
   width: number
   collapsed: boolean
   onToggleCollapse: () => void
@@ -92,16 +96,20 @@ const CATEGORY_COLORS: Record<string, string> = {
   'Other Data': 'text-zinc-400',
 }
 
+const RAIL_TOOLTIP_CLASS =
+  'pointer-events-none invisible opacity-0 group-hover:visible group-hover:opacity-100 absolute left-full ml-[18px] z-50 inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-zinc-700/80 bg-[#14141c] px-2.5 py-1 text-xs font-medium text-zinc-100 shadow-xl transition-opacity duration-100'
+
 export function Sidebar({
   categories,
   activeView,
   onSelectSummary,
+  onSelectMetrics,
   onSelectPlan,
   onSelectJournal,
   onSelectSettings,
+  onSelectSync,
   onSelectMetric,
   ingestStatus,
-  onOpenUpload,
   width,
   collapsed,
   onToggleCollapse,
@@ -112,42 +120,23 @@ export function Sidebar({
   const { lang, t } = useI18n()
   const [query, setQuery] = useState('')
   const searchInputRef = useRef<HTMLInputElement | null>(null)
-  const asideRef = useRef<HTMLElement | null>(null)
   const [showEmpty, setShowEmpty] = useState(false)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
-  const [hovered, setHovered] = useState(false)
+
+  const activeMetricShortKey = activeView.type === 'metric' ? activeView.shortKey : null
 
   useEffect(() => {
-    setHovered(false)
-  }, [collapsed])
+    if (!activeMetricShortKey) return
+    for (const cat of categories) {
+      if (cat.metrics.some((m) => m.short_key === activeMetricShortKey)) {
+        const catKey = cat.key ?? cat.name
+        setExpanded((prev) => (prev[catKey] ? prev : { ...prev, [catKey]: true }))
+        break
+      }
+    }
+  }, [activeMetricShortKey, categories])
 
   const q = query.trim().toLowerCase()
-  const showFull = !collapsed || hovered
-
-  const handleSelectSummary = () => {
-    onSelectSummary()
-    if (collapsed) setHovered(false)
-  }
-
-  const handleSelectPlan = () => {
-    onSelectPlan()
-    if (collapsed) setHovered(false)
-  }
-
-  const handleSelectJournal = () => {
-    onSelectJournal()
-    if (collapsed) setHovered(false)
-  }
-
-  const handleSelectSettings = () => {
-    onSelectSettings()
-    if (collapsed) setHovered(false)
-  }
-
-  const handleSelectMetric = (shortKey: string) => {
-    onSelectMetric(shortKey)
-    if (collapsed) setHovered(false)
-  }
 
   const toggleCat = (catKey: string) => {
     setExpanded((prev) => ({ ...prev, [catKey]: !prev[catKey] }))
@@ -165,6 +154,8 @@ export function Sidebar({
     return showEmpty || c.has_data
   })
 
+  const totalAvailable = categories.reduce((sum, cat) => sum + (cat.available_count || 0), 0)
+
   const stubCount = ingestStatus?.icloud_stubs?.length ?? 0
   const isUpdating = Boolean(
     ingestStatus?.analytics_recompute?.running ||
@@ -173,37 +164,90 @@ export function Sidebar({
       ingestStatus?.xml_reimport?.running,
   )
 
-  const RAIL_WIDTH = 56
+  const syncTooltip = isUpdating
+    ? t('bgRecomputeActive')
+    : stubCount > 0
+      ? `${t('importSync')} · ${stubCount} ${t('iCloudSuffix')}`
+      : ingestStatus?.latest_analytics_day
+        ? `${t('importSync')} · ${formatDate(ingestStatus.latest_analytics_day, lang)}`
+        : `${t('importSync')} · ${t('noData')}`
+
+  const showMetricsDrawer = activeView.type === 'metric' && !collapsed
+
+  const primaryItems = [
+    {
+      id: 'summary',
+      label: t('summary'),
+      hotkey: '1',
+      icon: LayoutDashboard,
+      active: activeView.type === 'summary',
+      onClick: onSelectSummary,
+      iconColor: 'text-orange-400',
+      activeBox: 'bg-[#16161f] text-orange-400 ring-1 ring-inset ring-orange-500/70 shadow-sm shadow-orange-500/15',
+      barColor: 'bg-orange-400',
+    },
+    {
+      id: 'metric',
+      label: t('metrics'),
+      hotkey: '2',
+      icon: LineChart,
+      active: activeView.type === 'metric',
+      onClick: onSelectMetrics,
+      iconColor: 'text-violet-400',
+      activeBox: 'bg-[#16161f] text-violet-400 ring-1 ring-inset ring-violet-500/70 shadow-sm shadow-violet-500/15',
+      barColor: 'bg-violet-400',
+    },
+    {
+      id: 'plan',
+      label: t('trainingPlan'),
+      hotkey: '3',
+      icon: CalendarRange,
+      active: activeView.type === 'plan',
+      onClick: onSelectPlan,
+      iconColor: 'text-sky-400',
+      activeBox: 'bg-[#16161f] text-sky-400 ring-1 ring-inset ring-sky-500/70 shadow-sm shadow-sky-500/15',
+      barColor: 'bg-sky-400',
+    },
+    {
+      id: 'journal',
+      label: t('journal'),
+      hotkey: '4',
+      icon: CalendarDays,
+      active: activeView.type === 'journal',
+      onClick: onSelectJournal,
+      iconColor: 'text-emerald-400',
+      activeBox: 'bg-[#16161f] text-emerald-400 ring-1 ring-inset ring-emerald-500/70 shadow-sm shadow-emerald-500/15',
+      barColor: 'bg-emerald-400',
+    },
+    // Athlete Settings always stays as the final item of the upper navigation list
+    {
+      id: 'settings',
+      label: t('athleteSettings'),
+      hotkey: '5',
+      icon: SlidersHorizontal,
+      active: activeView.type === 'settings',
+      onClick: onSelectSettings,
+      iconColor: 'text-amber-400',
+      activeBox: 'bg-[#16161f] text-amber-300 ring-1 ring-inset ring-amber-500/70 shadow-sm shadow-amber-500/15',
+      barColor: 'bg-amber-400',
+    },
+  ]
 
   return (
-    <div
-      style={{ width: collapsed ? RAIL_WIDTH : width }}
-      className="relative h-full shrink-0"
-    >
+    <div className="relative flex h-full shrink-0">
+      {/* Part 1: Fixed 58px Icon Rail */}
       <aside
-        ref={asideRef}
-        onMouseEnter={() => {
-          if (collapsed) setHovered(true)
-        }}
-        onMouseLeave={() => {
-          if (collapsed && document.activeElement !== searchInputRef.current) {
-            setHovered(false)
-          }
-        }}
-        style={{ width: showFull ? width : RAIL_WIDTH }}
-        className={`flex h-full flex-col border-r border-zinc-800/80 bg-[#09090c] transition-[width] duration-150 ease-out ${
-          collapsed && hovered
-            ? 'absolute inset-y-0 left-0 z-30 shadow-2xl shadow-black/70'
-            : 'relative w-full'
-        }`}
+        style={{ width: RAIL_WIDTH }}
+        className="relative z-30 flex h-full shrink-0 flex-col items-center border-r border-zinc-800/80 bg-[#09090c]"
       >
-        {/* Brand (exact h-14 match with main utility header) */}
-        <div
-          className={`flex h-14 shrink-0 items-center border-b border-zinc-800/80 ${
-            showFull ? 'justify-between gap-2 px-3.5' : 'justify-center px-2'
-          }`}
-        >
-          <div className="flex min-w-0 items-center gap-2.5">
+        {/* Brand Squircle (exact h-14 match with main utility header) */}
+        <div className="flex h-14 w-full shrink-0 items-center justify-center border-b border-zinc-800/80">
+          <button
+            type="button"
+            onClick={onSelectSummary}
+            aria-label="Health Monitor"
+            className="group relative flex h-9 w-9 items-center justify-center rounded-xl transition hover:scale-105"
+          >
             <div className="relative flex h-8 w-8 shrink-0 items-center justify-center">
               <svg
                 viewBox="0 0 100 100"
@@ -229,35 +273,118 @@ export function Sidebar({
               </svg>
               <Activity className="relative h-4 w-4 text-black" strokeWidth={2.5} />
             </div>
-            {showFull && (
-              <div className="min-w-0">
-                <div className="truncate text-sm font-semibold tracking-tight text-white">
-                  Health Monitor
-                </div>
-                <div className="truncate text-[11px] text-zinc-400">{t('brandSubtitle')}</div>
-              </div>
+          </button>
+        </div>
+
+        {/* Primary Sections */}
+        <nav className="flex flex-1 flex-col items-center gap-1.5 pt-6 pb-3">
+          {primaryItems.map((item) => {
+            const Icon = item.icon
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={item.onClick}
+                aria-label={item.label}
+                className={`group relative flex h-10 w-10 items-center justify-center rounded-xl transition ${
+                  item.active
+                    ? item.activeBox
+                    : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-white'
+                }`}
+              >
+                {item.active && (
+                  <span
+                    className={`absolute -left-[9px] h-5 w-1 rounded-r ${item.barColor}`}
+                  />
+                )}
+                <Icon className={`h-4 w-4 shrink-0 ${item.iconColor}`} />
+                <span className={RAIL_TOOLTIP_CLASS}>
+                  <span>{item.label}</span>
+                  <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                    {item.hotkey}
+                  </kbd>
+                </span>
+              </button>
+            )
+          })}
+        </nav>
+
+        {/* Bottom System Utilities (Sync only, aligned with Metrics footer divider) */}
+        <div className="flex h-12 w-full shrink-0 items-center justify-center border-t border-zinc-800/80">
+          <button
+            type="button"
+            onClick={onSelectSync}
+            aria-label={t('importSync')}
+            className={`group relative flex h-10 w-10 items-center justify-center rounded-xl transition ${
+              activeView.type === 'sync'
+                ? 'bg-[#16161f] text-cyan-400 ring-1 ring-inset ring-cyan-500/70 shadow-sm shadow-cyan-500/15'
+                : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-white'
+            }`}
+          >
+            {activeView.type === 'sync' && (
+              <span className="absolute -left-[9px] h-5 w-1 rounded-r bg-cyan-400" />
             )}
-          </div>
-          {showFull && (
+            <Upload
+              className={`h-4 w-4 shrink-0 ${
+                isUpdating
+                  ? 'text-sky-400'
+                  : stubCount > 0
+                    ? 'text-amber-400'
+                    : 'text-cyan-400'
+              }`}
+            />
+            {isUpdating ? (
+              <Loader2 className="absolute top-1.5 right-1.5 h-2.5 w-2.5 animate-spin text-sky-400" />
+            ) : (
+              <span
+                className={`absolute top-2 right-2 h-1.5 w-1.5 rounded-full ${
+                  stubCount > 0
+                    ? 'bg-amber-400'
+                    : ingestStatus?.latest_analytics_day
+                      ? 'bg-emerald-400'
+                      : 'bg-zinc-500'
+                }`}
+              />
+            )}
+            <span className={RAIL_TOOLTIP_CLASS}>
+              <span>{syncTooltip}</span>
+              <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                6
+              </kbd>
+            </span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Part 2: Contextual Metrics Drawer Panel (only when in Metrics mode and not collapsed) */}
+      {showMetricsDrawer && (
+        <aside
+          style={{ width }}
+          className="relative flex h-full shrink-0 flex-col border-r border-zinc-800/80 bg-[#0b0b0f]"
+        >
+          {/* Metrics Panel Header (exact h-14 match) */}
+          <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-zinc-800/80 px-3.5">
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold tracking-tight text-white">
+                {t('metrics')}
+              </div>
+              <div className="truncate text-[11px] text-zinc-400">
+                {totalAvailable} · {t('metricsCatalogSubtitle')}
+              </div>
+            </div>
             <button
               type="button"
               onClick={onToggleCollapse}
-              title={collapsed ? t('expandSidebar') : t('collapseSidebar')}
-              aria-label={collapsed ? t('expandSidebar') : t('collapseSidebar')}
+              title={t('collapseMetricsPanel')}
+              aria-label={t('collapseMetricsPanel')}
               className="shrink-0 rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
             >
-              {collapsed ? (
-                <PanelLeftOpen className="h-4 w-4" />
-              ) : (
-                <PanelLeftClose className="h-4 w-4" />
-              )}
+              <PanelLeftClose className="h-4 w-4" />
             </button>
-          )}
-        </div>
+          </div>
 
-        {/* Search (icon-only rail vs full input) */}
-        {showFull ? (
-          <div className="px-3 pt-3 pb-2">
+          {/* Search Input */}
+          <div className="shrink-0 px-3 pt-6 pb-2">
             <div className="relative">
               <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-zinc-500" />
               <input
@@ -267,11 +394,6 @@ export function Sidebar({
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape' && query) setQuery('')
-                }}
-                onBlur={() => {
-                  if (collapsed && asideRef.current && !asideRef.current.matches(':hover')) {
-                    setHovered(false)
-                  }
                 }}
                 placeholder={t('filterMetrics')}
                 className="w-full rounded-lg border border-zinc-800 bg-zinc-900/70 py-1.5 pr-7 pl-8 text-xs text-zinc-200 placeholder-zinc-500 focus:border-orange-500/60 focus:outline-none"
@@ -292,271 +414,104 @@ export function Sidebar({
               )}
             </div>
           </div>
-        ) : (
-          <div className="flex justify-center pt-3 pb-2">
-            <div
-              title={t('filterMetrics')}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-800/80 bg-zinc-900/70 text-zinc-500"
-            >
-              <Search className="h-3.5 w-3.5" />
-            </div>
-          </div>
-        )}
 
-        {/* Scrollable Navigation */}
-        <nav className={`flex-1 space-y-1 overflow-y-auto py-1 ${showFull ? 'px-2.5' : 'px-1.5'}`}>
-          {/* Pinned Summary */}
-          <button
-            onClick={handleSelectSummary}
-            title={showFull ? undefined : t('summary')}
-            className={`flex w-full items-center rounded-lg py-2 text-xs font-medium transition ${
-              showFull ? 'gap-2.5 px-2.5 text-left' : 'justify-center px-0'
-            } ${
-              activeView.type === 'summary'
-                ? 'bg-[#121218] text-orange-400 ring-1 ring-orange-500/70'
-                : 'text-zinc-300 hover:bg-zinc-800/60 hover:text-white'
-            }`}
-          >
-            <LayoutDashboard className="h-4 w-4 shrink-0 text-orange-400" />
-            {showFull && <span>{t('summary')}</span>}
-          </button>
+          {/* Scrollable Category Tree */}
+          <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-1">
+            {visibleCategories.map((cat) => {
+              const catKey = cat.key ?? cat.name
+              const Icon = CATEGORY_ICONS[catKey] ?? FolderOpen
+              const color = CATEGORY_COLORS[catKey] ?? 'text-zinc-400'
 
-          <div className="my-2 border-t border-zinc-800/60" />
+              const filteredMetrics = cat.metrics.filter((m) => {
+                if (q) {
+                  return (
+                    m.display_name.toLowerCase().includes(q) ||
+                    cat.name.toLowerCase().includes(q) ||
+                    catKey.toLowerCase().includes(q)
+                  )
+                }
+                return showEmpty || m.has_data
+              })
 
-          {/* Global Categories */}
-          {visibleCategories.map((cat) => {
-            const catKey = cat.key ?? cat.name
-            const Icon = CATEGORY_ICONS[catKey] ?? FolderOpen
-            const color = CATEGORY_COLORS[catKey] ?? 'text-zinc-400'
+              const isOpen = q ? true : Boolean(expanded[catKey])
 
-            const filteredMetrics = cat.metrics.filter((m) => {
-              if (q) {
-                return (
-                  m.display_name.toLowerCase().includes(q) ||
-                  cat.name.toLowerCase().includes(q) ||
-                  catKey.toLowerCase().includes(q)
-                )
-              }
-              return showEmpty || m.has_data
-            })
-
-            const hasActiveMetric =
-              activeView.type === 'metric' &&
-              cat.metrics.some((m) => m.short_key === activeView.shortKey)
-
-            if (!showFull) {
               return (
-                <button
-                  key={catKey}
-                  type="button"
-                  title={cat.name}
-                  onClick={() => {
-                    setExpanded((prev) => ({ ...prev, [catKey]: true }))
-                    setHovered(true)
-                  }}
-                  className={`flex w-full items-center justify-center rounded-lg py-2 transition ${
-                    hasActiveMetric
-                      ? 'bg-zinc-800 text-white ring-1 ring-zinc-700'
-                      : 'text-zinc-300 hover:bg-zinc-800/60 hover:text-white'
-                  }`}
-                >
-                  <Icon className={`h-4 w-4 shrink-0 ${color}`} />
-                </button>
-              )
-            }
-
-            const isOpen = q ? true : Boolean(expanded[catKey])
-
-            return (
-              <div key={catKey} className="space-y-0.5">
-                <button
-                  onClick={() => toggleCat(catKey)}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-zinc-300 transition hover:bg-zinc-800/50 hover:text-white"
-                >
-                  <span className="flex items-center gap-2 truncate">
-                    <Icon className={`h-3.5 w-3.5 shrink-0 ${color}`} />
-                    <span className="truncate">{cat.name}</span>
-                  </span>
-                  <span className="flex items-center gap-1.5 text-[10px] text-zinc-500">
-                    <span
-                      className={`rounded px-1.5 py-0.5 tabular-nums ${
-                        cat.available_count > 0
-                          ? 'bg-zinc-800/80 text-zinc-400'
-                          : 'bg-zinc-900/80 text-zinc-600'
-                      }`}
-                    >
-                      {cat.available_count}
+                <div key={catKey} className="space-y-0.5">
+                  <button
+                    onClick={() => toggleCat(catKey)}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-zinc-300 transition hover:bg-zinc-800/50 hover:text-white"
+                  >
+                    <span className="flex items-center gap-2 truncate">
+                      <Icon className={`h-3.5 w-3.5 shrink-0 ${color}`} />
+                      <span className="truncate">{cat.name}</span>
                     </span>
-                    {isOpen ? (
-                      <ChevronDown className="h-3.5 w-3.5" />
-                    ) : (
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    )}
-                  </span>
-                </button>
+                    <span className="flex items-center gap-1.5 text-[10px] text-zinc-500">
+                      <span
+                        className={`rounded px-1.5 py-0.5 tabular-nums ${
+                          cat.available_count > 0
+                            ? 'bg-zinc-800/80 text-zinc-400'
+                            : 'bg-zinc-900/80 text-zinc-600'
+                        }`}
+                      >
+                        {cat.available_count}
+                      </span>
+                      {isOpen ? (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      )}
+                    </span>
+                  </button>
 
-                {isOpen && (
-                  <div className="ml-3 space-y-0.5 border-l border-zinc-800/70 pl-2">
-                    {filteredMetrics.length === 0 ? (
-                      <div className="px-2 py-1 text-[11px] text-zinc-600">
-                        {t('noMetricsRecorded')}
-                      </div>
-                    ) : (
-                      filteredMetrics.map((m) => {
-                        const isActive =
-                          activeView.type === 'metric' && activeView.shortKey === m.short_key
-                        return (
-                          <button
-                            key={m.code}
-                            onClick={() => handleSelectMetric(m.short_key)}
-                            title={m.display_name}
-                            className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[11.5px] transition ${
-                              isActive
-                                ? 'bg-zinc-800 font-medium text-white ring-1 ring-zinc-700'
-                                : m.has_data
-                                  ? 'text-zinc-300 hover:bg-zinc-800/40 hover:text-white'
-                                  : 'text-zinc-600 hover:bg-zinc-800/30 hover:text-zinc-400'
-                            }`}
-                          >
-                            <span className="truncate">{m.display_name}</span>
-                          </button>
-                        )
-                      })
-                    )}
-                  </div>
-                )}
-              </div>
-            )
-          })}
+                  {isOpen && (
+                    <div className="ml-3 space-y-0.5 border-l border-zinc-800/70 pl-2">
+                      {filteredMetrics.length === 0 ? (
+                        <div className="px-2 py-1 text-[11px] text-zinc-600">
+                          {t('noMetricsRecorded')}
+                        </div>
+                      ) : (
+                        filteredMetrics.map((m) => {
+                          const isActive =
+                            activeView.type === 'metric' && activeView.shortKey === m.short_key
+                          return (
+                            <button
+                              key={m.code}
+                              onClick={() => onSelectMetric(m.short_key)}
+                              title={m.display_name}
+                              className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[11.5px] transition ${
+                                isActive
+                                  ? 'bg-[#15151e] font-medium text-orange-300 ring-1 ring-orange-500/50'
+                                  : m.has_data
+                                    ? 'text-zinc-300 hover:bg-zinc-800/40 hover:text-white'
+                                    : 'text-zinc-600 hover:bg-zinc-800/30 hover:text-zinc-400'
+                              }`}
+                            >
+                              <span className="truncate">{m.display_name}</span>
+                            </button>
+                          )
+                        })
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </nav>
 
-          {showFull && (
-            <div className="mt-2 border-t border-zinc-800/60 pt-2">
-              <label className="flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] text-zinc-400 hover:bg-zinc-800/40 hover:text-zinc-300">
-                <span>{t('showEmptyCategories')}</span>
-                <input
-                  type="checkbox"
-                  checked={showEmpty}
-                  onChange={(e) => setShowEmpty(e.target.checked)}
-                  className="accent-orange-500"
-                />
-              </label>
-            </div>
-          )}
-        </nav>
-
-        {/* Footer Actions (Unified Row Style / Icon Rail) */}
-        <div className={`space-y-1 border-t border-zinc-800/80 ${showFull ? 'p-2.5' : 'p-1.5'}`}>
-          <button
-            onClick={handleSelectPlan}
-            title={showFull ? undefined : t('trainingPlan')}
-            className={`flex w-full items-center rounded-lg py-2 text-xs font-medium transition ${
-              showFull ? 'gap-2.5 px-2.5 text-left' : 'justify-center px-0'
-            } ${
-              activeView.type === 'plan'
-                ? 'bg-[#121218] text-orange-400 ring-1 ring-orange-500/70'
-                : 'text-zinc-300 hover:bg-zinc-800/60 hover:text-white'
-            }`}
-          >
-            <CalendarRange className="h-4 w-4 shrink-0 text-orange-400" />
-            {showFull && <span>{t('trainingPlan')}</span>}
-          </button>
-
-          <button
-            onClick={handleSelectJournal}
-            title={showFull ? undefined : t('journal')}
-            className={`flex w-full items-center rounded-lg py-2 text-xs font-medium transition ${
-              showFull ? 'gap-2.5 px-2.5 text-left' : 'justify-center px-0'
-            } ${
-              activeView.type === 'journal'
-                ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
-                : 'text-zinc-300 hover:bg-zinc-800/60 hover:text-white'
-            }`}
-          >
-            <CalendarDays className="h-4 w-4 shrink-0 text-emerald-400" />
-            {showFull && <span>{t('journal')}</span>}
-          </button>
-
-          <button
-            onClick={handleSelectSettings}
-            title={showFull ? undefined : t('athleteSettings')}
-            className={`flex w-full items-center rounded-lg py-2 text-xs font-medium transition ${
-              showFull ? 'gap-2.5 px-2.5 text-left' : 'justify-center px-0'
-            } ${
-              activeView.type === 'settings'
-                ? 'bg-sky-500/15 text-sky-300 ring-1 ring-sky-500/30'
-                : 'text-zinc-300 hover:bg-zinc-800/60 hover:text-white'
-            }`}
-          >
-            <SlidersHorizontal className="h-4 w-4 shrink-0 text-sky-400" />
-            {showFull && <span>{t('athleteSettings')}</span>}
-          </button>
-
-          <button
-            onClick={onOpenUpload}
-            title={
-              showFull
-                ? isUpdating
-                  ? t('bgRecomputeActive')
-                  : undefined
-                : t('importSync')
-            }
-            className={`relative flex w-full items-center rounded-lg py-2 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800/60 hover:text-white ${
-              showFull ? 'justify-between gap-2 px-2.5 text-left' : 'justify-center px-0'
-            }`}
-          >
-            <span className="flex min-w-0 items-center gap-2.5">
-              <Upload
-                className={`h-4 w-4 shrink-0 ${
-                  isUpdating
-                    ? 'text-sky-400'
-                    : stubCount > 0
-                      ? 'text-amber-400'
-                      : 'text-emerald-400'
-                }`}
+          {/* Pinned Footer inside Metrics Panel (exact h-12 match with Icon Rail footer) */}
+          <div className="flex h-12 shrink-0 items-center border-t border-zinc-800/80 px-2.5">
+            <label className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] text-zinc-400 hover:bg-zinc-800/40 hover:text-zinc-300">
+              <span>{t('showEmptyCategories')}</span>
+              <input
+                type="checkbox"
+                checked={showEmpty}
+                onChange={(e) => setShowEmpty(e.target.checked)}
+                className="accent-orange-500"
               />
-              {showFull && <span className="leading-tight">{t('importSync')}</span>}
-            </span>
-            {showFull ? (
-              <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[10.5px] font-normal tabular-nums text-zinc-400">
-                {isUpdating ? (
-                  <Loader2 className="h-3 w-3 shrink-0 animate-spin text-sky-400" />
-                ) : (
-                  <span
-                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                      stubCount > 0
-                        ? 'bg-amber-400'
-                        : ingestStatus?.latest_analytics_day
-                          ? 'bg-emerald-400'
-                          : 'bg-zinc-500'
-                    }`}
-                  />
-                )}
-                <span>
-                  {stubCount > 0
-                    ? `${stubCount} ${t('iCloudSuffix')}`
-                    : ingestStatus?.latest_analytics_day
-                      ? formatDate(ingestStatus.latest_analytics_day, lang)
-                      : t('noData')}
-                </span>
-              </span>
-            ) : isUpdating ? (
-              <Loader2 className="absolute top-1.5 right-1.5 h-2.5 w-2.5 animate-spin text-sky-400" />
-            ) : (
-              <span
-                className={`absolute top-2 right-2 h-1.5 w-1.5 rounded-full ${
-                  stubCount > 0
-                    ? 'bg-amber-400'
-                    : ingestStatus?.latest_analytics_day
-                      ? 'bg-emerald-400'
-                      : 'bg-zinc-500'
-                }`}
-              />
-            )}
-          </button>
-        </div>
+            </label>
+          </div>
 
-        {/* Right-edge resize handle (only when docked open) */}
-        {!collapsed && (
+          {/* Right-edge resize handle */}
           <div
             role="separator"
             aria-orientation="vertical"
@@ -570,8 +525,8 @@ export function Sidebar({
               }`}
             />
           </div>
-        )}
-      </aside>
+        </aside>
+      )}
     </div>
   )
 }

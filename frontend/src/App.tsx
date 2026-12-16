@@ -8,13 +8,13 @@ import {
   type TimeRange,
 } from './api/client'
 import { AiDrawer } from './components/AiDrawer'
-import { Sidebar } from './components/Sidebar'
-import { UploadModal } from './components/SyncBadge'
+import { Sidebar, RAIL_WIDTH } from './components/Sidebar'
 import { useI18n } from './i18n/context'
 import { MetricDetailPage } from './pages/MetricDetailPage'
 import { JournalPage } from './pages/JournalPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SummaryPage } from './pages/SummaryPage'
+import { SyncPage } from './pages/SyncPage'
 import { TrainingPlanPage } from './pages/TrainingPlanPage'
 
 type ActiveView =
@@ -22,11 +22,12 @@ type ActiveView =
   | { type: 'plan' }
   | { type: 'journal' }
   | { type: 'settings' }
+  | { type: 'sync' }
   | { type: 'metric'; shortKey: string }
 
-const DEFAULT_SIDEBAR_WIDTH = 272
-const MIN_SIDEBAR_WIDTH = 220
-const MAX_SIDEBAR_WIDTH = 460
+const DEFAULT_SIDEBAR_WIDTH = 256
+const MIN_SIDEBAR_WIDTH = 210
+const MAX_SIDEBAR_WIDTH = 440
 const SIDEBAR_WIDTH_KEY = 'hm_sidebar_width'
 const SIDEBAR_COLLAPSED_KEY = 'hm_sidebar_collapsed'
 
@@ -79,7 +80,6 @@ export default function App() {
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null)
   const [planRefreshKey, setPlanRefreshKey] = useState(0)
   const [planFocusWeek, setPlanFocusWeek] = useState<string | null>(null)
-  const [uploadOpen, setUploadOpen] = useState(false)
   const [sidebarWidth, setSidebarWidth] = useState<number>(() =>
     readStoredWidth(SIDEBAR_WIDTH_KEY, DEFAULT_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH),
   )
@@ -104,6 +104,7 @@ export default function App() {
   const [resizing, setResizing] = useState(false)
   const sidebarWidthRef = useRef(sidebarWidth)
   sidebarWidthRef.current = sidebarWidth
+  const lastMetricKeyRef = useRef<string>('recovery-score')
 
   const [aiWidth, setAiWidth] = useState<number>(() =>
     readStoredWidth(AI_WIDTH_KEY, DEFAULT_AI_WIDTH, MIN_AI_WIDTH, MAX_AI_WIDTH),
@@ -198,24 +199,93 @@ export default function App() {
     return () => window.clearInterval(timer)
   }, [refreshSilently])
 
-  // Keyboard shortcuts: Cmd/Ctrl+K toggles Gemini AI drawer, Cmd/Ctrl+B toggles sidebar
+  const openAiWithPrompt = useCallback((prompt: string) => {
+    setPendingPrompt(prompt)
+    setAiOpen(true)
+  }, [])
+
+  const handleSelectMetric = useCallback((shortKey: string) => {
+    lastMetricKeyRef.current = shortKey
+    setRange('1W')
+    setActiveView({ type: 'metric', shortKey })
+  }, [])
+
+  const handleSelectMetrics = useCallback(() => {
+    if (activeView.type === 'metric') {
+      toggleSidebarCollapsed()
+      return
+    }
+    let targetKey = lastMetricKeyRef.current
+    const allMetrics = categories.flatMap((c) => c.metrics)
+    if (!allMetrics.some((m) => m.short_key === targetKey)) {
+      const firstAvail = allMetrics.find((m) => m.has_data) ?? allMetrics[0]
+      targetKey = firstAvail?.short_key || 'recovery-score'
+    }
+    lastMetricKeyRef.current = targetKey
+    setRange('1W')
+    setActiveView({ type: 'metric', shortKey: targetKey })
+    setSidebarCollapsed(false)
+    try {
+      window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, 'false')
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeView.type, categories, toggleSidebarCollapsed])
+
+  // Keyboard shortcuts: Cmd/Ctrl+K toggles AI drawer, Cmd/Ctrl+B toggles Metrics panel (when in Metrics), 1-6 switch sections
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
-      const key = e.key.toLowerCase()
-      if (e.code === 'KeyK' || key === 'k') {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
+        const key = e.key.toLowerCase()
+        if (e.code === 'KeyK' || key === 'k') {
+          e.preventDefault()
+          setAiOpen((prev) => !prev)
+        } else if (e.code === 'KeyB' || key === 'b') {
+          if (activeView.type === 'metric') {
+            e.preventDefault()
+            toggleSidebarCollapsed()
+          }
+        }
+        return
+      }
+
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+      const target = e.target
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+
+      if (e.code === 'Digit1') {
         e.preventDefault()
-        setAiOpen((prev) => !prev)
-      } else if (e.code === 'KeyB' || key === 'b') {
+        setActiveView({ type: 'summary' })
+      } else if (e.code === 'Digit2') {
         e.preventDefault()
-        toggleSidebarCollapsed()
+        handleSelectMetrics()
+      } else if (e.code === 'Digit3') {
+        e.preventDefault()
+        setActiveView({ type: 'plan' })
+      } else if (e.code === 'Digit4') {
+        e.preventDefault()
+        setActiveView({ type: 'journal' })
+      } else if (e.code === 'Digit5') {
+        e.preventDefault()
+        setActiveView({ type: 'settings' })
+      } else if (e.code === 'Digit6') {
+        e.preventDefault()
+        setActiveView({ type: 'sync' })
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [toggleSidebarCollapsed])
+  }, [activeView.type, handleSelectMetrics, toggleSidebarCollapsed])
 
-  // Drag-resize left sidebar and persist width
+  // Drag-resize left Metrics panel and persist width
   useEffect(() => {
     if (!resizing) return
 
@@ -223,7 +293,10 @@ export default function App() {
     document.body.style.userSelect = 'none'
 
     const onMouseMove = (e: MouseEvent) => {
-      const clamped = Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, Math.round(e.clientX)))
+      const clamped = Math.min(
+        MAX_SIDEBAR_WIDTH,
+        Math.max(MIN_SIDEBAR_WIDTH, Math.round(e.clientX - RAIL_WIDTH)),
+      )
       setSidebarWidth(clamped)
     }
 
@@ -280,16 +353,6 @@ export default function App() {
     }
   }, [resizingAi])
 
-  const openAiWithPrompt = useCallback((prompt: string) => {
-    setPendingPrompt(prompt)
-    setAiOpen(true)
-  }, [])
-
-  const handleSelectMetric = useCallback((shortKey: string) => {
-    setRange('1W')
-    setActiveView({ type: 'metric', shortKey })
-  }, [])
-
   let breadcrumbPrefix = ''
   let breadcrumbTitle = ''
   let breadcrumbKey: string | null = null
@@ -308,6 +371,10 @@ export default function App() {
     breadcrumbTitle = parts.length > 1 ? parts.slice(1).join(' / ') : parts[0]
   } else if (activeView.type === 'settings') {
     const parts = t('navAthleteSettings').split(' / ')
+    breadcrumbPrefix = parts.length > 1 ? parts[0] : ''
+    breadcrumbTitle = parts.length > 1 ? parts.slice(1).join(' / ') : parts[0]
+  } else if (activeView.type === 'sync') {
+    const parts = t('navImportSync').split(' / ')
     breadcrumbPrefix = parts.length > 1 ? parts[0] : ''
     breadcrumbTitle = parts.length > 1 ? parts.slice(1).join(' / ') : parts[0]
   } else {
@@ -335,12 +402,13 @@ export default function App() {
         categories={categories}
         activeView={activeView}
         onSelectSummary={() => setActiveView({ type: 'summary' })}
+        onSelectMetrics={handleSelectMetrics}
         onSelectPlan={() => setActiveView({ type: 'plan' })}
         onSelectJournal={() => setActiveView({ type: 'journal' })}
         onSelectSettings={() => setActiveView({ type: 'settings' })}
+        onSelectSync={() => setActiveView({ type: 'sync' })}
         onSelectMetric={handleSelectMetric}
         ingestStatus={ingestStatus}
-        onOpenUpload={() => setUploadOpen(true)}
         width={sidebarWidth}
         collapsed={sidebarCollapsed}
         onToggleCollapse={toggleSidebarCollapsed}
@@ -361,14 +429,14 @@ export default function App() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Utility Bar (exact h-14 match with Sidebar header) */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-zinc-800/80 bg-[#09090c]/80 px-5 backdrop-blur">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-zinc-800/80 bg-[#09090c]/80 px-6 backdrop-blur">
           <div className="flex min-w-0 items-center gap-2.5">
-            {sidebarCollapsed && (
+            {activeView.type === 'metric' && sidebarCollapsed && (
               <button
                 type="button"
                 onClick={toggleSidebarCollapsed}
-                title={t('expandSidebar')}
-                aria-label={t('expandSidebar')}
+                title={t('expandMetricsPanel')}
+                aria-label={t('expandMetricsPanel')}
                 className="shrink-0 rounded-lg border border-zinc-800 bg-zinc-900/70 p-1.5 text-zinc-400 transition hover:border-zinc-700 hover:text-white"
               >
                 <PanelLeftOpen className="h-3.5 w-3.5" />
@@ -430,7 +498,7 @@ export default function App() {
 
             <button
               onClick={() => setAiOpen((prev) => !prev)}
-              className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+              className={`flex min-w-[164px] items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
                 aiOpen
                   ? 'border-orange-500/80 bg-[#121218] text-orange-400'
                   : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:border-orange-500/50 hover:text-white'
@@ -446,13 +514,13 @@ export default function App() {
         </header>
 
         {/* Main Content */}
-        <main className="flex-1 overflow-y-auto">
+        <main className="flex-1 overflow-y-auto [scrollbar-gutter:stable]">
           {activeView.type === 'summary' ? (
             <SummaryPage
               data={summary}
               loading={summaryLoading}
               onSelectMetric={handleSelectMetric}
-              onOpenUpload={() => setUploadOpen(true)}
+              onOpenUpload={() => setActiveView({ type: 'sync' })}
             />
           ) : activeView.type === 'plan' ? (
             <TrainingPlanPage
@@ -464,6 +532,8 @@ export default function App() {
             <JournalPage defaultDate={summary?.as_of ?? undefined} />
           ) : activeView.type === 'settings' ? (
             <SettingsPage onConfigSaved={() => void loadGlobalData()} />
+          ) : activeView.type === 'sync' ? (
+            <SyncPage ingestStatus={ingestStatus} onIngested={() => void loadGlobalData()} />
           ) : (
             <MetricDetailPage
               shortKey={activeView.shortKey}
@@ -506,13 +576,6 @@ export default function App() {
             // ignore storage errors
           }
         }}
-      />
-
-      <UploadModal
-        open={uploadOpen}
-        onClose={() => setUploadOpen(false)}
-        ingestStatus={ingestStatus}
-        onIngested={() => void loadGlobalData()}
       />
     </div>
   )

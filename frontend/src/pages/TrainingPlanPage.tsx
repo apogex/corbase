@@ -365,22 +365,24 @@ export function TrainingPlanPage({
     : 0
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-4 p-4 sm:p-6">
+    <div className="w-full space-y-5 p-6">
       {/* Header & Controls */}
-      <div className="flex flex-col gap-3 border-b border-zinc-800/80 pb-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <CalendarRange className="h-4 w-4 shrink-0 text-orange-400" />
-            <h1 className="text-lg font-semibold tracking-tight text-white">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
+            <CalendarRange className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-sm font-semibold text-white">
               {t('trainingPlan')}
             </h1>
+            <p className="mt-0.5 text-xs text-zinc-400">{t('planSubtitle')}</p>
           </div>
-          <p className="mt-0.5 text-xs text-zinc-400">{t('planSubtitle')}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {/* Week navigation stepper */}
-          <div className="inline-flex items-center rounded-lg border border-zinc-800 bg-[#0e0e13] p-0.5 text-xs">
+          <div className="inline-flex items-center rounded-lg border border-zinc-800 bg-zinc-900/90 p-0.5 text-xs">
             <button
               type="button"
               onClick={() => shiftWeekBy(-1)}
@@ -411,7 +413,7 @@ export function TrainingPlanPage({
           </div>
 
           {/* 2 Weeks | 3 Weeks toggle */}
-          <div className="inline-flex rounded-lg border border-zinc-800 bg-[#0e0e13] p-0.5 text-xs">
+          <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-900/90 p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setWeeksToShow(2)}

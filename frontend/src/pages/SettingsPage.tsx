@@ -150,13 +150,16 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
     <div className="space-y-5 p-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
             <SlidersHorizontal className="h-4 w-4" />
           </div>
-          <p className="text-xs text-zinc-400">
-            {t('sourceFile')} <code className="text-zinc-200">{configPath || 'config/athlete.yaml'}</code>
-          </p>
+          <div className="min-w-0">
+            <h1 className="text-sm font-semibold text-white">{t('athleteSettings')}</h1>
+            <p className="mt-0.5 text-xs text-zinc-400">
+              {t('sourceFile')} <code className="text-zinc-200">{configPath || 'config/athlete.yaml'}</code>
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
