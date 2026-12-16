@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.ai.config import load_ai_settings
 from app.analytics.scheduler import analytics_scheduler
 from app.catalog.seed import seed_catalog
 from app.config import get_settings
@@ -212,7 +213,7 @@ app.include_router(backups.router)
 
 @app.get("/api/health", tags=["system"])
 def health_check() -> dict[str, Any]:
-    cfg = get_settings()
+    ai_settings = load_ai_settings()
     pool = get_ro_pool()
     with pool.connection() as conn:
         db_ok = conn.execute("SELECT 1 AS ok").fetchone()["ok"] == 1
@@ -228,8 +229,8 @@ def health_check() -> dict[str, Any]:
         "status": "ok" if db_ok else "degraded",
         "db_connected": db_ok,
         "config_loaded": get_athlete_config_path().exists(),
-        "gemini_configured": bool(cfg.gemini_api_key.strip()),
-        "gemini_model": cfg.gemini_model,
+        "gemini_configured": bool(ai_settings["api_key"]),
+        "gemini_model": ai_settings["model"],
         "sample_rows": counts["sample_rows"],
         "workout_rows": counts["workout_rows"],
         "latest_analytics_day": counts["latest_analytics_day"].isoformat()

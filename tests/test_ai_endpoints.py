@@ -51,6 +51,10 @@ def test_ai_settings_save_mask_and_clear(tmp_path):
             assert "api_key" not in b1
             assert stat.S_IMODE(os.stat(ai_file).st_mode) == 0o600
 
+            h_ui = client.get("/api/health").json()
+            assert h_ui["gemini_configured"] is True
+            assert h_ui["gemini_model"] == "gemini-2.5-flash"
+
             r_bad = client.put("/api/ai/settings", json={"model": "bad model name!"})
             assert r_bad.status_code == 400
 
