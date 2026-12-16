@@ -163,7 +163,7 @@ flowchart LR
 - Все данные сохраняются в `~/Library/Application Support/Health Monitor/` (macOS) или `~/.local/share/health-monitor/` (Linux).
 
 ### Уборка старого Docker-стека (после проверки новой выгрузки)
-- [ ] После успешного импорта свежей утренней выгрузки HealthSave удалить остановленные Docker-контейнеры и том `pgdata` в OrbStack (`docker compose down -v` из старого `main` или через интерфейс OrbStack)
+- [x] После успешного импорта свежей утренней выгрузки HealthSave удалить остановленные Docker-контейнеры и том `pgdata` в OrbStack (`docker compose down -v` из старого `main` или через интерфейс OrbStack)
 - [x] Удалить неиспользуемые локальные файлы в корне репо: `.env` и `config/{ai,sync,storage}.json` (актуальные копии уже перенесены в `~/Library/Application Support/Health Monitor/config/`)
 
 ### Стартовый промпт для нового чата (Этап 2)
