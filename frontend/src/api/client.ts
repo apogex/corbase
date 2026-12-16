@@ -464,6 +464,80 @@ export interface ApplyPlanRequest {
   mode?: 'replace_range' | 'replace_days' | 'append'
 }
 
+export interface StorageFileInfo {
+  name: string
+  exists: boolean
+  size_bytes: number | null
+  modified_at: string | null
+}
+
+export interface StorageStatusResponse {
+  mode: 'local' | 'sync_root' | 'custom_root'
+  configs_subfolder: string
+  default_configs_subfolder: string
+  default_sync_data_subfolder: string
+  active_display_path: string
+  sync_root_label: string
+  sync_root_mounted: boolean
+  available_folders: string[]
+  custom_storage_mounted: boolean
+  custom_storage_label: string
+  custom_available_folders: string[]
+  managed_files: StorageFileInfo[]
+  local_only_files: string[]
+  icloud_stubs: string[]
+}
+
+export interface StoragePreviewResponse {
+  mode: 'local' | 'sync_root' | 'custom_root'
+  configs_subfolder: string
+  target_display_path: string
+  target_exists: boolean
+  same_as_current: boolean
+  target_files: StorageFileInfo[]
+  current_files: StorageFileInfo[]
+  icloud_stubs: string[]
+  has_conflict: boolean
+}
+
+export interface StorageUpdateResponse extends StorageStatusResponse {
+  conflict?: boolean
+  preview?: StoragePreviewResponse
+  copied_files: string[]
+  removed_source_files?: string[]
+  strategy_applied: string
+  sync_settings?: {
+    icloud_subfolder: string
+    sync_root_label?: string
+    inbox_display_path: string
+    inbox_mounted: boolean
+    available_folders: string[]
+    watch_downloads: boolean
+    downloads_prefix: string
+    downloads_mounted: boolean
+    xml_replace_window: boolean
+    xml_replace_window_days: number
+  } | null
+}
+
+export interface StorageBrowseFolder {
+  name: string
+  subpath: string
+  has_configs: boolean
+}
+
+export interface StorageBrowseResponse {
+  root_kind: 'sync_root' | 'custom_root'
+  root_label: string
+  subpath: string
+  display_path: string
+  parent_subpath: string
+  can_go_up: boolean
+  can_select_current: boolean
+  folders: StorageBrowseFolder[]
+  current_config_files: string[]
+}
+
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init)
   if (!res.ok) {
@@ -590,6 +664,64 @@ export const api = {
         body: JSON.stringify({ config, recompute }),
       },
     ),
+  getStorageConfig: () => fetchJson<StorageStatusResponse>('/api/config/storage'),
+  previewStorageConfig: (body: { mode: 'local' | 'sync_root' | 'custom_root'; configs_subfolder?: string }) =>
+    fetchJson<StoragePreviewResponse>('/api/config/storage/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  updateStorageConfig: async (body: {
+    mode: 'local' | 'sync_root' | 'custom_root'
+    configs_subfolder?: string
+    strategy?: 'auto' | 'copy_to_target' | 'use_existing' | 'overwrite_target'
+    set_sync_data_subfolder?: string
+  }): Promise<StorageUpdateResponse> => {
+    const res = await fetch('/api/config/storage', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (res.status === 409) {
+      const payload = (await res.json()) as { detail?: string; preview: StoragePreviewResponse }
+      return {
+        conflict: true,
+        preview: payload.preview,
+        mode: body.mode,
+        configs_subfolder: payload.preview.configs_subfolder,
+        default_configs_subfolder: 'Health Monitor/Configs',
+        default_sync_data_subfolder: 'Health Monitor/Sync Data',
+        active_display_path: '',
+        sync_root_label: '',
+        sync_root_mounted: true,
+        available_folders: [],
+        custom_storage_mounted: false,
+        custom_storage_label: 'Custom Folder',
+        custom_available_folders: [],
+        managed_files: [],
+        local_only_files: [],
+        icloud_stubs: payload.preview.icloud_stubs ?? [],
+        copied_files: [],
+        removed_source_files: [],
+        strategy_applied: 'conflict',
+      }
+    }
+    if (!res.ok) {
+      const text = await res.text()
+      throw new Error(text || `HTTP ${res.status}`)
+    }
+    return res.json() as Promise<StorageUpdateResponse>
+  },
+  browseStorageDir: (root: 'sync_root' | 'custom_root', path = '') => {
+    const qs = new URLSearchParams({ root, path })
+    return fetchJson<StorageBrowseResponse>(`/api/config/storage/browse?${qs}`)
+  },
+  createStorageDir: (body: { root: 'sync_root' | 'custom_root'; parent_path?: string; name: string }) =>
+    fetchJson<StorageBrowseResponse>('/api/config/storage/mkdir', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
   getJournal: () => fetchJson<JournalStateResponse>('/api/journal'),
   saveJournalEntry: (
     day: string,

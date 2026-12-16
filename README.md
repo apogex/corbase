@@ -44,6 +44,7 @@ Open **Import & Sync** in the bottom-left sidebar:
 - **Cross-platform auto-sync (Linux / macOS / Windows WSL2)**:
   - **Downloads folder**: Set `DOWNLOADS_HOST_DIR="$HOME/Downloads"` in `.env` and send HealthSave exports via **LocalSend**, **Taildrop**, **AirDrop**, or browser download — matching files (`healthsave*.csv` / `.zip`) are imported and deleted automatically.
   - **Synced folder (Syncthing / Nextcloud / iCloud Drive)**: Set `SYNC_ROOT_HOST_DIR` (e.g. `$HOME/Sync` on Linux/Windows or `$HOME/Library/Mobile Documents/com~apple~CloudDocs` on macOS) and optionally `SYNC_ROOT_LABEL` (e.g. `"Syncthing"` or `"iCloud Drive"`), then recreate `backend` (`docker compose up -d backend`). Legacy `ICLOUD_ROOT_HOST_DIR` is still supported as a fallback.
+  - **Config & notes backup (Sync tab `6`)**: Choose where to store `athlete.yaml`, `training_plan.json`, `journal.json`, and `journal_tags.json` — locally in `config/`, in `<Sync Root>/Health Monitor/Configs` (paired with `Health Monitor/Sync Data` for exports), or anywhere inside your home directory (`$HOME` / `%USERPROFILE%`, mounted by default for the UI Folder Picker with hidden dot-folders blocked; restrict or disable via `CUSTOM_STORAGE_HOST_DIR` / `CUSTOM_STORAGE_ENABLED=false` in `.env`), with conflict detection and 1-click restore on a new machine. `ai.json`, `sync.json`, and `storage.json` always stay local only.
 
 ## Enabling Gemini AI
 
@@ -62,7 +63,7 @@ make recompute # Recompute all daily_analytics & workout_analytics
 ## Privacy, Security & Limitations
 
 - **Local-only binding**: Both web (`127.0.0.1:8080`) and API (`127.0.0.1:8000`) bind strictly to localhost with no built-in user login. Do **not** expose these ports directly to the internet or untrusted LANs without an authenticating reverse proxy.
-- **Git safety**: Personal configs (`config/ai.json`, `config/athlete.yaml`, `config/sync.json`, `config/journal.json`, `config/journal_tags.json`), `.env`, exports, backups, and `pgdata/` are ignored in `.gitignore`.
+- **Git safety**: Personal configs (`config/ai.json`, `config/athlete.yaml`, `config/sync.json`, `config/storage.json`, `config/journal.json`, `config/journal_tags.json`, `config/training_plan.json`), `.env`, exports, backups, and `pgdata/` are ignored in `.gitignore`.
 - **Cloud boundary**: If Gemini AI is enabled, compact telemetry and **non-private** journal entries (where `Share with AI` is on and tags are not locked) are sent to Google's Gemini API when you chat. Tags marked with a lock (`private`) and days toggled off are never transmitted.
 - **Platform notes**: `iCloud Drive` auto-sync relies on macOS Finder keeping files downloaded locally. Large Apple Health `export.xml` archives (hundreds of MB / GB) take time to stream-import on the first load.
 - **Disclaimer**: Informational sports-science tool only — not medical advice.
@@ -116,6 +117,7 @@ make recompute # Recompute all daily_analytics & workout_analytics
 - **Кроссплатформенный авто-импорт (Linux / macOS / Windows WSL2)**:
   - **Папка Загрузок**: задайте `DOWNLOADS_HOST_DIR="$HOME/Downloads"` в `.env` и передавайте файлы из HealthSave через **LocalSend**, **Taildrop**, **AirDrop** или браузер — подходящие файлы (`healthsave*.csv` / `.zip`) подбираются и удаляются автоматически.
   - **Папка синхронизации (Syncthing / Nextcloud / iCloud Drive)**: задайте `SYNC_ROOT_HOST_DIR` (например, `$HOME/Sync` на Linux/Windows или `$HOME/Library/Mobile Documents/com~apple~CloudDocs` на macOS) и при желании `SYNC_ROOT_LABEL` (`"Syncthing"` или `"iCloud Drive"`), затем пересоздайте `backend` (`docker compose up -d backend`). Прежняя переменная `ICLOUD_ROOT_HOST_DIR` также поддерживается.
+  - **Хранение настроек и дневника (вкладка `6` — Импорт и синк)**: можно хранить `athlete.yaml`, `training_plan.json`, `journal.json` и `journal_tags.json` локально в `config/`, в `<Sync Root>/Health Monitor/Configs` (вместе с `Health Monitor/Sync Data` для выгрузок) или в любой папке внутри домашней директории пользователя (`$HOME` / `%USERPROFILE%` подключается в проводнике по умолчанию со скрытием dot-папок; ограничить или отключить можно через `CUSTOM_STORAGE_HOST_DIR` / `CUSTOM_STORAGE_ENABLED=false` в `.env`) — с проверкой конфликтов и восстановлением в 1 клик на новом компьютере. `ai.json`, `sync.json` и `storage.json` всегда остаются только локально.
 
 ## Подключение Gemini ИИ
 
@@ -134,7 +136,7 @@ make recompute # Пересчитать daily_analytics и workout_analytics
 ## Приватность, безопасность и ограничения
 
 - **Только localhost**: веб-интерфейс (`127.0.0.1:8080`) и API (`127.0.0.1:8000`) слушают только локальный интерфейс; встроенной авторизации нет. Не открывайте порты наружу без обратного прокси с аутентификацией.
-- **Изоляция от Git**: личные конфиги (`config/ai.json`, `config/athlete.yaml`, `config/sync.json`, `config/journal.json`, `config/journal_tags.json`), `.env`, выгрузки, дампы и том `pgdata/` исключены через `.gitignore`.
+- **Изоляция от Git**: личные конфиги (`config/ai.json`, `config/athlete.yaml`, `config/sync.json`, `config/storage.json`, `config/journal.json`, `config/journal_tags.json`, `config/training_plan.json`), `.env`, выгрузки, дампы и том `pgdata/` исключены через `.gitignore`.
 - **Граница облака**: при использовании Gemini в Google API уходят только агрегированная сводка и открытые записи дневника. Теги с замочком и дни с выключенным «Передавать в ИИ» никогда не отправляются.
 - **Ограничения**: авто-синк с iCloud Drive рассчитан на macOS с включённым локальным хранением файлов в Finder; первый импорт большого `export.xml` может занять несколько минут.
 - **Дисклеймер**: инструмент носит информационный спортивно-аналитический характер и не является медицинской рекомендацией.

@@ -44,6 +44,7 @@ from app.analytics.engine.zones import (
     workout_zone_minutes,
 )
 from app.config import get_settings
+from app.storage import get_athlete_config_path
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +70,7 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
     t0 = time.monotonic()
     cfg = get_settings()
 
-    config = load_config(str(cfg.athlete_config_path))
+    config = load_config(str(get_athlete_config_path()))
     personal = config.get("personal", {})
     acwr_cfg = config.get("acwr", {})
     acwr_thresholds = {k: acwr_cfg[k] for k in _ACWR_THRESHOLD_KEYS if k in acwr_cfg}

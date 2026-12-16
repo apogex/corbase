@@ -195,7 +195,10 @@ def save_sync_settings(
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(raw)
-        os.chmod(tmp_name, 0o600)
+        try:
+            os.chmod(tmp_name, 0o600)
+        except OSError:
+            pass
         os.replace(tmp_name, sync_path)
     except Exception:
         try:
@@ -208,7 +211,7 @@ def save_sync_settings(
     return {
         "icloud_subfolder": subfolder,
         "sync_root_label": root_label,
-        "inbox_display_path": f"{root_label} / {subfolder}",
+        "inbox_display_path": f"{root_label}/{subfolder}",
         "inbox_mounted": get_active_inbox_dir().exists(),
         "available_folders": list_icloud_folders(),
         "watch_downloads": watch_dl,

@@ -11,8 +11,8 @@ from fastapi import APIRouter, Query
 from app.analytics.engine.helpers import _ACWR_THRESHOLD_KEYS, load_config
 from app.analytics.engine.training_load import compute_weekly_load_forecast
 from app.catalog.i18n_ru import localize_acwr_risk, localize_readiness_reason, localize_workout_type
-from app.config import get_settings
 from app.db import get_ro_pool
+from app.storage import get_athlete_config_path
 
 router = APIRouter(prefix="/api", tags=["summary"])
 
@@ -57,7 +57,7 @@ def _compute_current_week_budget(
     }
 
     if prev_rows:
-        cfg_yaml = load_config(str(get_settings().athlete_config_path))
+        cfg_yaml = load_config(str(get_athlete_config_path()))
         acwr_cfg = cfg_yaml.get("acwr", {})
         acwr_thresholds = {k: acwr_cfg[k] for k in _ACWR_THRESHOLD_KEYS if k in acwr_cfg}
         prev_df = pd.DataFrame(
@@ -236,7 +236,7 @@ def get_summary(
         for w in recent_workouts
     ]
 
-    cfg_yaml = load_config(str(get_settings().athlete_config_path))
+    cfg_yaml = load_config(str(get_athlete_config_path()))
     ref_race = cfg_yaml.get("reference_race")
     ref_race_payload = (
         {

@@ -7,6 +7,7 @@
 config/ai.json
 config/athlete.yaml
 config/sync.json
+config/storage.json
 config/journal.json
 config/journal_tags.json
 config/training_plan.json

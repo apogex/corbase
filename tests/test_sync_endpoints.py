@@ -179,7 +179,7 @@ def test_icloud_folder_settings_api_and_sanitization(tmp_path):
     sync_file = tmp_path / "sync.json"
     icloud_root = tmp_path / "icloud"
     icloud_root.mkdir()
-    (icloud_root / "HealthSync").mkdir()
+    (icloud_root / "Health Monitor" / "Sync Data").mkdir(parents=True)
 
     with TestClient(app) as client:
         with (
@@ -196,7 +196,7 @@ def test_icloud_folder_settings_api_and_sanitization(tmp_path):
             body = r_ok.json()
             assert body["icloud_subfolder"] == "CustomSync"
             assert body["sync_root_label"] == "Sync Folder"
-            assert body["inbox_display_path"] == "Sync Folder / CustomSync"
+            assert body["inbox_display_path"] == "Sync Folder/CustomSync"
             assert (icloud_root / "CustomSync").is_dir()
             assert json.loads(sync_file.read_text(encoding="utf-8"))["icloud_subfolder"] == "CustomSync"
 
@@ -214,14 +214,14 @@ def test_icloud_folder_settings_api_and_sanitization(tmp_path):
                 )
                 assert r_macos.status_code == 200
                 assert r_macos.json()["sync_root_label"] == "iCloud Drive"
-                assert r_macos.json()["inbox_display_path"] == "iCloud Drive / CustomSync"
+                assert r_macos.json()["inbox_display_path"] == "iCloud Drive/CustomSync"
 
                 st = client.get("/api/ingest/status")
                 assert st.status_code == 200
                 st_body = st.json()
                 assert st_body["icloud_subfolder"] == "CustomSync"
                 assert st_body["sync_root_label"] == "iCloud Drive"
-                assert st_body["inbox_display_path"] == "iCloud Drive / CustomSync"
+                assert st_body["inbox_display_path"] == "iCloud Drive/CustomSync"
                 assert "CustomSync" in st_body["available_folders"]
                 assert "watcher_ingesting" in st_body
 
@@ -262,8 +262,8 @@ def test_active_inbox_fallback_and_samefile_dedup(tmp_path):
         patch.object(cfg, "sync_config_path", sync_file),
     ):
         assert sync_cfg_mod.get_active_inbox_dir() == shared_inbox
-        (shared_inbox / "HealthSync").mkdir()
-        assert sync_cfg_mod.get_active_inbox_dir() == shared_inbox / "HealthSync"
+        (shared_inbox / "Health Monitor" / "Sync Data").mkdir(parents=True)
+        assert sync_cfg_mod.get_active_inbox_dir() == shared_inbox / "Health Monitor" / "Sync Data"
 
     with (
         patch.object(sync_cfg_mod, "_DEFAULT_INBOX_DIR", shared_inbox),
@@ -271,7 +271,7 @@ def test_active_inbox_fallback_and_samefile_dedup(tmp_path):
         patch.object(cfg, "icloud_root_dir", other_root),
         patch.object(cfg, "sync_config_path", sync_file),
     ):
-        assert sync_cfg_mod.get_active_inbox_dir() == other_root / "HealthSync"
+        assert sync_cfg_mod.get_active_inbox_dir() == other_root / "Health Monitor" / "Sync Data"
 
     dl_alias = tmp_path / "dl_alias"
     dl_alias.mkdir()

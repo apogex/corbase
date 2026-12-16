@@ -11,10 +11,24 @@ from typing import Any, Literal, Optional
 
 import yaml
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.analytics.pipeline import recompute_analytics
-from app.config import get_settings
+from app.analytics.scheduler import analytics_scheduler
+from app.ingest.watcher import watcher
+from app.storage import (
+    StorageConflictError,
+    apply_storage_settings,
+    browse_storage_directory,
+    create_storage_directory,
+    get_athlete_config_path,
+    get_display_config_path,
+    get_local_config_dir,
+    get_storage_status,
+    inspect_storage_target,
+    safe_chmod,
+)
 
 router = APIRouter(prefix="/api/config", tags=["config"])
 
@@ -212,6 +226,10 @@ _DEFAULT_ATHLETE_CONFIG: dict[str, Any] = {
 def _load_raw_athlete_config(path: Path) -> AthleteConfig:
     if not path.exists():
         example_path = path.parent / "athlete.example.yaml"
+        if not example_path.exists():
+            local_example = get_local_config_dir() / "athlete.example.yaml"
+            if local_example.exists():
+                example_path = local_example
         if example_path.exists():
             raw = yaml.safe_load(example_path.read_text(encoding="utf-8")) or _DEFAULT_ATHLETE_CONFIG
         else:
@@ -231,7 +249,7 @@ def _atomic_write_yaml(path: Path, data: dict[str, Any]) -> None:
             fh.write(text)
             fh.flush()
             os.fsync(fh.fileno())
-        os.chmod(tmp_name, 0o600)
+        safe_chmod(tmp_name, 0o600)
         os.replace(tmp_name, path)
     except Exception:
         if os.path.exists(tmp_name):
@@ -241,17 +259,17 @@ def _atomic_write_yaml(path: Path, data: dict[str, Any]) -> None:
 
 @router.get("/athlete")
 def get_athlete_config() -> dict[str, Any]:
-    cfg = get_settings()
-    model = _load_raw_athlete_config(cfg.athlete_config_path)
+    athlete_path = get_athlete_config_path()
+    model = _load_raw_athlete_config(athlete_path)
     return {
-        "path": str(cfg.athlete_config_path),
+        "path": get_display_config_path("athlete.yaml"),
         "config": model.model_dump(mode="json"),
     }
 
 
 @router.put("/athlete")
 async def update_athlete_config(req: AthleteConfigUpdateRequest) -> dict[str, Any]:
-    cfg = get_settings()
+    athlete_path = get_athlete_config_path()
     payload = req.config.model_dump(mode="python")
     # Convert tuple -> list so yaml.safe_dump emits standard YAML sequences
     payload["personal"]["hrv_night_hours"] = list(payload["personal"]["hrv_night_hours"])
@@ -259,7 +277,7 @@ async def update_athlete_config(req: AthleteConfigUpdateRequest) -> dict[str, An
         payload["reference_race"] = None
 
     try:
-        _atomic_write_yaml(cfg.athlete_config_path, payload)
+        _atomic_write_yaml(athlete_path, payload)
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"Failed to write config file: {exc}") from exc
 
@@ -269,7 +287,98 @@ async def update_athlete_config(req: AthleteConfigUpdateRequest) -> dict[str, An
 
     return {
         "saved": True,
-        "path": str(cfg.athlete_config_path),
+        "path": get_display_config_path("athlete.yaml"),
         "config": req.config.model_dump(mode="json"),
         "analytics": analytics_res,
     }
+
+
+class StoragePreviewRequest(BaseModel):
+    mode: Literal["local", "sync_root", "custom_root"]
+    configs_subfolder: Optional[str] = None
+
+
+class StorageUpdateRequest(BaseModel):
+    mode: Literal["local", "sync_root", "custom_root"]
+    configs_subfolder: Optional[str] = None
+    strategy: Literal["auto", "copy_to_target", "use_existing", "overwrite_target"] = "auto"
+    set_sync_data_subfolder: Optional[str] = None
+
+
+@router.get("/storage")
+def get_config_storage_status() -> dict[str, Any]:
+    """Return active user-data storage mode, mounted status, and managed config files."""
+    return get_storage_status()
+
+
+@router.post("/storage/preview")
+def preview_config_storage(req: StoragePreviewRequest) -> dict[str, Any]:
+    """Inspect a target storage location for existing files prior to switching."""
+    try:
+        return inspect_storage_target(req.mode, req.configs_subfolder)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.put("/storage", response_model=None)
+async def update_config_storage(req: StorageUpdateRequest) -> dict[str, Any] | JSONResponse:
+    """Switch config storage location with conflict protection and non-destructive migration."""
+    try:
+        res = apply_storage_settings(
+            mode=req.mode,
+            configs_subfolder=req.configs_subfolder,
+            strategy=req.strategy,
+            set_sync_data_subfolder=req.set_sync_data_subfolder,
+        )
+    except StorageConflictError as exc:
+        return JSONResponse(
+            status_code=409,
+            content={"detail": str(exc), "preview": exc.preview},
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to switch config storage: {exc}") from exc
+
+    if req.set_sync_data_subfolder and req.set_sync_data_subfolder.strip():
+        watcher.reset_cache()
+        scan_results = await asyncio.to_thread(watcher.scan_once)
+        if any(
+            r.get("status") == "success"
+            and (r.get("rows_inserted", 0) > 0 or r.get("workouts_upserted", 0) > 0)
+            for r in scan_results
+        ):
+            analytics_scheduler.schedule(delay_seconds=5.0)
+    elif req.strategy == "use_existing" and get_athlete_config_path().exists():
+        analytics_scheduler.schedule(delay_seconds=3.0)
+
+    return res
+
+
+@router.get("/storage/browse")
+def browse_config_storage_dirs(
+    root: Literal["sync_root", "custom_root"] = "sync_root",
+    path: str = "",
+) -> dict[str, Any]:
+    """Browse subfolders inside a mounted sync root or custom storage folder."""
+    try:
+        return browse_storage_directory(root, path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+class StorageMkdirRequest(BaseModel):
+    root: Literal["sync_root", "custom_root"] = "sync_root"
+    parent_path: str = ""
+    name: str
+
+
+@router.post("/storage/mkdir")
+def create_config_storage_dir(req: StorageMkdirRequest) -> dict[str, Any]:
+    """Create a subfolder inside a mounted sync root or custom storage folder."""
+    try:
+        return create_storage_directory(req.root, req.parent_path, req.name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to create folder: {exc}") from exc

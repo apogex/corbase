@@ -1,4 +1,4 @@
-"""Async polling watcher for iCloud Drive /HealthSync and filtered ~/Downloads CSV/ZIP exports."""
+"""Async polling watcher for synced folder (e.g. Health Monitor/Sync Data) and ~/Downloads CSV/ZIP exports."""
 
 from __future__ import annotations
 

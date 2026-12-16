@@ -13,6 +13,7 @@ from typing import Any, Literal, Optional
 from zoneinfo import ZoneInfo
 
 from app.config import get_settings
+from app.storage import get_training_plan_path, safe_chmod
 
 _LOCK = threading.RLock()
 
@@ -47,7 +48,7 @@ def _atomic_write_json(path: Path, payload: dict[str, Any], mode: int = 0o600) -
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(raw)
-        os.chmod(tmp_name, mode)
+        safe_chmod(tmp_name, mode)
         os.replace(tmp_name, path)
     except Exception:
         try:
@@ -194,7 +195,7 @@ def _validate_session_fields(
 
 def load_sessions() -> list[dict[str, Any]]:
     """Return all saved planned sessions sorted by day and order."""
-    path = Path(get_settings().training_plan_path)
+    path = get_training_plan_path()
     with _LOCK:
         sessions = _read_raw_unlocked(path)
         return sorted(sessions, key=lambda s: (s["day"], s.get("order", 0), s.get("created_at", ""), s["id"]))
@@ -229,7 +230,7 @@ def create_session(
         note=note,
         source=source,
     )
-    path = Path(get_settings().training_plan_path)
+    path = get_training_plan_path()
     now = _utc_now_iso()
     with _LOCK:
         sessions = _read_raw_unlocked(path)
@@ -247,7 +248,7 @@ def create_session(
 
 def update_session(session_id: str, patch: dict[str, Any]) -> dict[str, Any]:
     """Update or move an existing planned workout session."""
-    path = Path(get_settings().training_plan_path)
+    path = get_training_plan_path()
     with _LOCK:
         sessions = _read_raw_unlocked(path)
         target_idx = next((i for i, s in enumerate(sessions) if s["id"] == session_id), None)
@@ -303,7 +304,7 @@ def update_session(session_id: str, patch: dict[str, Any]) -> dict[str, Any]:
 
 def delete_session(session_id: str) -> bool:
     """Delete a planned workout session by ID."""
-    path = Path(get_settings().training_plan_path)
+    path = get_training_plan_path()
     with _LOCK:
         sessions = _read_raw_unlocked(path)
         remaining = [s for s in sessions if s["id"] != session_id]
@@ -319,7 +320,7 @@ def clear_range(start_day: date, end_day: date) -> int:
         raise ValueError("end_day must be on or after start_day.")
     s_iso = start_day.isoformat()
     e_iso = end_day.isoformat()
-    path = Path(get_settings().training_plan_path)
+    path = get_training_plan_path()
     with _LOCK:
         sessions = _read_raw_unlocked(path)
         remaining = [s for s in sessions if not (s_iso <= s["day"] <= e_iso)]
@@ -374,7 +375,7 @@ def apply_plan_sessions(
         else:
             raise ValueError("replace_start and replace_end are required when sessions are empty.")
 
-    path = Path(get_settings().training_plan_path)
+    path = get_training_plan_path()
     now = _utc_now_iso()
     with _LOCK:
         existing = _read_raw_unlocked(path)

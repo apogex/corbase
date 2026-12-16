@@ -9,8 +9,8 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.catalog.i18n_ru import localize_workout_type
-from app.config import get_settings
 from app.db import get_ro_pool
+from app.storage import get_display_config_path
 from app.plan.matcher import match_day_sessions
 from app.plan.store import (
     apply_plan_sessions,
@@ -373,7 +373,7 @@ def get_training_plan(
         "today": today_iso,
         "start_date": start_d.isoformat(),
         "end_date": end_d.isoformat(),
-        "plan_path": str(get_settings().training_plan_path),
+        "plan_path": get_display_config_path("training_plan.json"),
         "weeks": weeks,
         "current_week_kpis": kpis,
         "known_sports": known_sports,

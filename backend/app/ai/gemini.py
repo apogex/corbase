@@ -27,13 +27,13 @@ from app.ai.tools import (
     run_readonly_sql,
 )
 from app.config import get_settings
+from app.storage import get_athlete_config_path
 
 logger = logging.getLogger(__name__)
 
 
 def _load_athlete_yaml_dict() -> dict[str, Any]:
-    cfg = get_settings()
-    path = Path(cfg.athlete_config_path)
+    path = get_athlete_config_path()
     if not path.exists():
         return {}
     try:

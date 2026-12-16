@@ -13,7 +13,12 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from app.config import get_settings
+from app.storage import (
+    get_display_config_path,
+    get_journal_entries_path,
+    get_journal_tags_path,
+    safe_chmod,
+)
 
 _LOCK = threading.RLock()
 
@@ -150,7 +155,7 @@ def _atomic_write_json(path: Path, payload: dict[str, Any], mode: int = 0o600) -
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(raw)
-        os.chmod(tmp_name, mode)
+        safe_chmod(tmp_name, mode)
         os.replace(tmp_name, path)
     except Exception:
         try:
@@ -269,8 +274,7 @@ def _clean_entry_dict(raw: Any) -> Optional[dict[str, Any]]:
 
 def load_catalog() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Load editable categories & tags catalog; seed defaults once on first run."""
-    cfg = get_settings()
-    path = Path(cfg.journal_tags_path)
+    path = get_journal_tags_path()
     with _LOCK:
         if not path.exists():
             seeded_cats = copy.deepcopy(DEFAULT_JOURNAL_CATEGORIES)
@@ -321,8 +325,7 @@ def save_catalog(
     categories: list[dict[str, Any]],
     tags: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    cfg = get_settings()
-    path = Path(cfg.journal_tags_path)
+    path = get_journal_tags_path()
     with _LOCK:
         cleaned_cats: list[dict[str, Any]] = []
         seen_cats: set[str] = set()
@@ -598,8 +601,7 @@ def reset_default_tags(replace: bool = False) -> tuple[list[dict[str, Any]], lis
 
 
 def load_entries() -> dict[str, dict[str, Any]]:
-    cfg = get_settings()
-    path = Path(cfg.journal_entries_path)
+    path = get_journal_entries_path()
     with _LOCK:
         if not path.exists():
             return {}
@@ -623,8 +625,7 @@ def load_entries() -> dict[str, dict[str, Any]]:
 
 
 def _save_entries(entries: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    cfg = get_settings()
-    path = Path(cfg.journal_entries_path)
+    path = get_journal_entries_path()
     ordered = dict(sorted(entries.items()))
     _atomic_write_json(path, {"version": 1, "entries": ordered}, mode=0o600)
     return ordered
@@ -693,7 +694,6 @@ def compute_frequent_tags(
 
 
 def get_journal_state() -> dict[str, Any]:
-    cfg = get_settings()
     with _LOCK:
         cats, tags = load_catalog()
         entries = load_entries()
@@ -703,8 +703,8 @@ def get_journal_state() -> dict[str, Any]:
             "tags": tags,
             "entries": entries,
             "frequent_tag_ids": freq,
-            "tags_path": str(cfg.journal_tags_path),
-            "entries_path": str(cfg.journal_entries_path),
+            "tags_path": get_display_config_path("journal_tags.json"),
+            "entries_path": get_display_config_path("journal.json"),
         }
 
 

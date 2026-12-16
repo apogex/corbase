@@ -19,14 +19,18 @@ class Settings(BaseSettings):
     icloud_root_dir: Path = Path("/data/icloud")
     export_xml_path: Path = Path("/data/export.xml")
     sync_config_path: Path = Path("/app/config/sync.json")
+    storage_config_path: Path = Path("/app/config/storage.json")
     ai_config_path: Path = Path("/app/config/ai.json")
     journal_tags_path: Path = Path("/app/config/journal_tags.json")
     journal_entries_path: Path = Path("/app/config/journal.json")
     training_plan_path: Path = Path("/app/config/training_plan.json")
-    default_icloud_subfolder: str = "HealthSync"
+    default_icloud_subfolder: str = "Health Monitor/Sync Data"
     default_watch_downloads: bool = True
     default_downloads_prefix: str = "healthsave"
     sync_root_label: str = "Sync Folder"
+    custom_storage_dir: Path = Path("/data/custom-storage")
+    custom_storage_enabled: str = ""
+    custom_storage_label: str = "Custom Folder"
     migrations_dir: Path = Path("/app/migrations")
 
     analytics_debounce_seconds: int = 15

@@ -85,7 +85,7 @@ def get_ingest_status() -> dict[str, Any]:
         "icloud_subfolder": subfolder,
         "sync_root_label": root_label,
         "inbox_mounted": active_inbox.exists(),
-        "inbox_display_path": f"{root_label} / {subfolder}",
+        "inbox_display_path": f"{root_label}/{subfolder}",
         "available_folders": list_icloud_folders(),
         "watch_downloads": sync_settings["watch_downloads"],
         "downloads_prefix": sync_settings["downloads_prefix"],

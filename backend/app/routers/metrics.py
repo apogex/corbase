@@ -11,6 +11,7 @@ from app.analytics.engine.helpers import load_config
 from app.catalog.i18n_ru import localize_metric, localize_workout_type
 from app.config import get_settings
 from app.db import get_ro_pool
+from app.storage import get_athlete_config_path
 
 router = APIRouter(prefix="/api", tags=["metrics"])
 
@@ -414,7 +415,7 @@ def get_metric_series(
 
             if code == "derived:recovery_score":
                 baseline_val = 50.0
-                athlete_cfg = load_config(str(get_settings().athlete_config_path))
+                athlete_cfg = load_config(str(get_athlete_config_path()))
                 gate_cfg = athlete_cfg.get("readiness_gate") or {}
                 go_min = float(gate_cfg.get("go_recovery_min", 45))
                 caution_min = float(gate_cfg.get("caution_recovery_min", 35))
@@ -505,7 +506,7 @@ def get_metric_series(
 
             elif code == "derived:vitals_overview":
                 try:
-                    athlete_cfg = load_config(str(cfg.athlete_config_path))
+                    athlete_cfg = load_config(str(get_athlete_config_path()))
                     temp_spike_c = float(athlete_cfg.personal.wrist_temp_spike_threshold)
                 except Exception:
                     temp_spike_c = 0.5

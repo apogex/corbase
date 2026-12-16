@@ -16,6 +16,7 @@ from app.config import get_settings
 from app.db import close_pools, get_ro_pool, init_pools, run_migrations
 from app.ingest.watcher import watcher
 from app.routers import ai, categories, config_api, ingest, journal, metrics, plan, summary, workouts
+from app.storage import get_athlete_config_path
 
 logging.basicConfig(
     level=logging.INFO,
@@ -32,7 +33,7 @@ async def lifespan(_: FastAPI):
     with psycopg.connect(cfg.database_writer_url) as conn:
         seed_catalog(conn)
     watcher.start()
-    logger.info("Health Monitor backend started (TZ=%s, config=%s)", cfg.user_tz, cfg.athlete_config_path)
+    logger.info("Health Monitor backend started (TZ=%s, config=%s)", cfg.user_tz, get_athlete_config_path())
     try:
         yield
     finally:
@@ -90,7 +91,7 @@ def health_check() -> dict[str, Any]:
     return {
         "status": "ok" if db_ok else "degraded",
         "db_connected": db_ok,
-        "config_loaded": cfg.athlete_config_path.exists(),
+        "config_loaded": get_athlete_config_path().exists(),
         "gemini_configured": bool(cfg.gemini_api_key.strip()),
         "gemini_model": cfg.gemini_model,
         "sample_rows": counts["sample_rows"],

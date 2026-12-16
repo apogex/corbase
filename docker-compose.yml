@@ -40,6 +40,9 @@ services:
       ICLOUD_ROOT_DIR: /data/icloud
       SYNC_CONFIG_PATH: /app/config/sync.json
       SYNC_ROOT_LABEL: ${SYNC_ROOT_LABEL:-Sync Folder}
+      CUSTOM_STORAGE_DIR: /data/custom-storage
+      CUSTOM_STORAGE_ENABLED: "${CUSTOM_STORAGE_ENABLED:-true}"
+      CUSTOM_STORAGE_LABEL: "${CUSTOM_STORAGE_LABEL:-${CUSTOM_STORAGE_HOST_DIR:-${HOME:-${USERPROFILE:-Custom Folder}}}}"
       MIGRATIONS_DIR: /app/migrations
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173}
@@ -51,6 +54,7 @@ services:
       - ${INBOX_HOST_DIR:-./inbox}:/data/inbox
       - ${DOWNLOADS_HOST_DIR:-./inbox}:/data/downloads
       - ${SYNC_ROOT_HOST_DIR:-${ICLOUD_ROOT_HOST_DIR:-./inbox}}:/data/icloud
+      - ${CUSTOM_STORAGE_HOST_DIR:-${HOME:-${USERPROFILE:-./inbox}}}:/data/custom-storage:rw
       - ./db/migrations:/app/migrations:ro
       - ./tests:/app/tests:ro
 
