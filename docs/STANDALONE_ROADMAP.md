@@ -41,7 +41,7 @@ flowchart LR
 | **Этап 2** | Самодостаточный сервер и нативные пути ОС | `[x]` | FastAPI сам раздаёт `frontend/dist`, убраны `/app/*` и `/data/*`, нативные пути macOS/Linux, `server.py` со случайным портом и токеном | Этап 1 |
 | **Этап 3** | Python-sidecar и адаптация фронтенда | `[x]` | Собран бинарь бэкенда (`PyInstaller --onedir`), фронтенд умеет динамический base URL, `X-Corbase-Token` и нативный выбор папок | Этап 2 |
 | **Этап 4** | Нативная оболочка Tauri v2 (macOS + Linux/Omarchy) | `[x]` | Окно Tauri v2, `.app`/`.dmg`, жизненный цикл sidecar без зомби-процессов, macOS меню (`⌘C`/`⌘V`), ребрендинг в Corbase, Wayland/WebKitGTK конфиги готовы *(живая проверка на Linux перенесена в Этап 5)* | Этап 3 |
-| **Этап 5** | Дистрибуция, AUR, Homebrew и релизный CI | `[~]` | Релиз `v1.0.0` опубликован, SHA-256 обновлены, `README`/скриншоты/`CHANGELOG`, Ko-fi, GitHub Sponsors и `apogex/homebrew-tap` настроены и проверены; остаются: живой тест на Linux/Omarchy, AUR `corbase-bin` и опционально `v1.0.1` | Этап 4 |
+| **Этап 5** | Дистрибуция, AUR, Homebrew и релизный CI | `[~]` | Релизы `v1.0.0` и `v1.0.1` опубликованы, SHA-256 обновлены, `README`/скриншоты/`CHANGELOG`, Ko-fi, GitHub Sponsors и `apogex/homebrew-tap` настроены и проверены; остаются: живой тест на Steam Deck (Linux/Omarchy) и публикация AUR `corbase-bin` | Этап 4 |
 
 ---
 
@@ -317,7 +317,7 @@ flowchart LR
 - [ ] Провести живую проверку на Linux / Omarchy (Hyprland + Wayland): чистый сетап с нуля (импорт `export.zip` с iPhone), графики ECharts, масштабирование (`Ctrl+`/`Ctrl−`/`Ctrl0`), выбор папок через `xdg-desktop-portal`, фикс WebKitGTK и завершение `corbase-backend` без зомби-процессов
 - [ ] Проверить сборку `makepkg -si` на Omarchy, опубликовать пакет `corbase-bin` в AUR (`aur.archlinux.org`) и проверить установку через `yay -S corbase-bin` / `paru -S corbase-bin`
 - [x] Создать репозиторий `apogex/homebrew-tap`, выложить `Casks/corbase.rb` (из `packaging/homebrew/corbase.rb`) и проверить установку `brew install --cask apogex/tap/corbase` + `xattr -cr "/Applications/Corbase.app"`
-- [ ] *(Опционально, после теста на Linux)* Выпустить патч-релиз `v1.0.1` с возможными фиксами Linux/Omarchy и уже добавленной в `main` кнопкой **Support on Ko-fi** в окне *About*, обновить `CHANGELOG.md` и SHA-256 в Homebrew/AUR
+- [x] Выпустить патч-релиз `v1.0.1` (фикс рекурсивного `exec` в `corbase.sh`, `depends_on macos: :monterey` в Cask, кнопка **Support on Ko-fi** в *About*), обновить `CHANGELOG.md` и SHA-256 в Homebrew/AUR
 
 ### Критерии приёмки (Definition of Done)
 - Новый тег `v1.0.0` автоматически создаёт GitHub Release со всеми бинарниками и контрольными суммами.
@@ -327,8 +327,8 @@ flowchart LR
 
 ### Стартовый промпт для нового чата (Этап 5)
 > Продолжаем проект **Corbase** в `/Users/dima/Documents/Git/corbase` по `docs/STANDALONE_ROADMAP.md` — добиваем оставшиеся пункты **Этапа 5**.
-> Релиз `v1.0.0`, `README.md` со скриншотами, `CHANGELOG.md`, `SHA-256`, `.github/FUNDING.yml`, **Ko-fi** (`ko-fi.com/apogex`), **GitHub Sponsors** (`github.com/sponsors/apogex`) и **`apogex/homebrew-tap`** уже на `main`.
-> Остались: живая проверка на Linux / Omarchy (Wayland/Hyprland, чистый импорт `export.zip` с iPhone, порталы, ECharts, завершение sidecar), публикация `corbase-bin` в AUR (`makepkg -si` / `yay`) и при необходимости патч-релиз `v1.0.1`.
+> Релиз `v1.0.1`, `README.md` со скриншотами, `CHANGELOG.md`, `SHA-256`, `.github/FUNDING.yml`, **Ko-fi** (`ko-fi.com/apogex`), **GitHub Sponsors** (`github.com/sponsors/apogex`) и **`apogex/homebrew-tap`** уже на `main`.
+> Остались: живая проверка `v1.0.1` на Steam Deck / Omarchy (Wayland/Hyprland, чистый импорт `export.zip` с iPhone, порталы, ECharts, завершение sidecar) и публикация `corbase-bin` в AUR (`makepkg -si` / `yay`).
 
 ---
 
