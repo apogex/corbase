@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Globe, Moon, RefreshCw, RotateCcw, Save, SlidersHorizontal, Sun } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Globe, RefreshCw, RotateCcw, Save, SlidersHorizontal } from 'lucide-react'
 import { api, type AthleteConfig } from '../api/client'
 import { SUPPORTED_LANGUAGES, useI18n } from '../i18n/context'
 import { type Lang } from '../i18n/translations'
-import { useTheme } from '../theme/context'
 import { formatDurationHM, formatUnit } from '../utils/format'
-import { IS_APPLE_OS, MOD_KEY } from '../utils/platform'
+import { MOD_KEY } from '../utils/platform'
 
 interface SettingsPageProps {
   onConfigSaved: () => void
@@ -36,7 +35,6 @@ const inputCls =
 
 export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
   const { lang, setLang, t } = useI18n()
-  const { theme, setTheme } = useTheme()
   const [original, setOriginal] = useState<AthleteConfig | null>(null)
   const [form, setForm] = useState<AthleteConfig | null>(null)
   const [configPath, setConfigPath] = useState('')
@@ -230,62 +228,27 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
               {t('secInterface')}
             </h2>
             <p className="mt-0.5 text-[11.5px] text-zinc-400">
-              {t('interfaceAppearanceDesc')}
+              {t('interfaceLanguageDesc')}{' '}
+              <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                {MOD_KEY}T
+              </kbd>
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-zinc-400">{t('interfaceTheme')}</span>
-            <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-900/80 p-0.5">
-              <button
-                type="button"
-                onClick={() => setTheme('dark')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
-                  theme === 'dark'
-                    ? 'bg-surface-active text-white shadow-sm ring-1 ring-zinc-700/80'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                <Moon className="h-3 w-3 text-indigo-400" />
-                <span>{t('themeDark')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setTheme('light')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
-                  theme === 'light'
-                    ? 'bg-surface-active text-white shadow-sm ring-1 ring-zinc-700/80'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                <Sun className="h-3 w-3 text-amber-400" />
-                <span>{t('themeLight')}</span>
-              </button>
-            </div>
-            <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
-              {IS_APPLE_OS ? '⌘⇧L' : 'Ctrl+Shift+L'}
-            </kbd>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-zinc-400">{t('interfaceLanguage')}</span>
-            <select
-              aria-label={t('interfaceLanguage')}
-              className="rounded-lg border border-zinc-800 bg-zinc-900/80 px-3 py-1.5 text-xs font-medium text-zinc-100 focus:border-sky-500/60 focus:outline-none"
-              value={lang}
-              onChange={(e) => setLang(e.target.value as Lang)}
-            >
-              {SUPPORTED_LANGUAGES.map((item) => (
-                <option key={item.code} value={item.code}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-            <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
-              {MOD_KEY}T
-            </kbd>
-          </div>
+        <div className="flex items-center gap-2.5">
+          <span className="text-xs font-medium text-zinc-400">{t('interfaceLanguage')}</span>
+          <select
+            aria-label={t('interfaceLanguage')}
+            className="rounded-lg border border-zinc-800 bg-zinc-900/80 px-3 py-1.5 text-xs font-medium text-zinc-100 focus:border-sky-500/60 focus:outline-none"
+            value={lang}
+            onChange={(e) => setLang(e.target.value as Lang)}
+          >
+            {SUPPORTED_LANGUAGES.map((item) => (
+              <option key={item.code} value={item.code}>
+                {item.label}
+              </option>
+            ))}
+          </select>
         </div>
       </section>
 

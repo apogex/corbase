@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
-- **Light Theme + top-bar toggle & shortcut:** introduced a full high-contrast Light Theme across all views, modals, markdown AI responses, ECharts visualizations, and native desktop window titlebars, with a quick toggle button in the top bar and keyboard shortcut `⌘⇧L` / `Ctrl+Shift+L` (plus segmented Dark/Light selector in **Settings**).
+- **Light Theme + top-bar toggle & shortcut:** introduced a full high-contrast Light Theme across all views, modals, markdown AI responses, ECharts visualizations, and native desktop window titlebars, with a compact icon-only segmented Dark/Light toggle in the top bar and keyboard shortcut `⌘⇧L` / `Ctrl+Shift+L`.
 - **Persistent UI preferences (`config/ui.json`):** interface theme and language (`EN` / `RU`) default to **Dark** + **English** on fresh setups, while user changes are saved durably to local-only `config/ui.json` (via `GET/PUT /api/config/ui`) and restored automatically on next launch.
 
 ### Changed
