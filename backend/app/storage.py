@@ -21,6 +21,7 @@ from app.ingest.sync_config import (
 DEFAULT_SYNC_ROOT_BASE = "Corbase"
 DEFAULT_SYNC_CONFIGS_SUBFOLDER = "Corbase/Configs"
 DEFAULT_SYNC_DATA_SUBFOLDER = "Corbase/Sync Data"
+_LEGACY_CONFIGS_SUBFOLDER = "Health Monitor/Configs"
 
 MANAGED_CONFIG_FILES: tuple[str, ...] = (
     "athlete.yaml",
@@ -209,6 +210,14 @@ def load_storage_settings() -> dict[str, Any]:
                     subfolder = ""
         except Exception:
             pass
+    if mode == "sync_root" and subfolder.lower() == _LEGACY_CONFIGS_SUBFOLDER.lower():
+        legacy_dir = Path(cfg.icloud_root_dir) / subfolder
+        has_legacy_configs = legacy_dir.is_dir() and (
+            any((legacy_dir / name).is_file() for name in MANAGED_CONFIG_FILES)
+            or bool(_find_icloud_stubs(legacy_dir))
+        )
+        if not has_legacy_configs:
+            subfolder = DEFAULT_SYNC_CONFIGS_SUBFOLDER
     return {
         "mode": mode,
         "configs_subfolder": subfolder,

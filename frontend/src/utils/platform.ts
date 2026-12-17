@@ -50,12 +50,16 @@ export async function pickNativeDirectory(
 ): Promise<string | null> {
   if (!isTauri()) return null
 
-  const selected = await openNativeDialog({
+  const payload: { directory: true; multiple: false; title?: string; defaultPath?: string } = {
     directory: true,
     multiple: false,
-    title: options?.title,
-    defaultPath: options?.defaultPath,
-  })
+  }
+  const title = options?.title?.trim()
+  if (title) payload.title = title
+  const defaultPath = options?.defaultPath?.trim()
+  if (defaultPath) payload.defaultPath = defaultPath
+
+  const selected = await openNativeDialog(payload)
   if (Array.isArray(selected)) {
     return selected[0] ?? null
   }
@@ -83,7 +87,7 @@ export async function selectDirectory(
 export async function getDesktopAppInfo(): Promise<DesktopAppInfo> {
   if (!isTauri()) {
     return {
-      version: '1.0.2',
+      version: '1.0.3',
       platform: 'web',
       dataDir: '',
       configDir: '',

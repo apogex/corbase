@@ -214,6 +214,8 @@ jobs:
     needs: [build-macos, build-linux]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
@@ -232,8 +234,29 @@ jobs:
           name: corbase-release-bundle
           path: release-assets/*
 
-      - name: Publish GitHub Release
+      - name: Extract release notes from CHANGELOG.md
+        id: notes
         if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          if python3 scripts/extract_changelog.py --version "$VER" --changelog CHANGELOG.md --output release-notes.md; then
+            echo "has_notes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_notes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish GitHub Release (CHANGELOG notes)
+        if: startsWith(github.ref, 'refs/tags/v') && steps.notes.outputs.has_notes == 'true'
+        uses: softprops/action-gh-release@v3
+        with:
+          files: release-assets/*
+          body_path: release-notes.md
+          generate_release_notes: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+
+      - name: Publish GitHub Release (auto-generated notes fallback)
+        if: startsWith(github.ref, 'refs/tags/v') && steps.notes.outputs.has_notes != 'true'
         uses: softprops/action-gh-release@v3
         with:
           files: release-assets/*

@@ -10,7 +10,7 @@ import {
 import { AboutModal } from './components/AboutModal'
 import { AiDrawer } from './components/AiDrawer'
 import { Sidebar, RAIL_WIDTH } from './components/Sidebar'
-import { useI18n } from './i18n/context'
+import { SUPPORTED_LANGUAGES, useI18n } from './i18n/context'
 import { MetricDetailPage } from './pages/MetricDetailPage'
 import { JournalPage } from './pages/JournalPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -351,7 +351,9 @@ export default function App() {
           handleSelectMetrics()
         } else if (e.code === 'KeyT' || key === 't') {
           e.preventDefault()
-          setLang(lang === 'en' ? 'ru' : 'en')
+          const idx = SUPPORTED_LANGUAGES.findIndex((item) => item.code === lang)
+          const next = SUPPORTED_LANGUAGES[(idx + 1) % SUPPORTED_LANGUAGES.length]
+          setLang(next.code)
         }
         return
       }
@@ -591,29 +593,6 @@ export default function App() {
                 <span>{t('updatingStatsBadge')}</span>
               </div>
             )}
-
-            {/* Language Switcher */}
-            <div
-              title={`${t('aboutShortcutLang')} (${MOD_KEY}T)`}
-              className="flex items-center rounded-lg border border-zinc-800 bg-zinc-900 p-0.5 text-[11px] font-semibold"
-            >
-              <button
-                onClick={() => setLang('en')}
-                className={`rounded-md px-2 py-1 transition ${
-                  lang === 'en' ? 'bg-zinc-700 text-white' : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                EN
-              </button>
-              <button
-                onClick={() => setLang('ru')}
-                className={`rounded-md px-2 py-1 transition ${
-                  lang === 'ru' ? 'bg-zinc-700 text-white' : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                RU
-              </button>
-            </div>
 
             <button
               type="button"
