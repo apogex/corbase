@@ -585,16 +585,30 @@ export default function App() {
 
             <button
               type="button"
+              role="switch"
+              aria-checked={theme === 'dark'}
               onClick={toggleTheme}
               title={`${theme === 'dark' ? t('switchToLightTheme') : t('switchToDarkTheme')} (${IS_APPLE_OS ? '⌘⇧L' : 'Ctrl+Shift+L'})`}
               aria-label={theme === 'dark' ? t('switchToLightTheme') : t('switchToDarkTheme')}
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-400 transition hover:border-zinc-700 hover:text-white"
+              className={`relative inline-flex h-7 w-[52px] shrink-0 cursor-pointer items-center rounded-full p-[3px] transition-colors duration-200 focus:outline-none ${
+                theme === 'dark'
+                  ? 'border border-[#9aa3b2]/50 bg-[#d6dce6] shadow-[inset_0_1px_3px_rgba(0,0,0,0.35)]'
+                  : 'border border-[#cfd5e0] bg-[#e5e8ef] shadow-[inset_0_1px_3px_rgba(15,23,42,0.16)]'
+              }`}
             >
-              {theme === 'dark' ? (
-                <Sun className="h-3.5 w-3.5 text-amber-400" />
-              ) : (
-                <Moon className="h-3.5 w-3.5 text-indigo-400" />
-              )}
+              <span
+                className={`flex h-[22px] w-[22px] items-center justify-center rounded-full transition-all duration-200 ${
+                  theme === 'dark'
+                    ? 'translate-x-[22px] bg-[#1c1c22] shadow-[0_1px_3px_rgba(0,0,0,0.45)]'
+                    : 'translate-x-0 bg-[#ffffff] shadow-[0_1px_3px_rgba(15,23,42,0.22)]'
+                }`}
+              >
+                {theme === 'dark' ? (
+                  <Moon className="h-3.5 w-3.5 fill-[#ffffff] text-[#ffffff]" strokeWidth={1.8} />
+                ) : (
+                  <Sun className="h-3.5 w-3.5 fill-[#f5b700] text-[#f5b700]" strokeWidth={2.2} />
+                )}
+              </span>
             </button>
 
             <button

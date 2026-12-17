@@ -1517,7 +1517,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
           </div>
 
           {/* Notes Section */}
-          <div className="mt-4 border-t border-zinc-800/80 pt-3.5">
+          <div className="mt-4 shrink-0 border-t border-zinc-800/80 pt-3.5">
             <label
               htmlFor="journal-notes"
               className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-zinc-400"
@@ -1526,13 +1526,13 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
             </label>
             <textarea
               id="journal-notes"
-              rows={3}
+              rows={5}
               wrap="soft"
               value={noteDraft}
               onChange={(e) => handleNoteChange(e.target.value)}
               onBlur={flushPendingNote}
               placeholder={t('journalNotesPlaceholder')}
-              className="block w-full min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-zinc-800 bg-zinc-950/80 px-3.5 py-2.5 text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 outline-none focus:border-emerald-500/60"
+              className="block min-h-[120px] w-full min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-zinc-800 bg-zinc-950/80 px-3.5 py-2.5 text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 outline-none focus:border-emerald-500/60"
             />
           </div>
         </section>
