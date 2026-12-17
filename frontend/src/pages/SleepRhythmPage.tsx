@@ -14,6 +14,7 @@ import { EChartBox } from '../components/MetricChart'
 import { useI18n } from '../i18n/context'
 import { formatDate, formatDateRange, formatUnit } from '../utils/format'
 import {
+  computeAlignedMarkerPositions,
   computeGanttAxisBounds,
   computeSleepRhythmStats,
   formatClockH,
@@ -471,6 +472,12 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
     { h: stats.avgMidpointH, borderClass: 'border-violet-400/80', label: t('ganttAvgMid') },
     { h: stats.avgWakeH, borderClass: 'border-sky-400/75', label: t('ganttAvgWake') },
   ]
+  const alignedMarkers = computeAlignedMarkerPositions(
+    stats.avgBedH !== null ? barPct(stats.avgBedH) : null,
+    stats.avgMidpointH !== null ? barPct(stats.avgMidpointH) : null,
+    stats.avgWakeH !== null ? barPct(stats.avgWakeH) : null,
+    22,
+  )
 
   return (
     <div className="@container/page space-y-5 p-6">
@@ -704,48 +711,76 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
       <section className="grid grid-cols-1 gap-4 @[980px]/page:grid-cols-2">
         {/* Left: Crisp HTML/CSS Overnight Sleep Schedule Gantt */}
         <div className="flex min-w-0 flex-col justify-between gap-3 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-semibold text-white">{t('ganttTitle')}</h2>
-                <p className="text-xs text-zinc-400">{t('ganttSubtitle')}</p>
-              </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-400">
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-sm bg-[#6366f1]" />
-                  {t('stageDeep')}
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-sm bg-[#3b82f6]" />
-                  {t('stageCore')}
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-sm bg-[#38bdf8]" />
-                  {t('stageRem')}
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-sm bg-[#fb7185]" />
-                  {t('stageAwake')}
-                </span>
-              </div>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-white">{t('ganttTitle')}</h2>
+              <p className="text-xs text-zinc-400">{t('ganttSubtitle')}</p>
             </div>
-
-            {/* Averages pill strip */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-zinc-800/80 bg-[#060608] px-3 py-1.5 text-[11px] text-zinc-400 tabular-nums">
-              <span>
-                {t('ganttAvgBed')}: <b className="text-sky-300">{formatClockH(stats.avgBedH)}</b>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-400">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-sm bg-[#6366f1]" />
+                {t('stageDeep')}
               </span>
-              <span>
-                {t('ganttAvgMid')}: <b className="text-violet-300">{formatClockH(stats.avgMidpointH)}</b>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-sm bg-[#3b82f6]" />
+                {t('stageCore')}
               </span>
-              <span>
-                {t('ganttAvgWake')}: <b className="text-sky-300">{formatClockH(stats.avgWakeH)}</b>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-sm bg-[#38bdf8]" />
+                {t('stageRem')}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-sm bg-[#fb7185]" />
+                {t('stageAwake')}
               </span>
             </div>
           </div>
 
           <div className="w-full overflow-x-auto">
             <div className="min-w-[440px] select-none">
+              {/* Aligned Avg Bedtime / Midpoint / Wake band directly over dashed lines */}
+              <div className="mb-1.5 flex items-center rounded-xl border border-zinc-800/80 bg-[#060608] py-1.5">
+                <div className="w-[82px] shrink-0" />
+                <div className="relative h-7 flex-1">
+                  {[
+                    {
+                      pos: alignedMarkers.bed,
+                      label: t('ganttAvgBed'),
+                      val: formatClockH(stats.avgBedH),
+                      valClass: 'text-sky-300',
+                    },
+                    {
+                      pos: alignedMarkers.mid,
+                      label: t('ganttAvgMid'),
+                      val: formatClockH(stats.avgMidpointH),
+                      valClass: 'text-violet-300',
+                    },
+                    {
+                      pos: alignedMarkers.wake,
+                      label: t('ganttAvgWake'),
+                      val: formatClockH(stats.avgWakeH),
+                      valClass: 'text-sky-300',
+                    },
+                  ].map((item) =>
+                    item.pos !== null ? (
+                      <div
+                        key={item.label}
+                        className="absolute top-0 -translate-x-1/2 text-center whitespace-nowrap"
+                        style={{ left: `${item.pos.toFixed(2)}%` }}
+                      >
+                        <div className="text-[9.5px] leading-tight text-zinc-400">
+                          {item.label}
+                        </div>
+                        <div className={`text-[11px] leading-tight font-semibold tabular-nums ${item.valClass}`}>
+                          {item.val}
+                        </div>
+                      </div>
+                    ) : null,
+                  )}
+                </div>
+                <div className="w-[132px] shrink-0" />
+              </div>
+
               {/* Hour axis header */}
               <div className="flex items-center pb-1">
                 <div className="w-[82px] shrink-0" />
@@ -827,13 +862,10 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                         aria-pressed={isSel}
                         className={`relative flex w-full items-center rounded-md text-left transition ${rowPy} ${
                           isSel
-                            ? 'bg-orange-500/15 ring-1 ring-inset ring-orange-500/45'
+                            ? 'bg-indigo-500/20 ring-1 ring-inset ring-indigo-400/50'
                             : 'hover:bg-white/[0.04]'
                         }`}
                       >
-                        {isSel && (
-                          <span className="absolute top-0.5 bottom-0.5 left-0 w-[3px] rounded-r bg-orange-500" />
-                        )}
                         <span
                           className={`w-[82px] shrink-0 truncate pl-2.5 pr-1 text-[11px] tabular-nums ${
                             n.is_weekend

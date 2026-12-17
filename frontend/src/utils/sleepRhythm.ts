@@ -314,6 +314,37 @@ export function computeGanttAxisBounds(nights: SleepRhythmNight[]): GanttAxisBou
   return { minH, maxH, gridHours, labelHours }
 }
 
+export function computeAlignedMarkerPositions(
+  bedPct: number | null,
+  midPct: number | null,
+  wakePct: number | null,
+  minGapPct = 22,
+): { bed: number | null; mid: number | null; wake: number | null } {
+  const clamp = (v: number) => Math.max(4, Math.min(96, v))
+  let bed = bedPct !== null ? clamp(bedPct) : null
+  let mid = midPct !== null ? clamp(midPct) : null
+  let wake = wakePct !== null ? clamp(wakePct) : null
+
+  if (bed !== null && mid !== null && wake !== null) {
+    if (mid - bed < minGapPct) {
+      bed = Math.max(4, mid - minGapPct)
+    }
+    if (wake - mid < minGapPct) {
+      wake = Math.min(96, mid + minGapPct)
+    }
+    if (mid - bed < minGapPct) {
+      mid = Math.min(96 - minGapPct, bed + minGapPct)
+      wake = Math.max(wake, Math.min(96, mid + minGapPct))
+    }
+    if (wake - mid < minGapPct) {
+      mid = Math.max(4 + minGapPct, wake - minGapPct)
+      bed = Math.min(bed, Math.max(4, mid - minGapPct))
+    }
+  }
+
+  return { bed, mid, wake }
+}
+
 export function shiftIsoDate(iso: string, deltaDays: number): string {
   const d = new Date(`${iso}T12:00:00Z`)
   d.setUTCDate(d.getUTCDate() + deltaDays)

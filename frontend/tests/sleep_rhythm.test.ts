@@ -3,6 +3,7 @@ import test from 'node:test'
 
 import type { SleepRhythmNight } from '../src/api/client'
 import {
+  computeAlignedMarkerPositions,
   computeGanttAxisBounds,
   computeSleepRhythmStats,
   formatClockH,
@@ -157,4 +158,15 @@ test('getNightDeltaLevel classifies met, mild (<= 1h), and severe (> 1h) deficit
   assert.equal(getNightDeltaLevel(-60), 'mild')
   assert.equal(getNightDeltaLevel(-61), 'severe')
   assert.equal(getNightDeltaLevel(-191), 'severe')
+})
+
+test('computeAlignedMarkerPositions keeps well-spaced markers exact and separates tight ones', () => {
+  const spaced = computeAlignedMarkerPositions(20, 50, 80, 22)
+  assert.deepEqual(spaced, { bed: 20, mid: 50, wake: 80 })
+
+  const tight = computeAlignedMarkerPositions(45, 50, 55, 22)
+  assert.ok(tight.bed !== null && tight.mid !== null && tight.wake !== null)
+  assert.ok(tight.mid - tight.bed >= 22)
+  assert.ok(tight.wake - tight.mid >= 22)
+  assert.ok(tight.bed >= 4 && tight.wake <= 96)
 })
