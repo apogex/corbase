@@ -382,22 +382,22 @@ export function TrainingPlanPage({
 
         <div className="flex flex-wrap items-center gap-2">
           {/* Week navigation stepper */}
-          <div className="inline-flex items-center rounded-lg border border-zinc-800 bg-zinc-900/90 p-0.5 text-xs">
+          <div className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900/90 p-0.5 text-xs">
             <button
               type="button"
               onClick={() => shiftWeekBy(-1)}
               title={t('planPrevWeek')}
-              className="rounded-md p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
+              className="flex h-6 w-6 items-center justify-center rounded-md text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
               onClick={jumpToCurrentWeek}
-              className={`rounded-md px-2.5 py-1 font-medium transition ${
+              className={`h-6 rounded-md px-2.5 font-medium transition ${
                 anchorMonday === null
                   ? 'bg-zinc-800 text-white'
-                  : 'text-zinc-400 hover:text-white'
+                  : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-white'
               }`}
             >
               {t('planTodayBtn')}
@@ -406,18 +406,18 @@ export function TrainingPlanPage({
               type="button"
               onClick={() => shiftWeekBy(1)}
               title={t('planNextWeek')}
-              className="rounded-md p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
+              className="flex h-6 w-6 items-center justify-center rounded-md text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>
 
           {/* 2 Weeks | 3 Weeks toggle */}
-          <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-900/90 p-0.5 text-xs">
+          <div className="inline-flex items-center gap-0.5 rounded-lg border border-zinc-800 bg-zinc-900/90 p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setWeeksToShow(2)}
-              className={`rounded-md px-2.5 py-1 font-medium transition ${
+              className={`h-6 rounded-md px-2.5 font-medium transition ${
                 weeksToShow === 2
                   ? 'bg-orange-500 font-semibold text-black'
                   : 'text-zinc-400 hover:text-white'
@@ -428,7 +428,7 @@ export function TrainingPlanPage({
             <button
               type="button"
               onClick={() => setWeeksToShow(3)}
-              className={`rounded-md px-2.5 py-1 font-medium transition ${
+              className={`h-6 rounded-md px-2.5 font-medium transition ${
                 weeksToShow === 3
                   ? 'bg-orange-500 font-semibold text-black'
                   : 'text-zinc-400 hover:text-white'
