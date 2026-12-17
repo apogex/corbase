@@ -4,6 +4,19 @@ All notable changes to **Corbase** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.3] - 2026-12-17
+
+### Changed
+
+- **Interface & Language selector moved to Settings:** removed the `EN | RU` segmented toggle from the top bar for a cleaner layout and added an extensible **Interface & Language** selector in **Settings** (`SettingsPage.tsx`), while keeping the instant `⌘T` / `Ctrl+T` shortcut.
+- **Documentation & screenshots refresh:** split the Russian documentation into [`README.ru.md`](README.ru.md) so [`README.md`](README.md) stays focused and global, added `CHANGELOG.md` links, and updated all app screenshots with fresh synthetic demo telemetry.
+- **Automated release notes in CI:** `.github/workflows/release.yml` now extracts the matching `## [X.Y.Z]` section from `CHANGELOG.md` via `scripts/extract_changelog.py` directly into each GitHub Release body.
+
+### Fixed
+
+- **Legacy `Health Monitor` folder recreation in sync root:** `load_storage_settings()` and `load_sync_settings()` now automatically normalize legacy `Health Monitor/Configs` and `Health Monitor/Sync Data` pointers back to `Corbase/Configs` and `Corbase/Sync Data` when the legacy folder is missing or empty, preventing Corbase from recreating empty `Health Monitor` directories in iCloud Drive / Sync Folder (while preserving populated legacy folders).
+- **Native folder dialog options sanitization:** trimmed and omitted empty `title` / `defaultPath` options before calling Tauri's `plugin-dialog` in `pickNativeDirectory()`.
+
 ## [1.0.2] - 2026-12-17
 
 ### Fixed
@@ -53,6 +66,7 @@ First public standalone desktop release of **Corbase** — local-first recovery,
 - **macOS (unsigned / non-notarized build):** drag `Corbase.app` to `/Applications`, then clear the Gatekeeper quarantine flag with `xattr -cr "/Applications/Corbase.app"` (or allow via **System Settings → Privacy & Security → Open Anyway**). Homebrew users can run `brew install --cask --no-quarantine apogex/tap/corbase`.
 - **Linux (`x86_64`):** install via AUR (`corbase-bin`), `.deb`, `.AppImage`, or `.tar.gz`.
 
+[1.0.3]: https://github.com/apogex/corbase/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/apogex/corbase/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/apogex/corbase/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/apogex/corbase/releases/tag/v1.0.0

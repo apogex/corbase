@@ -1,6 +1,11 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { translations, type Lang, type TranslationKey } from './translations'
 
+export const SUPPORTED_LANGUAGES: ReadonlyArray<{ code: Lang; label: string }> = [
+  { code: 'en', label: 'English' },
+  { code: 'ru', label: 'Русский' },
+]
+
 interface LanguageContextValue {
   lang: Lang
   setLang: (lang: Lang) => void

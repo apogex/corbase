@@ -240,16 +240,22 @@ test('tauri mode invokes get_backend_config, injects apiBase and X-Corbase-Token
       defaultPath: '/Users/alex',
     })
 
-    // Cancellation returns null cleanly
+    // Cancellation returns null cleanly, and empty/whitespace options are omitted
     dialogResult = null
     const cancelled = await selectDirectory({
-      title: 'Choose Config Folder',
+      title: '   ',
+      defaultPath: '',
       fallbackPicker: () => {
         fallbackTriggered = true
       },
     })
     assert.equal(cancelled, null)
     assert.equal(fallbackTriggered, false)
+    const dialogCalls = env.ipcCalls.filter((c) => c.cmd === 'plugin:dialog|open')
+    assert.deepEqual(dialogCalls[1]?.args.options, {
+      directory: true,
+      multiple: false,
+    })
 
     // Desktop app info, data folder opener, and external URL opener
     const desktopInfo = await getDesktopAppInfo()

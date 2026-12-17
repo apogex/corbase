@@ -465,3 +465,61 @@ def test_custom_abs_path_storage_for_tauri_native_dialog(tmp_path: Path):
             ath = client.get("/api/config/athlete")
             assert ath.status_code == 200
             assert ath.json()["path"] == f"{native_dir.resolve()}/athlete.yaml"
+
+
+def test_legacy_health_monitor_sync_subfolders_normalized_when_empty(tmp_path: Path):
+    from app.ingest.sync_config import load_sync_settings
+    from app.storage import load_storage_settings
+
+    with _isolated_storage_env(tmp_path) as (local_dir, sync_root):
+        _seed_local_files(local_dir)
+        (local_dir / "storage.json").write_text(
+            json.dumps({"mode": "sync_root", "configs_subfolder": "Health Monitor/Configs"}),
+            encoding="utf-8",
+        )
+        (local_dir / "sync.json").write_text(
+            json.dumps({"icloud_subfolder": "Health Monitor/Sync Data", "watch_downloads": True}),
+            encoding="utf-8",
+        )
+
+        # Missing legacy folders normalize to Corbase defaults and never recreate Health Monitor/*
+        assert load_storage_settings()["configs_subfolder"] == "Corbase/Configs"
+        assert load_sync_settings()["icloud_subfolder"] == "Corbase/Sync Data"
+        assert not (sync_root / "Health Monitor").exists()
+
+        # Empty legacy folders (only .DS_Store) also normalize to Corbase defaults
+        empty_cfg = sync_root / "Health Monitor" / "Configs"
+        empty_data = sync_root / "Health Monitor" / "Sync Data"
+        empty_cfg.mkdir(parents=True, exist_ok=True)
+        empty_data.mkdir(parents=True, exist_ok=True)
+        (empty_cfg / ".DS_Store").write_bytes(b"\x00")
+        (empty_data / ".DS_Store").write_bytes(b"\x00")
+
+        assert load_storage_settings()["configs_subfolder"] == "Corbase/Configs"
+        assert load_sync_settings()["icloud_subfolder"] == "Corbase/Sync Data"
+
+
+def test_legacy_health_monitor_sync_subfolders_preserved_when_populated(tmp_path: Path):
+    from app.ingest.sync_config import load_sync_settings
+    from app.storage import load_storage_settings
+
+    with _isolated_storage_env(tmp_path) as (local_dir, sync_root):
+        _seed_local_files(local_dir)
+        legacy_cfg = sync_root / "Health Monitor" / "Configs"
+        legacy_data = sync_root / "Health Monitor" / "Sync Data"
+        legacy_cfg.mkdir(parents=True, exist_ok=True)
+        legacy_data.mkdir(parents=True, exist_ok=True)
+        (legacy_cfg / "athlete.yaml").write_text("personal:\n  age: 30\n", encoding="utf-8")
+        (legacy_data / "healthsave.csv").write_text("Date,Metric,Value\n", encoding="utf-8")
+
+        (local_dir / "storage.json").write_text(
+            json.dumps({"mode": "sync_root", "configs_subfolder": "Health Monitor/Configs"}),
+            encoding="utf-8",
+        )
+        (local_dir / "sync.json").write_text(
+            json.dumps({"icloud_subfolder": "Health Monitor/Sync Data", "watch_downloads": True}),
+            encoding="utf-8",
+        )
+
+        assert load_storage_settings()["configs_subfolder"] == "Health Monitor/Configs"
+        assert load_sync_settings()["icloud_subfolder"] == "Health Monitor/Sync Data"

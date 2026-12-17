@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, CheckCircle2, RefreshCw, RotateCcw, Save, SlidersHorizontal } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Globe, RefreshCw, RotateCcw, Save, SlidersHorizontal } from 'lucide-react'
 import { api, type AthleteConfig } from '../api/client'
-import { useI18n } from '../i18n/context'
+import { SUPPORTED_LANGUAGES, useI18n } from '../i18n/context'
+import { type Lang } from '../i18n/translations'
 import { formatDurationHM, formatUnit } from '../utils/format'
+import { MOD_KEY } from '../utils/platform'
 
 interface SettingsPageProps {
   onConfigSaved: () => void
@@ -32,7 +34,7 @@ const inputCls =
   'w-full rounded-lg border border-zinc-800 bg-zinc-900/80 px-3 py-1.5 text-xs tabular-nums text-zinc-100 focus:border-sky-500/60 focus:outline-none'
 
 export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
-  const { lang, t } = useI18n()
+  const { lang, setLang, t } = useI18n()
   const [original, setOriginal] = useState<AthleteConfig | null>(null)
   const [form, setForm] = useState<AthleteConfig | null>(null)
   const [configPath, setConfigPath] = useState('')
@@ -215,6 +217,40 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
           <span>{status.text}</span>
         </div>
       )}
+
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] px-5 py-3.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
+            <Globe className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+              {t('secInterface')}
+            </h2>
+            <p className="mt-0.5 text-[11.5px] text-zinc-400">
+              {t('interfaceLanguageDesc')}{' '}
+              <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                {MOD_KEY}T
+              </kbd>
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2.5">
+          <span className="text-xs font-medium text-zinc-400">{t('interfaceLanguage')}</span>
+          <select
+            aria-label={t('interfaceLanguage')}
+            className="rounded-lg border border-zinc-800 bg-zinc-900/80 px-3 py-1.5 text-xs font-medium text-zinc-100 focus:border-sky-500/60 focus:outline-none"
+            value={lang}
+            onChange={(e) => setLang(e.target.value as Lang)}
+          >
+            {SUPPORTED_LANGUAGES.map((item) => (
+              <option key={item.code} value={item.code}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {/* Personal & Sleep Goals */}

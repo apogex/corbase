@@ -255,6 +255,9 @@ export const translations = {
     storageIcloudStubsWarn: 'Some config files are evicted to iCloud (download pending):',
 
     // Settings Page
+    secInterface: 'Interface & Language',
+    interfaceLanguage: 'Language',
+    interfaceLanguageDesc: 'Applies immediately across the app. Quick toggle shortcut:',
     loadingConfig: 'Loading athlete configuration...',
     sourceFile: 'Source file:',
     resetBtn: 'Reset',
@@ -808,6 +811,9 @@ export const translations = {
     storageIcloudStubsWarn: 'Часть файлов выгружена в iCloud (ожидают скачивания):',
 
     // Settings Page
+    secInterface: 'Интерфейс и язык',
+    interfaceLanguage: 'Язык интерфейса',
+    interfaceLanguageDesc: 'Применяется сразу во всём приложении. Быстрое переключение:',
     loadingConfig: 'Загрузка настроек атлета...',
     sourceFile: 'Файл конфигурации:',
     resetBtn: 'Сбросить',

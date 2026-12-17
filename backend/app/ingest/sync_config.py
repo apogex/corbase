@@ -12,8 +12,22 @@ from typing import Any, Optional
 from app.config import get_settings
 
 _PREFIX_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_LEGACY_SYNC_SUBFOLDER = "Health Monitor/Sync Data"
 _DEFAULT_INBOX_DIR: Optional[Path] = None
 _DEFAULT_DOWNLOADS_DIR: Optional[Path] = None
+
+
+def _has_visible_files(directory: Path) -> bool:
+    """Return True when directory exists and contains at least one non-hidden file."""
+    if not directory.is_dir():
+        return False
+    try:
+        return any(
+            entry.is_file() and not entry.name.startswith(".")
+            for entry in directory.iterdir()
+        )
+    except OSError:
+        return False
 
 
 def get_sync_root_label() -> str:
@@ -74,7 +88,13 @@ def load_sync_settings() -> dict[str, Any]:
             data = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(data, dict):
                 if isinstance(data.get("icloud_subfolder"), str):
-                    settings["icloud_subfolder"] = sanitize_subfolder(data["icloud_subfolder"])
+                    loaded_sub = sanitize_subfolder(data["icloud_subfolder"])
+                    if loaded_sub.lower() == _LEGACY_SYNC_SUBFOLDER.lower():
+                        legacy_dir = Path(cfg.icloud_root_dir) / loaded_sub
+                        if _has_visible_files(legacy_dir):
+                            settings["icloud_subfolder"] = loaded_sub
+                    else:
+                        settings["icloud_subfolder"] = loaded_sub
                 if isinstance(data.get("watch_downloads"), bool):
                     settings["watch_downloads"] = data["watch_downloads"]
                 if isinstance(data.get("downloads_prefix"), str):
