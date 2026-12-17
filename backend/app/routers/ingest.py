@@ -171,6 +171,8 @@ def _pick_zip_entries(zip_path: Path) -> tuple[list[str], Optional[str]]:
                 continue
             low = name.lower()
             if low.endswith(".csv"):
+                if "/electrocardiograms/" in f"/{low}":
+                    continue
                 csv_entries.append(name)
             elif low.endswith(".xml"):
                 xml_entries.append(name)
@@ -381,38 +383,7 @@ async def upload_health_export(
         except zipfile.BadZipFile as exc:
             raise HTTPException(status_code=400, detail="Uploaded file is not a valid ZIP archive.") from exc
 
-        if csv_entries:
-            try:
-                payloads = await asyncio.to_thread(_read_zip_csv_entries, upload_path, csv_entries, fname)
-                total_read = 0
-                total_inserted = 0
-                total_workouts = 0
-                all_skipped = True
-                for inner_name, inner_raw in payloads:
-                    part = await asyncio.to_thread(ingest_csv_bytes, inner_raw, inner_name, "upload")
-                    total_read += int(part.get("rows_read", 0) or 0)
-                    total_inserted += int(part.get("rows_inserted", 0) or 0)
-                    total_workouts += int(part.get("workouts_upserted", 0) or 0)
-                    if part.get("status") != "skipped":
-                        all_skipped = False
-                res: dict[str, Any] = {
-                    "status": "skipped" if all_skipped else "success",
-                    "filename": fname,
-                    "files_processed": len(payloads),
-                    "rows_read": total_read,
-                    "rows_inserted": total_inserted,
-                    "workouts_upserted": total_workouts,
-                }
-            except HTTPException:
-                raise
-            except Exception as exc:
-                raise HTTPException(status_code=400, detail=f"Failed to parse export: {exc}") from exc
-
-            recompute_res = None
-            if res.get("status") == "success":
-                recompute_res = await analytics_scheduler.run_now()
-            return {"ingest": res, "analytics": recompute_res}
-
+        # .zip: prefer Apple Health export.xml over CSVs (export.zip may include ECG CSVs)
         if xml_entry is not None:
             if _xml_import_state["running"] or _xml_import_lock.locked():
                 raise HTTPException(status_code=409, detail="An Apple Health XML import is already running.")
@@ -445,6 +416,38 @@ async def upload_health_export(
                 },
                 "analytics": None,
             }
+
+        if csv_entries:
+            try:
+                payloads = await asyncio.to_thread(_read_zip_csv_entries, upload_path, csv_entries, fname)
+                total_read = 0
+                total_inserted = 0
+                total_workouts = 0
+                all_skipped = True
+                for inner_name, inner_raw in payloads:
+                    part = await asyncio.to_thread(ingest_csv_bytes, inner_raw, inner_name, "upload")
+                    total_read += int(part.get("rows_read", 0) or 0)
+                    total_inserted += int(part.get("rows_inserted", 0) or 0)
+                    total_workouts += int(part.get("workouts_upserted", 0) or 0)
+                    if part.get("status") != "skipped":
+                        all_skipped = False
+                res: dict[str, Any] = {
+                    "status": "skipped" if all_skipped else "success",
+                    "filename": fname,
+                    "files_processed": len(payloads),
+                    "rows_read": total_read,
+                    "rows_inserted": total_inserted,
+                    "workouts_upserted": total_workouts,
+                }
+            except HTTPException:
+                raise
+            except Exception as exc:
+                raise HTTPException(status_code=400, detail=f"Failed to parse export: {exc}") from exc
+
+            recompute_res = None
+            if res.get("status") == "success":
+                recompute_res = await analytics_scheduler.run_now()
+            return {"ingest": res, "analytics": recompute_res}
 
         raise HTTPException(
             status_code=400,

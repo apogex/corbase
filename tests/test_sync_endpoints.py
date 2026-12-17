@@ -490,6 +490,58 @@ def test_upload_apple_health_export_zip_prefers_export_xml():
     assert not captured["tmp_dir"].exists()
 
 
+def test_upload_apple_health_export_zip_ignores_ecg_csvs():
+    import app.routers.ingest as ingest_router
+
+    export_xml = b'<?xml version="1.0"?><HealthData><Record type="HKQuantityTypeIdentifierStepCount"/></HealthData>'
+    cda_xml = b'<?xml version="1.0"?><ClinicalDocument/>'
+    ecg_csv = (
+        b"Name,John Doe\n"
+        b"Date of Birth,1990-01-01\n"
+        b"Recorded Date,2026-12-01 08:00:00 +0100\n"
+        b"Classification,Sinus Rhythm\n"
+        b"Sample Rate,512 Hz\n"
+        b"0.12\n0.15\n"
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("apple_health_export/electrocardiograms/ecg_2026-12-01.csv", ecg_csv)
+        zf.writestr("apple_health_export/export_cda.xml", cda_xml)
+        zf.writestr("apple_health_export/export.xml", export_xml)
+
+    captured: dict = {}
+    done_evt = threading.Event()
+
+    def fake_import_xml(xml_path, force=False, replace_window_days=None, display_filename=None):
+        p = Path(xml_path)
+        captured["xml_bytes"] = p.read_bytes()
+        captured["tmp_dir"] = p.parent
+        done_evt.set()
+        return {"status": "success", "rows_read": 1, "rows_inserted": 0, "workouts_upserted": 0}
+
+    with TestClient(app) as client:
+        with (
+            patch.object(ingest_router, "import_xml", side_effect=fake_import_xml),
+            patch.object(analytics_scheduler, "run_now", new=AsyncMock(return_value={"status": "mocked"})),
+        ):
+            resp = client.post(
+                "/api/ingest/upload",
+                files={"file": ("export.zip", buf.getvalue(), "application/zip")},
+            )
+            assert resp.status_code == 200
+            body = resp.json()["ingest"]
+            assert body["status"] == "started"
+            assert body["kind"] == "xml"
+            assert body["filename"] == "export.zip:apple_health_export/export.xml"
+
+            assert done_evt.wait(timeout=3.0)
+            st = _wait_xml_idle(client)
+            assert st["last_error"] is None
+
+    assert captured["xml_bytes"] == export_xml
+    assert not captured["tmp_dir"].exists()
+
+
 def test_upload_rejects_unsupported_and_empty_zip():
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:

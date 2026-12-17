@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Mitigate WebKitGTK DMABUF white-screen/glitches on Wayland/Hyprland (especially GPU/NVIDIA)
+# Mitigate WebKitGTK DMABUF white-screen/glitches on NVIDIA Wayland/Hyprland setups,
+# keeping hardware-accelerated DMABUF compositing enabled on AMD/Intel Mesa GPUs,
 # while preserving explicit user overrides (e.g. WEBKIT_DISABLE_DMABUF_RENDERER=0).
 if [[ -n "${WAYLAND_DISPLAY:-}" || "${XDG_SESSION_TYPE:-}" == "wayland" ]]; then
-  export WEBKIT_DISABLE_DMABUF_RENDERER="${WEBKIT_DISABLE_DMABUF_RENDERER:-1}"
+  if [[ -z "${WEBKIT_DISABLE_DMABUF_RENDERER+x}" ]] && [[ -e /dev/nvidia0 || -d /proc/driver/nvidia ]]; then
+    export WEBKIT_DISABLE_DMABUF_RENDERER=1
+  fi
   export GTK_USE_PORTAL="${GTK_USE_PORTAL:-1}"
 fi
 

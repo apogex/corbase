@@ -686,7 +686,7 @@ export function TrainingPlanPage({
                         if (dragOverDay !== d.day) setDragOverDay(d.day)
                       }}
                       onDrop={(e) => handleDropOnDay(e, d.day)}
-                      className={`flex min-h-[158px] cursor-pointer flex-col gap-2 rounded-xl border bg-[#060608] p-2.5 transition ${
+                      className={`flex min-h-[158px] min-w-0 cursor-pointer flex-col gap-2 overflow-hidden rounded-xl border bg-[#060608] p-2.5 transition ${
                         isDragOver
                           ? 'border-orange-500 ring-2 ring-orange-500/70'
                           : isDaySelected
@@ -694,24 +694,24 @@ export function TrainingPlanPage({
                             : 'border-zinc-800/80 hover:border-zinc-700'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-1 px-0.5">
-                        <div className="flex items-center gap-1.5 text-xs">
+                      <div className="flex min-w-0 flex-wrap items-center justify-between gap-1 px-0.5">
+                        <div className="flex min-w-0 flex-wrap items-center gap-1 text-xs">
                           <span
-                            className={`font-semibold ${
+                            className={`shrink-0 font-semibold ${
                               d.is_today ? 'text-orange-400' : 'text-zinc-100'
                             }`}
                           >
                             {wdLabel}
                           </span>
-                          <span className="tabular-nums text-zinc-500">{dayNum}</span>
+                          <span className="shrink-0 tabular-nums text-zinc-500">{dayNum}</span>
                           {d.is_today && (
-                            <span className="rounded bg-orange-500 px-1.5 py-0.5 text-[9.5px] font-bold text-black">
+                            <span className="max-w-full truncate rounded bg-orange-500 px-1.5 py-0.5 text-[9px] font-bold leading-none text-black">
                               {t('planTodayBadge')}
                             </span>
                           )}
                         </div>
                         {d.sessions.length >= 2 && (
-                          <span className="rounded-full border border-zinc-800 bg-[#0e0e13] px-1.5 py-0.5 text-[10px] tabular-nums text-zinc-400">
+                          <span className="shrink-0 rounded-full border border-zinc-800 bg-[#0e0e13] px-1.5 py-0.5 text-[10px] tabular-nums text-zinc-400">
                             {d.sessions.length}x
                           </span>
                         )}

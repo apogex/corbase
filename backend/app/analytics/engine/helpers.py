@@ -18,14 +18,21 @@ logger = logging.getLogger(__name__)
 _STEP_BUCKET_S = 10
 _MAX_STEP_RECORD_S = 24 * 3600
 _ACWR_THRESHOLD_KEYS = ("sweet_spot_low", "sweet_spot_high", "danger_threshold", "detraining_below")
+_MISSING_CONFIG_WARNED: set[str] = set()
 
 
 def load_config(path: str) -> dict:
     try:
         with open(path, encoding="utf-8") as f:
-            return yaml.safe_load(f) or {}
+            data = yaml.safe_load(f) or {}
+        _MISSING_CONFIG_WARNED.discard(path)
+        return data
     except FileNotFoundError:
-        logger.warning("Athlete config '%s' not found — using defaults.", path)
+        if path not in _MISSING_CONFIG_WARNED:
+            _MISSING_CONFIG_WARNED.add(path)
+            logger.warning("Athlete config '%s' not found — using defaults.", path)
+        else:
+            logger.debug("Athlete config '%s' not found — using defaults.", path)
         return {}
 
 

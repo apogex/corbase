@@ -114,7 +114,7 @@ xattr -cr "/Applications/Corbase.app"
   - **AppImage:** `chmod +x Corbase_<version>_amd64.AppImage && ./Corbase_<version>_amd64.AppImage`
   - **Portable tarball:** extract `corbase_<version>_linux_x86_64.tar.gz` and launch `./corbase.sh`.
 
-> **Wayland / Hyprland note:** On Linux Wayland sessions (including Hyprland / Omarchy and GPU setups), `corbase` and `corbase.sh` automatically enable `WEBKIT_DISABLE_DMABUF_RENDERER=1` and `GTK_USE_PORTAL=1` (unless you explicitly set your own values) to avoid WebKitGTK white-screen glitches and ensure native file dialogs work through `xdg-desktop-portal`.
+> **Wayland / Hyprland note:** On Linux Wayland sessions (including Hyprland / Omarchy), `corbase` and `corbase.sh` automatically enable `GTK_USE_PORTAL=1` for native file dialogs and apply `WEBKIT_DISABLE_DMABUF_RENDERER=1` on NVIDIA GPUs (while keeping hardware acceleration enabled on AMD/Intel Mesa setups; explicit env overrides are always respected).
 
 ## Getting Started & Importing Apple Health Data
 
@@ -282,7 +282,7 @@ xattr -cr "/Applications/Corbase.app"
   - **AppImage:** `chmod +x Corbase_<версия>_amd64.AppImage && ./Corbase_<версия>_amd64.AppImage`
   - **Портативный архив:** распакуйте `corbase_<версия>_linux_x86_64.tar.gz` и запустите `./corbase.sh`.
 
-> **Для Wayland / Hyprland (Omarchy):** под Wayland бинарник и скрипт `corbase.sh` автоматически выставляют `WEBKIT_DISABLE_DMABUF_RENDERER=1` и `GTK_USE_PORTAL=1` (если вы не переопределили их вручную) — это убирает белый экран WebKitGTK и включает нативный выбор папок через `xdg-desktop-portal`.
+> **Для Wayland / Hyprland (Omarchy):** под Wayland бинарник и скрипт `corbase.sh` автоматически выставляют `GTK_USE_PORTAL=1` для нативного выбора папок через `xdg-desktop-portal` и включают `WEBKIT_DISABLE_DMABUF_RENDERER=1` на GPU NVIDIA (сохраняя аппаратное ускорение на AMD/Intel Mesa; ваши явные переменные окружения всегда имеют приоритет).
 
 ## Первые шаги и импорт из Apple Health
 

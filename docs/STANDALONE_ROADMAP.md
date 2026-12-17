@@ -334,7 +334,10 @@ flowchart LR
 
 ## Найденные баги и полировка (бэклог после `v1.0.1`)
 
-- [ ] **Планировщик тренировок (`frontend/src/pages/TrainingPlanPage.tsx`, ~L707):** бейдж `СЕГОДНЯ` / `TODAY` в заголовке карточки дня выезжает за правую границу колонки при узкой ширине (нужно дать `min-w-0` / `flex-wrap` или компактный бейдж/перенос строки, чтобы не перекрывать соседний день).
+- [x] **Планировщик тренировок (`frontend/src/pages/TrainingPlanPage.tsx`, ~L707):** бейдж `СЕГОДНЯ` / `TODAY` в заголовке карточки дня выезжает за правую границу колонки при узкой ширине *(исправлено в `v1.0.2`: `min-w-0`, `flex-wrap`, `overflow-hidden`)*.
+- [x] **Импорт `export.zip` с ЭКГ (`backend/app/routers/ingest.py`):** архив с `electrocardiograms/*.csv` ошибочно уходил в HealthSave CSV ветку вместо `export.xml` *(исправлено в `v1.0.2` + регрессионный тест)*.
+- [x] **Производительность WebKitGTK на Steam Deck / AMD Wayland (`src-tauri/src/main.rs`, `packaging/linux/corbase.sh`):** `WEBKIT_DISABLE_DMABUF_RENDERER=1` теперь включается только при наличии NVIDIA (`/dev/nvidia0` / `/proc/driver/nvidia`), сохраняя аппаратное ускорение на AMD/Intel Mesa *(исправлено в `v1.0.2`)*.
+- [x] **Текст `storageNotMountedHint` и шум в логах (`translations.ts`, `helpers.py`):** убрано упоминание `.env` (`ICLOUD_ROOT_DIR`) в подсказке про `~/Sync` и подавлен повторный `WARNING` об отсутствии `athlete.yaml` *(исправлено в `v1.0.2`)*.
 
 ---
 
