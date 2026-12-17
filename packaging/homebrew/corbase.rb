@@ -1,6 +1,6 @@
 cask "corbase" do
-  version "1.0.1"
-  sha256 "a23bb1ebab469020fcba41d284109c9e16004be92b4c4f7bd91c29f9fb9e39c8"
+  version "1.0.2"
+  sha256 "1c6b27cb9d161aaec5567ce134de71f18db50e8e0d503ad358857066a8ca3fb6"
 
   url "https://github.com/apogex/corbase/releases/download/v#{version}/Corbase_#{version}_aarch64.dmg"
   name "Corbase"

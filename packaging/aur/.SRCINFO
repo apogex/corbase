@@ -1,6 +1,6 @@
 pkgbase = corbase-bin
 	pkgdesc = Local-first Apple Health and endurance training analytics desktop app (DuckDB + FastAPI + Tauri)
-	pkgver = 1.0.1
+	pkgver = 1.0.2
 	pkgrel = 1
 	url = https://github.com/apogex/corbase
 	arch = x86_64
@@ -13,7 +13,7 @@ pkgbase = corbase-bin
 	conflicts = corbase
 	options = !strip
 	options = !debug
-	source = corbase-bin-1.0.1.tar.gz::https://github.com/apogex/corbase/releases/download/v1.0.1/corbase_1.0.1_linux_x86_64.tar.gz
-	sha256sums = f2bd74b7309dbcbfcc4509ac727ad8d685ddb317d9018674a433d638b26852b3
+	source = corbase-bin-1.0.2.tar.gz::https://github.com/apogex/corbase/releases/download/v1.0.2/corbase_1.0.2_linux_x86_64.tar.gz
+	sha256sums = a09fb84b0505067c647bcc0e9f4b63a1fbeaeaee8c3de1e8bb5c9f3531835a0c
 
 pkgname = corbase-bin

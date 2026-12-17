@@ -41,7 +41,7 @@ flowchart LR
 | **Этап 2** | Самодостаточный сервер и нативные пути ОС | `[x]` | FastAPI сам раздаёт `frontend/dist`, убраны `/app/*` и `/data/*`, нативные пути macOS/Linux, `server.py` со случайным портом и токеном | Этап 1 |
 | **Этап 3** | Python-sidecar и адаптация фронтенда | `[x]` | Собран бинарь бэкенда (`PyInstaller --onedir`), фронтенд умеет динамический base URL, `X-Corbase-Token` и нативный выбор папок | Этап 2 |
 | **Этап 4** | Нативная оболочка Tauri v2 (macOS + Linux/Omarchy) | `[x]` | Окно Tauri v2, `.app`/`.dmg`, жизненный цикл sidecar без зомби-процессов, macOS меню (`⌘C`/`⌘V`), ребрендинг в Corbase, Wayland/WebKitGTK конфиги готовы *(живая проверка на Linux перенесена в Этап 5)* | Этап 3 |
-| **Этап 5** | Дистрибуция, AUR, Homebrew и релизный CI | `[~]` | Релизы `v1.0.0` и `v1.0.1` опубликованы, SHA-256 обновлены, `README`/скриншоты/`CHANGELOG`, Ko-fi, GitHub Sponsors и `apogex/homebrew-tap` настроены и проверены; остаются: живой тест на Linux/Omarchy и публикация AUR `corbase-bin` | Этап 4 |
+| **Этап 5** | Дистрибуция, AUR, Homebrew и релизный CI | `[~]` | Релизы `v1.0.0`–`v1.0.2` опубликованы, SHA-256 обновлены, `README`/скриншоты/`CHANGELOG`, Ko-fi, GitHub Sponsors и `apogex/homebrew-tap` настроены и проверены; остаются: живой тест `v1.0.2` на Linux/Omarchy и публикация AUR `corbase-bin` | Этап 4 |
 
 ---
 
@@ -327,7 +327,7 @@ flowchart LR
 
 ### Стартовый промпт для нового чата (Этап 5)
 > Продолжаем проект **Corbase** в `/Users/dima/Documents/Git/corbase` по `docs/STANDALONE_ROADMAP.md` — добиваем оставшиеся пункты **Этапа 5**.
-> Релиз `v1.0.1`, `README.md` со скриншотами, `CHANGELOG.md`, `SHA-256`, `.github/FUNDING.yml`, **Ko-fi** (`ko-fi.com/apogex`), **GitHub Sponsors** (`github.com/sponsors/apogex`) и **`apogex/homebrew-tap`** уже на `main`.
+> Релиз `v1.0.2`, `README.md` со скриншотами, `CHANGELOG.md`, `SHA-256`, `.github/FUNDING.yml`, **Ko-fi** (`ko-fi.com/apogex`), **GitHub Sponsors** (`github.com/sponsors/apogex`) и **`apogex/homebrew-tap`** уже на `main`.
 > Остались: живая проверка `v1.0.2` на Linux / Omarchy (Wayland/Hyprland, чистый импорт `export.zip` с iPhone, порталы, ECharts, завершение sidecar) и публикация `corbase-bin` в AUR (`makepkg -si` / `yay`).
 
 ---
