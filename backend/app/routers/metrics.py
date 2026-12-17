@@ -586,6 +586,11 @@ def get_metric_series(
 
         # ── 2. Sleep Analysis (Hypnogram on 1D, Stacked Nights on 1W..ALL) ────
         if code == "HKCategoryTypeIdentifierSleepAnalysis":
+            athlete_cfg = load_config(str(get_athlete_config_path()))
+            try:
+                sleep_goal_min = int(round(float((athlete_cfg.get("personal") or {}).get("total_sleep_goal_min", 480))))
+            except Exception:
+                sleep_goal_min = 480
             if range == "1D":
                 # Night waking up on end_d: window from end_d - 1 day 14:00 to end_d 14:00 local
                 win_start = datetime.combine(end_d - timedelta(days=1), datetime.min.time()) + timedelta(hours=14)
@@ -627,14 +632,14 @@ def get_metric_series(
                     "chart_type": "sleep_hypnogram",
                     "series": series,
                     "summary": daily_row,
-                    "thresholds": {"goal_min": 480},
+                    "thresholds": {"goal_min": sleep_goal_min},
                     "stats": {
                         "avg": round(total_min, 1) if total_min is not None else None,
                         "min": round(float(daily_row["sleep_deep_min"]), 1) if daily_row and daily_row["sleep_deep_min"] is not None else None,
                         "max": round(float(daily_row["sleep_rem_min"]), 1) if daily_row and daily_row["sleep_rem_min"] is not None else None,
                         "total": round(total_min, 1) if total_min is not None else None,
                         "latest": round(total_min, 1) if total_min is not None else None,
-                        "baseline": 480,
+                        "baseline": sleep_goal_min,
                         "prev_period_avg": None,
                         "delta_pct": None,
                         "count": len(series),
@@ -686,8 +691,8 @@ def get_metric_series(
                 "max_end_date": max_end_d.isoformat(),
                 "chart_type": "sleep_stages",
                 "series": series,
-                "thresholds": {"goal_min": 480},
-                "stats": _stats_from_values(vals, prev_vals, baseline=480.0),
+                "thresholds": {"goal_min": sleep_goal_min},
+                "stats": _stats_from_values(vals, prev_vals, baseline=float(sleep_goal_min)),
             }
 
         # ── 3. Deduplicated Steps ─────────────────────────────────────────────
@@ -984,41 +989,3 @@ def get_metric_series(
             "thresholds": thresholds,
             "stats": _stats_from_values(vals, prev_vals, is_cumulative=is_sum, baseline=latest_baseline),
         }
-
-
-@router.get("/sleep/{day}")
-def get_sleep_night(day: date) -> dict[str, Any]:
-    pool = get_ro_pool()
-    win_start = datetime.combine(day - timedelta(days=1), datetime.min.time()) + timedelta(hours=14)
-    win_end = datetime.combine(day, datetime.min.time()) + timedelta(hours=14)
-    with pool.connection() as conn:
-        segs = conn.execute(
-            """
-            SELECT
-                (start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)) AS start_local,
-                (end_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)) AS end_local,
-                stage, source_name
-            FROM sleep_segments
-            WHERE ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT))) BETWEEN ? AND ?
-            ORDER BY start_local ASC
-            """,
-            (win_start, win_end),
-        ).fetchall()
-        summary = conn.execute(
-            "SELECT * FROM daily_analytics WHERE day = ?",
-            (day,),
-        ).fetchone()
-    return {
-        "day": day.isoformat(),
-        "summary": summary,
-        "segments": [
-            {
-                "start": s["start_local"].isoformat(),
-                "end": s["end_local"].isoformat(),
-                "stage": s["stage"],
-                "duration_min": round((s["end_local"] - s["start_local"]).total_seconds() / 60.0, 1),
-                "source": s["source_name"],
-            }
-            for s in segs
-        ],
-    }

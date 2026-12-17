@@ -31,6 +31,7 @@ from app.routers import (
     journal,
     metrics,
     plan,
+    sleep,
     summary,
     workouts,
 )
@@ -216,6 +217,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 
 app.include_router(categories.router)
 app.include_router(summary.router)
+app.include_router(sleep.router)
 app.include_router(metrics.router)
 app.include_router(workouts.router)
 app.include_router(ingest.router)

@@ -50,6 +50,7 @@ interface SidebarProps {
     | { type: 'summary' }
     | { type: 'plan' }
     | { type: 'journal' }
+    | { type: 'sleep' }
     | { type: 'settings' }
     | { type: 'sync' }
     | { type: 'metric'; shortKey: string }
@@ -57,6 +58,7 @@ interface SidebarProps {
   onSelectMetrics: () => void
   onSelectPlan: () => void
   onSelectJournal: () => void
+  onSelectSleep: () => void
   onSelectSettings: () => void
   onSelectSync: () => void
   onSelectMetric: (shortKey: string) => void
@@ -116,6 +118,7 @@ export function Sidebar({
   onSelectMetrics,
   onSelectPlan,
   onSelectJournal,
+  onSelectSleep,
   onSelectSettings,
   onSelectSync,
   onSelectMetric,
@@ -316,11 +319,22 @@ export function Sidebar({
       activeBox: 'bg-[#16161f] text-emerald-400 ring-1 ring-inset ring-emerald-500/70 shadow-sm shadow-emerald-500/15',
       barColor: 'bg-emerald-400',
     },
+    {
+      id: 'sleep',
+      label: t('sleepRhythm'),
+      hotkey: '5',
+      icon: Moon,
+      active: activeView.type === 'sleep',
+      onClick: onSelectSleep,
+      iconColor: 'text-indigo-400',
+      activeBox: 'bg-[#16161f] text-indigo-400 ring-1 ring-inset ring-indigo-500/70 shadow-sm shadow-indigo-500/15',
+      barColor: 'bg-indigo-400',
+    },
     // Athlete Settings always stays as the final item of the upper navigation list
     {
       id: 'settings',
       label: t('athleteSettings'),
-      hotkey: '5',
+      hotkey: '6',
       icon: SlidersHorizontal,
       active: activeView.type === 'settings',
       onClick: onSelectSettings,
@@ -428,7 +442,7 @@ export function Sidebar({
             <span className={RAIL_TOOLTIP_CLASS}>
               <span>{syncTooltip}</span>
               <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
-                6
+                7
               </kbd>
             </span>
           </button>

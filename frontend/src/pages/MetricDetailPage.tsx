@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Info, Sparkles } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Info, Moon, Sparkles } from 'lucide-react'
 import { api, type MetricSeriesResponse, type TimeRange } from '../api/client'
 import { MetricChart } from '../components/MetricChart'
 import { useI18n } from '../i18n/context'
@@ -11,6 +11,9 @@ interface MetricDetailPageProps {
   range: TimeRange
   onChangeRange: (r: TimeRange) => void
   onAskAi: (prompt: string) => void
+  initialEndDate?: string
+  initialEndDateToken?: number
+  onOpenSleepRhythm?: () => void
 }
 
 const STEP_DAYS: Record<TimeRange, number> = {
@@ -60,16 +63,19 @@ export function MetricDetailPage({
   range,
   onChangeRange,
   onAskAi,
+  initialEndDate,
+  initialEndDateToken = 0,
+  onOpenSleepRhythm,
 }: MetricDetailPageProps) {
   const { lang, t } = useI18n()
   const [data, setData] = useState<MetricSeriesResponse | null>(null)
-  const [endDate, setEndDate] = useState<string | undefined>(undefined)
+  const [endDate, setEndDate] = useState<string | undefined>(initialEndDate)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    setEndDate(undefined)
-  }, [shortKey])
+    setEndDate(shortKey === 'sleep' && initialEndDateToken > 0 ? initialEndDate : undefined)
+  }, [shortKey, initialEndDateToken, initialEndDate])
 
   useEffect(() => {
     let cancelled = false
@@ -157,19 +163,31 @@ export function MetricDetailPage({
           )}
         </div>
 
-        <button
-          onClick={() =>
-            onAskAi(
-              lang === 'ru'
-                ? `Проанализируй показатель «${metric.display_name}» за период ${range} (${start_date} – ${end_date}) и объясни, как это влияет на моё восстановление и тренировки.`
-                : `Analyze my ${metric.display_name} over the ${range} window (${start_date} to ${end_date}) and explain how it affects my readiness and training.`,
-            )
-          }
-          className="flex items-center gap-1.5 rounded-xl border border-orange-500/40 bg-orange-500/15 px-3.5 py-2 text-xs font-medium text-orange-200 transition hover:bg-orange-500/25"
-        >
-          <Sparkles className="h-3.5 w-3.5 text-orange-400" />
-          <span>{t('askAiAboutMetric')}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {shortKey === 'sleep' && onOpenSleepRhythm && (
+            <button
+              type="button"
+              onClick={onOpenSleepRhythm}
+              className="flex items-center gap-1.5 rounded-xl border border-indigo-500/40 bg-indigo-500/15 px-3.5 py-2 text-xs font-medium text-indigo-200 transition hover:bg-indigo-500/25"
+            >
+              <Moon className="h-3.5 w-3.5 text-indigo-400" />
+              <span>{t('openSleepRhythm')}</span>
+            </button>
+          )}
+          <button
+            onClick={() =>
+              onAskAi(
+                lang === 'ru'
+                  ? `Проанализируй показатель «${metric.display_name}» за период ${range} (${start_date} – ${end_date}) и объясни, как это влияет на моё восстановление и тренировки.`
+                  : `Analyze my ${metric.display_name} over the ${range} window (${start_date} to ${end_date}) and explain how it affects my readiness and training.`,
+              )
+            }
+            className="flex items-center gap-1.5 rounded-xl border border-orange-500/40 bg-orange-500/15 px-3.5 py-2 text-xs font-medium text-orange-200 transition hover:bg-orange-500/25"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-orange-400" />
+            <span>{t('askAiAboutMetric')}</span>
+          </button>
+        </div>
       </div>
 
       {/* Quick Timeframe Filter Bar */}

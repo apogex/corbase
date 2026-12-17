@@ -134,6 +134,79 @@ export interface WorkoutRow {
   srpe_per_trimp: number | null
 }
 
+export interface SleepRhythmSegment {
+  start_h: number
+  end_h: number
+  stage: 'Deep' | 'Core' | 'REM' | 'Awake' | 'Sleep' | string
+  duration_min: number
+}
+
+export interface SleepRhythmNight {
+  day: string
+  weekday: number
+  is_weekend: boolean
+  has_data: boolean
+  bed_h: number | null
+  wake_h: number | null
+  midpoint_h: number | null
+  asleep_min: number | null
+  deep_min: number | null
+  core_min: number | null
+  rem_min: number | null
+  awake_min: number | null
+  efficiency_pct: number | null
+  sleep_score: number | null
+  hrv_ms: number | null
+  rhr_bpm: number | null
+  recovery_score: number | null
+  segments: SleepRhythmSegment[]
+}
+
+export interface SleepRhythmBucketAvg {
+  count: number
+  bed_h: number | null
+  wake_h: number | null
+  midpoint_h: number | null
+  asleep_min: number | null
+}
+
+export interface SleepRhythmSummary {
+  window_days: number
+  recorded_nights: number
+  cumulative_debt_min: number
+  avg_asleep_min: number | null
+  avg_efficiency_pct: number | null
+  avg_bed_h: number | null
+  avg_wake_h: number | null
+  avg_midpoint_h: number | null
+  bedtime_sd_min: number | null
+  wake_sd_min: number | null
+  consistency_score: number | null
+  social_jetlag_min: number | null
+  weekday_avg: SleepRhythmBucketAvg | null
+  weekend_avg: SleepRhythmBucketAvg | null
+}
+
+export interface SleepRhythmDebtPoint {
+  day: string
+  asleep_min: number
+  delta_min: number
+  cumulative_min: number
+}
+
+export interface SleepRhythmResponse {
+  has_data: boolean
+  days: number
+  start_date: string | null
+  end_date: string | null
+  max_end_date: string | null
+  config_goal_min: number
+  goal_min: number
+  nights: SleepRhythmNight[]
+  debt_series: SleepRhythmDebtPoint[]
+  summary: SleepRhythmSummary
+}
+
 export interface MetricDetailResponse {
   metric: MetricItem & {
     category: string
@@ -648,6 +721,11 @@ export const api = {
     const qs = new URLSearchParams({ range, lang })
     if (end) qs.set('end', end)
     return fetchJson<MetricSeriesResponse>(`/api/metrics/${encodeURIComponent(shortKey)}/series?${qs}`)
+  },
+  getSleepRhythm: (days: 14 | 30 = 14, end?: string) => {
+    const qs = new URLSearchParams({ days: String(days) })
+    if (end) qs.set('end', end)
+    return fetchJson<SleepRhythmResponse>(`/api/sleep/rhythm?${qs}`)
   },
   getIngestStatus: () => fetchJson<IngestStatusResponse>('/api/ingest/status'),
   scanIngestNow: () =>

@@ -14,6 +14,7 @@ import { useI18n } from './i18n/context'
 import { MetricDetailPage } from './pages/MetricDetailPage'
 import { JournalPage } from './pages/JournalPage'
 import { SettingsPage } from './pages/SettingsPage'
+import { SleepRhythmPage } from './pages/SleepRhythmPage'
 import { SummaryPage } from './pages/SummaryPage'
 import { SyncPage } from './pages/SyncPage'
 import { TrainingPlanPage } from './pages/TrainingPlanPage'
@@ -32,6 +33,7 @@ type ActiveView =
   | { type: 'summary' }
   | { type: 'plan' }
   | { type: 'journal' }
+  | { type: 'sleep' }
   | { type: 'settings' }
   | { type: 'sync' }
   | { type: 'metric'; shortKey: string }
@@ -86,6 +88,9 @@ export default function App() {
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null)
   const [planRefreshKey, setPlanRefreshKey] = useState(0)
   const [planFocusWeek, setPlanFocusWeek] = useState<string | null>(null)
+  const [metricEndDateJump, setMetricEndDateJump] = useState<{ day?: string; token: number }>({
+    token: 0,
+  })
   const [sidebarWidth, setSidebarWidth] = useState<number>(() =>
     readStoredWidth(SIDEBAR_WIDTH_KEY, DEFAULT_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH),
   )
@@ -253,8 +258,16 @@ export default function App() {
 
   const handleSelectMetric = useCallback((shortKey: string) => {
     lastMetricKeyRef.current = shortKey
+    setMetricEndDateJump((prev) => ({ day: undefined, token: prev.token }))
     setRange('1W')
     setActiveView({ type: 'metric', shortKey })
+  }, [])
+
+  const handleOpenSleepHypnogram = useCallback((day: string) => {
+    lastMetricKeyRef.current = 'sleep'
+    setMetricEndDateJump((prev) => ({ day, token: prev.token + 1 }))
+    setRange('1D')
+    setActiveView({ type: 'metric', shortKey: 'sleep' })
   }, [])
 
   const handleSelectMetrics = useCallback(() => {
@@ -369,8 +382,11 @@ export default function App() {
         setActiveView({ type: 'journal' })
       } else if (e.code === 'Digit5') {
         e.preventDefault()
-        setActiveView({ type: 'settings' })
+        setActiveView({ type: 'sleep' })
       } else if (e.code === 'Digit6') {
+        e.preventDefault()
+        setActiveView({ type: 'settings' })
+      } else if (e.code === 'Digit7') {
         e.preventDefault()
         setActiveView({ type: 'sync' })
       }
@@ -463,6 +479,10 @@ export default function App() {
     const parts = t('navJournal').split(' / ')
     breadcrumbPrefix = parts.length > 1 ? parts[0] : ''
     breadcrumbTitle = parts.length > 1 ? parts.slice(1).join(' / ') : parts[0]
+  } else if (activeView.type === 'sleep') {
+    const parts = t('navSleepRhythm').split(' / ')
+    breadcrumbPrefix = parts.length > 1 ? parts[0] : ''
+    breadcrumbTitle = parts.length > 1 ? parts.slice(1).join(' / ') : parts[0]
   } else if (activeView.type === 'settings') {
     const parts = t('navAthleteSettings').split(' / ')
     breadcrumbPrefix = parts.length > 1 ? parts[0] : ''
@@ -499,6 +519,7 @@ export default function App() {
         onSelectMetrics={handleSelectMetrics}
         onSelectPlan={() => setActiveView({ type: 'plan' })}
         onSelectJournal={() => setActiveView({ type: 'journal' })}
+        onSelectSleep={() => setActiveView({ type: 'sleep' })}
         onSelectSettings={() => setActiveView({ type: 'settings' })}
         onSelectSync={() => setActiveView({ type: 'sync' })}
         onSelectMetric={handleSelectMetric}
@@ -638,6 +659,12 @@ export default function App() {
             />
           ) : activeView.type === 'journal' ? (
             <JournalPage defaultDate={summary?.as_of ?? undefined} />
+          ) : activeView.type === 'sleep' ? (
+            <SleepRhythmPage
+              onOpenSleepHypnogram={handleOpenSleepHypnogram}
+              onAskAi={openAiWithPrompt}
+              onConfigSaved={() => void loadGlobalData()}
+            />
           ) : activeView.type === 'settings' ? (
             <SettingsPage onConfigSaved={() => void loadGlobalData()} />
           ) : activeView.type === 'sync' ? (
@@ -648,6 +675,9 @@ export default function App() {
               range={range}
               onChangeRange={setRange}
               onAskAi={openAiWithPrompt}
+              initialEndDate={metricEndDateJump.day}
+              initialEndDateToken={metricEndDateJump.token}
+              onOpenSleepRhythm={() => setActiveView({ type: 'sleep' })}
             />
           )}
         </main>

@@ -256,7 +256,7 @@ export function AboutModal({ open, isAppleOs, onClose }: AboutModalProps) {
             <div className="flex items-center justify-between">
               <span>{t('aboutShortcutViews')}</span>
               <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10.5px] text-zinc-300">
-                1 – 6
+                1 – 7
               </kbd>
             </div>
             <div className="flex items-center justify-between">

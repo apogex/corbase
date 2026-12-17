@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import type { SleepRhythmNight } from '../src/api/client'
+import {
+  computeGanttAxisBounds,
+  computeSleepRhythmStats,
+  formatClockH,
+  formatSignedDurationMin,
+} from '../src/utils/sleepRhythm'
+
+function makeNight(overrides: Partial<SleepRhythmNight> & { day: string }): SleepRhythmNight {
+  return {
+    weekday: 0,
+    is_weekend: false,
+    has_data: true,
+    bed_h: 23.0,
+    wake_h: 31.0,
+    midpoint_h: 27.0,
+    asleep_min: 450,
+    deep_min: 80,
+    core_min: 270,
+    rem_min: 100,
+    awake_min: 20,
+    efficiency_pct: 95,
+    sleep_score: 88,
+    hrv_ms: 55,
+    rhr_bpm: 52,
+    recovery_score: 72,
+    segments: [],
+    ...overrides,
+  }
+}
+
+test('formatClockH wraps hours past midnight and handles 60-minute rounding rollover', () => {
+  assert.equal(formatClockH(23.5), '23:30')
+  assert.equal(formatClockH(24.0), '00:00')
+  assert.equal(formatClockH(31.25), '07:15')
+  assert.equal(formatClockH(23.999), '00:00')
+  assert.equal(formatClockH(null), '—')
+})
+
+test('formatSignedDurationMin formats signed hours/minutes in EN and RU', () => {
+  assert.equal(formatSignedDurationMin(450, 'en'), '7h 30m')
+  assert.equal(formatSignedDurationMin(-90, 'en', { signed: true }), '-1h 30m')
+  assert.equal(formatSignedDurationMin(45, 'en', { signed: true, alwaysShowHours: true }), '+0h 45m')
+  assert.equal(formatSignedDurationMin(-30, 'ru', { signed: true }), '-30м')
+  assert.equal(formatSignedDurationMin(480, 'ru'), '8ч 00м')
+})
+
+test('computeSleepRhythmStats excludes gap nights and reacts to goalMin slider', () => {
+  const nights: SleepRhythmNight[] = [
+    makeNight({
+      day: '2026-12-06',
+      weekday: 6,
+      is_weekend: true,
+      bed_h: 24.0,
+      wake_h: 32.0,
+      midpoint_h: 28.0,
+      asleep_min: 480,
+    }),
+    makeNight({
+      day: '2026-12-05',
+      weekday: 5,
+      is_weekend: true,
+      has_data: false,
+      bed_h: null,
+      wake_h: null,
+      midpoint_h: null,
+      asleep_min: null,
+      efficiency_pct: null,
+    }),
+    makeNight({
+      day: '2026-12-04',
+      weekday: 4,
+      is_weekend: false,
+      bed_h: 23.0,
+      wake_h: 31.0,
+      midpoint_h: 27.0,
+      asleep_min: 420,
+    }),
+  ]
+
+  const stats450 = computeSleepRhythmStats(nights, 450)
+  assert.equal(stats450.windowDays, 3)
+  assert.equal(stats450.recordedNights, 2)
+  assert.equal(stats450.cumulativeDebtMin, 0)
+  assert.equal(stats450.debtLevel, 'balanced')
+  assert.equal(stats450.bedtimeSdMin, 30)
+  assert.equal(stats450.consistencyLevel, 'consistent')
+  assert.equal(stats450.socialJetlagMin, 60)
+  assert.equal(stats450.jetlagLevel, 'shifted')
+  assert.equal(stats450.debtSeries.length, 2)
+  assert.equal(stats450.debtSeries[0].day, '2026-12-04')
+  assert.equal(stats450.debtSeries[0].cumulative_min, -30)
+  assert.equal(stats450.debtSeries[1].cumulative_min, 0)
+
+  // Raising goal to 540 min creates -180m moderate debt over the 2 recorded nights
+  const stats540 = computeSleepRhythmStats(nights, 540)
+  assert.equal(stats540.cumulativeDebtMin, -180)
+  assert.equal(stats540.debtLevel, 'moderate')
+})
+
+test('computeGanttAxisBounds expands dynamically for early bedtimes and late wakes', () => {
+  const defaultBounds = computeGanttAxisBounds([makeNight({ day: '2026-12-01' })])
+  assert.equal(defaultBounds.minH, 21.5)
+  assert.equal(defaultBounds.maxH, 33.5)
+
+  const wideBounds = computeGanttAxisBounds([
+    makeNight({
+      day: '2026-12-01',
+      bed_h: 20.25,
+      wake_h: 35.25,
+    }),
+  ])
+  assert.ok(wideBounds.minH <= 20.0)
+  assert.ok(wideBounds.maxH >= 35.5)
+})
