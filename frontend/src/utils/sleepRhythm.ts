@@ -39,10 +39,36 @@ export interface GanttAxisBounds {
 
 const WEEKDAYS_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const WEEKDAYS_RU = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
+const WEEKDAYS_FULL_EN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+const WEEKDAYS_FULL_RU = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье']
 
 export function getWeekdayLabel(weekday: number, lang: Lang = 'en'): string {
   const list = lang === 'ru' ? WEEKDAYS_RU : WEEKDAYS_EN
   return list[weekday] ?? ''
+}
+
+export function getFullWeekdayLabel(weekday: number, lang: Lang = 'en'): string {
+  const list = lang === 'ru' ? WEEKDAYS_FULL_RU : WEEKDAYS_FULL_EN
+  return list[weekday] ?? ''
+}
+
+export function formatNightsCount(count: number, lang: Lang = 'en'): string {
+  const abs = Math.abs(Math.trunc(count))
+  if (lang !== 'ru') {
+    return `${count} ${abs === 1 ? 'night' : 'nights'}`
+  }
+  const mod100 = abs % 100
+  const mod10 = abs % 10
+  if (mod100 >= 11 && mod100 <= 14) {
+    return `${count} ночей`
+  }
+  if (mod10 === 1) {
+    return `${count} ночь`
+  }
+  if (mod10 >= 2 && mod10 <= 4) {
+    return `${count} ночи`
+  }
+  return `${count} ночей`
 }
 
 export function formatClockH(h24: number | null | undefined): string {
@@ -77,8 +103,41 @@ export function formatDeltaMinShort(minutes: number | null | undefined, lang: La
   if (minutes === null || minutes === undefined || Number.isNaN(minutes)) return '—'
   const rounded = Math.round(minutes)
   const sign = rounded > 0 ? '+' : rounded < 0 ? '-' : ''
+  const absMin = Math.abs(rounded)
+  const hUnit = lang === 'ru' ? 'ч' : 'h'
   const mUnit = lang === 'ru' ? 'м' : 'm'
-  return `${sign}${Math.abs(rounded)}${mUnit}`
+  if (absMin >= 60) {
+    const h = Math.floor(absMin / 60)
+    const m = absMin % 60
+    return `${sign}${h}${hUnit} ${String(m).padStart(2, '0')}${mUnit}`
+  }
+  return `${sign}${absMin}${mUnit}`
+}
+
+export function formatShiftDurationMin(
+  minutes: number | null | undefined,
+  lang: Lang = 'en',
+  opts?: { signed?: boolean; plusMinus?: boolean },
+): string {
+  if (minutes === null || minutes === undefined || Number.isNaN(minutes)) return '—'
+  const rounded = Math.round(minutes)
+  const absMin = Math.abs(rounded)
+  const prefix = opts?.plusMinus
+    ? '±'
+    : rounded < 0
+      ? '-'
+      : opts?.signed && rounded > 0
+        ? '+'
+        : ''
+  const hUnit = lang === 'ru' ? 'ч' : 'h'
+  const mUnit = lang === 'ru' ? 'м' : 'm'
+  if (absMin >= 60) {
+    const h = Math.floor(absMin / 60)
+    const m = absMin % 60
+    return `${prefix}${h}${hUnit} ${String(m).padStart(2, '0')}${mUnit}`
+  }
+  const minWord = lang === 'ru' ? 'мин' : 'min'
+  return `${prefix}${absMin} ${minWord}`
 }
 
 function mean(vals: number[]): number | null {

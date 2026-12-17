@@ -11,8 +11,6 @@ interface MetricDetailPageProps {
   range: TimeRange
   onChangeRange: (r: TimeRange) => void
   onAskAi: (prompt: string) => void
-  initialEndDate?: string
-  initialEndDateToken?: number
   onOpenSleepRhythm?: () => void
 }
 
@@ -63,19 +61,17 @@ export function MetricDetailPage({
   range,
   onChangeRange,
   onAskAi,
-  initialEndDate,
-  initialEndDateToken = 0,
   onOpenSleepRhythm,
 }: MetricDetailPageProps) {
   const { lang, t } = useI18n()
   const [data, setData] = useState<MetricSeriesResponse | null>(null)
-  const [endDate, setEndDate] = useState<string | undefined>(initialEndDate)
+  const [endDate, setEndDate] = useState<string | undefined>(undefined)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    setEndDate(shortKey === 'sleep' && initialEndDateToken > 0 ? initialEndDate : undefined)
-  }, [shortKey, initialEndDateToken, initialEndDate])
+    setEndDate(undefined)
+  }, [shortKey])
 
   useEffect(() => {
     let cancelled = false

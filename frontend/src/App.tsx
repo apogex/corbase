@@ -88,9 +88,6 @@ export default function App() {
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null)
   const [planRefreshKey, setPlanRefreshKey] = useState(0)
   const [planFocusWeek, setPlanFocusWeek] = useState<string | null>(null)
-  const [metricEndDateJump, setMetricEndDateJump] = useState<{ day?: string; token: number }>({
-    token: 0,
-  })
   const [sidebarWidth, setSidebarWidth] = useState<number>(() =>
     readStoredWidth(SIDEBAR_WIDTH_KEY, DEFAULT_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH),
   )
@@ -258,16 +255,8 @@ export default function App() {
 
   const handleSelectMetric = useCallback((shortKey: string) => {
     lastMetricKeyRef.current = shortKey
-    setMetricEndDateJump((prev) => ({ day: undefined, token: prev.token }))
     setRange('1W')
     setActiveView({ type: 'metric', shortKey })
-  }, [])
-
-  const handleOpenSleepHypnogram = useCallback((day: string) => {
-    lastMetricKeyRef.current = 'sleep'
-    setMetricEndDateJump((prev) => ({ day, token: prev.token + 1 }))
-    setRange('1D')
-    setActiveView({ type: 'metric', shortKey: 'sleep' })
   }, [])
 
   const handleSelectMetrics = useCallback(() => {
@@ -640,7 +629,6 @@ export default function App() {
             <JournalPage defaultDate={summary?.as_of ?? undefined} />
           ) : activeView.type === 'sleep' ? (
             <SleepRhythmPage
-              onOpenSleepHypnogram={handleOpenSleepHypnogram}
               onAskAi={openAiWithPrompt}
               onConfigSaved={() => void loadGlobalData()}
             />
@@ -654,8 +642,6 @@ export default function App() {
               range={range}
               onChangeRange={setRange}
               onAskAi={openAiWithPrompt}
-              initialEndDate={metricEndDateJump.day}
-              initialEndDateToken={metricEndDateJump.token}
               onOpenSleepRhythm={() => setActiveView({ type: 'sleep' })}
             />
           )}

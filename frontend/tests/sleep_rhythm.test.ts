@@ -6,6 +6,9 @@ import {
   computeGanttAxisBounds,
   computeSleepRhythmStats,
   formatClockH,
+  formatDeltaMinShort,
+  formatNightsCount,
+  formatShiftDurationMin,
   formatSignedDurationMin,
 } from '../src/utils/sleepRhythm'
 
@@ -115,4 +118,33 @@ test('computeGanttAxisBounds expands dynamically for early bedtimes and late wak
   ])
   assert.ok(wideBounds.minH <= 20.0)
   assert.ok(wideBounds.maxH >= 35.5)
+})
+
+test('formatNightsCount handles Russian and English plural forms', () => {
+  assert.equal(formatNightsCount(1, 'ru'), '1 ночь')
+  assert.equal(formatNightsCount(2, 'ru'), '2 ночи')
+  assert.equal(formatNightsCount(4, 'ru'), '4 ночи')
+  assert.equal(formatNightsCount(5, 'ru'), '5 ночей')
+  assert.equal(formatNightsCount(11, 'ru'), '11 ночей')
+  assert.equal(formatNightsCount(14, 'ru'), '14 ночей')
+  assert.equal(formatNightsCount(21, 'ru'), '21 ночь')
+  assert.equal(formatNightsCount(22, 'ru'), '22 ночи')
+  assert.equal(formatNightsCount(25, 'ru'), '25 ночей')
+  assert.equal(formatNightsCount(30, 'ru'), '30 ночей')
+
+  assert.equal(formatNightsCount(1, 'en'), '1 night')
+  assert.equal(formatNightsCount(14, 'en'), '14 nights')
+})
+
+test('formatDeltaMinShort and formatShiftDurationMin switch to Xh YYm above 59 minutes', () => {
+  assert.equal(formatDeltaMinShort(-59, 'en'), '-59m')
+  assert.equal(formatDeltaMinShort(-60, 'en'), '-1h 00m')
+  assert.equal(formatDeltaMinShort(-85, 'en'), '-1h 25m')
+  assert.equal(formatDeltaMinShort(125, 'en'), '+2h 05m')
+  assert.equal(formatDeltaMinShort(-85, 'ru'), '-1ч 25м')
+
+  assert.equal(formatShiftDurationMin(30, 'en', { plusMinus: true }), '±30 min')
+  assert.equal(formatShiftDurationMin(75, 'en', { plusMinus: true }), '±1h 15m')
+  assert.equal(formatShiftDurationMin(45, 'ru', { signed: true }), '+45 мин')
+  assert.equal(formatShiftDurationMin(-75, 'ru', { signed: true }), '-1ч 15м')
 })

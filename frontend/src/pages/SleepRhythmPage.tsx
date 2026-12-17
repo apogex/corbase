@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as echarts from 'echarts'
 import {
-  ArrowUpRight,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -14,19 +13,21 @@ import {
 import { api, type SleepRhythmNight, type SleepRhythmResponse } from '../api/client'
 import { EChartBox } from '../components/MetricChart'
 import { useI18n } from '../i18n/context'
-import { formatDate, formatDateRange, formatDurationHM, formatUnit } from '../utils/format'
+import { formatDate, formatDateRange, formatUnit } from '../utils/format'
 import {
   computeGanttAxisBounds,
   computeSleepRhythmStats,
   formatClockH,
   formatDeltaMinShort,
+  formatNightsCount,
+  formatShiftDurationMin,
   formatSignedDurationMin,
+  getFullWeekdayLabel,
   getWeekdayLabel,
   shiftIsoDate,
 } from '../utils/sleepRhythm'
 
 interface SleepRhythmPageProps {
-  onOpenSleepHypnogram: (day: string) => void
   onAskAi: (prompt: string) => void
   onConfigSaved?: () => void
 }
@@ -42,11 +43,7 @@ const STAGE_COLORS: Record<string, string> = {
   Sleep: '#818cf8',
 }
 
-export function SleepRhythmPage({
-  onOpenSleepHypnogram,
-  onAskAi,
-  onConfigSaved,
-}: SleepRhythmPageProps) {
+export function SleepRhythmPage({ onAskAi, onConfigSaved }: SleepRhythmPageProps) {
   const { lang, t } = useI18n()
   const [days, setDays] = useState<WindowDays>(14)
   const [endDate, setEndDate] = useState<string | undefined>(undefined)
@@ -62,21 +59,24 @@ export function SleepRhythmPage({
   const [saveError, setSaveError] = useState<string | null>(null)
   const initializedGoalRef = useRef(false)
 
-  const fetchRhythm = useCallback(async (wDays: WindowDays, end?: string) => {
-    setLoading(true)
-    setError(null)
-    try {
-      const res = await api.getSleepRhythm(wDays, end)
-      setData(res)
-      setConfigGoalMin(res.config_goal_min)
-      setGoalMin(res.config_goal_min)
-      initializedGoalRef.current = true
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('sleepRhythmError'))
-    } finally {
-      setLoading(false)
-    }
-  }, [t])
+  const fetchRhythm = useCallback(
+    async (wDays: WindowDays, end?: string) => {
+      setLoading(true)
+      setError(null)
+      try {
+        const res = await api.getSleepRhythm(wDays, end)
+        setData(res)
+        setConfigGoalMin(res.config_goal_min)
+        setGoalMin(res.config_goal_min)
+        initializedGoalRef.current = true
+      } catch (err) {
+        setError(err instanceof Error ? err.message : t('sleepRhythmError'))
+      } finally {
+        setLoading(false)
+      }
+    },
+    [t],
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -123,7 +123,11 @@ export function SleepRhythmPage({
 
   const selectedNight: SleepRhythmNight | null = useMemo(() => {
     if (!selectedDay) return nights.find((n) => n.has_data) ?? null
-    return nights.find((n) => n.day === selectedDay && n.has_data) ?? nights.find((n) => n.has_data) ?? null
+    return (
+      nights.find((n) => n.day === selectedDay && n.has_data) ??
+      nights.find((n) => n.has_data) ??
+      null
+    )
   }, [nights, selectedDay])
 
   const sliderMin = Math.min(390, configGoalMin)
@@ -157,6 +161,98 @@ export function SleepRhythmPage({
     }
   }
 
+  // Embedded ECharts Hypnogram for the selected night
+  const hypnogramOption = useMemo<echarts.EChartsCoreOption | null>(() => {
+    if (!selectedNight || selectedNight.segments.length === 0) return null
+    const segs = selectedNight.segments
+    const hasUnspecified = segs.some((s) => s.stage === 'Sleep')
+    const stageOrder = hasUnspecified
+      ? ['Awake', 'REM', 'Core', 'Deep', 'Sleep']
+      : ['Awake', 'REM', 'Core', 'Deep']
+    const stageLabelMap: Record<string, string> = {
+      Awake: t('stageAwake'),
+      REM: t('stageRem'),
+      Core: t('stageCore'),
+      Deep: t('stageDeep'),
+      Sleep: t('stageSleep'),
+    }
+
+    const filtered = segs.filter((s) => stageOrder.includes(s.stage))
+    if (filtered.length === 0) return null
+
+    const minH = Math.min(...filtered.map((s) => s.start_h))
+    const maxH = Math.max(...filtered.map((s) => s.end_h))
+    const padSpan = Math.max(0.1, (maxH - minH) * 0.02)
+
+    const items = filtered.map((s) => ({
+      name: stageLabelMap[s.stage] ?? s.stage,
+      value: [stageOrder.indexOf(s.stage), s.start_h, s.end_h, s.duration_min],
+      itemStyle: { color: STAGE_COLORS[s.stage] || '#818cf8' },
+    }))
+
+    return {
+      animationDuration: 220,
+      tooltip: {
+        backgroundColor: '#0e0e13',
+        borderColor: '#2a2a32',
+        textStyle: { color: '#f5f5f5', fontSize: 12 },
+        formatter: (p: any) => {
+          const [, st, en, dur] = p.value
+          return `<b>${p.name}</b><br/>${formatClockH(st)} – ${formatClockH(en)} (${formatSignedDurationMin(dur, lang)})`
+        },
+      },
+      grid: { top: 10, right: 12, bottom: 22, left: 6, containLabel: true },
+      xAxis: {
+        type: 'value',
+        min: minH - padSpan,
+        max: maxH + padSpan,
+        splitNumber: 5,
+        axisLabel: {
+          color: '#a4a4b0',
+          fontSize: 10.5,
+          formatter: (v: number) => formatClockH(v),
+        },
+        axisLine: { lineStyle: { color: '#2a2a32' } },
+        splitLine: { lineStyle: { color: 'rgba(163,163,163,0.08)' } },
+      },
+      yAxis: {
+        type: 'category',
+        data: stageOrder.map((s) => stageLabelMap[s] ?? s),
+        inverse: true,
+        axisLabel: { color: '#d6d6de', fontSize: 11 },
+        axisLine: { show: false },
+        axisTick: { show: false },
+        splitLine: { show: false },
+      },
+      series: [
+        {
+          type: 'custom',
+          renderItem: (params: any, apiObj: any) => {
+            const catIdx = apiObj.value(0)
+            const start = apiObj.coord([apiObj.value(1), catIdx])
+            const end = apiObj.coord([apiObj.value(2), catIdx])
+            const h = apiObj.size([0, 1])[1] * 0.62
+            return {
+              type: 'rect',
+              shape: echarts.graphic.clipRectByRect(
+                {
+                  x: start[0],
+                  y: start[1] - h / 2,
+                  width: Math.max(end[0] - start[0], 2),
+                  height: h,
+                },
+                params.coordSys,
+              ),
+              style: apiObj.style(),
+            }
+          },
+          encode: { x: [1, 2], y: 0 },
+          data: items,
+        },
+      ],
+    }
+  }, [selectedNight, lang, t])
+
   const debtChartOption = useMemo<echarts.EChartsCoreOption | null>(() => {
     if (stats.debtSeries.length === 0) return null
     const finalBal = stats.cumulativeDebtMin
@@ -178,13 +274,10 @@ export function SleepRhythmPage({
           const pt = stats.debtSeries[idx]
           if (!pt) return ''
           const deltaStr = formatDeltaMinShort(pt.delta_min, lang)
-          const balStr = formatSignedDurationMin(pt.cumulative_min, lang, {
-            signed: true,
-            alwaysShowHours: true,
-          })
+          const balStr = formatSignedDurationMin(pt.cumulative_min, lang, { signed: true })
           return [
             `<b>${formatDate(pt.day, lang)}</b>`,
-            `${t('chartAsleep')}: ${formatDurationHM(pt.asleep_min, lang)} (${deltaStr})`,
+            `${t('chartAsleep')}: ${formatSignedDurationMin(pt.asleep_min, lang, { alwaysShowHours: true })} (${deltaStr})`,
             `${t('kpiSleepDebt')}: <b>${balStr}</b>`,
           ].join('<br/>')
         },
@@ -316,19 +409,11 @@ export function SleepRhythmPage({
         ? t('jetlagAligned')
         : t('jetlagShifted')
 
-  const minUnitLabel = formatUnit('min', lang)
-
   const handleAskAi = () => {
-    const debtStr = formatSignedDurationMin(stats.cumulativeDebtMin, lang, {
-      signed: true,
-      alwaysShowHours: true,
-    })
-    const goalStr = formatDurationHM(goalMin, lang)
-    const sdStr = stats.bedtimeSdMin !== null ? `±${stats.bedtimeSdMin} ${minUnitLabel}` : '—'
-    const jlStr =
-      stats.socialJetlagMin !== null
-        ? `${stats.socialJetlagMin >= 0 ? '+' : ''}${stats.socialJetlagMin} ${minUnitLabel}`
-        : '—'
+    const debtStr = formatSignedDurationMin(stats.cumulativeDebtMin, lang, { signed: true })
+    const goalStr = formatSignedDurationMin(goalMin, lang, { alwaysShowHours: true })
+    const sdStr = formatShiftDurationMin(stats.bedtimeSdMin, lang, { plusMinus: true })
+    const jlStr = formatShiftDurationMin(stats.socialJetlagMin, lang, { signed: true })
     const prompt =
       lang === 'ru'
         ? `Проанализируй мой ритм сна и долг сна за ${days} дней (${startStr} – ${endStr}) при цели ${goalStr}. Накопленный долг: ${debtStr}, регулярность отбоя (SD): ${sdStr}, социальный джетлаг: ${jlStr}. Как это влияет на моё восстановление и тренировочную нагрузку?`
@@ -336,13 +421,13 @@ export function SleepRhythmPage({
     onAskAi(prompt)
   }
 
-  // Gantt geometry
-  const rowH = days <= 14 ? 26 : 20
-  const padL = 94
-  const padR = 122
-  const padT = 26
+  // Compact proportional SVG Gantt geometry (half-width friendly)
+  const rowH = days <= 14 ? 22 : 17
+  const padL = 78
+  const padR = 114
+  const padT = 22
   const padB = 14
-  const W = 780
+  const W = 520
   const H = padT + nights.length * rowH + padB
   const plotW = W - padL - padR
   const xForH = (h: number) => {
@@ -352,6 +437,55 @@ export function SleepRhythmPage({
 
   const barPct = (h: number) =>
     Math.max(0, Math.min(100, ((h - axisBounds.minH) / (axisBounds.maxH - axisBounds.minH)) * 100))
+
+  // Night Breakdown stage rows
+  const selAsleep = selectedNight?.asleep_min ?? 0
+  const selSessionDenom = Math.max(1, selAsleep + (selectedNight?.awake_min ?? 0))
+  const selAsleepDenom = Math.max(1, selAsleep)
+  const stageBreakdownRows = selectedNight
+    ? [
+        {
+          key: 'Deep',
+          label: t('stageDeep'),
+          color: '#6366f1',
+          minutes: selectedNight.deep_min,
+          pct:
+            selectedNight.deep_min !== null && selAsleep > 0
+              ? Math.round((selectedNight.deep_min / selAsleepDenom) * 100)
+              : null,
+        },
+        {
+          key: 'Core',
+          label: t('stageCore'),
+          color: '#3b82f6',
+          minutes: selectedNight.core_min,
+          pct:
+            selectedNight.core_min !== null && selAsleep > 0
+              ? Math.round((selectedNight.core_min / selAsleepDenom) * 100)
+              : null,
+        },
+        {
+          key: 'REM',
+          label: t('stageRem'),
+          color: '#38bdf8',
+          minutes: selectedNight.rem_min,
+          pct:
+            selectedNight.rem_min !== null && selAsleep > 0
+              ? Math.round((selectedNight.rem_min / selAsleepDenom) * 100)
+              : null,
+        },
+        {
+          key: 'Awake',
+          label: t('stageAwake'),
+          color: '#fb7185',
+          minutes: selectedNight.awake_min,
+          pct:
+            selectedNight.awake_min !== null && selSessionDenom > 0
+              ? Math.round((selectedNight.awake_min / selSessionDenom) * 100)
+              : null,
+        },
+      ]
+    : []
 
   return (
     <div className="@container/page space-y-5 p-6">
@@ -378,20 +512,15 @@ export function SleepRhythmPage({
               className="w-24 cursor-pointer accent-orange-500"
             />
             <span className="min-w-[4.2rem] font-semibold tabular-nums text-white">
-              {formatDurationHM(goalMin, lang)}
+              {formatSignedDurationMin(goalMin, lang, { alwaysShowHours: true })}
             </span>
-            {!isGoalModified ? (
-              <span className="rounded border border-zinc-800 bg-[#0e0e13] px-1.5 py-0.5 text-[10.5px] text-zinc-400">
-                {goalSaved ? (
-                  <span className="inline-flex items-center gap-1 text-emerald-400">
-                    <Check className="h-3 w-3" />
-                    {t('sleepGoalSaved')}
-                  </span>
-                ) : (
-                  t('sleepGoalConfigBadge')
-                )}
+            {!isGoalModified && goalSaved && (
+              <span className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10.5px] text-emerald-400">
+                <Check className="h-3 w-3" />
+                {t('sleepGoalSaved')}
               </span>
-            ) : (
+            )}
+            {isGoalModified && (
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -399,7 +528,7 @@ export function SleepRhythmPage({
                     setGoalMin(configGoalMin)
                     setSaveError(null)
                   }}
-                  title={`${t('sleepGoalReset')} (${formatDurationHM(configGoalMin, lang)})`}
+                  title={`${t('sleepGoalReset')} (${formatSignedDurationMin(configGoalMin, lang, { alwaysShowHours: true })})`}
                   className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 transition hover:border-zinc-600 hover:text-white"
                 >
                   <RotateCcw className="h-3 w-3" />
@@ -444,7 +573,7 @@ export function SleepRhythmPage({
             </button>
           </div>
 
-          {/* 14D / 30D Window Selector */}
+          {/* 14 days / 30 days Window Selector */}
           <div className="inline-flex rounded-xl border border-zinc-800 bg-[#060608] p-0.5 text-xs">
             {([14, 30] as WindowDays[]).map((dVal) => (
               <button
@@ -527,19 +656,16 @@ export function SleepRhythmPage({
         <div className="flex flex-col justify-between gap-1.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
           <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
             <span>{t('kpiSleepDebt')}</span>
-            <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${debtBadgeClass}`}>
+            <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium ${debtBadgeClass}`}>
               {debtBadgeLabel}
             </span>
           </div>
           <div className={`text-2xl font-bold tabular-nums ${debtColorClass}`}>
-            {formatSignedDurationMin(stats.cumulativeDebtMin, lang, {
-              signed: true,
-              alwaysShowHours: true,
-            })}
+            {formatSignedDurationMin(stats.cumulativeDebtMin, lang, { signed: true })}
           </div>
           <div className="text-xs text-zinc-400 tabular-nums">
-            {t('debtSubtitlePrefix')} {stats.recordedNights} {t('debtSubtitleNights')}{' '}
-            {formatDurationHM(goalMin, lang)}
+            {t('debtSubtitlePrefix')} {formatNightsCount(stats.recordedNights, lang)}{' '}
+            {t('debtSubtitleVsGoal')} {formatSignedDurationMin(goalMin, lang, { alwaysShowHours: true })}
           </div>
         </div>
 
@@ -547,13 +673,13 @@ export function SleepRhythmPage({
         <div className="flex flex-col justify-between gap-1.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
           <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
             <span>{t('kpiBedtimeConsistency')}</span>
-            <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${consBadgeClass}`}>
+            <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium ${consBadgeClass}`}>
               {consBadgeLabel}
             </span>
           </div>
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-bold tabular-nums text-white">
-              {stats.bedtimeSdMin !== null ? `±${stats.bedtimeSdMin} ${minUnitLabel}` : '—'}
+              {formatShiftDurationMin(stats.bedtimeSdMin, lang, { plusMinus: true })}
             </span>
             {stats.consistencyScore !== null && (
               <span className="text-xs font-medium tabular-nums text-zinc-400">
@@ -568,27 +694,25 @@ export function SleepRhythmPage({
         <div className="flex flex-col justify-between gap-1.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
           <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
             <span>{t('kpiSocialJetlag')}</span>
-            <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${jetlagBadgeClass}`}>
+            <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium ${jetlagBadgeClass}`}>
               {jetlagBadgeLabel}
             </span>
           </div>
           <div className="text-2xl font-bold tabular-nums text-white">
-            {stats.socialJetlagMin !== null
-              ? `${stats.socialJetlagMin >= 0 ? '+' : ''}${stats.socialJetlagMin} ${minUnitLabel}`
-              : '—'}
+            {formatShiftDurationMin(stats.socialJetlagMin, lang, { signed: true })}
           </div>
           <div className="text-xs text-zinc-400">{t('jetlagSubtitle')}</div>
         </div>
 
-        {/* 4. Avg Duration & Efficiency */}
+        {/* 4. Average Duration & Efficiency */}
         <div className="flex flex-col justify-between gap-1.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
           <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
             <span>{t('kpiAvgDurationEff')}</span>
-            <Clock className="h-4 w-4 text-sky-400" />
+            <Clock className="h-4 w-4 shrink-0 text-sky-400" />
           </div>
-          <div className="flex items-baseline gap-2">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span className="text-2xl font-bold tabular-nums text-white">
-              {formatDurationHM(stats.avgAsleepMin, lang)}
+              {formatSignedDurationMin(stats.avgAsleepMin, lang, { alwaysShowHours: true })}
             </span>
             {stats.avgEfficiencyPct !== null && (
               <span className="text-xs font-medium tabular-nums text-emerald-400">
@@ -602,309 +726,374 @@ export function SleepRhythmPage({
         </div>
       </section>
 
-      {/* Hero Overnight Sleep Gantt Timeline */}
-      <section className="min-w-0 space-y-3 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold text-white">{t('ganttTitle')}</h2>
-            <p className="text-xs text-zinc-400">{t('ganttSubtitle')}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-400">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#6366f1]" />
-              {t('stageDeep')}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#3b82f6]" />
-              {t('stageCore')}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#38bdf8]" />
-              {t('stageRem')}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#fb7185]" />
-              {t('stageAwake')}
-            </span>
-          </div>
-        </div>
+      {/* Hero 50/50 Split: Overnight Schedule Gantt (Left) + Night Viewer (Right) */}
+      <section className="grid grid-cols-1 gap-4 @[980px]/page:grid-cols-2">
+        {/* Left: Compact Overnight Sleep Schedule Gantt */}
+        <div className="flex min-w-0 flex-col justify-between gap-3 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-white">{t('ganttTitle')}</h2>
+                <p className="text-xs text-zinc-400">{t('ganttSubtitle')}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-400">
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-sm bg-[#6366f1]" />
+                  {t('stageDeep')}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-sm bg-[#3b82f6]" />
+                  {t('stageCore')}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-sm bg-[#38bdf8]" />
+                  {t('stageRem')}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-sm bg-[#fb7185]" />
+                  {t('stageAwake')}
+                </span>
+              </div>
+            </div>
 
-        {/* Selected Night Inspector */}
-        {selectedNight && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-[#060608] px-3.5 py-2.5 text-xs">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span className="font-semibold text-white">
-                {formatDate(selectedNight.day, lang)} ({getWeekdayLabel(selectedNight.weekday, lang)})
+            {/* Averages pill strip */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-zinc-800/80 bg-[#060608] px-3 py-1.5 text-[11px] text-zinc-400 tabular-nums">
+              <span>
+                {t('ganttAvgBed')}: <b className="text-sky-300">{formatClockH(stats.avgBedH)}</b>
               </span>
-              <span className="tabular-nums text-zinc-300">
-                {formatClockH(selectedNight.bed_h)} → {formatClockH(selectedNight.wake_h)}
+              <span>
+                {t('ganttAvgMid')}: <b className="text-violet-300">{formatClockH(stats.avgMidpointH)}</b>
               </span>
-              {(() => {
-                const asleep = selectedNight.asleep_min ?? 0
-                const delta = Math.round(asleep - goalMin)
-                const total = asleep > 0 ? asleep : 1
-                const deepPct = Math.round(((selectedNight.deep_min ?? 0) / total) * 100)
-                const remPct = Math.round(((selectedNight.rem_min ?? 0) / total) * 100)
-                const corePct = Math.round(((selectedNight.core_min ?? 0) / total) * 100)
+              <span>
+                {t('ganttAvgWake')}: <b className="text-sky-300">{formatClockH(stats.avgWakeH)}</b>
+              </span>
+            </div>
+          </div>
+
+          <div className="w-full overflow-x-auto">
+            <svg
+              viewBox={`0 0 ${W} ${H}`}
+              className="h-auto w-full min-w-[420px] select-none"
+              role="img"
+              aria-label={t('ganttTitle')}
+            >
+              {/* Vertical grid lines & hour labels */}
+              {axisBounds.gridHours.map((h) => {
+                const x = xForH(h)
+                const showLabel = axisBounds.labelHours.includes(h)
                 return (
-                  <>
-                    <span className="font-medium tabular-nums text-zinc-100">
-                      {t('chartAsleep')}: {formatDurationHM(asleep, lang)} (
-                      <span className={delta >= 0 ? 'text-emerald-400' : 'text-amber-400'}>
-                        {formatDeltaMinShort(delta, lang)} {t('inspectorVsGoal')}
-                      </span>
-                      )
-                    </span>
-                    <span className="tabular-nums text-zinc-400">
-                      {t('stageDeep')} {deepPct}% ({formatDurationHM(selectedNight.deep_min, lang)}) ·{' '}
-                      {t('stageRem')} {remPct}% ({formatDurationHM(selectedNight.rem_min, lang)}) ·{' '}
-                      {t('stageCore')} {corePct}%
-                    </span>
-                  </>
+                  <g key={h}>
+                    <line
+                      x1={x}
+                      y1={padT}
+                      x2={x}
+                      y2={H - padB}
+                      stroke="#2a2a32"
+                      strokeOpacity={0.7}
+                    />
+                    {showLabel && (
+                      <text x={x} y={14} textAnchor="middle" fill="#a4a4b0" fontSize={10}>
+                        {formatClockH(h)}
+                      </text>
+                    )}
+                  </g>
                 )
-              })()}
-            </div>
+              })}
 
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="tabular-nums text-zinc-400">
-                {t('inspectorNextAm')}: HRV{' '}
-                <b className="text-zinc-100">
-                  {selectedNight.hrv_ms !== null ? `${selectedNight.hrv_ms} ${formatUnit('ms', lang)}` : '—'}
-                </b>{' '}
-                · RHR{' '}
-                <b className="text-zinc-100">
-                  {selectedNight.rhr_bpm !== null ? `${Math.round(selectedNight.rhr_bpm)} ${formatUnit('bpm', lang)}` : '—'}
-                </b>{' '}
-                · {t('inspectorRec')}{' '}
-                <b className="text-zinc-100">
-                  {selectedNight.recovery_score !== null ? `${Math.round(selectedNight.recovery_score)}%` : '—'}
-                </b>
-              </span>
-              <button
-                type="button"
-                onClick={() => onOpenSleepHypnogram(selectedNight.day)}
-                className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-[#14141a] px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-orange-500/60 hover:text-orange-300"
-              >
-                <span>{t('inspectorOpenHypnogram')}</span>
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-        )}
+              {/* Rows per calendar night */}
+              {nights.map((n, idx) => {
+                const y = padT + idx * rowH
+                const barH = Math.max(8, rowH - 6)
+                const by = y + (rowH - barH) / 2
+                const labelText = `${formatDate(n.day, lang)} ${getWeekdayLabel(n.weekday, lang)}`
 
-        {/* SVG Gantt Timeline */}
-        <div className="w-full overflow-x-auto">
-          <svg
-            viewBox={`0 0 ${W} ${H}`}
-            className="h-auto w-full min-w-[660px] select-none"
-            role="img"
-            aria-label={t('ganttTitle')}
-          >
-            {/* Vertical grid lines & hour labels */}
-            {axisBounds.gridHours.map((h) => {
-              const x = xForH(h)
-              const showLabel = axisBounds.labelHours.includes(h)
-              return (
-                <g key={h}>
-                  <line
-                    x1={x}
-                    y1={padT}
-                    x2={x}
-                    y2={H - padB}
-                    stroke="#2a2a32"
-                    strokeOpacity={0.7}
-                  />
-                  {showLabel && (
-                    <text
-                      x={x}
-                      y={16}
-                      textAnchor="middle"
-                      fill="#a4a4b0"
-                      fontSize={11}
-                    >
-                      {formatClockH(h)}
-                    </text>
-                  )}
-                </g>
-              )
-            })}
+                if (!n.has_data || n.bed_h === null || n.wake_h === null) {
+                  return (
+                    <g key={n.day}>
+                      <text x={6} y={y + rowH / 2 + 3.5} fill="#555562" fontSize={10}>
+                        {labelText}
+                      </text>
+                      <line
+                        x1={padL}
+                        y1={y + rowH / 2}
+                        x2={padL + plotW}
+                        y2={y + rowH / 2}
+                        stroke="#2a2a32"
+                        strokeDasharray="3 4"
+                      />
+                      <text
+                        x={W - 6}
+                        y={y + rowH / 2 + 3.5}
+                        textAnchor="end"
+                        fill="#555562"
+                        fontSize={10}
+                      >
+                        {t('ganttNoDataRow')}
+                      </text>
+                    </g>
+                  )
+                }
 
-            {/* Rows per calendar night */}
-            {nights.map((n, idx) => {
-              const y = padT + idx * rowH
-              const barH = Math.max(10, rowH - 7)
-              const by = y + (rowH - barH) / 2
-              const labelText = `${formatDate(n.day, lang)} ${getWeekdayLabel(n.weekday, lang)}`
+                const isSel = selectedNight?.day === n.day
+                const x1 = xForH(n.bed_h)
+                const x2 = xForH(n.wake_h)
+                const bw = Math.max(5, x2 - x1)
+                const deltaMin = Math.round((n.asleep_min ?? 0) - goalMin)
+                const deltaColor = deltaMin >= 0 ? '#34d399' : '#fbbf24'
 
-              if (!n.has_data || n.bed_h === null || n.wake_h === null) {
                 return (
-                  <g key={n.day}>
+                  <g
+                    key={n.day}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${labelText}: ${formatSignedDurationMin(n.asleep_min, lang, { alwaysShowHours: true })}`}
+                    className="cursor-pointer outline-none"
+                    onClick={() => setSelectedDay(n.day)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setSelectedDay(n.day)
+                      }
+                    }}
+                  >
+                    {isSel && (
+                      <>
+                        <rect
+                          x={2}
+                          y={y}
+                          width={W - 4}
+                          height={rowH}
+                          rx={4}
+                          fill="#14141a"
+                        />
+                        <rect
+                          x={2}
+                          y={y + 2}
+                          width={2.5}
+                          height={rowH - 4}
+                          rx={1.25}
+                          fill="#ff9f0a"
+                        />
+                      </>
+                    )}
+                    <rect x={0} y={y} width={W} height={rowH} fill="transparent" />
                     <text
                       x={8}
-                      y={y + rowH / 2 + 4}
-                      fill="#555562"
-                      fontSize={11}
+                      y={y + rowH / 2 + 3.5}
+                      fill={n.is_weekend ? '#38bdf8' : isSel ? '#f7f7fa' : '#d6d6de'}
+                      fontSize={10}
+                      fontWeight={isSel ? 600 : 400}
+                      pointerEvents="none"
                     >
                       {labelText}
                     </text>
-                    <line
-                      x1={padL}
-                      y1={y + rowH / 2}
-                      x2={padL + plotW}
-                      y2={y + rowH / 2}
-                      stroke="#2a2a32"
-                      strokeDasharray="3 4"
-                    />
+
+                    {mode === 'window' || n.segments.length === 0 ? (
+                      <rect
+                        x={x1}
+                        y={by}
+                        width={bw}
+                        height={barH}
+                        rx={3}
+                        fill="#3b82f6"
+                        fillOpacity={0.9}
+                        pointerEvents="none"
+                      />
+                    ) : (
+                      n.segments.map((seg, sIdx) => {
+                        const sx1 = xForH(seg.start_h)
+                        const sx2 = xForH(seg.end_h)
+                        const sw = Math.max(1, sx2 - sx1)
+                        return (
+                          <rect
+                            key={`${n.day}-${sIdx}`}
+                            x={sx1}
+                            y={by}
+                            width={sw}
+                            height={barH}
+                            fill={STAGE_COLORS[seg.stage] ?? '#818cf8'}
+                            pointerEvents="none"
+                          />
+                        )
+                      })
+                    )}
+
                     <text
-                      x={W - 8}
-                      y={y + rowH / 2 + 4}
+                      x={W - 6}
+                      y={y + rowH / 2 + 3.5}
                       textAnchor="end"
-                      fill="#555562"
-                      fontSize={11}
+                      fill={deltaColor}
+                      fontSize={10}
+                      fontWeight={500}
+                      pointerEvents="none"
                     >
-                      {t('ganttNoDataRow')}
+                      {formatSignedDurationMin(n.asleep_min, lang, { alwaysShowHours: true })} (
+                      {formatDeltaMinShort(deltaMin, lang)})
                     </text>
                   </g>
                 )
-              }
+              })}
 
-              const isSel = selectedNight?.day === n.day
-              const x1 = xForH(n.bed_h)
-              const x2 = xForH(n.wake_h)
-              const bw = Math.max(6, x2 - x1)
-              const deltaMin = Math.round((n.asleep_min ?? 0) - goalMin)
-              const deltaColor = deltaMin >= 0 ? '#34d399' : '#fbbf24'
-
-              return (
-                <g
-                  key={n.day}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`${labelText}: ${formatDurationHM(n.asleep_min, lang)}`}
-                  className="cursor-pointer outline-none"
-                  onClick={() => setSelectedDay(n.day)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault()
-                      setSelectedDay(n.day)
-                    }
-                  }}
-                >
-                  {isSel && (
-                    <>
-                      <rect
-                        x={2}
-                        y={y}
-                        width={W - 4}
-                        height={rowH}
-                        rx={5}
-                        fill="#14141a"
-                      />
-                      <rect
-                        x={2}
-                        y={y + 3}
-                        width={3}
-                        height={rowH - 6}
-                        rx={1.5}
-                        fill="#ff9f0a"
-                      />
-                    </>
-                  )}
-                  <rect x={0} y={y} width={W} height={rowH} fill="transparent" />
-                  <text
-                    x={10}
-                    y={y + rowH / 2 + 4}
-                    fill={n.is_weekend ? '#38bdf8' : isSel ? '#f7f7fa' : '#d6d6de'}
-                    fontSize={11}
-                    fontWeight={isSel ? 600 : 400}
-                    pointerEvents="none"
-                  >
-                    {labelText}
-                  </text>
-
-                  {mode === 'window' || n.segments.length === 0 ? (
-                    <rect
-                      x={x1}
-                      y={by}
-                      width={bw}
-                      height={barH}
-                      rx={4}
-                      fill="#3b82f6"
-                      fillOpacity={0.9}
-                      pointerEvents="none"
+              {/* Avg Bed, Midpoint, Avg Wake dashed vertical lines */}
+              {[
+                { h: stats.avgBedH, color: '#38bdf8', label: t('ganttAvgBed') },
+                { h: stats.avgMidpointH, color: '#a78bfa', label: t('ganttAvgMid') },
+                { h: stats.avgWakeH, color: '#38bdf8', label: t('ganttAvgWake') },
+              ].map((marker) => {
+                if (marker.h === null) return null
+                const mx = xForH(marker.h)
+                return (
+                  <g key={marker.label} pointerEvents="none">
+                    <line
+                      x1={mx}
+                      y1={padT - 2}
+                      x2={mx}
+                      y2={H - padB}
+                      stroke={marker.color}
+                      strokeWidth={1.25}
+                      strokeDasharray="3 3"
                     />
-                  ) : (
-                    n.segments.map((seg, sIdx) => {
-                      const sx1 = xForH(seg.start_h)
-                      const sx2 = xForH(seg.end_h)
-                      const sw = Math.max(1.2, sx2 - sx1)
-                      return (
-                        <rect
-                          key={`${n.day}-${sIdx}`}
-                          x={sx1}
-                          y={by}
-                          width={sw}
-                          height={barH}
-                          fill={STAGE_COLORS[seg.stage] ?? '#818cf8'}
-                          pointerEvents="none"
-                        />
-                      )
-                    })
+                  </g>
+                )
+              })}
+            </svg>
+          </div>
+        </div>
+
+        {/* Right: Embedded Night Viewer (Hypnogram + Stage Breakdown + Recovery) */}
+        <div className="flex min-w-0 flex-col justify-between gap-3.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
+          {selectedNight ? (
+            <>
+              {/* Night Viewer Header */}
+              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-zinc-800/80 pb-3">
+                <div>
+                  <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                    {t('nightViewerTitle')}
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
+                    <h2 className="text-base font-semibold text-white">
+                      {formatDate(selectedNight.day, lang)}
+                    </h2>
+                    <span className="text-xs text-zinc-400">
+                      {getFullWeekdayLabel(selectedNight.weekday, lang)}
+                    </span>
+                    <span className="text-xs tabular-nums text-zinc-300">
+                      {formatClockH(selectedNight.bed_h)} → {formatClockH(selectedNight.wake_h)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums">
+                  {(() => {
+                    const delta = Math.round((selectedNight.asleep_min ?? 0) - goalMin)
+                    return (
+                      <span className="rounded-lg border border-zinc-800 bg-[#060608] px-2.5 py-1 font-medium text-zinc-100">
+                        {formatSignedDurationMin(selectedNight.asleep_min, lang, {
+                          alwaysShowHours: true,
+                        })}{' '}
+                        <span className={delta >= 0 ? 'text-emerald-400' : 'text-amber-400'}>
+                          ({formatDeltaMinShort(delta, lang)} {t('inspectorVsGoal')})
+                        </span>
+                      </span>
+                    )
+                  })()}
+                  {selectedNight.efficiency_pct !== null && (
+                    <span className="rounded-lg border border-zinc-800 bg-[#060608] px-2 py-1 text-emerald-400">
+                      {Math.round(selectedNight.efficiency_pct)}% {t('effShort')}
+                    </span>
                   )}
+                  {selectedNight.sleep_score !== null && (
+                    <span className="rounded-lg border border-zinc-800 bg-[#060608] px-2 py-1 text-indigo-300">
+                      {t('scoreLabel')} {Math.round(selectedNight.sleep_score)}%
+                    </span>
+                  )}
+                </div>
+              </div>
 
-                  <text
-                    x={W - 8}
-                    y={y + rowH / 2 + 4}
-                    textAnchor="end"
-                    fill={deltaColor}
-                    fontSize={11}
-                    fontWeight={500}
-                    pointerEvents="none"
-                  >
-                    {formatDurationHM(n.asleep_min, lang)} ({formatDeltaMinShort(deltaMin, lang)})
-                  </text>
-                </g>
-              )
-            })}
+              {/* Embedded Hypnogram */}
+              <div className="rounded-xl border border-zinc-800/80 bg-[#060608] px-2 py-2">
+                {hypnogramOption ? (
+                  <EChartBox option={hypnogramOption} height={188} />
+                ) : (
+                  <div className="flex h-[188px] items-center justify-center text-xs text-zinc-500">
+                    {t('nightViewerNoStages')}
+                  </div>
+                )}
+              </div>
 
-            {/* Avg Bed, Midpoint, Avg Wake dashed vertical lines */}
-            {[
-              { h: stats.avgBedH, color: '#38bdf8', label: t('ganttAvgBed') },
-              { h: stats.avgMidpointH, color: '#a78bfa', label: t('ganttAvgMid') },
-              { h: stats.avgWakeH, color: '#38bdf8', label: t('ganttAvgWake') },
-            ].map((marker) => {
-              if (marker.h === null) return null
-              const mx = xForH(marker.h)
-              return (
-                <g key={marker.label} pointerEvents="none">
-                  <line
-                    x1={mx}
-                    y1={padT - 2}
-                    x2={mx}
-                    y2={H - padB}
-                    stroke={marker.color}
-                    strokeWidth={1.5}
-                    strokeDasharray="4 3"
-                  />
-                  <text
-                    x={mx}
-                    y={H - 2}
-                    textAnchor="middle"
-                    fill={marker.color}
-                    fontSize={9.5}
-                    fontWeight={600}
-                  >
-                    {marker.label}
-                  </text>
-                </g>
-              )
-            })}
-          </svg>
+              {/* Stage Breakdown (2x2) */}
+              <div className="grid grid-cols-2 gap-2.5">
+                {stageBreakdownRows.map((st) => {
+                  const widthPct = st.pct !== null ? Math.min(100, Math.max(0, st.pct)) : 0
+                  return (
+                    <div
+                      key={st.key}
+                      className="rounded-xl border border-zinc-800/80 bg-[#060608] px-3 py-2"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="inline-flex items-center gap-1.5 text-zinc-300">
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: st.color }}
+                          />
+                          <span>{st.label}</span>
+                        </span>
+                        <span className="font-semibold tabular-nums text-white">
+                          {formatSignedDurationMin(st.minutes, lang)}
+                          {st.pct !== null && (
+                            <span className="ml-1 font-normal text-zinc-400">({st.pct}%)</span>
+                          )}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-zinc-800/90">
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{ width: `${widthPct}%`, backgroundColor: st.color }}
+                        />
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+
+              {/* Next-Morning Recovery Strip */}
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="rounded-xl border border-zinc-800/80 bg-[#060608] px-3 py-2">
+                  <div className="text-[11px] text-zinc-400">{t('nightViewerHrv')}</div>
+                  <div className="mt-0.5 text-sm font-semibold tabular-nums text-sky-300">
+                    {selectedNight.hrv_ms !== null
+                      ? `${selectedNight.hrv_ms} ${formatUnit('ms', lang)}`
+                      : '—'}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-zinc-800/80 bg-[#060608] px-3 py-2">
+                  <div className="text-[11px] text-zinc-400">{t('nightViewerRhr')}</div>
+                  <div className="mt-0.5 text-sm font-semibold tabular-nums text-rose-300">
+                    {selectedNight.rhr_bpm !== null
+                      ? `${Math.round(selectedNight.rhr_bpm)} ${formatUnit('bpm', lang)}`
+                      : '—'}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-zinc-800/80 bg-[#060608] px-3 py-2">
+                  <div className="text-[11px] text-zinc-400">{t('nightViewerRecovery')}</div>
+                  <div className="mt-0.5 text-sm font-semibold tabular-nums text-emerald-300">
+                    {selectedNight.recovery_score !== null
+                      ? `${Math.round(selectedNight.recovery_score)}%`
+                      : '—'}
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="flex h-full min-h-[300px] items-center justify-center text-xs text-zinc-500">
+              {t('noDataRange')}
+            </div>
+          )}
         </div>
       </section>
 
       {/* Bottom 2-Column Analytics */}
-      <section className="grid grid-cols-1 gap-4 @[900px]/page:grid-cols-2">
+      <section className="grid grid-cols-1 gap-4 @[980px]/page:grid-cols-2">
         {/* Cumulative Sleep Debt Curve (ECharts) */}
         <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
           <div className="flex items-center justify-between gap-2">
@@ -913,10 +1102,7 @@ export function SleepRhythmPage({
               <p className="text-xs text-zinc-400">{t('debtCurveSubtitle')}</p>
             </div>
             <span className={`text-xs font-semibold tabular-nums ${debtColorClass}`}>
-              {formatSignedDurationMin(stats.cumulativeDebtMin, lang, {
-                signed: true,
-                alwaysShowHours: true,
-              })}
+              {formatSignedDurationMin(stats.cumulativeDebtMin, lang, { signed: true })}
             </span>
           </div>
 
@@ -946,12 +1132,12 @@ export function SleepRhythmPage({
               }`}
             >
               {stats.socialJetlagMin !== null
-                ? `${t('rhythmMidpointShift')}: ${stats.socialJetlagMin >= 0 ? '+' : ''}${stats.socialJetlagMin} ${minUnitLabel}`
+                ? `${t('rhythmMidpointShift')}: ${formatShiftDurationMin(stats.socialJetlagMin, lang, { signed: true })}`
                 : '—'}
             </span>
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-5">
             {[
               {
                 label: t('rhythmWeekdays'),
@@ -972,6 +1158,8 @@ export function SleepRhythmPage({
               const right = wake !== null ? barPct(wake) : 0
               const width = Math.max(0, right - left)
               const midPct = mid !== null ? barPct(mid) : null
+              const clampedLabelPct =
+                midPct !== null ? Math.max(18, Math.min(82, midPct)) : 50
 
               return (
                 <div key={row.label} className="space-y-1.5 text-xs">
@@ -981,7 +1169,9 @@ export function SleepRhythmPage({
                       {bed !== null && wake !== null
                         ? `${formatClockH(bed)} → ${formatClockH(wake)} · `
                         : ''}
-                      <b className="text-zinc-100">{formatDurationHM(dur, lang)}</b>
+                      <b className="text-zinc-100">
+                        {formatSignedDurationMin(dur, lang, { alwaysShowHours: true })}
+                      </b>
                     </span>
                   </div>
                   <div className="relative h-5 w-full overflow-hidden rounded-md border border-zinc-800 bg-[#060608]">
@@ -1004,9 +1194,27 @@ export function SleepRhythmPage({
                       />
                     )}
                   </div>
-                  <div className="text-xs tabular-nums text-zinc-400">
-                    {t('rhythmMidpoint')}:{' '}
-                    <b className="text-zinc-200">{formatClockH(mid)}</b>
+                  {/* Midpoint label aligned directly under the orange marker */}
+                  <div className="relative h-5 w-full">
+                    {midPct !== null ? (
+                      <>
+                        <div
+                          className="absolute top-0 h-1.5 w-px bg-orange-400/70"
+                          style={{ left: `${midPct.toFixed(1)}%` }}
+                        />
+                        <div
+                          className="absolute top-1 -translate-x-1/2 whitespace-nowrap text-xs tabular-nums text-zinc-400"
+                          style={{ left: `${clampedLabelPct.toFixed(1)}%` }}
+                        >
+                          {t('rhythmMidpoint')}:{' '}
+                          <b className="text-zinc-200">{formatClockH(mid)}</b>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="text-xs tabular-nums text-zinc-500">
+                        {t('rhythmMidpoint')}: —
+                      </div>
+                    )}
                   </div>
                 </div>
               )
