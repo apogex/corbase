@@ -64,7 +64,7 @@ export function AboutModal({ open, isAppleOs, onClose }: AboutModalProps) {
 
   if (!open) return null
 
-  const version = info?.version ?? '1.0.0'
+  const version = info?.version ?? '1.0.1'
   const githubUrl = info?.githubUrl ?? DEFAULT_GITHUB_URL
   const modKey = isAppleOs ? '⌘' : 'Ctrl+'
 

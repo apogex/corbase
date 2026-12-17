@@ -4,6 +4,18 @@ All notable changes to **Corbase** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-17
+
+### Added
+
+- **Support on Ko-fi** link button in the **About** modal (`AboutModal.tsx`), alongside GitHub Sponsors & Ko-fi funding metadata (`.github/FUNDING.yml`, `README.md`).
+- Official Homebrew Tap (`apogex/homebrew-tap`).
+
+### Fixed
+
+- Fixed an infinite `exec` loop in `packaging/linux/corbase.sh` when installed as `/usr/bin/corbase` (AUR `corbase-bin`) by resolving canonical paths with `readlink -f` before falling through to `/usr/lib/corbase/corbase`.
+- Fixed Homebrew Cask `depends_on macos: :monterey` syntax deprecation warning and updated install instructions for Homebrew 5+/7+ (dropped removed `--no-quarantine` flag, added `caveats` with `xattr -cr`).
+
 ## [1.0.0] - 2026-12-16
 
 First public standalone desktop release of **Corbase** — local-first recovery, readiness, and endurance analytics for Apple Health (from Latin *cor* — heart + *base* — your local database and rolling baselines).
@@ -32,4 +44,5 @@ First public standalone desktop release of **Corbase** — local-first recovery,
 - **macOS (unsigned / non-notarized build):** drag `Corbase.app` to `/Applications`, then clear the Gatekeeper quarantine flag with `xattr -cr "/Applications/Corbase.app"` (or allow via **System Settings → Privacy & Security → Open Anyway**). Homebrew users can run `brew install --cask --no-quarantine apogex/tap/corbase`.
 - **Linux (`x86_64`):** install via AUR (`corbase-bin`), `.deb`, `.AppImage`, or `.tar.gz`.
 
+[1.0.1]: https://github.com/apogex/corbase/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/apogex/corbase/releases/tag/v1.0.0
