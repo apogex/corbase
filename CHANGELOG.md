@@ -9,7 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Fixed
 
 - **Apple Health `export.zip` with ECG CSVs:** prioritize `export.xml` over `.csv` entries inside uploaded `.zip` archives and skip `electrocardiograms/*.csv`, preventing `Invalid HealthSave CSV: missing required Date/Metric columns` on Apple Watch exports.
-- **Linux AMD/Intel Wayland UI & chart performance:** restrict automatic `WEBKIT_DISABLE_DMABUF_RENDERER=1` to NVIDIA Wayland setups (`/dev/nvidia0` / `/proc/driver/nvidia`) in `main.rs` and `packaging/linux/corbase.sh`, keeping hardware-accelerated compositing enabled on AMD/Intel Mesa (such as Steam Deck / Omarchy).
+- **Linux AMD/Intel Wayland UI & chart performance:** restrict automatic `WEBKIT_DISABLE_DMABUF_RENDERER=1` to NVIDIA Wayland setups (`/dev/nvidia0` / `/proc/driver/nvidia`) in `main.rs` and `packaging/linux/corbase.sh`, keeping hardware-accelerated compositing enabled on AMD/Intel Mesa (such as Arch Linux / Omarchy).
 - **Training Plan `TODAY` / `СЕГОДНЯ` badge overflow:** wrap and constrain the day-card header in `TrainingPlanPage.tsx` so the badge never bleeds over the neighboring day column on narrow viewports.
 - **Desktop sync-root hint & log noise:** replace the legacy `.env` `ICLOUD_ROOT_DIR` reference in `storageNotMountedHint` (EN/RU) with desktop `~/Sync` / Custom Folder guidance, and log the missing `athlete.yaml` default-config notice once per path.
 

@@ -41,7 +41,7 @@ flowchart LR
 | **Этап 2** | Самодостаточный сервер и нативные пути ОС | `[x]` | FastAPI сам раздаёт `frontend/dist`, убраны `/app/*` и `/data/*`, нативные пути macOS/Linux, `server.py` со случайным портом и токеном | Этап 1 |
 | **Этап 3** | Python-sidecar и адаптация фронтенда | `[x]` | Собран бинарь бэкенда (`PyInstaller --onedir`), фронтенд умеет динамический base URL, `X-Corbase-Token` и нативный выбор папок | Этап 2 |
 | **Этап 4** | Нативная оболочка Tauri v2 (macOS + Linux/Omarchy) | `[x]` | Окно Tauri v2, `.app`/`.dmg`, жизненный цикл sidecar без зомби-процессов, macOS меню (`⌘C`/`⌘V`), ребрендинг в Corbase, Wayland/WebKitGTK конфиги готовы *(живая проверка на Linux перенесена в Этап 5)* | Этап 3 |
-| **Этап 5** | Дистрибуция, AUR, Homebrew и релизный CI | `[~]` | Релизы `v1.0.0` и `v1.0.1` опубликованы, SHA-256 обновлены, `README`/скриншоты/`CHANGELOG`, Ko-fi, GitHub Sponsors и `apogex/homebrew-tap` настроены и проверены; остаются: живой тест на Steam Deck (Linux/Omarchy) и публикация AUR `corbase-bin` | Этап 4 |
+| **Этап 5** | Дистрибуция, AUR, Homebrew и релизный CI | `[~]` | Релизы `v1.0.0` и `v1.0.1` опубликованы, SHA-256 обновлены, `README`/скриншоты/`CHANGELOG`, Ko-fi, GitHub Sponsors и `apogex/homebrew-tap` настроены и проверены; остаются: живой тест на Linux/Omarchy и публикация AUR `corbase-bin` | Этап 4 |
 
 ---
 
@@ -328,7 +328,7 @@ flowchart LR
 ### Стартовый промпт для нового чата (Этап 5)
 > Продолжаем проект **Corbase** в `/Users/dima/Documents/Git/corbase` по `docs/STANDALONE_ROADMAP.md` — добиваем оставшиеся пункты **Этапа 5**.
 > Релиз `v1.0.1`, `README.md` со скриншотами, `CHANGELOG.md`, `SHA-256`, `.github/FUNDING.yml`, **Ko-fi** (`ko-fi.com/apogex`), **GitHub Sponsors** (`github.com/sponsors/apogex`) и **`apogex/homebrew-tap`** уже на `main`.
-> Остались: живая проверка `v1.0.1` на Steam Deck / Omarchy (Wayland/Hyprland, чистый импорт `export.zip` с iPhone, порталы, ECharts, завершение sidecar) и публикация `corbase-bin` в AUR (`makepkg -si` / `yay`).
+> Остались: живая проверка `v1.0.2` на Linux / Omarchy (Wayland/Hyprland, чистый импорт `export.zip` с iPhone, порталы, ECharts, завершение sidecar) и публикация `corbase-bin` в AUR (`makepkg -si` / `yay`).
 
 ---
 
@@ -336,7 +336,7 @@ flowchart LR
 
 - [x] **Планировщик тренировок (`frontend/src/pages/TrainingPlanPage.tsx`, ~L707):** бейдж `СЕГОДНЯ` / `TODAY` в заголовке карточки дня выезжает за правую границу колонки при узкой ширине *(исправлено в `v1.0.2`: `min-w-0`, `flex-wrap`, `overflow-hidden`)*.
 - [x] **Импорт `export.zip` с ЭКГ (`backend/app/routers/ingest.py`):** архив с `electrocardiograms/*.csv` ошибочно уходил в HealthSave CSV ветку вместо `export.xml` *(исправлено в `v1.0.2` + регрессионный тест)*.
-- [x] **Производительность WebKitGTK на Steam Deck / AMD Wayland (`src-tauri/src/main.rs`, `packaging/linux/corbase.sh`):** `WEBKIT_DISABLE_DMABUF_RENDERER=1` теперь включается только при наличии NVIDIA (`/dev/nvidia0` / `/proc/driver/nvidia`), сохраняя аппаратное ускорение на AMD/Intel Mesa *(исправлено в `v1.0.2`)*.
+- [x] **Производительность WebKitGTK на AMD/Intel Wayland (`src-tauri/src/main.rs`, `packaging/linux/corbase.sh`):** `WEBKIT_DISABLE_DMABUF_RENDERER=1` теперь включается только при наличии NVIDIA (`/dev/nvidia0` / `/proc/driver/nvidia`), сохраняя аппаратное ускорение на AMD/Intel Mesa *(исправлено в `v1.0.2`)*.
 - [x] **Текст `storageNotMountedHint` и шум в логах (`translations.ts`, `helpers.py`):** убрано упоминание `.env` (`ICLOUD_ROOT_DIR`) в подсказке про `~/Sync` и подавлен повторный `WARNING` об отсутствии `athlete.yaml` *(исправлено в `v1.0.2`)*.
 
 ---
