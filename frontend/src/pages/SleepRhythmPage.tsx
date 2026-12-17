@@ -862,7 +862,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                         aria-pressed={isSel}
                         className={`relative flex w-full items-center rounded-md text-left transition ${rowPy} ${
                           isSel
-                            ? 'bg-indigo-500/20 ring-1 ring-inset ring-indigo-400/50'
+                            ? 'bg-orange-500/15 ring-1 ring-inset ring-orange-500/45'
                             : 'hover:bg-white/[0.04]'
                         }`}
                       >
