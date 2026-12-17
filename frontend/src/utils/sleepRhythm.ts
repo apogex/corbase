@@ -8,6 +8,13 @@ import type { Lang } from '../i18n/translations'
 export type SleepDebtLevel = 'balanced' | 'moderate' | 'high'
 export type SleepConsistencyLevel = 'consistent' | 'variable' | 'irregular'
 export type SleepJetlagLevel = 'aligned' | 'shifted'
+export type NightDeltaLevel = 'met' | 'mild' | 'severe'
+
+export function getNightDeltaLevel(deltaMin: number): NightDeltaLevel {
+  if (deltaMin >= 0) return 'met'
+  if (deltaMin >= -60) return 'mild'
+  return 'severe'
+}
 
 export interface ComputedSleepRhythmStats {
   windowDays: number

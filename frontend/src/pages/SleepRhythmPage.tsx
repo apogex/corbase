@@ -8,7 +8,6 @@ import {
   Moon,
   RotateCcw,
   Save,
-  Sparkles,
 } from 'lucide-react'
 import { api, type SleepRhythmNight, type SleepRhythmResponse } from '../api/client'
 import { EChartBox } from '../components/MetricChart'
@@ -23,12 +22,12 @@ import {
   formatShiftDurationMin,
   formatSignedDurationMin,
   getFullWeekdayLabel,
+  getNightDeltaLevel,
   getWeekdayLabel,
   shiftIsoDate,
 } from '../utils/sleepRhythm'
 
 interface SleepRhythmPageProps {
-  onAskAi: (prompt: string) => void
   onConfigSaved?: () => void
 }
 
@@ -43,7 +42,13 @@ const STAGE_COLORS: Record<string, string> = {
   Sleep: '#818cf8',
 }
 
-export function SleepRhythmPage({ onAskAi, onConfigSaved }: SleepRhythmPageProps) {
+const DELTA_TEXT_CLASS: Record<'met' | 'mild' | 'severe', string> = {
+  met: 'text-emerald-400',
+  mild: 'text-amber-400',
+  severe: 'text-rose-400',
+}
+
+export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
   const { lang, t } = useI18n()
   const [days, setDays] = useState<WindowDays>(14)
   const [endDate, setEndDate] = useState<string | undefined>(undefined)
@@ -409,32 +414,6 @@ export function SleepRhythmPage({ onAskAi, onConfigSaved }: SleepRhythmPageProps
         ? t('jetlagAligned')
         : t('jetlagShifted')
 
-  const handleAskAi = () => {
-    const debtStr = formatSignedDurationMin(stats.cumulativeDebtMin, lang, { signed: true })
-    const goalStr = formatSignedDurationMin(goalMin, lang, { alwaysShowHours: true })
-    const sdStr = formatShiftDurationMin(stats.bedtimeSdMin, lang, { plusMinus: true })
-    const jlStr = formatShiftDurationMin(stats.socialJetlagMin, lang, { signed: true })
-    const prompt =
-      lang === 'ru'
-        ? `Проанализируй мой ритм сна и долг сна за ${days} дней (${startStr} – ${endStr}) при цели ${goalStr}. Накопленный долг: ${debtStr}, регулярность отбоя (SD): ${sdStr}, социальный джетлаг: ${jlStr}. Как это влияет на моё восстановление и тренировочную нагрузку?`
-        : `Analyze my Sleep Rhythm and Sleep Debt over the ${days}-day window (${startStr} to ${endStr}) with a ${goalStr} sleep goal. Cumulative debt: ${debtStr}, bedtime consistency SD: ${sdStr}, social jetlag: ${jlStr}. How does this impact my recovery and training readiness?`
-    onAskAi(prompt)
-  }
-
-  // Compact proportional SVG Gantt geometry (half-width friendly)
-  const rowH = days <= 14 ? 22 : 17
-  const padL = 78
-  const padR = 114
-  const padT = 22
-  const padB = 14
-  const W = 520
-  const H = padT + nights.length * rowH + padB
-  const plotW = W - padL - padR
-  const xForH = (h: number) => {
-    const clamped = Math.max(axisBounds.minH, Math.min(axisBounds.maxH, h))
-    return padL + ((clamped - axisBounds.minH) / (axisBounds.maxH - axisBounds.minH)) * plotW
-  }
-
   const barPct = (h: number) =>
     Math.max(0, Math.min(100, ((h - axisBounds.minH) / (axisBounds.maxH - axisBounds.minH)) * 100))
 
@@ -486,6 +465,12 @@ export function SleepRhythmPage({ onAskAi, onConfigSaved }: SleepRhythmPageProps
         },
       ]
     : []
+
+  const avgOverlayMarkers = [
+    { h: stats.avgBedH, borderClass: 'border-sky-400/75', label: t('ganttAvgBed') },
+    { h: stats.avgMidpointH, borderClass: 'border-violet-400/80', label: t('ganttAvgMid') },
+    { h: stats.avgWakeH, borderClass: 'border-sky-400/75', label: t('ganttAvgWake') },
+  ]
 
   return (
     <div className="@container/page space-y-5 p-6">
@@ -592,54 +577,43 @@ export function SleepRhythmPage({ onAskAi, onConfigSaved }: SleepRhythmPageProps
           </div>
         </div>
 
-        {/* Date Stepping + Ask AI */}
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <div className="flex items-center gap-1.5">
-            {endDate !== undefined && canGoNext && (
-              <button
-                type="button"
-                onClick={() => setEndDate(undefined)}
-                className="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-700"
-              >
-                {t('latestBtn')}
-              </button>
-            )}
+        {/* Date Stepping */}
+        <div className="flex items-center gap-1.5 text-xs">
+          {endDate !== undefined && canGoNext && (
             <button
               type="button"
-              onClick={() => endStr && setEndDate(shiftIsoDate(endStr, -days))}
-              disabled={!endStr}
-              title={t('prevPeriod')}
-              aria-label={t('prevPeriod')}
-              className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-1.5 text-zinc-300 transition hover:bg-zinc-800 disabled:opacity-35"
+              onClick={() => setEndDate(undefined)}
+              className="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-700"
             >
-              <ChevronLeft className="h-4 w-4" />
+              {t('latestBtn')}
             </button>
-            <span className="w-36 whitespace-nowrap text-center font-medium tabular-nums text-zinc-200">
-              {formatDateRange(startStr, endStr, lang)}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                if (!canGoNext || !endStr) return
-                const nextEnd = shiftIsoDate(endStr, days)
-                setEndDate(nextEnd >= maxEndStr ? undefined : nextEnd)
-              }}
-              disabled={!canGoNext}
-              title={t('nextPeriod')}
-              aria-label={t('nextPeriod')}
-              className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-1.5 text-zinc-300 transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-
+          )}
           <button
             type="button"
-            onClick={handleAskAi}
-            className="flex items-center gap-1.5 rounded-xl border border-orange-500/40 bg-orange-500/15 px-3 py-1.5 text-xs font-medium text-orange-200 transition hover:bg-orange-500/25"
+            onClick={() => endStr && setEndDate(shiftIsoDate(endStr, -days))}
+            disabled={!endStr}
+            title={t('prevPeriod')}
+            aria-label={t('prevPeriod')}
+            className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-1.5 text-zinc-300 transition hover:bg-zinc-800 disabled:opacity-35"
           >
-            <Sparkles className="h-3.5 w-3.5 text-orange-400" />
-            <span>{t('askAiSleepRhythm')}</span>
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <span className="w-36 whitespace-nowrap text-center font-medium tabular-nums text-zinc-200">
+            {formatDateRange(startStr, endStr, lang)}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              if (!canGoNext || !endStr) return
+              const nextEnd = shiftIsoDate(endStr, days)
+              setEndDate(nextEnd >= maxEndStr ? undefined : nextEnd)
+            }}
+            disabled={!canGoNext}
+            title={t('nextPeriod')}
+            aria-label={t('nextPeriod')}
+            className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-1.5 text-zinc-300 transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-35"
+          >
+            <ChevronRight className="h-4 w-4" />
           </button>
         </div>
       </div>
@@ -728,7 +702,7 @@ export function SleepRhythmPage({ onAskAi, onConfigSaved }: SleepRhythmPageProps
 
       {/* Hero 50/50 Split: Overnight Schedule Gantt (Left) + Night Viewer (Right) */}
       <section className="grid grid-cols-1 gap-4 @[980px]/page:grid-cols-2">
-        {/* Left: Compact Overnight Sleep Schedule Gantt */}
+        {/* Left: Crisp HTML/CSS Overnight Sleep Schedule Gantt */}
         <div className="flex min-w-0 flex-col justify-between gap-3 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
           <div className="space-y-2">
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -771,192 +745,151 @@ export function SleepRhythmPage({ onAskAi, onConfigSaved }: SleepRhythmPageProps
           </div>
 
           <div className="w-full overflow-x-auto">
-            <svg
-              viewBox={`0 0 ${W} ${H}`}
-              className="h-auto w-full min-w-[420px] select-none"
-              role="img"
-              aria-label={t('ganttTitle')}
-            >
-              {/* Vertical grid lines & hour labels */}
-              {axisBounds.gridHours.map((h) => {
-                const x = xForH(h)
-                const showLabel = axisBounds.labelHours.includes(h)
-                return (
-                  <g key={h}>
-                    <line
-                      x1={x}
-                      y1={padT}
-                      x2={x}
-                      y2={H - padB}
-                      stroke="#2a2a32"
-                      strokeOpacity={0.7}
+            <div className="min-w-[440px] select-none">
+              {/* Hour axis header */}
+              <div className="flex items-center pb-1">
+                <div className="w-[82px] shrink-0" />
+                <div className="relative h-4 flex-1">
+                  {axisBounds.labelHours.map((h) => (
+                    <span
+                      key={h}
+                      className="absolute top-0 -translate-x-1/2 text-[10.5px] tabular-nums text-zinc-400"
+                      style={{ left: `${barPct(h).toFixed(2)}%` }}
+                    >
+                      {formatClockH(h)}
+                    </span>
+                  ))}
+                </div>
+                <div className="w-[132px] shrink-0" />
+              </div>
+
+              {/* Timeline body with continuous vertical gridlines and translucent selection */}
+              <div className="relative">
+                {/* Vertical hour gridlines behind rows */}
+                <div className="pointer-events-none absolute inset-y-0 right-[132px] left-[82px] z-0">
+                  {axisBounds.gridHours.map((h) => (
+                    <div
+                      key={h}
+                      className="absolute inset-y-0 w-px bg-zinc-800/75"
+                      style={{ left: `${barPct(h).toFixed(2)}%` }}
                     />
-                    {showLabel && (
-                      <text x={x} y={14} textAnchor="middle" fill="#a4a4b0" fontSize={10}>
-                        {formatClockH(h)}
-                      </text>
-                    )}
-                  </g>
-                )
-              })}
+                  ))}
+                </div>
 
-              {/* Rows per calendar night */}
-              {nights.map((n, idx) => {
-                const y = padT + idx * rowH
-                const barH = Math.max(8, rowH - 6)
-                const by = y + (rowH - barH) / 2
-                const labelText = `${formatDate(n.day, lang)} ${getWeekdayLabel(n.weekday, lang)}`
-
-                if (!n.has_data || n.bed_h === null || n.wake_h === null) {
-                  return (
-                    <g key={n.day}>
-                      <text x={6} y={y + rowH / 2 + 3.5} fill="#555562" fontSize={10}>
-                        {labelText}
-                      </text>
-                      <line
-                        x1={padL}
-                        y1={y + rowH / 2}
-                        x2={padL + plotW}
-                        y2={y + rowH / 2}
-                        stroke="#2a2a32"
-                        strokeDasharray="3 4"
+                {/* Avg Bed / Midpoint / Avg Wake dashed vertical lines overlaid cleanly */}
+                <div className="pointer-events-none absolute inset-y-0 right-[132px] left-[82px] z-20">
+                  {avgOverlayMarkers.map((marker) =>
+                    marker.h !== null ? (
+                      <div
+                        key={marker.label}
+                        className={`absolute inset-y-0 border-l border-dashed ${marker.borderClass}`}
+                        style={{ left: `${barPct(marker.h).toFixed(2)}%` }}
                       />
-                      <text
-                        x={W - 6}
-                        y={y + rowH / 2 + 3.5}
-                        textAnchor="end"
-                        fill="#555562"
-                        fontSize={10}
+                    ) : null,
+                  )}
+                </div>
+
+                {/* Night rows */}
+                <div className="relative z-10 space-y-0.5">
+                  {nights.map((n) => {
+                    const labelText = `${formatDate(n.day, lang)} ${getWeekdayLabel(n.weekday, lang)}`
+                    const rowPy = days <= 14 ? 'py-1' : 'py-[2px]'
+                    const barHeightClass = days <= 14 ? 'h-[14px]' : 'h-[11px]'
+
+                    if (!n.has_data || n.bed_h === null || n.wake_h === null) {
+                      return (
+                        <div key={n.day} className={`flex w-full items-center ${rowPy}`}>
+                          <span className="w-[82px] shrink-0 truncate pl-2.5 pr-1 text-[11px] tabular-nums text-zinc-600">
+                            {labelText}
+                          </span>
+                          <div className="flex flex-1 items-center">
+                            <div className="w-full border-t border-dashed border-zinc-800" />
+                          </div>
+                          <span className="w-[132px] shrink-0 pl-1.5 pr-2 text-right text-[11px] whitespace-nowrap text-zinc-600">
+                            {t('ganttNoDataRow')}
+                          </span>
+                        </div>
+                      )
+                    }
+
+                    const isSel = selectedNight?.day === n.day
+                    const deltaMin = Math.round((n.asleep_min ?? 0) - goalMin)
+                    const deltaClass = DELTA_TEXT_CLASS[getNightDeltaLevel(deltaMin)]
+                    const bedPct = barPct(n.bed_h)
+                    const wakePct = barPct(n.wake_h)
+                    const barWidthPct = Math.max(0.8, wakePct - bedPct)
+
+                    return (
+                      <button
+                        key={n.day}
+                        type="button"
+                        onClick={() => setSelectedDay(n.day)}
+                        aria-pressed={isSel}
+                        className={`relative flex w-full items-center rounded-md text-left transition ${rowPy} ${
+                          isSel
+                            ? 'bg-orange-500/15 ring-1 ring-inset ring-orange-500/45'
+                            : 'hover:bg-white/[0.04]'
+                        }`}
                       >
-                        {t('ganttNoDataRow')}
-                      </text>
-                    </g>
-                  )
-                }
+                        {isSel && (
+                          <span className="absolute top-0.5 bottom-0.5 left-0 w-[3px] rounded-r bg-orange-500" />
+                        )}
+                        <span
+                          className={`w-[82px] shrink-0 truncate pl-2.5 pr-1 text-[11px] tabular-nums ${
+                            n.is_weekend
+                              ? isSel
+                                ? 'font-semibold text-sky-300'
+                                : 'text-sky-400'
+                              : isSel
+                                ? 'font-semibold text-white'
+                                : 'text-zinc-300'
+                          }`}
+                        >
+                          {labelText}
+                        </span>
 
-                const isSel = selectedNight?.day === n.day
-                const x1 = xForH(n.bed_h)
-                const x2 = xForH(n.wake_h)
-                const bw = Math.max(5, x2 - x1)
-                const deltaMin = Math.round((n.asleep_min ?? 0) - goalMin)
-                const deltaColor = deltaMin >= 0 ? '#34d399' : '#fbbf24'
+                        <div className={`relative flex-1 ${barHeightClass}`}>
+                          {mode === 'window' || n.segments.length === 0 ? (
+                            <div
+                              className="absolute inset-y-0 rounded-[3px] bg-[#3b82f6]/90"
+                              style={{
+                                left: `${bedPct.toFixed(2)}%`,
+                                width: `${barWidthPct.toFixed(2)}%`,
+                              }}
+                            />
+                          ) : (
+                            n.segments.map((seg, sIdx) => {
+                              const sx1 = barPct(seg.start_h)
+                              const sx2 = barPct(seg.end_h)
+                              const sw = Math.max(0.25, sx2 - sx1)
+                              return (
+                                <div
+                                  key={`${n.day}-${sIdx}`}
+                                  className="absolute inset-y-0"
+                                  style={{
+                                    left: `${sx1.toFixed(2)}%`,
+                                    width: `${sw.toFixed(2)}%`,
+                                    minWidth: '1.5px',
+                                    backgroundColor: STAGE_COLORS[seg.stage] ?? '#818cf8',
+                                  }}
+                                />
+                              )
+                            })
+                          )}
+                        </div>
 
-                return (
-                  <g
-                    key={n.day}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`${labelText}: ${formatSignedDurationMin(n.asleep_min, lang, { alwaysShowHours: true })}`}
-                    className="cursor-pointer outline-none"
-                    onClick={() => setSelectedDay(n.day)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault()
-                        setSelectedDay(n.day)
-                      }
-                    }}
-                  >
-                    {isSel && (
-                      <>
-                        <rect
-                          x={2}
-                          y={y}
-                          width={W - 4}
-                          height={rowH}
-                          rx={4}
-                          fill="#14141a"
-                        />
-                        <rect
-                          x={2}
-                          y={y + 2}
-                          width={2.5}
-                          height={rowH - 4}
-                          rx={1.25}
-                          fill="#ff9f0a"
-                        />
-                      </>
-                    )}
-                    <rect x={0} y={y} width={W} height={rowH} fill="transparent" />
-                    <text
-                      x={8}
-                      y={y + rowH / 2 + 3.5}
-                      fill={n.is_weekend ? '#38bdf8' : isSel ? '#f7f7fa' : '#d6d6de'}
-                      fontSize={10}
-                      fontWeight={isSel ? 600 : 400}
-                      pointerEvents="none"
-                    >
-                      {labelText}
-                    </text>
-
-                    {mode === 'window' || n.segments.length === 0 ? (
-                      <rect
-                        x={x1}
-                        y={by}
-                        width={bw}
-                        height={barH}
-                        rx={3}
-                        fill="#3b82f6"
-                        fillOpacity={0.9}
-                        pointerEvents="none"
-                      />
-                    ) : (
-                      n.segments.map((seg, sIdx) => {
-                        const sx1 = xForH(seg.start_h)
-                        const sx2 = xForH(seg.end_h)
-                        const sw = Math.max(1, sx2 - sx1)
-                        return (
-                          <rect
-                            key={`${n.day}-${sIdx}`}
-                            x={sx1}
-                            y={by}
-                            width={sw}
-                            height={barH}
-                            fill={STAGE_COLORS[seg.stage] ?? '#818cf8'}
-                            pointerEvents="none"
-                          />
-                        )
-                      })
-                    )}
-
-                    <text
-                      x={W - 6}
-                      y={y + rowH / 2 + 3.5}
-                      textAnchor="end"
-                      fill={deltaColor}
-                      fontSize={10}
-                      fontWeight={500}
-                      pointerEvents="none"
-                    >
-                      {formatSignedDurationMin(n.asleep_min, lang, { alwaysShowHours: true })} (
-                      {formatDeltaMinShort(deltaMin, lang)})
-                    </text>
-                  </g>
-                )
-              })}
-
-              {/* Avg Bed, Midpoint, Avg Wake dashed vertical lines */}
-              {[
-                { h: stats.avgBedH, color: '#38bdf8', label: t('ganttAvgBed') },
-                { h: stats.avgMidpointH, color: '#a78bfa', label: t('ganttAvgMid') },
-                { h: stats.avgWakeH, color: '#38bdf8', label: t('ganttAvgWake') },
-              ].map((marker) => {
-                if (marker.h === null) return null
-                const mx = xForH(marker.h)
-                return (
-                  <g key={marker.label} pointerEvents="none">
-                    <line
-                      x1={mx}
-                      y1={padT - 2}
-                      x2={mx}
-                      y2={H - padB}
-                      stroke={marker.color}
-                      strokeWidth={1.25}
-                      strokeDasharray="3 3"
-                    />
-                  </g>
-                )
-              })}
-            </svg>
+                        <span
+                          className={`w-[132px] shrink-0 pl-1.5 pr-2 text-right text-[11px] font-medium tabular-nums whitespace-nowrap ${deltaClass}`}
+                        >
+                          {formatSignedDurationMin(n.asleep_min, lang, { alwaysShowHours: true })} (
+                          {formatDeltaMinShort(deltaMin, lang)})
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -986,12 +919,13 @@ export function SleepRhythmPage({ onAskAi, onConfigSaved }: SleepRhythmPageProps
                 <div className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums">
                   {(() => {
                     const delta = Math.round((selectedNight.asleep_min ?? 0) - goalMin)
+                    const deltaClass = DELTA_TEXT_CLASS[getNightDeltaLevel(delta)]
                     return (
                       <span className="rounded-lg border border-zinc-800 bg-[#060608] px-2.5 py-1 font-medium text-zinc-100">
                         {formatSignedDurationMin(selectedNight.asleep_min, lang, {
                           alwaysShowHours: true,
                         })}{' '}
-                        <span className={delta >= 0 ? 'text-emerald-400' : 'text-amber-400'}>
+                        <span className={deltaClass}>
                           ({formatDeltaMinShort(delta, lang)} {t('inspectorVsGoal')})
                         </span>
                       </span>
@@ -1195,21 +1129,15 @@ export function SleepRhythmPage({ onAskAi, onConfigSaved }: SleepRhythmPageProps
                     )}
                   </div>
                   {/* Midpoint label aligned directly under the orange marker */}
-                  <div className="relative h-5 w-full">
+                  <div className="relative h-4 w-full">
                     {midPct !== null ? (
-                      <>
-                        <div
-                          className="absolute top-0 h-1.5 w-px bg-orange-400/70"
-                          style={{ left: `${midPct.toFixed(1)}%` }}
-                        />
-                        <div
-                          className="absolute top-1 -translate-x-1/2 whitespace-nowrap text-xs tabular-nums text-zinc-400"
-                          style={{ left: `${clampedLabelPct.toFixed(1)}%` }}
-                        >
-                          {t('rhythmMidpoint')}:{' '}
-                          <b className="text-zinc-200">{formatClockH(mid)}</b>
-                        </div>
-                      </>
+                      <div
+                        className="absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs tabular-nums text-zinc-400"
+                        style={{ left: `${clampedLabelPct.toFixed(1)}%` }}
+                      >
+                        {t('rhythmMidpoint')}:{' '}
+                        <b className="text-zinc-200">{formatClockH(mid)}</b>
+                      </div>
                     ) : (
                       <div className="text-xs tabular-nums text-zinc-500">
                         {t('rhythmMidpoint')}: —

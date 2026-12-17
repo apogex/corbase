@@ -628,10 +628,7 @@ export default function App() {
           ) : activeView.type === 'journal' ? (
             <JournalPage defaultDate={summary?.as_of ?? undefined} />
           ) : activeView.type === 'sleep' ? (
-            <SleepRhythmPage
-              onAskAi={openAiWithPrompt}
-              onConfigSaved={() => void loadGlobalData()}
-            />
+            <SleepRhythmPage onConfigSaved={() => void loadGlobalData()} />
           ) : activeView.type === 'settings' ? (
             <SettingsPage onConfigSaved={() => void loadGlobalData()} />
           ) : activeView.type === 'sync' ? (

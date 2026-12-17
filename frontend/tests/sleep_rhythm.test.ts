@@ -10,6 +10,7 @@ import {
   formatNightsCount,
   formatShiftDurationMin,
   formatSignedDurationMin,
+  getNightDeltaLevel,
 } from '../src/utils/sleepRhythm'
 
 function makeNight(overrides: Partial<SleepRhythmNight> & { day: string }): SleepRhythmNight {
@@ -147,4 +148,13 @@ test('formatDeltaMinShort and formatShiftDurationMin switch to Xh YYm above 59 m
   assert.equal(formatShiftDurationMin(75, 'en', { plusMinus: true }), '±1h 15m')
   assert.equal(formatShiftDurationMin(45, 'ru', { signed: true }), '+45 мин')
   assert.equal(formatShiftDurationMin(-75, 'ru', { signed: true }), '-1ч 15м')
+})
+
+test('getNightDeltaLevel classifies met, mild (<= 1h), and severe (> 1h) deficits', () => {
+  assert.equal(getNightDeltaLevel(15), 'met')
+  assert.equal(getNightDeltaLevel(0), 'met')
+  assert.equal(getNightDeltaLevel(-1), 'mild')
+  assert.equal(getNightDeltaLevel(-60), 'mild')
+  assert.equal(getNightDeltaLevel(-61), 'severe')
+  assert.equal(getNightDeltaLevel(-191), 'severe')
 })
