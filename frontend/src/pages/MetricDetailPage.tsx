@@ -23,16 +23,6 @@ const STEP_DAYS: Record<TimeRange, number> = {
   ALL: 0,
 }
 
-const RANGE_DATE_WIDTH: Record<TimeRange, string> = {
-  '1D': 'w-24',
-  '1W': 'w-32',
-  '1M': 'w-36',
-  '3M': 'w-36',
-  '6M': 'w-36',
-  '1Y': 'w-52',
-  ALL: 'w-52',
-}
-
 function shiftDate(iso: string, deltaDays: number): string {
   const d = new Date(`${iso}T12:00:00Z`)
   d.setUTCDate(d.getUTCDate() + deltaDays)
@@ -174,7 +164,7 @@ export function MetricDetailPage({
 
       {/* Quick Timeframe Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800/90 bg-surface-card px-4 py-2.5">
-        <div className="flex items-center gap-1 rounded-xl bg-zinc-900/90 p-1">
+        <div className="inline-flex items-center gap-0.5 rounded-lg border border-zinc-800 bg-zinc-900/90 p-0.5 text-xs">
           {ranges.map((r) => (
             <button
               key={r.key}
@@ -182,9 +172,9 @@ export function MetricDetailPage({
                 if (r.key === 'ALL') setEndDate(undefined)
                 onChangeRange(r.key)
               }}
-              className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
+              className={`h-6 rounded-md px-2.5 font-medium transition ${
                 range === r.key
-                  ? 'bg-orange-500 font-semibold text-black shadow'
+                  ? 'bg-orange-500 font-semibold text-black'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
@@ -193,40 +183,40 @@ export function MetricDetailPage({
           ))}
         </div>
 
-        <div className="flex items-center gap-1.5 text-xs">
+        <div className="flex items-center gap-2 text-xs">
           {!isAll && endDate !== undefined && canGoNext && (
             <button
               onClick={() => setEndDate(undefined)}
-              className="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-700"
+              className="h-7 rounded-lg border border-zinc-800 bg-zinc-900/90 px-2.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800 hover:text-white"
             >
               {t('latestBtn')}
             </button>
           )}
-          <button
-            onClick={() => setEndDate(shiftDate(end_date, -step))}
-            disabled={!canGoPrev}
-            className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-1.5 text-zinc-300 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-zinc-900/70"
-            title={t('prevPeriod')}
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <span
-            className={`${RANGE_DATE_WIDTH[range]} whitespace-nowrap text-center font-medium tabular-nums text-zinc-200`}
-          >
-            {formatDateRange(start_date, end_date, lang)}
-          </span>
-          <button
-            onClick={() => {
-              if (!canGoNext) return
-              const nextEnd = shiftDate(end_date, step)
-              setEndDate(nextEnd >= latestBound ? undefined : nextEnd)
-            }}
-            disabled={!canGoNext}
-            className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-1.5 text-zinc-300 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-zinc-900/70"
-            title={t('nextPeriod')}
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
+          <div className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900/90 p-0.5 text-xs">
+            <button
+              onClick={() => setEndDate(shiftDate(end_date, -step))}
+              disabled={!canGoPrev}
+              className="flex h-6 w-6 items-center justify-center rounded-md text-zinc-400 transition hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-zinc-400"
+              title={t('prevPeriod')}
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <span className="whitespace-nowrap px-2 font-medium tabular-nums text-zinc-200">
+              {formatDateRange(start_date, end_date, lang)}
+            </span>
+            <button
+              onClick={() => {
+                if (!canGoNext) return
+                const nextEnd = shiftDate(end_date, step)
+                setEndDate(nextEnd >= latestBound ? undefined : nextEnd)
+              }}
+              disabled={!canGoNext}
+              className="flex h-6 w-6 items-center justify-center rounded-md text-zinc-400 transition hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-zinc-400"
+              title={t('nextPeriod')}
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 
