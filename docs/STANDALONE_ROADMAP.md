@@ -41,7 +41,7 @@ flowchart LR
 | **Этап 2** | Самодостаточный сервер и нативные пути ОС | `[x]` | FastAPI сам раздаёт `frontend/dist`, убраны `/app/*` и `/data/*`, нативные пути macOS/Linux, `server.py` со случайным портом и токеном | Этап 1 |
 | **Этап 3** | Python-sidecar и адаптация фронтенда | `[x]` | Собран бинарь бэкенда (`PyInstaller --onedir`), фронтенд умеет динамический base URL, `X-Corbase-Token` и нативный выбор папок | Этап 2 |
 | **Этап 4** | Нативная оболочка Tauri v2 (macOS + Linux/Omarchy) | `[x]` | Окно Tauri v2, `.app`/`.dmg`, жизненный цикл sidecar без зомби-процессов, macOS меню (`⌘C`/`⌘V`), ребрендинг в Corbase, Wayland/WebKitGTK конфиги готовы *(живая проверка на Linux перенесена в Этап 5)* | Этап 3 |
-| **Этап 5** | Дистрибуция, AUR, Homebrew и релизный CI | `[~]` | Релизы `v1.0.0`–`v1.0.2` опубликованы, SHA-256 обновлены, `README`/скриншоты/`CHANGELOG`, Ko-fi, GitHub Sponsors и `apogex/homebrew-tap` настроены и проверены; остаются: живой тест `v1.0.2` на Linux/Omarchy и публикация AUR `corbase-bin` | Этап 4 |
+| **Этап 5** | Дистрибуция, AUR, Homebrew и релизный CI | `[~]` | Релизы `v1.0.0`–`v1.0.2` опубликованы, SHA-256 обновлены, `README`/скриншоты/`CHANGELOG`, Ko-fi, GitHub Sponsors, `apogex/homebrew-tap` и живой тест `v1.0.2` на Linux/Omarchy (`makepkg -sic`) пройдены; остаётся только публикация `corbase-bin` на `aur.archlinux.org` *(ожидает открытия регистрации на AUR)* | Этап 4 |
 
 ---
 
@@ -314,8 +314,8 @@ flowchart LR
 - [x] Обновлены SHA-256 в `packaging/homebrew/corbase.rb` и `packaging/aur/PKGBUILD` (`.SRCINFO`) из `SHA256SUMS.txt` релиза `v1.0.0`
 - [x] Настроен **Ko-fi** (`ko-fi.com/apogex`), добавлены `.github/FUNDING.yml`, секция поддержки в `README.md` и кнопка поддержки в окне **About** (`AboutModal.tsx`)
 - [x] Подключён **GitHub Sponsors** (`github.com/sponsors/apogex`, добавлен `github: [apogex]` в `.github/FUNDING.yml` и `README.md`)
-- [ ] Провести живую проверку на Linux / Omarchy (Hyprland + Wayland): чистый сетап с нуля (импорт `export.zip` с iPhone), графики ECharts, масштабирование (`Ctrl+`/`Ctrl−`/`Ctrl0`), выбор папок через `xdg-desktop-portal`, фикс WebKitGTK и завершение `corbase-backend` без зомби-процессов
-- [ ] Проверить сборку `makepkg -si` на Omarchy, опубликовать пакет `corbase-bin` в AUR (`aur.archlinux.org`) и проверить установку через `yay -S corbase-bin` / `paru -S corbase-bin`
+- [x] Проведена живая проверка на Linux / Omarchy (Hyprland + Wayland, `v1.0.2`): `makepkg -sic`, запуск из лаунчера и терминала, импорт `export.xml` (2.59 GB / 6M+ записей), плавный рендеринг ECharts и ресайза панели ИИ на Mesa, `xdg-desktop-portal`, *About* + *Support on Ko-fi* и чистое завершение `corbase-backend` без зомби-процессов
+- [ ] Опубликовать пакет `corbase-bin` в AUR (`aur.archlinux.org`) и проверить установку через `yay -S corbase-bin` / `paru -S corbase-bin` *(локальная сборка `makepkg -sic` проверена на `v1.0.2`; публикация заблокирована временным закрытием регистрации новых аккаунтов на `aur.archlinux.org`)*
 - [x] Создать репозиторий `apogex/homebrew-tap`, выложить `Casks/corbase.rb` (из `packaging/homebrew/corbase.rb`) и проверить установку `brew install --cask apogex/tap/corbase` + `xattr -cr "/Applications/Corbase.app"`
 - [x] Выпустить патч-релиз `v1.0.1` (фикс рекурсивного `exec` в `corbase.sh`, `depends_on macos: :monterey` в Cask, кнопка **Support on Ko-fi** в *About*), обновить `CHANGELOG.md` и SHA-256 в Homebrew/AUR
 
@@ -327,8 +327,8 @@ flowchart LR
 
 ### Стартовый промпт для нового чата (Этап 5)
 > Продолжаем проект **Corbase** в `/Users/dima/Documents/Git/corbase` по `docs/STANDALONE_ROADMAP.md` — добиваем оставшиеся пункты **Этапа 5**.
-> Релиз `v1.0.2`, `README.md` со скриншотами, `CHANGELOG.md`, `SHA-256`, `.github/FUNDING.yml`, **Ko-fi** (`ko-fi.com/apogex`), **GitHub Sponsors** (`github.com/sponsors/apogex`) и **`apogex/homebrew-tap`** уже на `main`.
-> Остались: живая проверка `v1.0.2` на Linux / Omarchy (Wayland/Hyprland, чистый импорт `export.zip` с iPhone, порталы, ECharts, завершение sidecar) и публикация `corbase-bin` в AUR (`makepkg -si` / `yay`).
+> Релиз `v1.0.2`, `README.md` со скриншотами, `CHANGELOG.md`, `SHA-256`, `.github/FUNDING.yml`, **Ko-fi** (`ko-fi.com/apogex`), **GitHub Sponsors** (`github.com/sponsors/apogex`), **`apogex/homebrew-tap`** и живая проверка на Linux / Omarchy (`makepkg -sic`) уже завершены.
+> Осталась только публикация `corbase-bin` на `aur.archlinux.org` (`PKGBUILD` / `.SRCINFO` готовы под `v1.0.2`) и проверка `yay -S corbase-bin` / `paru -S corbase-bin`, как только AUR снова откроет регистрацию новых аккаунтов.
 
 ---
 

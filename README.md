@@ -96,13 +96,12 @@ xattr -cr "/Applications/Corbase.app"
 
 ### Linux (`x86_64`)
 
-- **Arch Linux / Omarchy (AUR `corbase-bin`):**
+- **Arch Linux / Omarchy (`PKGBUILD` / `corbase-bin`):**
   ```bash
-  yay -S corbase-bin
-  # or
-  paru -S corbase-bin
+  git clone --depth 1 https://github.com/apogex/corbase.git
+  cd corbase/packaging/aur && makepkg -sic
   ```
-  *(Source `PKGBUILD` lives in [`packaging/aur/PKGBUILD`](packaging/aur/PKGBUILD).)*
+  *(Installs the pre-built release binary via [`packaging/aur/PKGBUILD`](packaging/aur/PKGBUILD); publishing `corbase-bin` to AUR for `yay` / `paru` is queued pending `aur.archlinux.org` reopening new account registrations.)*
 
 - **Debian / Ubuntu (`.deb`):**
   Download `corbase_<version>_amd64.deb` from [GitHub Releases](https://github.com/apogex/corbase/releases) and install with dependencies:
@@ -264,13 +263,12 @@ xattr -cr "/Applications/Corbase.app"
 
 ### Linux (`x86_64`)
 
-- **Arch Linux / Omarchy (AUR `corbase-bin`):**
+- **Arch Linux / Omarchy (`PKGBUILD` / `corbase-bin`):**
   ```bash
-  yay -S corbase-bin
-  # или
-  paru -S corbase-bin
+  git clone --depth 1 https://github.com/apogex/corbase.git
+  cd corbase/packaging/aur && makepkg -sic
   ```
-  *(Файл сборки лежит в [`packaging/aur/PKGBUILD`](packaging/aur/PKGBUILD).)*
+  *(Устанавливает готовый релизный бинарник через [`packaging/aur/PKGBUILD`](packaging/aur/PKGBUILD); публикация `corbase-bin` в AUR для `yay` / `paru` запланирована сразу после возобновления регистрации новых аккаунтов на `aur.archlinux.org`.)*
 
 - **Debian / Ubuntu (`.deb`):**
   Скачайте `corbase_<версия>_amd64.deb` из [GitHub Releases](https://github.com/apogex/corbase/releases) и установите вместе с зависимостями:
