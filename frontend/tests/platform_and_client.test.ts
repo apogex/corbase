@@ -16,6 +16,7 @@ import {
   openExternalUrl,
   pickNativeDirectory,
   selectDirectory,
+  setWindowTheme,
   zoomIn,
   zoomOut,
   zoomReset,
@@ -334,6 +335,44 @@ test('updateStorageConfig preserves 409 conflict preview using backendFetch', as
     assert.equal(seen[0].token, 'conflict-tok')
     assert.equal(res.conflict, true)
     assert.equal(res.custom_path, '/Users/alex/Sync/Existing')
+  } finally {
+    env.restore()
+  }
+})
+
+test('UI preferences API and setWindowTheme use auth token and Tauri IPC safely', async () => {
+  const env = setupMockEnv()
+  try {
+    // Browser mode: setWindowTheme is a no-op and API uses relative path
+    env.enableBrowserMode()
+    await setWindowTheme('light')
+    assert.equal(env.ipcCalls.length, 0)
+
+    await api.getUiPreferences()
+    await api.updateUiPreferences({ theme: 'light', lang: 'ru' })
+    assert.equal(env.fetchCalls[0].url, '/api/config/ui')
+    assert.equal(env.fetchCalls[0].method, 'GET')
+    assert.equal(env.fetchCalls[1].url, '/api/config/ui')
+    assert.equal(env.fetchCalls[1].method, 'PUT')
+    assert.equal(env.fetchCalls[1].body, JSON.stringify({ theme: 'light', lang: 'ru' }))
+
+    // Tauri mode: setWindowTheme invokes set_window_theme and API sends X-Corbase-Token
+    env.enableTauriMode((cmd) => {
+      if (cmd === 'get_backend_config') {
+        return { apiBase: 'http://127.0.0.1:56789', token: 'ui-tok' }
+      }
+      if (cmd === 'set_window_theme') {
+        return 'light'
+      }
+      throw new Error(`Unexpected command: ${cmd}`)
+    })
+
+    await setWindowTheme('light')
+    assert.deepEqual(env.ipcCalls[0], { cmd: 'set_window_theme', args: { theme: 'light' } })
+
+    await api.getUiPreferences()
+    assert.equal(env.fetchCalls[2].url, 'http://127.0.0.1:56789/api/config/ui')
+    assert.equal(env.fetchCalls[2].headers.get('X-Corbase-Token'), 'ui-tok')
   } finally {
     env.restore()
   }

@@ -1,9 +1,112 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import * as echarts from 'echarts'
-import type { MetricSeriesResponse } from '../api/client'
+import type { MetricSeriesResponse, ThemeMode } from '../api/client'
 import { useI18n } from '../i18n/context'
 import type { Lang } from '../i18n/translations'
+import { useTheme } from '../theme/context'
 import { formatDate, formatDateRange, formatDurationHM, formatDurationHMS, formatUnit } from '../utils/format'
+
+interface ChartPalette {
+  tooltipBg: string
+  tooltipBorder: string
+  tooltipText: string
+  tooltipExtraCss: string
+  axisLabel: string
+  axisLabelStrong: string
+  splitLine: string
+  splitLineFaint: string
+  axisPointer: string
+  gaugeTrack: string
+  gaugeText: string
+  zoomBorder: string
+  zoomBg: string
+  zoomHandle: string
+  zoomDataLine: string
+  zoomText: string
+  bpSysColor: string
+  bpSysBorder: string
+  bpSysBar: string
+  bpSysTooltip: string
+  bpDiaLabel: string
+  hrAvgLine: string
+  primaryLine: string
+  primaryAreaTop: string
+  primaryAreaBottom: string
+  baselineLine: string
+  goalLabel: string
+  cautionLabel: string
+  dangerLabel: string
+  cautionBandText: string
+}
+
+function getChartPalette(theme: ThemeMode): ChartPalette {
+  if (theme === 'light') {
+    return {
+      tooltipBg: '#ffffff',
+      tooltipBorder: '#d5dce6',
+      tooltipText: '#10141c',
+      tooltipExtraCss: 'box-shadow: 0 8px 24px rgba(15,23,42,0.12);',
+      axisLabel: '#495264',
+      axisLabelStrong: '#1e2430',
+      splitLine: 'rgba(15,23,42,0.08)',
+      splitLineFaint: 'rgba(15,23,42,0.06)',
+      axisPointer: 'rgba(73,82,100,0.35)',
+      gaugeTrack: 'rgba(15,23,42,0.10)',
+      gaugeText: '#10141c',
+      zoomBorder: '#d5dce6',
+      zoomBg: 'rgba(241,243,247,0.95)',
+      zoomHandle: '#ffffff',
+      zoomDataLine: '#94a3b8',
+      zoomText: '#495264',
+      bpSysColor: '#1e293b',
+      bpSysBorder: '#475569',
+      bpSysBar: 'rgba(30,41,59,0.22)',
+      bpSysTooltip: '#1e293b',
+      bpDiaLabel: '#be123c',
+      hrAvgLine: '#e11d48',
+      primaryLine: '#0284c7',
+      primaryAreaTop: 'rgba(2,132,199,0.18)',
+      primaryAreaBottom: 'rgba(2,132,199,0.0)',
+      baselineLine: '#64748b',
+      goalLabel: '#047857',
+      cautionLabel: '#b45309',
+      dangerLabel: '#dc2626',
+      cautionBandText: 'rgba(180,83,9,0.85)',
+    }
+  }
+  return {
+    tooltipBg: '#0e0e13',
+    tooltipBorder: '#2a2a32',
+    tooltipText: '#f5f5f5',
+    tooltipExtraCss: '',
+    axisLabel: '#a3a3a3',
+    axisLabelStrong: '#d4d4d4',
+    splitLine: 'rgba(163,163,163,0.1)',
+    splitLineFaint: 'rgba(163,163,163,0.08)',
+    axisPointer: 'rgba(163,163,163,0.3)',
+    gaugeTrack: 'rgba(46,46,46,0.75)',
+    gaugeText: '#fafafa',
+    zoomBorder: '#2a2a32',
+    zoomBg: 'rgba(6, 6, 8, 0.94)',
+    zoomHandle: '#e5e5e5',
+    zoomDataLine: '#737373',
+    zoomText: '#a3a3a3',
+    bpSysColor: '#f5f5f5',
+    bpSysBorder: '#737373',
+    bpSysBar: 'rgba(226, 232, 240, 0.34)',
+    bpSysTooltip: '#e5e5e5',
+    bpDiaLabel: '#fda4af',
+    hrAvgLine: '#fda4af',
+    primaryLine: '#38bdf8',
+    primaryAreaTop: 'rgba(56,189,248,0.22)',
+    primaryAreaBottom: 'rgba(56,189,248,0.0)',
+    baselineLine: '#a3a3a3',
+    goalLabel: '#34d399',
+    cautionLabel: '#fbbf24',
+    dangerLabel: '#f87171',
+    cautionBandText: 'rgba(251, 191, 36, 0.85)',
+  }
+}
 
 interface EChartBoxProps {
   option: echarts.EChartsCoreOption
@@ -83,6 +186,8 @@ export const Sparkline = memo(function Sparkline({
 })
 
 export const RecoveryGauge = memo(function RecoveryGauge({ score }: { score: number | null }) {
+  const { theme } = useTheme()
+  const pal = useMemo(() => getChartPalette(theme), [theme])
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const [boxWidth, setBoxWidth] = useState(160)
 
@@ -119,7 +224,7 @@ export const RecoveryGauge = memo(function RecoveryGauge({ score }: { score: num
           progress: { show: true, width: arcWidth, roundCap: true, itemStyle: { color } },
           axisLine: {
             roundCap: true,
-            lineStyle: { width: arcWidth, color: [[1, 'rgba(46,46,46,0.75)']] },
+            lineStyle: { width: arcWidth, color: [[1, pal.gaugeTrack]] },
           },
           pointer: { show: false },
           axisTick: { show: false },
@@ -130,14 +235,14 @@ export const RecoveryGauge = memo(function RecoveryGauge({ score }: { score: num
             offsetCenter: [0, '8%'],
             fontSize,
             fontWeight: 700,
-            color: '#fafafa',
+            color: pal.gaugeText,
             formatter: (v: number) => (score === null ? '—' : `${v.toFixed(1)}%`),
           },
           data: [{ value: val }],
         },
       ],
     }
-  }, [score, fontSize, arcWidth])
+  }, [score, fontSize, arcWidth, pal])
 
   return (
     <div ref={wrapRef} className="w-full min-w-0">
@@ -155,6 +260,8 @@ function formatXLabel(raw: string, range: string, lang: Lang): string {
 
 export const MetricChart = memo(function MetricChart({ data }: { data: MetricSeriesResponse }) {
   const { lang, t } = useI18n()
+  const { theme } = useTheme()
+  const pal = useMemo(() => getChartPalette(theme), [theme])
 
   const chartSpec = useMemo<{ option: echarts.EChartsCoreOption; height: number } | null>(() => {
     const { chart_type, series, range, metric, thresholds } = data
@@ -162,6 +269,13 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
 
     if (!series || series.length === 0) {
       return null
+    }
+
+    const tooltipBase = {
+      backgroundColor: pal.tooltipBg,
+      borderColor: pal.tooltipBorder,
+      textStyle: { color: pal.tooltipText, fontSize: 12 },
+      extraCssText: pal.tooltipExtraCss,
     }
 
     const hasZoom = range === '6M' || range === '1Y' || range === 'ALL'
@@ -180,20 +294,20 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
             height: 44,
             bottom: 8,
             moveHandleSize: 8,
-            borderColor: '#2a2a32',
-            backgroundColor: 'rgba(6, 6, 8, 0.94)',
+            borderColor: pal.zoomBorder,
+            backgroundColor: pal.zoomBg,
             fillerColor: 'rgba(255, 159, 10, 0.16)',
             dataBackground: {
-              lineStyle: { color: '#737373', width: 1 },
+              lineStyle: { color: pal.zoomDataLine, width: 1 },
               areaStyle: { color: 'rgba(115, 115, 115, 0.18)' },
             },
             selectedDataBackground: {
               lineStyle: { color: '#ff9f0a', width: 1.5 },
               areaStyle: { color: 'rgba(255, 159, 10, 0.26)' },
             },
-            handleStyle: { color: '#e5e5e5', borderColor: '#ff9f0a' },
-            moveHandleStyle: { color: '#737373' },
-            textStyle: { color: '#a3a3a3', fontSize: 11 },
+            handleStyle: { color: pal.zoomHandle, borderColor: '#ff9f0a' },
+            moveHandleStyle: { color: pal.zoomDataLine },
+            textStyle: { color: pal.zoomText, fontSize: 11 },
           },
         ]
       : []
@@ -232,9 +346,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
 
       const option: echarts.EChartsCoreOption = {
         tooltip: {
-          backgroundColor: '#0e0e13',
-          borderColor: '#2a2a32',
-          textStyle: { color: '#f5f5f5', fontSize: 12 },
+          ...tooltipBase,
           formatter: (p: any) => {
             const [, st, en, dur] = p.value
             const fmt = (ms: number) => new Date(ms).toTimeString().slice(0, 5)
@@ -244,14 +356,14 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
         grid: { top: 16, right: 12, bottom: 8, left: 8, containLabel: true },
         xAxis: {
           type: 'time',
-          axisLabel: { color: '#a3a3a3', fontSize: 11 },
-          splitLine: { lineStyle: { color: 'rgba(163,163,163,0.08)' } },
+          axisLabel: { color: pal.axisLabel, fontSize: 11 },
+          splitLine: { lineStyle: { color: pal.splitLineFaint } },
         },
         yAxis: {
           type: 'category',
           data: stageOrder.map((s) => stageLabelMap[s] ?? s),
           inverse: true,
-          axisLabel: { color: '#d4d4d4', fontSize: 11 },
+          axisLabel: { color: pal.axisLabelStrong, fontSize: 11 },
           splitLine: { show: false },
         },
         series: [
@@ -287,9 +399,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
       const option: echarts.EChartsCoreOption = {
         tooltip: {
           trigger: 'axis',
-          backgroundColor: '#0e0e13',
-          borderColor: '#2a2a32',
-          textStyle: { color: '#f5f5f5', fontSize: 12 },
+          ...tooltipBase,
           formatter: (params: any) => {
             const arr = Array.isArray(params) ? params : [params]
             const idx = arr[0]?.dataIndex ?? 0
@@ -309,20 +419,20 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
         legend: {
           top: 0,
           data: [t('stageDeep'), t('stageCore'), t('stageRem'), t('stageAwake')],
-          textStyle: { color: '#a3a3a3', fontSize: 11 },
+          textStyle: { color: pal.axisLabel, fontSize: 11 },
         },
         grid: { ...baseGrid, top: 42, bottom: hasZoom ? 68 : 8 },
         dataZoom,
-        xAxis: { type: 'category', data: labels, axisLabel: { color: '#a3a3a3', fontSize: 11 } },
+        xAxis: { type: 'category', data: labels, axisLabel: { color: pal.axisLabel, fontSize: 11 } },
         yAxis: {
           type: 'value',
           interval: 120,
           axisLabel: {
-            color: '#a3a3a3',
+            color: pal.axisLabel,
             fontSize: 11,
             formatter: (v: number) => `${Math.round(v / 60)}${hrUnit}`,
           },
-          splitLine: { lineStyle: { color: 'rgba(163,163,163,0.1)' } },
+          splitLine: { lineStyle: { color: pal.splitLine } },
         },
         series: [
           ...(hasZoom
@@ -356,7 +466,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
                 position: 'insideEndTop',
                 distance: 4,
                 formatter: `${t('chartGoal')} ${formatDurationHM(goalMin, lang)}`,
-                color: '#34d399',
+                color: pal.goalLabel,
                 fontSize: 11,
               },
               data: [{ yAxis: goalMin }],
@@ -407,10 +517,8 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
       const option: echarts.EChartsCoreOption = {
         tooltip: {
           trigger: 'axis',
-          axisPointer: { type: 'line', lineStyle: { color: 'rgba(163,163,163,0.3)' } },
-          backgroundColor: '#0e0e13',
-          borderColor: '#2a2a32',
-          textStyle: { color: '#f5f5f5', fontSize: 12 },
+          axisPointer: { type: 'line', lineStyle: { color: pal.axisPointer } },
+          ...tooltipBase,
           formatter: (params: any) => {
             const first = Array.isArray(params) ? params[0] : params
             const idx = Number(first?.dataIndex ?? 0)
@@ -429,12 +537,12 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
                 : '—'
             const lines = [
               `<b>${labels[idx]}</b>`,
-              `<span style="color:#e5e5e5">● ${t('bpSystolic')}:</span> ${fmtSpan(d.sys, d.sys_min, d.sys_max)}`,
+              `<span style="color:${pal.bpSysTooltip}">● ${t('bpSystolic')}:</span> ${fmtSpan(d.sys, d.sys_min, d.sys_max)}`,
               `<span style="color:#fb7185">◆ ${t('bpDiastolic')}:</span> ${fmtSpan(d.dia, d.dia_min, d.dia_max)}`,
               `${t('bpPulsePressure')}: ${pp}`,
             ]
             if (d.count && Number(d.count) > 1) {
-              lines.push(`<span style="color:#a3a3a3">${t('bpReadings')}: ${d.count}</span>`)
+              lines.push(`<span style="color:${pal.axisLabel}">${t('bpReadings')}: ${d.count}</span>`)
             }
             return lines.join('<br/>')
           },
@@ -443,24 +551,24 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
           top: 2,
           itemGap: 18,
           data: [
-            { name: t('bpSystolic'), icon: 'circle', itemStyle: { color: '#f5f5f5' } },
+            { name: t('bpSystolic'), icon: 'circle', itemStyle: { color: pal.bpSysColor } },
             { name: t('bpDiastolic'), icon: 'diamond', itemStyle: { color: '#fb7185' } },
           ],
-          textStyle: { color: '#a3a3a3', fontSize: 11 },
+          textStyle: { color: pal.axisLabel, fontSize: 11 },
         },
         grid: { ...baseGrid, top: 38, right: 20 },
         dataZoom,
         xAxis: {
           type: 'category',
           data: labels,
-          axisLabel: { color: '#a3a3a3', fontSize: 11 },
+          axisLabel: { color: pal.axisLabel, fontSize: 11 },
         },
         yAxis: {
           type: 'value',
           min: (v: { min: number }) => Math.max(40, Math.floor((v.min - 8) / 10) * 10),
           max: (v: { max: number }) => Math.max(140, Math.ceil((v.max + 10) / 10) * 10),
-          axisLabel: { color: '#a3a3a3', fontSize: 11 },
-          splitLine: { lineStyle: { color: 'rgba(163,163,163,0.1)' } },
+          axisLabel: { color: pal.axisLabel, fontSize: 11 },
+          splitLine: { lineStyle: { color: pal.splitLine } },
         },
         series: [
           {
@@ -481,7 +589,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
                 type: 'rect',
                 shape: clipped ? { ...clipped, r: w / 2 } : undefined,
                 style: {
-                  fill: isSys ? 'rgba(226, 232, 240, 0.34)' : 'rgba(251, 113, 133, 0.36)',
+                  fill: isSys ? pal.bpSysBar : 'rgba(251, 113, 133, 0.36)',
                 },
               }
             },
@@ -494,8 +602,8 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
             symbol: 'circle',
             symbolSize: 8,
             itemStyle: {
-              color: '#f5f5f5',
-              borderColor: '#737373',
+              color: pal.bpSysColor,
+              borderColor: pal.bpSysBorder,
               borderWidth: 1.5,
             },
             data: sysPoints,
@@ -511,7 +619,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
                     position: 'insideEndTop',
                     distance: 4,
                     formatter: `${sysNormal} ${unitLabel}`,
-                    color: '#a3a3a3',
+                    color: pal.axisLabel,
                     fontSize: 10,
                   },
                 },
@@ -522,7 +630,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
                     position: 'insideEndTop',
                     distance: 4,
                     formatter: `${diaNormal} ${unitLabel}`,
-                    color: '#fda4af',
+                    color: pal.bpDiaLabel,
                     fontSize: 10,
                   },
                 },
@@ -550,9 +658,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
       const option: echarts.EChartsCoreOption = {
         tooltip: {
           trigger: 'axis',
-          backgroundColor: '#0e0e13',
-          borderColor: '#2a2a32',
-          textStyle: { color: '#f5f5f5', fontSize: 12 },
+          ...tooltipBase,
           formatter: (params: any) => {
             const p = Array.isArray(params) ? params[0] : params
             const [, mn, mx, av] = p.value
@@ -562,12 +668,12 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
         },
         grid: baseGrid,
         dataZoom,
-        xAxis: { type: 'category', data: labels, axisLabel: { color: '#a3a3a3', fontSize: 11 } },
+        xAxis: { type: 'category', data: labels, axisLabel: { color: pal.axisLabel, fontSize: 11 } },
         yAxis: {
           type: 'value',
           scale: true,
-          axisLabel: { color: '#a3a3a3', fontSize: 11 },
-          splitLine: { lineStyle: { color: 'rgba(163,163,163,0.1)' } },
+          axisLabel: { color: pal.axisLabel, fontSize: 11 },
+          splitLine: { lineStyle: { color: pal.splitLine } },
         },
         series: [
           {
@@ -595,8 +701,8 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
             type: 'line',
             showSymbol: series.length < 40,
             symbolSize: 5,
-            lineStyle: { color: '#fda4af', width: 1.5 },
-            itemStyle: { color: '#fda4af' },
+            lineStyle: { color: pal.hrAvgLine, width: 1.5 },
+            itemStyle: { color: pal.hrAvgLine },
             data: series.map((d) => d.value),
           },
         ],
@@ -610,14 +716,14 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
 
       if (shortKey === 'fitness-fatigue') {
         const option: echarts.EChartsCoreOption = {
-          tooltip: { trigger: 'axis', backgroundColor: '#0e0e13', borderColor: '#2a2a32', textStyle: { color: '#f5f5f5', fontSize: 12 } },
+          tooltip: { trigger: 'axis', ...tooltipBase },
           legend: {
             top: 2,
             itemWidth: 22,
             itemHeight: 3,
             itemGap: 18,
             icon: 'roundRect',
-            textStyle: { color: '#a3a3a3', fontSize: 11 },
+            textStyle: { color: pal.axisLabel, fontSize: 11 },
           },
           grid: { ...baseGrid, top: 38, right: 20 },
           dataZoom,
@@ -625,9 +731,9 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
             type: 'category',
             boundaryGap: series.length <= 1,
             data: labels,
-            axisLabel: { color: '#a3a3a3', fontSize: 11, alignMinLabel: 'left', alignMaxLabel: 'right' },
+            axisLabel: { color: pal.axisLabel, fontSize: 11, alignMinLabel: 'left', alignMaxLabel: 'right' },
           },
-          yAxis: { type: 'value', axisLabel: { color: '#a3a3a3', fontSize: 11 }, splitLine: { lineStyle: { color: 'rgba(163,163,163,0.1)' } } },
+          yAxis: { type: 'value', axisLabel: { color: pal.axisLabel, fontSize: 11 }, splitLine: { lineStyle: { color: pal.splitLine } } },
           series: [
             { name: t('chartCtl'), type: 'line', smooth: true, showSymbol: false, itemStyle: { color: '#38bdf8' }, lineStyle: { width: 2.5, color: '#38bdf8' }, data: series.map((d) => d.ctl) },
             { name: t('chartAtl'), type: 'line', smooth: true, showSymbol: false, itemStyle: { color: '#f59e0b' }, lineStyle: { width: 2, color: '#f59e0b' }, data: series.map((d) => d.atl) },
@@ -639,16 +745,16 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
 
       if (shortKey === 'workload-ratio-acwr') {
         const option: echarts.EChartsCoreOption = {
-          tooltip: { trigger: 'axis', backgroundColor: '#0e0e13', borderColor: '#2a2a32', textStyle: { color: '#f5f5f5', fontSize: 12 } },
+          tooltip: { trigger: 'axis', ...tooltipBase },
           grid: { ...baseGrid, right: 20 },
           dataZoom,
           xAxis: {
             type: 'category',
             boundaryGap: series.length <= 1,
             data: labels,
-            axisLabel: { color: '#a3a3a3', fontSize: 11, alignMinLabel: 'left', alignMaxLabel: 'right' },
+            axisLabel: { color: pal.axisLabel, fontSize: 11, alignMinLabel: 'left', alignMaxLabel: 'right' },
           },
-          yAxis: { type: 'value', min: 0, max: (v: { max: number }) => Math.max(1.8, Number((v.max + 0.1).toFixed(1))), axisLabel: { color: '#a3a3a3', fontSize: 11 }, splitLine: { lineStyle: { color: 'rgba(163,163,163,0.1)' } } },
+          yAxis: { type: 'value', min: 0, max: (v: { max: number }) => Math.max(1.8, Number((v.max + 0.1).toFixed(1))), axisLabel: { color: pal.axisLabel, fontSize: 11 }, splitLine: { lineStyle: { color: pal.splitLine } } },
           series: [
             {
               name: 'EWMA ACWR',
@@ -673,7 +779,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
                       position: 'insideEndTop',
                       distance: 4,
                       formatter: t('chartDanger'),
-                      color: '#f87171',
+                      color: pal.dangerLabel,
                       fontSize: 11,
                     },
                   },
@@ -687,25 +793,25 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
 
       if (shortKey === 'monotony-strain') {
         const option: echarts.EChartsCoreOption = {
-          tooltip: { trigger: 'axis', backgroundColor: '#0e0e13', borderColor: '#2a2a32', textStyle: { color: '#f5f5f5', fontSize: 12 } },
+          tooltip: { trigger: 'axis', ...tooltipBase },
           legend: {
             top: 2,
             itemWidth: 22,
             itemHeight: 3,
             itemGap: 18,
             icon: 'roundRect',
-            textStyle: { color: '#a3a3a3', fontSize: 11 },
+            textStyle: { color: pal.axisLabel, fontSize: 11 },
           },
           grid: { ...baseGrid, right: 10, top: 38 },
           dataZoom,
-          xAxis: { type: 'category', data: labels, axisLabel: { color: '#a3a3a3', fontSize: 11 } },
+          xAxis: { type: 'category', data: labels, axisLabel: { color: pal.axisLabel, fontSize: 11 } },
           yAxis: [
-            { type: 'value', name: t('chartMonotony'), axisLabel: { color: '#a3a3a3', fontSize: 11 }, splitLine: { lineStyle: { color: 'rgba(163,163,163,0.1)' } } },
-            { type: 'value', name: t('chartStrain'), axisLabel: { color: '#a3a3a3', fontSize: 11 }, splitLine: { show: false } },
+            { type: 'value', name: t('chartMonotony'), axisLabel: { color: pal.axisLabel, fontSize: 11 }, splitLine: { lineStyle: { color: pal.splitLine } } },
+            { type: 'value', name: t('chartStrain'), axisLabel: { color: pal.axisLabel, fontSize: 11 }, splitLine: { show: false } },
           ],
           series: [
             { name: t('chartStrain'), type: 'bar', yAxisIndex: 1, itemStyle: { color: 'rgba(249,115,22,0.45)', borderRadius: [3, 3, 0, 0] }, data: series.map((d) => d.strain) },
-            { name: t('chartMonotony'), type: 'line', smooth: true, showSymbol: false, itemStyle: { color: '#38bdf8' }, lineStyle: { width: 2.5, color: '#38bdf8' }, data: series.map((d) => d.monotony) },
+            { name: t('chartMonotony'), type: 'line', smooth: true, showSymbol: false, itemStyle: { color: pal.primaryLine }, lineStyle: { width: 2.5, color: pal.primaryLine }, data: series.map((d) => d.monotony) },
           ],
         }
         return { option, height: hasZoom ? 415 : 360 }
@@ -717,11 +823,11 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
       const labels = series.map((d) => formatXLabel(d.t, range, lang))
       const goal = thresholds?.goal
       const option: echarts.EChartsCoreOption = {
-        tooltip: { trigger: 'axis', backgroundColor: '#0e0e13', borderColor: '#2a2a32', textStyle: { color: '#f5f5f5', fontSize: 12 } },
+        tooltip: { trigger: 'axis', ...tooltipBase },
         grid: baseGrid,
         dataZoom,
-        xAxis: { type: 'category', data: labels, axisLabel: { color: '#a3a3a3', fontSize: 11 } },
-        yAxis: { type: 'value', axisLabel: { color: '#a3a3a3', fontSize: 11 }, splitLine: { lineStyle: { color: 'rgba(163,163,163,0.1)' } } },
+        xAxis: { type: 'category', data: labels, axisLabel: { color: pal.axisLabel, fontSize: 11 } },
+        yAxis: { type: 'value', axisLabel: { color: pal.axisLabel, fontSize: 11 }, splitLine: { lineStyle: { color: pal.splitLine } } },
         series: [
           {
             name: metric.display_name,
@@ -738,7 +844,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
                     position: 'insideEndTop',
                     distance: 4,
                     formatter: `${t('chartGoal')} ${Number(goal).toLocaleString()}`,
-                    color: '#34d399',
+                    color: pal.goalLabel,
                     fontSize: 11,
                   },
                   data: [{ yAxis: goal }],
@@ -771,12 +877,12 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
       smooth: 0.25,
       showSymbol: series.length <= 35,
       symbolSize: 5,
-      lineStyle: { width: 2.5, color: '#38bdf8' },
-      itemStyle: { color: '#38bdf8' },
+      lineStyle: { width: 2.5, color: pal.primaryLine },
+      itemStyle: { color: pal.primaryLine },
       areaStyle: {
         color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-          { offset: 0, color: 'rgba(56,189,248,0.22)' },
-          { offset: 1, color: 'rgba(56,189,248,0.0)' },
+          { offset: 0, color: pal.primaryAreaTop },
+          { offset: 1, color: pal.primaryAreaBottom },
         ]),
       },
       data: series.map((d) => d.value),
@@ -805,7 +911,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
               position: 'insideEndTop',
               distance: 4,
               formatter: `0.0°C (${t('vitalsNormalBaseline')})`,
-              color: '#a3a3a3',
+              color: pal.axisLabel,
               fontSize: 10.5,
             },
           },
@@ -816,7 +922,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
               position: 'insideEndTop',
               distance: 4,
               formatter: `+${cautionLvl.toFixed(2)}°C (${t('vitalsCaution')})`,
-              color: '#fbbf24',
+              color: pal.cautionLabel,
               fontSize: 10.5,
             },
           },
@@ -827,7 +933,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
               position: 'insideEndTop',
               distance: 4,
               formatter: `+${spikeLvl.toFixed(2)}°C (${t('vitalsSpike')})`,
-              color: '#f87171',
+              color: pal.dangerLabel,
               fontSize: 10.5,
             },
           },
@@ -850,7 +956,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
                 position: 'insideLeft',
                 distance: 8,
                 formatter: 'CAUTION',
-                color: 'rgba(251, 191, 36, 0.85)',
+                color: pal.cautionBandText,
                 fontSize: 10,
               },
             },
@@ -873,7 +979,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
               position: 'insideEndTop',
               distance: 4,
               formatter: `≥${recoveryGoMin}% (GO)`,
-              color: '#34d399',
+              color: pal.goalLabel,
               fontSize: 10.5,
             },
           },
@@ -884,7 +990,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
               position: 'insideEndBottom',
               distance: 4,
               formatter: `<${recoveryCautionMin}% (NO-GO)`,
-              color: '#f87171',
+              color: pal.dangerLabel,
               fontSize: 10.5,
             },
           },
@@ -901,8 +1007,8 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
         smooth: true,
         connectNulls: true,
         showSymbol: false,
-        itemStyle: { color: '#a3a3a3' },
-        lineStyle: { width: 1.5, type: 'dashed', color: '#a3a3a3' },
+        itemStyle: { color: pal.baselineLine },
+        lineStyle: { width: 1.5, type: 'dashed', color: pal.baselineLine },
         data: series.map((d) => d.baseline ?? null),
       })
     }
@@ -927,7 +1033,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
                 position: 'insideEndTop',
                 distance: 4,
                 formatter: `${t('chartGoal')} ${formatDurationHMS(thresholds?.goal_min ?? 180)}`,
-                color: '#fbbf24',
+                color: pal.cautionLabel,
                 fontSize: 11,
               },
             },
@@ -937,13 +1043,13 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
     }
 
     const legendItems: { name: string; icon: string; itemStyle: { color: string } }[] = [
-      { name: primaryName, icon: 'roundRect', itemStyle: { color: '#38bdf8' } },
+      { name: primaryName, icon: 'roundRect', itemStyle: { color: pal.primaryLine } },
     ]
     if (hasBaseline) {
       legendItems.push({
         name: t('chartPersonalBaseline'),
         icon: 'path://M0,0 L5,0 L5,2 L0,2 Z M8.5,0 L13.5,0 L13.5,2 L8.5,2 Z M17,0 L22,0 L22,2 L17,2 Z',
-        itemStyle: { color: '#a3a3a3' },
+        itemStyle: { color: pal.baselineLine },
       })
     }
     if (hasSecondLine) {
@@ -954,9 +1060,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
     const option: echarts.EChartsCoreOption = {
       tooltip: {
         trigger: 'axis',
-        backgroundColor: '#0e0e13',
-        borderColor: '#2a2a32',
-        textStyle: { color: '#f5f5f5', fontSize: 12 },
+        ...tooltipBase,
         valueFormatter: isMarathon
           ? (v: unknown) => (typeof v === 'number' ? formatDurationHMS(v) : '—')
           : isVitals
@@ -973,7 +1077,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
               itemHeight: 3,
               itemGap: 18,
               data: legendItems,
-              textStyle: { color: '#a3a3a3', fontSize: 11 },
+              textStyle: { color: pal.axisLabel, fontSize: 11 },
             }
           : undefined,
       grid: {
@@ -986,7 +1090,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
         type: 'category',
         boundaryGap: series.length <= 1,
         data: labels,
-        axisLabel: { color: '#a3a3a3', fontSize: 11, alignMinLabel: 'left', alignMaxLabel: 'right' },
+        axisLabel: { color: pal.axisLabel, fontSize: 11, alignMinLabel: 'left', alignMaxLabel: 'right' },
       },
       yAxis: {
         type: 'value',
@@ -1004,7 +1108,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
                 Math.min(100, Math.max(Math.max(recoveryGoMin, 50) + 15, Math.ceil((v.max + 5) / 5) * 5))
             : undefined,
         axisLabel: {
-          color: '#a3a3a3',
+          color: pal.axisLabel,
           fontSize: 11,
           formatter: isMarathon
             ? (v: number) => formatDurationHMS(v)
@@ -1014,13 +1118,13 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
                 ? (v: number) => `${Math.round(v)}%`
                 : undefined,
         },
-        splitLine: { lineStyle: { color: 'rgba(163,163,163,0.1)' } },
+        splitLine: { lineStyle: { color: pal.splitLine } },
       },
       series: lineSeries,
     }
 
     return { option, height: hasZoom ? 405 : 350 }
-  }, [data, lang, t])
+  }, [data, lang, t, pal])
 
   if (!chartSpec) {
     return (

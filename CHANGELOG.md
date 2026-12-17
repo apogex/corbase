@@ -4,6 +4,18 @@ All notable changes to **Corbase** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.4] - 2026-12-17
+
+### Added
+
+- **Light Theme + top-bar toggle & shortcut:** introduced a full high-contrast Light Theme across all views, modals, markdown AI responses, ECharts visualizations, and native desktop window titlebars, with a quick toggle button in the top bar and keyboard shortcut `⌘⇧L` / `Ctrl+Shift+L` (plus segmented Dark/Light selector in **Settings**).
+- **Persistent UI preferences (`config/ui.json`):** interface theme and language (`EN` / `RU`) default to **Dark** + **English** on fresh setups, while user changes are saved durably to local-only `config/ui.json` (via `GET/PUT /api/config/ui`) and restored automatically on next launch.
+
+### Changed
+
+- **Distinct Sidebar icons for Training Plan and Daily Journal:** updated the **Daily Journal** icon to `NotebookPen` (keeping `CalendarRange` for **Training Plan**) so the two adjacent views are immediately distinguishable at a glance.
+- **License migrated from `MIT` to `GNU AGPLv3` (`AGPL-3.0-only`):** replaced `LICENSE` with the full GNU Affero General Public License v3 and updated package, desktop bundle, AUR, and documentation metadata.
+
 ## [1.0.3] - 2026-12-17
 
 ### Changed
@@ -66,6 +78,7 @@ First public standalone desktop release of **Corbase** — local-first recovery,
 - **macOS (unsigned / non-notarized build):** drag `Corbase.app` to `/Applications`, then clear the Gatekeeper quarantine flag with `xattr -cr "/Applications/Corbase.app"` (or allow via **System Settings → Privacy & Security → Open Anyway**). Homebrew users can run `brew install --cask --no-quarantine apogex/tap/corbase`.
 - **Linux (`x86_64`):** install via AUR (`corbase-bin`), `.deb`, `.AppImage`, or `.tar.gz`.
 
+[1.0.4]: https://github.com/apogex/corbase/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/apogex/corbase/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/apogex/corbase/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/apogex/corbase/compare/v1.0.0...v1.0.1

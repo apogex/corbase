@@ -64,9 +64,10 @@ export function AboutModal({ open, isAppleOs, onClose }: AboutModalProps) {
 
   if (!open) return null
 
-  const version = info?.version ?? '1.0.3'
+  const version = info?.version ?? '1.0.4'
   const githubUrl = info?.githubUrl ?? DEFAULT_GITHUB_URL
   const modKey = isAppleOs ? '⌘' : 'Ctrl+'
+  const themeShortcut = isAppleOs ? '⌘⇧L' : 'Ctrl+Shift+L'
 
   const handleOpenFolder = async (subfolder?: 'backups' | 'config') => {
     setErrorMsg(null)
@@ -141,7 +142,7 @@ export function AboutModal({ open, isAppleOs, onClose }: AboutModalProps) {
         role="dialog"
         aria-modal="true"
         aria-label={t('aboutApp')}
-        className="w-full max-w-xl rounded-2xl border border-zinc-800 bg-[#0e0e13] p-5 shadow-2xl"
+        className="w-full max-w-xl rounded-2xl border border-zinc-800 bg-surface-card p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-zinc-800/80 pb-4">
@@ -158,6 +159,9 @@ export function AboutModal({ open, isAppleOs, onClose }: AboutModalProps) {
                 <h2 className="text-sm font-semibold text-white">Corbase</h2>
                 <span className="rounded-full border border-orange-500/30 bg-orange-500/15 px-2 py-0.5 font-mono text-[10.5px] font-medium text-orange-300">
                   v{version}
+                </span>
+                <span className="rounded-full border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[10.5px] text-zinc-300">
+                  AGPLv3
                 </span>
                 {info?.platform && info.platform !== 'web' && (
                   <span className="rounded-full border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[10.5px] text-zinc-400">
@@ -263,6 +267,12 @@ export function AboutModal({ open, isAppleOs, onClose }: AboutModalProps) {
               <span>{t('aboutShortcutLang')}</span>
               <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10.5px] text-zinc-300">
                 {modKey}T
+              </kbd>
+            </div>
+            <div className="flex items-center justify-between">
+              <span>{t('aboutShortcutTheme')}</span>
+              <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10.5px] text-zinc-300">
+                {themeShortcut}
               </kbd>
             </div>
             {inTauri && (

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Info, Loader2, PanelLeftOpen, Sparkles } from 'lucide-react'
+import { Info, Loader2, Moon, PanelLeftOpen, Sparkles, Sun } from 'lucide-react'
 import {
   api,
   type CategoryGroup,
@@ -11,6 +11,7 @@ import { AboutModal } from './components/AboutModal'
 import { AiDrawer } from './components/AiDrawer'
 import { Sidebar, RAIL_WIDTH } from './components/Sidebar'
 import { SUPPORTED_LANGUAGES, useI18n } from './i18n/context'
+import { useTheme } from './theme/context'
 import { MetricDetailPage } from './pages/MetricDetailPage'
 import { JournalPage } from './pages/JournalPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -73,6 +74,7 @@ function isSameIngestUiState(
 
 export default function App() {
   const { lang, setLang, t } = useI18n()
+  const { theme, toggleTheme } = useTheme()
   const [categories, setCategories] = useState<CategoryGroup[]>([])
   const [summary, setSummary] = useState<SummaryResponse | null>(null)
   const [summaryLoading, setSummaryLoading] = useState(true)
@@ -328,6 +330,14 @@ export default function App() {
         }
       }
 
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey) {
+        if (e.code === 'KeyL' || e.key.toLowerCase() === 'l') {
+          e.preventDefault()
+          toggleTheme()
+        }
+        return
+      }
+
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
         const key = e.key.toLowerCase()
         if (e.code === 'KeyK' || key === 'k') {
@@ -379,7 +389,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [handleSelectMetrics, lang, setLang])
+  }, [handleSelectMetrics, lang, setLang, toggleTheme])
 
   // Drag-resize left Metrics panel and persist width
   useEffect(() => {
@@ -490,7 +500,7 @@ export default function App() {
 
   return (
     <div
-      className={`flex h-screen w-screen overflow-hidden bg-[#060608] text-zinc-100 ${
+      className={`flex h-screen w-screen overflow-hidden bg-surface-canvas text-zinc-100 ${
         resizing || resizingAi ? 'select-none' : ''
       }`}
     >
@@ -526,7 +536,7 @@ export default function App() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Utility Bar (exact h-14 match with Sidebar header) */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-zinc-800/80 bg-[#09090c]/80 px-6 backdrop-blur">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-zinc-800/80 bg-surface-rail/80 px-6 backdrop-blur">
           <div className="flex min-w-0 items-center gap-2.5">
             {activeView.type === 'metric' && sidebarCollapsed && (
               <button
@@ -575,6 +585,20 @@ export default function App() {
 
             <button
               type="button"
+              onClick={toggleTheme}
+              title={`${theme === 'dark' ? t('switchToLightTheme') : t('switchToDarkTheme')} (${IS_APPLE_OS ? '⌘⇧L' : 'Ctrl+Shift+L'})`}
+              aria-label={theme === 'dark' ? t('switchToLightTheme') : t('switchToDarkTheme')}
+              className="flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-400 transition hover:border-zinc-700 hover:text-white"
+            >
+              {theme === 'dark' ? (
+                <Sun className="h-3.5 w-3.5 text-amber-400" />
+              ) : (
+                <Moon className="h-3.5 w-3.5 text-indigo-400" />
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setAboutOpen(true)}
               title={t('aboutApp')}
               aria-label={t('aboutApp')}
@@ -587,7 +611,7 @@ export default function App() {
               onClick={() => setAiOpen((prev) => !prev)}
               className={`flex min-w-[164px] items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
                 aiOpen
-                  ? 'border-orange-500/80 bg-[#121218] text-orange-400'
+                  ? 'border-orange-500/80 bg-surface-elevated text-orange-400'
                   : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:border-orange-500/50 hover:text-white'
               }`}
             >
@@ -674,7 +698,7 @@ export default function App() {
       {zoomBadgePct !== null && (
         <div
           aria-live="polite"
-          className="pointer-events-none fixed right-5 bottom-5 z-50 rounded-lg border border-zinc-700/80 bg-[#14141c]/95 px-2.5 py-1 font-mono text-xs font-medium text-zinc-100 shadow-xl backdrop-blur"
+          className="pointer-events-none fixed right-5 bottom-5 z-50 rounded-lg border border-zinc-700/80 bg-surface-elevated/95 px-2.5 py-1 font-mono text-xs font-medium text-zinc-100 shadow-xl backdrop-blur"
         >
           {zoomBadgePct}%
         </div>

@@ -124,7 +124,7 @@ def test_default_local_storage_status(tmp_path: Path):
             assert body["custom_storage_mounted"] is False
             assert body["default_configs_subfolder"] == "Corbase/Configs"
             assert body["default_sync_data_subfolder"] == "Corbase/Sync Data"
-            assert set(body["local_only_files"]) == {"ai.json", "sync.json", "storage.json"}
+            assert set(body["local_only_files"]) == {"ai.json", "sync.json", "storage.json", "ui.json"}
             managed = {item["name"]: item for item in body["managed_files"]}
             assert set(managed.keys()) == {"athlete.yaml", "training_plan.json", "journal.json", "journal_tags.json"}
             assert all(item["exists"] for item in managed.values())

@@ -129,7 +129,7 @@ export function MetricDetailPage({
   return (
     <div className="@container/page space-y-5 p-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <span className="text-2xl font-bold tabular-nums text-sky-300">
             {data.chart_type === 'blood_pressure' &&
@@ -173,7 +173,7 @@ export function MetricDetailPage({
       </div>
 
       {/* Quick Timeframe Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800/90 bg-surface-card px-4 py-2.5">
         <div className="flex items-center gap-1 rounded-xl bg-zinc-900/90 p-1">
           {ranges.map((r) => (
             <button
@@ -232,7 +232,7 @@ export function MetricDetailPage({
 
       {/* Main Chart Card or Workouts Table */}
       <div
-        className={`rounded-2xl border border-zinc-800/90 bg-[#0e0e13] ${
+        className={`rounded-2xl border border-zinc-800/90 bg-surface-card ${
           data.chart_type === 'workouts_table' ? 'p-4' : 'px-2.5 py-4'
         }`}
       >
@@ -381,7 +381,7 @@ export function MetricDetailPage({
           return (
             <div className="grid grid-cols-[repeat(auto-fit,minmax(135px,1fr))] gap-3">
               {sleepCards.map((c) => (
-                <div key={c.label} className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-[#0e0e13] p-3.5">
+                <div key={c.label} className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-surface-card p-3.5">
                   <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
                     {c.dot && <span className={`h-2 w-2 shrink-0 rounded-full ${c.dot}`} />}
                     <span className="truncate">{c.label}</span>
@@ -444,7 +444,7 @@ export function MetricDetailPage({
           return (
             <div className="grid grid-cols-[repeat(auto-fit,minmax(135px,1fr))] gap-3">
               {bpCards.map((c) => (
-                <div key={c.label} className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-[#0e0e13] p-3.5">
+                <div key={c.label} className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-surface-card p-3.5">
                   <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
                     {c.dot && <span className={`h-2 w-2 shrink-0 rounded-full ${c.dot}`} />}
                     <span className="truncate">{c.label}</span>
@@ -460,33 +460,33 @@ export function MetricDetailPage({
         })()
       ) : (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(135px,1fr))] gap-3">
-          <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-[#0e0e13] p-3.5">
+          <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-surface-card p-3.5">
             <div className="text-[11px] text-zinc-400">{t('periodAverage')}</div>
             <div className="mt-1 text-base font-semibold tabular-nums text-white">
               {formatStat(stats.avg, metric.unit, metric.short_key, lang)}
             </div>
           </div>
-          <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-[#0e0e13] p-3.5">
+          <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-surface-card p-3.5">
             <div className="text-[11px] text-zinc-400">{t('minimum')}</div>
             <div className="mt-1 text-base font-semibold tabular-nums text-white">
               {formatStat(stats.min, metric.unit, metric.short_key, lang)}
             </div>
           </div>
-          <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-[#0e0e13] p-3.5">
+          <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-surface-card p-3.5">
             <div className="text-[11px] text-zinc-400">{t('maximum')}</div>
             <div className="mt-1 text-base font-semibold tabular-nums text-white">
               {formatStat(stats.max, metric.unit, metric.short_key, lang)}
             </div>
           </div>
           {stats.total !== null && (
-            <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-[#0e0e13] p-3.5">
+            <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-surface-card p-3.5">
               <div className="text-[11px] text-zinc-400">{t('periodTotal')}</div>
               <div className="mt-1 text-base font-semibold tabular-nums text-white">
                 {formatStat(stats.total, metric.unit, metric.short_key, lang)}
               </div>
             </div>
           )}
-          <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-[#0e0e13] p-3.5">
+          <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-surface-card p-3.5">
             <div className="text-[11px] text-zinc-400">{t('dataPoints')}</div>
             <div className="mt-1 text-base font-semibold tabular-nums text-white">
               {stats.count.toLocaleString()}
@@ -496,7 +496,7 @@ export function MetricDetailPage({
       )}
 
       {/* Description & Methodology Card */}
-      <div className="rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-5">
+      <div className="rounded-2xl border border-zinc-800/90 bg-surface-card p-5">
         <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-300">
           <Info className="h-4 w-4 text-sky-400" />
           <span>

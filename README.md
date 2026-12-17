@@ -6,7 +6,7 @@
     <em>From Latin <strong>cor</strong> (heart) + <strong>base</strong> (your local DuckDB database and rolling physiological baselines).</em>
   </p>
   <p>
-    <a href="https://github.com/apogex/corbase/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/apogex/corbase/ci.yml?branch=main&label=CI" alt="CI" height="20" /></a>&nbsp;<a href="https://github.com/apogex/corbase/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-orange.svg" alt="MIT License" height="20" /></a>&nbsp;<a href="https://github.com/apogex/corbase/releases"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-52525b.svg" alt="macOS and Linux" height="20" /></a>
+    <a href="https://github.com/apogex/corbase/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/apogex/corbase/ci.yml?branch=main&label=CI" alt="CI" height="20" /></a>&nbsp;<a href="https://github.com/apogex/corbase/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-AGPLv3-orange.svg" alt="GNU AGPLv3 License" height="20" /></a>&nbsp;<a href="https://github.com/apogex/corbase/releases"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-52525b.svg" alt="macOS and Linux" height="20" /></a>
   </p>
   <p>
     <strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="#installation">Install</a> · <a href="#screenshots">Screenshots</a> · <a href="CHANGELOG.md">Changelog</a>
@@ -173,4 +173,4 @@ Corbase is free, open-source, and has no subscriptions or telemetry. If it helps
 
 ## License
 
-[MIT License](LICENSE) © 2026 apogex
+[GNU AGPLv3](LICENSE) © 2026 apogex

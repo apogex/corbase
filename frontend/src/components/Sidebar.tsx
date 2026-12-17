@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } fr
 import {
   AlertCircle,
   Brain,
-  CalendarDays,
   CalendarRange,
   ChevronDown,
   ChevronRight,
@@ -16,6 +15,7 @@ import {
   LineChart,
   Loader2,
   Moon,
+  NotebookPen,
   PanelLeftClose,
   Pill,
   Scale,
@@ -107,7 +107,7 @@ const CATEGORY_COLORS: Record<string, string> = {
 }
 
 const RAIL_TOOLTIP_CLASS =
-  'pointer-events-none invisible opacity-0 group-hover:visible group-hover:opacity-100 absolute left-full ml-[18px] z-50 inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-zinc-700/80 bg-[#14141c] px-2.5 py-1 text-xs font-medium text-zinc-100 shadow-xl transition-opacity duration-100'
+  'pointer-events-none invisible opacity-0 group-hover:visible group-hover:opacity-100 absolute left-full ml-[18px] z-50 inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-zinc-700/80 bg-surface-elevated px-2.5 py-1 text-xs font-medium text-zinc-100 shadow-xl transition-opacity duration-100'
 
 export function Sidebar({
   categories,
@@ -280,7 +280,7 @@ export function Sidebar({
       active: activeView.type === 'summary',
       onClick: onSelectSummary,
       iconColor: 'text-orange-400',
-      activeBox: 'bg-[#16161f] text-orange-400 ring-1 ring-inset ring-orange-500/70 shadow-sm shadow-orange-500/15',
+      activeBox: 'bg-surface-active text-orange-400 ring-1 ring-inset ring-orange-500/70 shadow-sm shadow-orange-500/15',
       barColor: 'bg-orange-400',
     },
     {
@@ -291,7 +291,7 @@ export function Sidebar({
       active: activeView.type === 'metric',
       onClick: onSelectMetrics,
       iconColor: 'text-violet-400',
-      activeBox: 'bg-[#16161f] text-violet-400 ring-1 ring-inset ring-violet-500/70 shadow-sm shadow-violet-500/15',
+      activeBox: 'bg-surface-active text-violet-400 ring-1 ring-inset ring-violet-500/70 shadow-sm shadow-violet-500/15',
       barColor: 'bg-violet-400',
     },
     {
@@ -302,18 +302,18 @@ export function Sidebar({
       active: activeView.type === 'plan',
       onClick: onSelectPlan,
       iconColor: 'text-sky-400',
-      activeBox: 'bg-[#16161f] text-sky-400 ring-1 ring-inset ring-sky-500/70 shadow-sm shadow-sky-500/15',
+      activeBox: 'bg-surface-active text-sky-400 ring-1 ring-inset ring-sky-500/70 shadow-sm shadow-sky-500/15',
       barColor: 'bg-sky-400',
     },
     {
       id: 'journal',
       label: t('journal'),
       hotkey: '4',
-      icon: CalendarDays,
+      icon: NotebookPen,
       active: activeView.type === 'journal',
       onClick: onSelectJournal,
       iconColor: 'text-emerald-400',
-      activeBox: 'bg-[#16161f] text-emerald-400 ring-1 ring-inset ring-emerald-500/70 shadow-sm shadow-emerald-500/15',
+      activeBox: 'bg-surface-active text-emerald-400 ring-1 ring-inset ring-emerald-500/70 shadow-sm shadow-emerald-500/15',
       barColor: 'bg-emerald-400',
     },
     // Athlete Settings always stays as the final item of the upper navigation list
@@ -325,7 +325,7 @@ export function Sidebar({
       active: activeView.type === 'settings',
       onClick: onSelectSettings,
       iconColor: 'text-amber-400',
-      activeBox: 'bg-[#16161f] text-amber-300 ring-1 ring-inset ring-amber-500/70 shadow-sm shadow-amber-500/15',
+      activeBox: 'bg-surface-active text-amber-300 ring-1 ring-inset ring-amber-500/70 shadow-sm shadow-amber-500/15',
       barColor: 'bg-amber-400',
     },
   ]
@@ -335,7 +335,7 @@ export function Sidebar({
       {/* Part 1: Fixed 58px Icon Rail */}
       <aside
         style={{ width: RAIL_WIDTH }}
-        className="relative z-30 flex h-full shrink-0 flex-col items-center border-r border-zinc-800/80 bg-[#09090c]"
+        className="relative z-30 flex h-full shrink-0 flex-col items-center border-r border-zinc-800/80 bg-surface-rail"
       >
         {/* Brand Squircle (exact h-14 match with main utility header) */}
         <div className="flex h-14 w-full shrink-0 items-center justify-center border-b border-zinc-800/80">
@@ -396,7 +396,7 @@ export function Sidebar({
             aria-label={t('importSync')}
             className={`group relative flex h-10 w-10 items-center justify-center rounded-xl transition ${
               activeView.type === 'sync'
-                ? 'bg-[#16161f] text-cyan-400 ring-1 ring-inset ring-cyan-500/70 shadow-sm shadow-cyan-500/15'
+                ? 'bg-surface-active text-cyan-400 ring-1 ring-inset ring-cyan-500/70 shadow-sm shadow-cyan-500/15'
                 : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-white'
             }`}
           >
@@ -439,7 +439,7 @@ export function Sidebar({
       {showMetricsDrawer && (
         <aside
           style={{ width }}
-          className="relative flex h-full shrink-0 flex-col border-r border-zinc-800/80 bg-[#0b0b0f]"
+          className="relative flex h-full shrink-0 flex-col border-r border-zinc-800/80 bg-surface-panel"
         >
           {/* Metrics Panel Header (exact h-14 match) */}
           <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-zinc-800/80 px-3.5">
@@ -586,10 +586,10 @@ export function Sidebar({
                               className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[11.5px] transition outline-none focus-visible:ring-1 focus-visible:ring-orange-400/80 ${
                                 isMetricKbFocused
                                   ? isActive
-                                    ? 'bg-[#1a1a26] font-medium text-orange-200 ring-1 ring-orange-400'
+                                    ? 'bg-surface-active font-medium text-orange-200 ring-1 ring-orange-400'
                                     : 'bg-zinc-800/70 text-white ring-1 ring-orange-400/80'
                                   : isActive
-                                    ? 'bg-[#15151e] font-medium text-orange-300 ring-1 ring-orange-500/50'
+                                    ? 'bg-surface-active font-medium text-orange-300 ring-1 ring-orange-500/50'
                                     : m.has_data
                                       ? 'text-zinc-300 hover:bg-zinc-800/40 hover:text-white'
                                       : 'text-zinc-600 hover:bg-zinc-800/30 hover:text-zinc-400'

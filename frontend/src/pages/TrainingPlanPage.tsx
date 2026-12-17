@@ -367,7 +367,7 @@ export function TrainingPlanPage({
   return (
     <div className="w-full space-y-5 p-6">
       {/* Header & Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
             <CalendarRange className="h-4 w-4" />
@@ -441,7 +441,7 @@ export function TrainingPlanPage({
       </div>
 
       {error && (
-        <div className="rounded-xl border border-rose-500/40 bg-[#0e0e13] px-4 py-2.5 text-xs text-rose-300">
+        <div className="rounded-xl border border-rose-500/40 bg-surface-card px-4 py-2.5 text-xs text-rose-300">
           {error}
         </div>
       )}
@@ -449,11 +449,11 @@ export function TrainingPlanPage({
       {/* 4 Universal Multi-Sport KPI Cards */}
       {kpis && (
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="flex flex-col justify-between gap-2 rounded-xl border border-zinc-800/80 bg-[#0e0e13] p-4">
+          <div className="flex flex-col justify-between gap-2 rounded-xl border border-zinc-800/80 bg-surface-card p-4">
             <div className="flex items-center justify-between text-xs text-zinc-400">
               <span>{t('planCompliance')}</span>
               <span
-                className="rounded-full border border-zinc-800 bg-[#060608] px-2 py-0.5 text-[11px] font-semibold tabular-nums"
+                className="rounded-full border border-zinc-800 bg-surface-canvas px-2 py-0.5 text-[11px] font-semibold tabular-nums"
                 style={{ color: complianceColor }}
               >
                 {kpis.compliance_pct}%
@@ -473,7 +473,7 @@ export function TrainingPlanPage({
             </div>
           </div>
 
-          <div className="flex flex-col justify-between gap-2 rounded-xl border border-zinc-800/80 bg-[#0e0e13] p-4">
+          <div className="flex flex-col justify-between gap-2 rounded-xl border border-zinc-800/80 bg-surface-card p-4">
             <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
               <span>{t('planCurrentTrimp')}</span>
               {kpis.safe_trimp_min !== null && kpis.safe_trimp_max !== null && (
@@ -498,7 +498,7 @@ export function TrainingPlanPage({
             </div>
           </div>
 
-          <div className="flex flex-col justify-between gap-2 rounded-xl border border-zinc-800/80 bg-[#0e0e13] p-4">
+          <div className="flex flex-col justify-between gap-2 rounded-xl border border-zinc-800/80 bg-surface-card p-4">
             <div className="flex items-center justify-between text-xs text-zinc-400">
               <span>{t('planCurrentTime')}</span>
               <Clock className="h-4 w-4 text-emerald-400" />
@@ -519,7 +519,7 @@ export function TrainingPlanPage({
             </div>
           </div>
 
-          <div className="flex flex-col justify-between gap-2 rounded-xl border border-zinc-800/80 bg-[#0e0e13] p-4">
+          <div className="flex flex-col justify-between gap-2 rounded-xl border border-zinc-800/80 bg-surface-card p-4">
             <div className="flex items-center justify-between text-xs text-zinc-400">
               <span>{t('planActiveMix')}</span>
               {kpis.acwr !== null && (
@@ -552,7 +552,7 @@ export function TrainingPlanPage({
       )}
 
       {/* Status Legend + Drag Hint + Dynamic Sport Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800/80 bg-[#0e0e13] px-4 py-2.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800/80 bg-surface-card px-4 py-2.5 text-xs">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-zinc-400">
           {(['completed', 'partial', 'missed', 'planned', 'unplanned'] as PlanSessionStatus[]).map(
             (st) => (
@@ -607,7 +607,7 @@ export function TrainingPlanPage({
           return (
             <div
               key={w.week_start}
-              className="space-y-3 rounded-xl border border-zinc-800/80 bg-[#0e0e13] p-4"
+              className="space-y-3 rounded-xl border border-zinc-800/80 bg-surface-card p-4"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -615,12 +615,12 @@ export function TrainingPlanPage({
                     {formatDateRange(w.week_start, w.week_end, lang)}
                   </h2>
                   {w.is_current && (
-                    <span className="rounded-full border border-orange-500/50 bg-[#060608] px-2 py-0.5 text-[11px] font-medium text-orange-400">
+                    <span className="rounded-full border border-orange-500/50 bg-surface-canvas px-2 py-0.5 text-[11px] font-medium text-orange-400">
                       {t('planCurrentWeekBadge')}
                     </span>
                   )}
                   {isNextWeekCard && (
-                    <span className="rounded-full border border-zinc-800 bg-[#060608] px-2.5 py-0.5 text-[11px] text-zinc-400">
+                    <span className="rounded-full border border-zinc-800 bg-surface-canvas px-2.5 py-0.5 text-[11px] text-zinc-400">
                       {t('planNextWeekEmptyHint')}
                     </span>
                   )}
@@ -638,7 +638,7 @@ export function TrainingPlanPage({
 
                   {hasPlanned &&
                     (confirmClearWeek === w.week_start ? (
-                      <div className="flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-[#060608] px-2 py-0.5">
+                      <div className="flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-surface-canvas px-2 py-0.5">
                         <span className="text-[11px] text-rose-300">
                           {t('planClearWeekConfirm')}
                         </span>
@@ -646,7 +646,7 @@ export function TrainingPlanPage({
                           type="button"
                           disabled={busyAction}
                           onClick={() => void handleClearWeek(w.week_start, w.week_end)}
-                          className="rounded bg-rose-500 px-1.5 py-0.5 text-[10.5px] font-semibold text-white hover:bg-rose-400"
+                          className="rounded bg-rose-500 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#ffffff] hover:bg-rose-400"
                         >
                           {t('planConfirmYes')}
                         </button>
@@ -662,7 +662,7 @@ export function TrainingPlanPage({
                       <button
                         type="button"
                         onClick={() => setConfirmClearWeek(w.week_start)}
-                        className="rounded-md border border-zinc-800 bg-[#060608] px-2 py-0.5 text-[11px] text-zinc-400 transition hover:border-rose-500/40 hover:text-rose-300"
+                        className="rounded-md border border-zinc-800 bg-surface-canvas px-2 py-0.5 text-[11px] text-zinc-400 transition hover:border-rose-500/40 hover:text-rose-300"
                       >
                         {t('planClearWeek')}
                       </button>
@@ -686,7 +686,7 @@ export function TrainingPlanPage({
                         if (dragOverDay !== d.day) setDragOverDay(d.day)
                       }}
                       onDrop={(e) => handleDropOnDay(e, d.day)}
-                      className={`flex min-h-[158px] min-w-0 cursor-pointer flex-col gap-2 overflow-hidden rounded-xl border bg-[#060608] p-2.5 transition ${
+                      className={`flex min-h-[158px] min-w-0 cursor-pointer flex-col gap-2 overflow-hidden rounded-xl border bg-surface-canvas p-2.5 transition ${
                         isDragOver
                           ? 'border-orange-500 ring-2 ring-orange-500/70'
                           : isDaySelected
@@ -711,7 +711,7 @@ export function TrainingPlanPage({
                           )}
                         </div>
                         {d.sessions.length >= 2 && (
-                          <span className="shrink-0 rounded-full border border-zinc-800 bg-[#0e0e13] px-1.5 py-0.5 text-[10px] tabular-nums text-zinc-400">
+                          <span className="shrink-0 rounded-full border border-zinc-800 bg-surface-card px-1.5 py-0.5 text-[10px] tabular-nums text-zinc-400">
                             {d.sessions.length}x
                           </span>
                         )}
@@ -761,10 +761,10 @@ export function TrainingPlanPage({
                                   isDraggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
                                 } ${
                                   isSel
-                                    ? 'border-orange-500 bg-[#14141a] ring-1 ring-orange-500/80'
+                                    ? 'border-orange-500 bg-surface-elevated ring-1 ring-orange-500/80'
                                     : s.status === 'planned'
-                                      ? 'border-dashed border-zinc-700/80 bg-[#0e0e13] hover:border-zinc-500'
-                                      : 'border-zinc-800 bg-[#0e0e13] hover:border-zinc-600'
+                                      ? 'border-dashed border-zinc-700/80 bg-surface-card hover:border-zinc-500'
+                                      : 'border-zinc-800 bg-surface-card hover:border-zinc-600'
                                 } ${dimmed ? 'opacity-30' : ''} ${isDragging ? 'opacity-45' : ''}`}
                               >
                                 <div className="flex items-center justify-between gap-1">
@@ -809,7 +809,7 @@ export function TrainingPlanPage({
 
       {/* Day Inspector & Multi-Session Editor */}
       {selectedDayObj && (
-        <section className="space-y-4 rounded-xl border border-zinc-800/80 bg-[#0e0e13] p-4">
+        <section className="space-y-4 rounded-xl border border-zinc-800/80 bg-surface-card p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 pb-3">
             <h3 className="text-sm font-semibold text-white">
               {formatDate(selectedDayObj.day, lang, { alwaysShowYear: true })} ({selectedDayObj.day}) ·{' '}
@@ -819,7 +819,7 @@ export function TrainingPlanPage({
           </div>
 
           {selectedDayObj.sessions.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-zinc-800 bg-[#060608] p-4 text-xs text-zinc-400">
+            <div className="rounded-lg border border-dashed border-zinc-800 bg-surface-canvas p-4 text-xs text-zinc-400">
               {t('planNoWorkoutsDay')}
             </div>
           ) : (
@@ -833,7 +833,7 @@ export function TrainingPlanPage({
                 return (
                   <div
                     key={s.id}
-                    className="space-y-3 rounded-xl border border-zinc-800/80 bg-[#060608] p-3.5"
+                    className="space-y-3 rounded-xl border border-zinc-800/80 bg-surface-canvas p-3.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
@@ -847,7 +847,7 @@ export function TrainingPlanPage({
                         </span>
                         <span className="text-sm font-semibold text-white">{s.title}</span>
                         <span
-                          className="rounded-full border border-zinc-800 bg-[#0e0e13] px-2 py-0.5 text-[11px] font-medium"
+                          className="rounded-full border border-zinc-800 bg-surface-card px-2 py-0.5 text-[11px] font-medium"
                           style={{ color: stCol }}
                         >
                           {statusLabel(s.status)}
@@ -866,7 +866,7 @@ export function TrainingPlanPage({
                                 addDaysIso(selectedDayObj.day, -1),
                               )
                             }
-                            className="rounded-md border border-zinc-800 bg-[#0e0e13] px-2.5 py-1 text-zinc-300 transition hover:border-orange-500/60 hover:text-white"
+                            className="rounded-md border border-zinc-800 bg-surface-card px-2.5 py-1 text-zinc-300 transition hover:border-orange-500/60 hover:text-white"
                           >
                             {t('planPrevDay')}
                           </button>
@@ -880,14 +880,14 @@ export function TrainingPlanPage({
                                 addDaysIso(selectedDayObj.day, 1),
                               )
                             }
-                            className="rounded-md border border-zinc-800 bg-[#0e0e13] px-2.5 py-1 text-zinc-300 transition hover:border-orange-500/60 hover:text-white"
+                            className="rounded-md border border-zinc-800 bg-surface-card px-2.5 py-1 text-zinc-300 transition hover:border-orange-500/60 hover:text-white"
                           >
                             {t('planNextDay')}
                           </button>
                           <button
                             type="button"
                             onClick={() => (isEditing ? setEditingId(null) : startEdit(s))}
-                            className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-[#0e0e13] px-2.5 py-1 text-zinc-300 transition hover:border-orange-500/60 hover:text-white"
+                            className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-surface-card px-2.5 py-1 text-zinc-300 transition hover:border-orange-500/60 hover:text-white"
                           >
                             <Pencil className="h-3 w-3" />
                             <span>{isEditing ? t('planCancelBtn') : t('planEditBtn')}</span>
@@ -896,7 +896,7 @@ export function TrainingPlanPage({
                             type="button"
                             disabled={busyAction}
                             onClick={() => void handleDeleteSession(s.id)}
-                            className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-[#0e0e13] px-2.5 py-1 text-rose-400 transition hover:border-rose-500/50 hover:text-rose-300"
+                            className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-surface-card px-2.5 py-1 text-rose-400 transition hover:border-rose-500/50 hover:text-rose-300"
                           >
                             <Trash2 className="h-3 w-3" />
                             <span>{t('planDeleteBtn')}</span>
@@ -908,7 +908,7 @@ export function TrainingPlanPage({
                     {isEditing && s.plan ? (
                       <form
                         onSubmit={(e) => void handleSaveEdit(e, s.id)}
-                        className="grid grid-cols-1 gap-2.5 rounded-lg border border-orange-500/40 bg-[#0e0e13] p-3 text-xs sm:grid-cols-2 lg:grid-cols-6"
+                        className="grid grid-cols-1 gap-2.5 rounded-lg border border-orange-500/40 bg-surface-card p-3 text-xs sm:grid-cols-2 lg:grid-cols-6"
                       >
                         <div className="flex flex-col gap-1">
                           <span className="text-zinc-400">{t('planSportInputLabel')}</span>
@@ -917,7 +917,7 @@ export function TrainingPlanPage({
                             onChange={setEditSport}
                             suggestions={sportSuggestions}
                             required
-                            inputBgClass="bg-[#060608]"
+                            inputBgClass="bg-surface-canvas"
                           />
                         </div>
                         <label className="flex flex-col gap-1 sm:col-span-2">
@@ -927,7 +927,7 @@ export function TrainingPlanPage({
                             value={editTitle}
                             onChange={(e) => setEditTitle(e.target.value)}
                             required
-                            className="rounded-lg border border-zinc-800 bg-[#060608] px-2.5 py-1.5 text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                            className="rounded-lg border border-zinc-800 bg-surface-canvas px-2.5 py-1.5 text-zinc-100 focus:border-orange-500/60 focus:outline-none"
                           />
                         </label>
                         <label className="flex flex-col gap-1">
@@ -939,7 +939,7 @@ export function TrainingPlanPage({
                             value={editMin}
                             onChange={(e) => setEditMin(e.target.value)}
                             required
-                            className="rounded-lg border border-zinc-800 bg-[#060608] px-2.5 py-1.5 tabular-nums text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                            className="rounded-lg border border-zinc-800 bg-surface-canvas px-2.5 py-1.5 tabular-nums text-zinc-100 focus:border-orange-500/60 focus:outline-none"
                           />
                         </label>
                         <label className="flex flex-col gap-1">
@@ -951,7 +951,7 @@ export function TrainingPlanPage({
                             value={editTrimp}
                             onChange={(e) => setEditTrimp(e.target.value)}
                             required
-                            className="rounded-lg border border-zinc-800 bg-[#060608] px-2.5 py-1.5 tabular-nums text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                            className="rounded-lg border border-zinc-800 bg-surface-canvas px-2.5 py-1.5 tabular-nums text-zinc-100 focus:border-orange-500/60 focus:outline-none"
                           />
                         </label>
                         <label className="flex flex-col gap-1">
@@ -960,7 +960,7 @@ export function TrainingPlanPage({
                             type="text"
                             value={editDetail}
                             onChange={(e) => setEditDetail(e.target.value)}
-                            className="rounded-lg border border-zinc-800 bg-[#060608] px-2.5 py-1.5 text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                            className="rounded-lg border border-zinc-800 bg-surface-canvas px-2.5 py-1.5 text-zinc-100 focus:border-orange-500/60 focus:outline-none"
                           />
                         </label>
                         <label className="flex flex-col gap-1 sm:col-span-2 lg:col-span-4">
@@ -969,7 +969,7 @@ export function TrainingPlanPage({
                             type="text"
                             value={editNote}
                             onChange={(e) => setEditNote(e.target.value)}
-                            className="rounded-lg border border-zinc-800 bg-[#060608] px-2.5 py-1.5 text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                            className="rounded-lg border border-zinc-800 bg-surface-canvas px-2.5 py-1.5 text-zinc-100 focus:border-orange-500/60 focus:outline-none"
                           />
                         </label>
                         <div className="flex items-end gap-2 sm:col-span-2">
@@ -983,7 +983,7 @@ export function TrainingPlanPage({
                           <button
                             type="button"
                             onClick={() => setEditingId(null)}
-                            className="rounded-lg border border-zinc-700 bg-[#060608] px-3 py-1.5 text-zinc-300 hover:text-white"
+                            className="rounded-lg border border-zinc-700 bg-surface-canvas px-3 py-1.5 text-zinc-300 hover:text-white"
                           >
                             {t('planCancelBtn')}
                           </button>
@@ -991,7 +991,7 @@ export function TrainingPlanPage({
                       </form>
                     ) : (
                       <div className="grid grid-cols-1 gap-3 text-xs md:grid-cols-2">
-                        <div className="space-y-1 rounded-lg border border-zinc-800/80 bg-[#0e0e13] p-3">
+                        <div className="space-y-1 rounded-lg border border-zinc-800/80 bg-surface-card p-3">
                           <div className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
                             {t('planPlannedCol')}
                           </div>
@@ -1015,7 +1015,7 @@ export function TrainingPlanPage({
                           )}
                         </div>
 
-                        <div className="space-y-1 rounded-lg border border-zinc-800/80 bg-[#0e0e13] p-3">
+                        <div className="space-y-1 rounded-lg border border-zinc-800/80 bg-surface-card p-3">
                           <div className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
                             {t('planActualCol')}
                           </div>
@@ -1057,7 +1057,7 @@ export function TrainingPlanPage({
           {/* Add Workout Form */}
           <form
             onSubmit={(e) => void handleAddSession(e)}
-            className="grid grid-cols-1 gap-2.5 rounded-xl border border-zinc-800/80 bg-[#060608] p-3.5 text-xs sm:grid-cols-2 lg:grid-cols-12"
+            className="grid grid-cols-1 gap-2.5 rounded-xl border border-zinc-800/80 bg-surface-canvas p-3.5 text-xs sm:grid-cols-2 lg:grid-cols-12"
           >
             <div className="flex flex-col gap-1 lg:col-span-2">
               <span className="text-zinc-400">{t('planSportInputLabel')}</span>
@@ -1066,7 +1066,7 @@ export function TrainingPlanPage({
                 onChange={setNewSport}
                 suggestions={sportSuggestions}
                 required
-                inputBgClass="bg-[#0e0e13]"
+                inputBgClass="bg-surface-card"
               />
             </div>
             <label className="flex flex-col gap-1 lg:col-span-3">
@@ -1077,7 +1077,7 @@ export function TrainingPlanPage({
                 onChange={(e) => setNewTitle(e.target.value)}
                 placeholder={lang === 'ru' ? 'Напр. 45 мин база Z2' : 'e.g. 45m Aerobic Base'}
                 required
-                className="rounded-lg border border-zinc-800 bg-[#0e0e13] px-2.5 py-1.5 text-zinc-100 placeholder-zinc-600 focus:border-orange-500/60 focus:outline-none"
+                className="rounded-lg border border-zinc-800 bg-surface-card px-2.5 py-1.5 text-zinc-100 placeholder-zinc-600 focus:border-orange-500/60 focus:outline-none"
               />
             </label>
             <label className="flex flex-col gap-1 lg:col-span-1">
@@ -1089,7 +1089,7 @@ export function TrainingPlanPage({
                 value={newMin}
                 onChange={(e) => setNewMin(e.target.value)}
                 required
-                className="rounded-lg border border-zinc-800 bg-[#0e0e13] px-2.5 py-1.5 tabular-nums text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                className="rounded-lg border border-zinc-800 bg-surface-card px-2.5 py-1.5 tabular-nums text-zinc-100 focus:border-orange-500/60 focus:outline-none"
               />
             </label>
             <label className="flex flex-col gap-1 lg:col-span-1">
@@ -1101,7 +1101,7 @@ export function TrainingPlanPage({
                 value={newTrimp}
                 onChange={(e) => setNewTrimp(e.target.value)}
                 required
-                className="rounded-lg border border-zinc-800 bg-[#0e0e13] px-2.5 py-1.5 tabular-nums text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                className="rounded-lg border border-zinc-800 bg-surface-card px-2.5 py-1.5 tabular-nums text-zinc-100 focus:border-orange-500/60 focus:outline-none"
               />
             </label>
             <label className="flex flex-col gap-1 lg:col-span-2">
@@ -1111,7 +1111,7 @@ export function TrainingPlanPage({
                 value={newDetail}
                 onChange={(e) => setNewDetail(e.target.value)}
                 placeholder={lang === 'ru' ? '185 Вт · Z2' : '185W · Z2'}
-                className="rounded-lg border border-zinc-800 bg-[#0e0e13] px-2.5 py-1.5 text-zinc-100 placeholder-zinc-600 focus:border-orange-500/60 focus:outline-none"
+                className="rounded-lg border border-zinc-800 bg-surface-card px-2.5 py-1.5 text-zinc-100 placeholder-zinc-600 focus:border-orange-500/60 focus:outline-none"
               />
             </label>
             <label className="flex flex-col gap-1 lg:col-span-2">
@@ -1120,7 +1120,7 @@ export function TrainingPlanPage({
                 type="text"
                 value={newNote}
                 onChange={(e) => setNewNote(e.target.value)}
-                className="rounded-lg border border-zinc-800 bg-[#0e0e13] px-2.5 py-1.5 text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                className="rounded-lg border border-zinc-800 bg-surface-card px-2.5 py-1.5 text-zinc-100 focus:border-orange-500/60 focus:outline-none"
               />
             </label>
             <div className="flex items-end lg:col-span-1">

@@ -1,6 +1,13 @@
 @import "tailwindcss";
 
 @theme {
+  --color-surface-canvas: #060608;
+  --color-surface-rail: #09090c;
+  --color-surface-panel: #0b0b0f;
+  --color-surface-card: #0e0e13;
+  --color-surface-elevated: #14141c;
+  --color-surface-active: #16161f;
+
   --color-zinc-950: #060608;
   --color-zinc-900: #0e0e13;
   --color-zinc-800: #2a2a32;
@@ -19,6 +26,70 @@
   --color-orange-100: #fff0d4;
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --color-surface-canvas: #f3f5f8;
+  --color-surface-rail: #eaeef4;
+  --color-surface-panel: #f6f8fb;
+  --color-surface-card: #ffffff;
+  --color-surface-elevated: #ffffff;
+  --color-surface-active: #ffffff;
+
+  --color-zinc-950: #eff2f6;
+  --color-zinc-900: #f6f8fb;
+  --color-zinc-800: #dde2eb;
+  --color-zinc-700: #c5cddb;
+  --color-zinc-600: #8790a2;
+  --color-zinc-500: #626b7c;
+  --color-zinc-400: #495264;
+  --color-zinc-300: #313847;
+  --color-zinc-200: #1e2430;
+  --color-zinc-100: #10141c;
+
+  --color-orange-500: #f08800;
+  --color-orange-400: #c96a00;
+  --color-orange-300: #b45309;
+  --color-orange-200: #9a4405;
+  --color-orange-100: #7c3504;
+
+  --color-emerald-400: #059669;
+  --color-emerald-300: #047857;
+  --color-emerald-200: #065f46;
+
+  --color-sky-400: #0284c7;
+  --color-sky-300: #0369a1;
+  --color-sky-200: #075985;
+
+  --color-amber-400: #b45309;
+  --color-amber-300: #92400e;
+  --color-amber-200: #78350f;
+  --color-amber-100: #713f12;
+
+  --color-rose-400: #e11d48;
+  --color-rose-300: #be123c;
+  --color-rose-200: #9f1239;
+
+  --color-red-400: #dc2626;
+  --color-red-300: #b91c1c;
+
+  --color-violet-400: #7c3aed;
+  --color-violet-300: #6d28d9;
+  --color-violet-200: #5b21b6;
+
+  --color-cyan-400: #0891b2;
+  --color-cyan-300: #0e7490;
+  --color-cyan-200: #155e75;
+
+  --color-indigo-400: #4f46e5;
+  --color-indigo-300: #4338ca;
+
+  --color-lime-400: #4d7c0f;
+  --color-teal-400: #0d9488;
+  --color-pink-400: #db2777;
+  --color-blue-400: #2563eb;
+}
+
 @layer base {
   :root {
     color-scheme: dark;
@@ -26,8 +97,8 @@
 
   body {
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
-    background-color: #060608;
-    color: #f7f7fa;
+    background-color: var(--color-surface-canvas);
+    color: var(--color-zinc-100);
   }
 
   ::-webkit-scrollbar {
@@ -44,6 +115,27 @@
   ::-webkit-scrollbar-thumb:hover {
     background: rgba(163, 163, 163, 0.4);
   }
+
+  :root[data-theme="light"] ::-webkit-scrollbar-thumb {
+    background: rgba(73, 82, 100, 0.24);
+  }
+  :root[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
+    background: rgba(73, 82, 100, 0.42);
+  }
+}
+
+:root[data-theme="light"] .text-white,
+:root[data-theme="light"] .hover\:text-white:hover {
+  color: #10141c;
+}
+
+:root[data-theme="light"] .bg-black\/75,
+:root[data-theme="light"] .bg-black\/70 {
+  background-color: rgb(15 23 42 / 0.35);
+}
+
+:root[data-theme="light"] .bg-surface-card {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
 .prose-ai p {
@@ -91,6 +183,28 @@
   border-radius: 0.5rem;
   overflow-x: auto;
   margin: 0.5rem 0;
+}
+
+:root[data-theme="light"] .prose-ai h1,
+:root[data-theme="light"] .prose-ai h2,
+:root[data-theme="light"] .prose-ai h3 {
+  color: #10141c;
+}
+:root[data-theme="light"] .prose-ai th,
+:root[data-theme="light"] .prose-ai td {
+  border-color: rgba(15, 23, 42, 0.14);
+}
+:root[data-theme="light"] .prose-ai th {
+  background: #eff2f6;
+}
+:root[data-theme="light"] .prose-ai code {
+  background: #eff2f6;
+  border-color: #dde2eb;
+  color: #10141c;
+}
+:root[data-theme="light"] .prose-ai pre {
+  background: #f3f5f8;
+  border-color: #dde2eb;
 }
 
 @keyframes hm-heartbeat {
