@@ -4,13 +4,13 @@ pkgver=1.0.5
 pkgrel=1
 pkgdesc="Local-first Apple Health and endurance training analytics desktop app (DuckDB + FastAPI + Tauri)"
 arch=('x86_64')
-url="https://github.com/apogex/corbase"
+url="https://corbase.app"
 license=('AGPL-3.0-only')
 depends=('webkit2gtk-4.1' 'gtk3' 'xdg-utils' 'hicolor-icon-theme')
 provides=('corbase')
 conflicts=('corbase')
 options=('!strip' '!debug')
-source=("${pkgname}-${pkgver}.tar.gz::${url}/releases/download/v${pkgver}/corbase_${pkgver}_linux_x86_64.tar.gz")
+source=("${pkgname}-${pkgver}.tar.gz::https://github.com/apogex/corbase/releases/download/v${pkgver}/corbase_${pkgver}_linux_x86_64.tar.gz")
 sha256sums=('204394cba55037a095b3263f18916a5e79fa2ca6b76ee8e14b3a3df6fe425a7b')
 
 package() {

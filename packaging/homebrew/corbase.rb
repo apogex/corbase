@@ -5,7 +5,7 @@ cask "corbase" do
   url "https://github.com/apogex/corbase/releases/download/v#{version}/Corbase_#{version}_aarch64.dmg"
   name "Corbase"
   desc "Local-first Apple Health and endurance training analytics desktop app"
-  homepage "https://github.com/apogex/corbase"
+  homepage "https://corbase.app/"
 
   livecheck do
     url :url
