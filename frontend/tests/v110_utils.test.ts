@@ -13,6 +13,14 @@ import {
   validateTimeHMS,
 } from '../src/utils/athleteValidation'
 import type { AthleteConfig } from '../src/api/client'
+import {
+  addWidget,
+  getDefaultSummaryLayout,
+  hideWidget,
+  moveWidgetInGroup,
+  reorderWidgets,
+  sanitizeSummaryLayout,
+} from '../src/utils/summaryLayout'
 
 function makeBaseConfig(overrides?: Partial<AthleteConfig['personal']>): AthleteConfig {
   return {
@@ -112,4 +120,46 @@ test('formatBackendValidationError formats FastAPI 422 payload into readable tex
   assert.ok(msgRu.includes('Ч:ММ:СС'))
   const msgEn = formatBackendValidationError(new Error(raw), 'en')
   assert.ok(msgEn.includes('H:MM:SS'))
+})
+
+test('summary layout defaults preserve TRIMP budget for non-runners and swap marathon for sleep_rhythm', () => {
+  const runner = getDefaultSummaryLayout(true)
+  assert.deepEqual(runner.hero, ['recovery', 'budget', 'marathon'])
+  assert.equal(runner.show_workouts, true)
+
+  const health = getDefaultSummaryLayout(false)
+  assert.deepEqual(health.hero, ['recovery', 'budget', 'sleep_rhythm'])
+  assert.equal(health.show_workouts, true)
+})
+
+test('summary layout reorder, move, hide, add, and sanitize work cleanly', () => {
+  const base = getDefaultSummaryLayout(true)
+
+  const moved = moveWidgetInGroup(base, 'hero', 'marathon', -1)
+  assert.deepEqual(moved.hero, ['recovery', 'marathon', 'budget'])
+
+  const reordered = reorderWidgets(base, 'hero', 'marathon', 'kpi', 'hrv')
+  assert.deepEqual(reordered.hero, ['recovery', 'budget'])
+  assert.equal(reordered.kpi[0], 'marathon')
+
+  const hidden = hideWidget(base, 'marathon')
+  assert.ok(!hidden.hero.includes('marathon'))
+
+  const added = addWidget(hidden, 'blood_pressure')
+  assert.deepEqual(added.extra, ['blood_pressure'])
+  // Adding an already-visible widget is a no-op
+  assert.deepEqual(addWidget(added, 'blood_pressure').extra, ['blood_pressure'])
+
+  const sanitized = sanitizeSummaryLayout({
+    hero: ['recovery', 'recovery', 'bogus' as never],
+    kpi: ['hrv'],
+    extra: ['sleep_rhythm'],
+    show_workouts: false,
+  })
+  assert.deepEqual(sanitized, {
+    hero: ['recovery'],
+    kpi: ['hrv'],
+    extra: ['sleep_rhythm'],
+    show_workouts: false,
+  })
 })

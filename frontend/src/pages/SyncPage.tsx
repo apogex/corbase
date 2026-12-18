@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'rea
 import {
   AlertTriangle,
   ArrowUp,
+  BookOpen,
   CheckCircle2,
   ChevronRight,
   Cloud,
@@ -30,9 +31,10 @@ import { isTauri, selectDirectory, subscribeFileDrop } from '../utils/platform'
 interface SyncPageProps {
   ingestStatus: IngestStatusResponse | null
   onIngested: () => void
+  onOpenOnboarding?: () => void
 }
 
-export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
+export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPageProps) {
   const { lang, t } = useI18n()
   const [dragging, setDragging] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -672,6 +674,16 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onOpenOnboarding && (
+            <button
+              type="button"
+              onClick={onOpenOnboarding}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-orange-500/40 bg-orange-500/10 px-3 py-1.5 text-xs font-medium text-orange-200 transition hover:bg-orange-500/20"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-orange-400" />
+              <span>{t('syncSetupGuideBtn')}</span>
+            </button>
+          )}
           <button
             type="button"
             disabled={scanning || busy}

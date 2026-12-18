@@ -1,23 +1,62 @@
+import { useState, type ReactNode } from 'react'
 import {
   Activity,
   Award,
+  BookOpen,
+  CalendarRange,
+  ChevronLeft,
+  ChevronRight,
   Flame,
   Footprints,
+  GripVertical,
   Heart,
+  HeartPulse,
   Moon,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Scale,
   Thermometer,
   TrendingUp,
+  Wind,
+  X,
 } from 'lucide-react'
 import type { SummaryResponse, WorkoutRow } from '../api/client'
 import { RecoveryGauge, Sparkline } from '../components/MetricChart'
+import { Modal } from '../components/ui'
 import { useI18n } from '../i18n/context'
 import { useTheme } from '../theme/context'
-import { formatDate, formatDurationHM, formatDurationHMS, formatUnit, formatWeekRange, normalizeHMS } from '../utils/format'
+import {
+  formatDate,
+  formatDurationHM,
+  formatDurationHMS,
+  formatUnit,
+  formatWeekRange,
+  normalizeHMS,
+} from '../utils/format'
+import {
+  ALL_SUMMARY_WIDGET_IDS,
+  WIDGET_DEFAULT_GROUP,
+  addWidget,
+  hideWidget,
+  listVisibleWidgetIds,
+  moveWidgetInGroup,
+  reorderWidgets,
+  type SummaryLayoutConfig,
+  type SummaryWidgetGroup,
+  type SummaryWidgetId,
+} from '../utils/summaryLayout'
 
 interface SummaryPageProps {
   data: SummaryResponse | null
   loading: boolean
+  layout: SummaryLayoutConfig
+  isCustomized: boolean
+  onSaveLayout: (next: SummaryLayoutConfig | null) => void
   onSelectMetric: (shortKey: string) => void
+  onOpenSleepRhythm: () => void
+  onOpenJournal: () => void
+  onOpenPlan: () => void
   onOpenUpload: () => void
 }
 
@@ -65,10 +104,32 @@ function ZoneBar({ w }: { w: WorkoutRow }) {
   )
 }
 
-export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: SummaryPageProps) {
+function formatDebtHM(debtMin: number, lang: 'en' | 'ru'): string {
+  const sign = debtMin > 0 ? '-' : debtMin < 0 ? '+' : ''
+  const abs = Math.round(Math.abs(debtMin))
+  if (abs === 0) return lang === 'ru' ? '0м' : '0m'
+  return `${sign}${formatDurationHM(abs, lang)}`
+}
+
+export function SummaryPage({
+  data,
+  loading,
+  layout,
+  isCustomized,
+  onSaveLayout,
+  onSelectMetric,
+  onOpenSleepRhythm,
+  onOpenJournal,
+  onOpenPlan,
+  onOpenUpload,
+}: SummaryPageProps) {
   const { lang, t } = useI18n()
   const { theme } = useTheme()
   const isLight = theme === 'light'
+  const [editing, setEditing] = useState(false)
+  const [addModalOpen, setAddModalOpen] = useState(false)
+  const [dragSrc, setDragSrc] = useState<{ group: SummaryWidgetGroup; id: SummaryWidgetId } | null>(null)
+  const [dragOverId, setDragOverId] = useState<SummaryWidgetId | null>(null)
 
   if (loading) {
     return (
@@ -85,8 +146,9 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
         <h2 className="text-lg font-semibold text-white">{t('noHealthDataTitle')}</h2>
         <p className="max-w-md text-xs text-zinc-400">{t('noHealthDataDesc')}</p>
         <button
+          type="button"
           onClick={onOpenUpload}
-          className="rounded-lg bg-orange-500 px-4 py-2 text-xs font-semibold text-black hover:bg-orange-400"
+          className="rounded-control bg-orange-500 px-4 py-2 text-xs font-semibold text-black hover:bg-orange-400"
         >
           {t('importHealthSaveCsv')}
         </button>
@@ -94,7 +156,7 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
     )
   }
 
-  const { readiness, kpis, forecast, marathon, recent_workouts } = data
+  const { readiness, kpis, forecast, marathon, recent_workouts, widgets } = data
 
   const gateStyles =
     readiness.status === 'GO'
@@ -132,10 +194,824 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
   const completedTrimp = forecast?.completed_trimp ?? forecast?.trimp_summary?.week_total
   const weekRangeShort = formatWeekRange(forecast?.week_start, forecast?.week_end, lang)
 
+  const widgetMeta: Record<SummaryWidgetId, { title: string; desc: string }> = {
+    recovery: { title: t('recoveryScore'), desc: t('wDescRecovery') },
+    budget: { title: t('nextWeekBudget'), desc: t('wDescBudget') },
+    marathon: { title: t('marathonForecast'), desc: t('wDescMarathon') },
+    hrv: { title: t('overnightHrv'), desc: t('wDescHrv') },
+    rhr: { title: t('restingHeartRate'), desc: t('wDescRhr') },
+    sleep: { title: t('sleepArchitecture'), desc: t('wDescSleep') },
+    acwr: { title: t('fitnessFatigueAcwr'), desc: t('wDescAcwr') },
+    vitals: { title: t('appleVitalsGait'), desc: t('wDescVitals') },
+    steps: { title: t('dailyStepsDedup'), desc: t('wDescSteps') },
+    sleep_rhythm: { title: t('wTitleSleepRhythm'), desc: t('wDescSleepRhythm') },
+    vo2max: { title: t('wTitleVo2max'), desc: t('wDescVo2max') },
+    blood_pressure: { title: t('wTitleBp'), desc: t('wDescBp') },
+    body_weight: { title: t('wTitleWeight'), desc: t('wDescWeight') },
+    recent_journal: { title: t('wTitleJournal'), desc: t('wDescJournal') },
+    training_plan: { title: t('wTitlePlan'), desc: t('wDescPlan') },
+  }
+
+  const renderWidgetBody = (id: SummaryWidgetId): { onClick: () => void; hoverCls: string; body: ReactNode } => {
+    switch (id) {
+      case 'recovery':
+        return {
+          onClick: () => onSelectMetric('recovery-score'),
+          hoverCls: 'hover:border-zinc-700',
+          body: (
+            <>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                <span className="text-xs font-semibold text-zinc-200">{t('recoveryScore')}</span>
+                <span className="text-[11px] text-zinc-400">
+                  {readiness.recovery_inputs ?? comps.length}/{comps.length} {t('inputsBaseline')}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 items-center gap-2 @[280px]/card:grid-cols-2">
+                <RecoveryGauge score={readiness.recovery_score} />
+                <div className="min-w-0 space-y-2.5">
+                  {comps.map((c) => (
+                    <div key={c.label}>
+                      <div className="mb-0.5 flex items-center justify-between gap-2 text-[10.5px] text-zinc-400">
+                        <span className="truncate">{c.label}</span>
+                        <span className="shrink-0 tabular-nums text-zinc-200">
+                          {c.val !== null && c.val !== undefined ? `${c.val.toFixed(0)}%` : '-'}
+                        </span>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+                        <div
+                          className={`h-full rounded-full ${c.color}`}
+                          style={{ width: `${Math.min(100, Math.max(0, c.val ?? 0))}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          ),
+        }
+      case 'budget':
+        return {
+          onClick: () => onSelectMetric('training-load-trimp'),
+          hoverCls: 'hover:border-zinc-700',
+          body: (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
+                  <Flame className="h-4 w-4 shrink-0 text-orange-400" />
+                  <span>{t('nextWeekBudget')}</span>
+                </span>
+                <span className="text-[11px] text-zinc-400">
+                  {weekRangeShort ? `${weekRangeShort} · ` : ''}
+                  {t('doneLabel')}:{' '}
+                  <span className="font-medium text-zinc-200">
+                    {completedTrimp !== undefined ? completedTrimp.toFixed(0) : '-'}
+                  </span>{' '}
+                  TRIMP
+                </span>
+              </div>
+              <div className="my-2">
+                <div className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
+                  {forecast?.safe_budget_min?.toFixed(0) ?? '-'} -{' '}
+                  {forecast?.safe_budget_max?.toFixed(0) ?? '-'}{' '}
+                  <span className="text-xs font-normal text-zinc-400">TRIMP</span>
+                </div>
+                <div className="mt-1 text-[11px] text-zinc-400">
+                  {t('recommended')}:{' '}
+                  <span className="font-semibold text-emerald-400">
+                    {forecast?.recommended_budget?.toFixed(0) ?? '-'}
+                  </span>{' '}
+                  · {t('remainingLabel')}:{' '}
+                  <span className="font-semibold text-sky-300">
+                    {forecast?.remaining_recommended?.toFixed(0) ?? '-'}
+                  </span>{' '}
+                  · {t('repeatAcwr')}:{' '}
+                  <span className="text-zinc-200">
+                    {forecast?.scenario_repeat_acwr?.toFixed(2) ?? '-'}
+                  </span>{' '}
+                  · {t('optimalTsb')}:{' '}
+                  <span className="text-zinc-200">
+                    {forecast?.scenario_optimal_tsb !== undefined
+                      ? `${forecast.scenario_optimal_tsb >= 0 ? '+' : ''}${forecast.scenario_optimal_tsb.toFixed(1)}`
+                      : '-'}
+                  </span>
+                </div>
+              </div>
+              <div className="flex h-16 items-end gap-1.5 pt-2">
+                {trimp7d.map((d, idx) => {
+                  const label = weekdayLabels[d.weekday ?? idx] ?? d.day.slice(8)
+                  return (
+                    <div key={d.day} className="flex flex-1 flex-col items-center gap-1">
+                      <div
+                        className={`flex h-10 w-full items-end rounded ${
+                          d.is_future
+                            ? 'border border-dashed border-zinc-700/70 bg-transparent'
+                            : 'bg-zinc-800/70'
+                        }`}
+                        title={`${d.day}: ${d.trimp} TRIMP`}
+                      >
+                        {!d.is_future && (
+                          <div
+                            className={`w-full rounded ${
+                              d.trimp > 0 ? 'bg-orange-500/85' : 'bg-zinc-600/60'
+                            }`}
+                            style={{
+                              height: d.trimp > 0 ? `${Math.max(10, (d.trimp / maxTrimpBar) * 100)}%` : '3px',
+                            }}
+                          />
+                        )}
+                      </div>
+                      <span
+                        className={`text-[9.5px] ${
+                          d.is_today
+                            ? 'font-semibold text-orange-300'
+                            : d.is_future
+                              ? 'text-zinc-600'
+                              : 'text-zinc-500'
+                        }`}
+                      >
+                        {label}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            </>
+          ),
+        }
+      case 'marathon':
+        return {
+          onClick: () => onSelectMetric('marathon-prediction'),
+          hoverCls: 'hover:border-zinc-700',
+          body: (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
+                  <Award className="h-4 w-4 shrink-0 text-amber-400" />
+                  <span>{t('marathonForecast')}</span>
+                </span>
+                {marathon?.goal && (
+                  <span className="whitespace-nowrap rounded border border-orange-500/50 bg-surface-canvas px-2 py-0.5 text-[10.5px] font-medium text-orange-400">
+                    {t('goalPrefix')} {normalizeHMS(marathon.goal)}
+                  </span>
+                )}
+              </div>
+              <div className="my-2 grid grid-cols-1 gap-2.5 @[280px]/card:grid-cols-2">
+                <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800 bg-surface-canvas p-3">
+                  <div className="text-[10.5px] text-zinc-400">{t('runBasedVdot')}</div>
+                  <div
+                    title={marathon?.run_vdot_pred_str ?? undefined}
+                    className="mt-1 text-[clamp(1.05rem,5.5cqi,1.25rem)] font-bold leading-tight tabular-nums text-emerald-400"
+                  >
+                    {marathon?.run_vdot_pred_str
+                      ? normalizeHMS(marathon.run_vdot_pred_str)
+                      : formatDurationHMS(marathon?.run_vdot_pred_min)}
+                  </div>
+                  <div className="mt-0.5 text-[10.5px] text-zinc-500">
+                    VDOT {marathon?.run_vdot?.toFixed(1) ?? '-'} ({marathon?.run_vdot_runs ?? 0} {t('runsCount')})
+                  </div>
+                </div>
+                <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800 bg-surface-canvas p-3">
+                  <div className="text-[10.5px] text-zinc-400">{t('appleVo2Max')}</div>
+                  <div
+                    title={marathon?.vo2max_pred_str ?? undefined}
+                    className="mt-1 text-[clamp(1.05rem,5.5cqi,1.25rem)] font-bold leading-tight tabular-nums text-sky-400"
+                  >
+                    {marathon?.vo2max_pred_str
+                      ? normalizeHMS(marathon.vo2max_pred_str)
+                      : formatDurationHMS(marathon?.vo2max_pred_min)}
+                  </div>
+                  <div className="mt-0.5 text-[10.5px] text-zinc-500">
+                    VO2 {marathon?.vo2max?.toFixed(1) ?? '-'} ({formatDate(marathon?.vo2max_day, lang)})
+                  </div>
+                </div>
+              </div>
+              <div className="text-[11px] text-zinc-400">
+                {marathon?.reference_race?.time && marathon?.reference_race?.date
+                  ? `${t('calibratedNotePrefix')} (${normalizeHMS(marathon.reference_race.time)}, ${formatDate(marathon.reference_race.date, lang, { alwaysShowYear: true })}).`
+                  : t('calibratedNoteDefault')}
+              </div>
+            </>
+          ),
+        }
+      case 'hrv':
+        return {
+          onClick: () => onSelectMetric('hrv'),
+          hoverCls: 'hover:border-sky-500/40',
+          body: (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
+                <span className="flex items-center gap-1.5 font-medium text-zinc-300">
+                  <Heart className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+                  <span>{t('overnightHrv')}</span>
+                </span>
+                <span className="text-right text-[11px] text-zinc-400">
+                  {t('base60d')}: {kpis.hrv.baseline?.toFixed(1) ?? '-'} {formatUnit('ms', lang)}
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
+                  {kpis.hrv.value?.toFixed(1) ?? '-'}{' '}
+                  <span className="text-xs font-normal text-zinc-400">{formatUnit('ms', lang)}</span>
+                </span>
+                {kpis.hrv.z_score !== null && kpis.hrv.z_score !== undefined && (
+                  <span className="text-[11px] text-sky-300">
+                    7d z {kpis.hrv.z_score >= 0 ? '+' : ''}
+                    {kpis.hrv.z_score.toFixed(2)} · CV {kpis.hrv.cv_7d?.toFixed(1) ?? '-'}%
+                  </span>
+                )}
+              </div>
+              <div className="mt-2">
+                <Sparkline data={kpis.hrv.sparkline} color={isLight ? '#0284c7' : '#38bdf8'} />
+              </div>
+            </>
+          ),
+        }
+      case 'rhr':
+        return {
+          onClick: () => onSelectMetric('resting-heart-rate'),
+          hoverCls: 'hover:border-rose-500/40',
+          body: (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
+                <span className="flex items-center gap-1.5 font-medium text-zinc-300">
+                  <Heart className="h-3.5 w-3.5 shrink-0 text-rose-500" />
+                  <span>{t('restingHeartRate')}</span>
+                </span>
+                <span className="text-right text-[11px] text-zinc-400">
+                  {t('base30d')}: {kpis.rhr.baseline?.toFixed(1) ?? '-'} {formatUnit('bpm', lang)}
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
+                  {kpis.rhr.value?.toFixed(0) ?? '-'}{' '}
+                  <span className="text-xs font-normal text-zinc-400">{formatUnit('bpm', lang)}</span>
+                </span>
+              </div>
+              <div className="mt-2">
+                <Sparkline data={kpis.rhr.sparkline} color={isLight ? '#e11d48' : '#fb7185'} />
+              </div>
+            </>
+          ),
+        }
+      case 'sleep':
+        return {
+          onClick: () => onSelectMetric('sleep'),
+          hoverCls: 'hover:border-indigo-500/40',
+          body: (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
+                <span className="flex items-center gap-1.5 font-medium text-zinc-300">
+                  <Moon className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                  <span>{t('sleepArchitecture')}</span>
+                </span>
+                <span className="text-right text-[11px] text-indigo-300">
+                  {t('scoreLabel')} {kpis.sleep.score?.toFixed(0) ?? '-'}% · {t('effLabel')}{' '}
+                  {kpis.sleep.efficiency?.toFixed(0) ?? '-'}%
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
+                  {formatDurationHM(kpis.sleep.total_min, lang)}
+                </span>
+                <span className="text-[11px] text-zinc-400">
+                  {t('deepLabel')} {formatDurationHM(kpis.sleep.deep_min, lang)} · {t('remLabel')}{' '}
+                  {formatDurationHM(kpis.sleep.rem_min, lang)}
+                </span>
+              </div>
+              <div className="mt-2">
+                <Sparkline data={kpis.sleep.sparkline} color={isLight ? '#4f46e5' : '#818cf8'} />
+              </div>
+            </>
+          ),
+        }
+      case 'acwr':
+        return {
+          onClick: () => onSelectMetric('workload-ratio-acwr'),
+          hoverCls: 'hover:border-violet-500/40',
+          body: (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
+                <span className="flex items-center gap-1.5 font-medium text-zinc-300">
+                  <TrendingUp className="h-3.5 w-3.5 shrink-0 text-violet-400" />
+                  <span>{t('fitnessFatigueAcwr')}</span>
+                </span>
+                {kpis.load.acwr_risk ? (
+                  (() => {
+                    const { dotClass, text } = parseStatusDot(kpis.load.acwr_risk)
+                    return (
+                      <span className="inline-flex items-center gap-1.5 text-[11px] text-zinc-300">
+                        <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
+                        <span>{text}</span>
+                      </span>
+                    )
+                  })()
+                ) : (
+                  <span className="text-[11px] text-zinc-300">-</span>
+                )}
+              </div>
+              <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
+                  {kpis.load.acwr?.toFixed(2) ?? '-'}{' '}
+                  <span className="text-xs font-normal text-zinc-400">ACWR</span>
+                </span>
+                <span className="text-[11px] tabular-nums text-zinc-400">
+                  CTL {kpis.load.ctl?.toFixed(1) ?? '-'} · ATL {kpis.load.atl?.toFixed(1) ?? '-'} · TSB{' '}
+                  {kpis.load.tsb !== null && kpis.load.tsb !== undefined
+                    ? `${kpis.load.tsb >= 0 ? '+' : ''}${kpis.load.tsb.toFixed(1)}`
+                    : '-'}
+                </span>
+              </div>
+              <div className="mt-2">
+                <Sparkline data={kpis.load.sparkline} color={isLight ? '#7c3aed' : '#a78bfa'} />
+              </div>
+            </>
+          ),
+        }
+      case 'vitals':
+        return {
+          onClick: () => onSelectMetric('wrist-temperature'),
+          hoverCls: 'hover:border-emerald-500/40',
+          body: (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
+                <span className="flex items-center gap-1.5 font-medium text-zinc-300">
+                  <Thermometer className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  <span>{t('appleVitalsGait')}</span>
+                </span>
+                <span className="text-[11px] text-zinc-400">{t('illnessBiomech')}</span>
+              </div>
+              <div className="mt-3 grid flex-1 grid-cols-1 gap-2 text-center @[240px]/card:grid-cols-3">
+                <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg bg-zinc-900/70 p-2">
+                  <div className="text-[10px] text-zinc-400">{t('wristTemp')}</div>
+                  <div
+                    className={`text-[clamp(0.75rem,3.6cqi,0.875rem)] font-bold tabular-nums ${
+                      kpis.vitals.temp_spike ? 'text-rose-400' : 'text-white'
+                    }`}
+                  >
+                    {kpis.vitals.wrist_temp_delta !== null && kpis.vitals.wrist_temp_delta !== undefined
+                      ? `${kpis.vitals.wrist_temp_delta >= 0 ? '+' : ''}${kpis.vitals.wrist_temp_delta.toFixed(2)}°C`
+                      : '-'}
+                  </div>
+                </div>
+                <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg bg-zinc-900/70 p-2">
+                  <div className="text-[10px] text-zinc-400">{t('respRate')}</div>
+                  <div
+                    className={`text-[clamp(0.75rem,3.6cqi,0.875rem)] font-bold tabular-nums ${
+                      kpis.vitals.rr_spike ? 'text-amber-400' : 'text-white'
+                    }`}
+                  >
+                    {kpis.vitals.rr_avg?.toFixed(1) ?? '-'}
+                  </div>
+                </div>
+                <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg bg-zinc-900/70 p-2">
+                  <div className="text-[10px] text-zinc-400">{t('asymmetry7d')}</div>
+                  <div className="text-[clamp(0.75rem,3.6cqi,0.875rem)] font-bold tabular-nums text-white">
+                    {kpis.vitals.asymmetry_7d !== null && kpis.vitals.asymmetry_7d !== undefined
+                      ? `${kpis.vitals.asymmetry_7d.toFixed(2)}%`
+                      : '-'}
+                  </div>
+                </div>
+              </div>
+            </>
+          ),
+        }
+      case 'steps':
+        return {
+          onClick: () => onSelectMetric('steps'),
+          hoverCls: 'hover:border-amber-500/40',
+          body: (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
+                <span className="flex items-center gap-1.5 font-medium text-zinc-300">
+                  <Footprints className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <span>{t('dailyStepsDedup')}</span>
+                </span>
+                <span className="text-[11px] text-zinc-400">
+                  {t('activeLabel')}: {kpis.activity.active_energy?.toFixed(0) ?? '-'} {formatUnit('kcal', lang)}
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
+                  {kpis.activity.steps !== null && kpis.activity.steps !== undefined
+                    ? kpis.activity.steps.toLocaleString()
+                    : '-'}
+                </span>
+              </div>
+              <div className="mt-2">
+                <Sparkline data={kpis.activity.sparkline} color={isLight ? '#d97706' : '#f59e0b'} />
+              </div>
+            </>
+          ),
+        }
+      case 'sleep_rhythm': {
+        const sr = widgets?.sleep_rhythm
+        const debtColor =
+          sr && sr.debt_min > 120
+            ? 'border-rose-500/50 text-rose-300'
+            : sr && sr.debt_min > 60
+              ? 'border-amber-500/50 text-amber-300'
+              : 'border-emerald-500/50 text-emerald-300'
+        return {
+          onClick: onOpenSleepRhythm,
+          hoverCls: 'hover:border-indigo-500/40',
+          body: (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
+                  <Moon className="h-4 w-4 shrink-0 text-indigo-400" />
+                  <span>{t('wTitleSleepRhythm')}</span>
+                </span>
+                {sr && (
+                  <span className={`whitespace-nowrap rounded border bg-surface-canvas px-2 py-0.5 text-[10.5px] font-medium tabular-nums ${debtColor}`}>
+                    {t('wDebtLabel')}: {formatDebtHM(sr.debt_min, lang)}
+                  </span>
+                )}
+              </div>
+              {sr ? (
+                <>
+                  <div className="my-2 grid grid-cols-1 gap-2.5 @[280px]/card:grid-cols-2">
+                    <div className="min-w-0 rounded-xl border border-zinc-800 bg-surface-canvas p-3">
+                      <div className="text-[10.5px] text-zinc-400">{t('wAvgLabel')} (14d)</div>
+                      <div className="mt-1 text-[clamp(1.05rem,5.5cqi,1.25rem)] font-bold tabular-nums text-white">
+                        {formatDurationHM(sr.avg_duration_min, lang)}
+                      </div>
+                      <div className="mt-0.5 text-[10.5px] text-zinc-500">
+                        {t('goalPrefix')} {formatDurationHM(sr.goal_min, lang)}
+                      </div>
+                    </div>
+                    <div className="min-w-0 rounded-xl border border-zinc-800 bg-surface-canvas p-3">
+                      <div className="text-[10.5px] text-zinc-400">Bedtime SD</div>
+                      <div className="mt-1 text-[clamp(1.05rem,5.5cqi,1.25rem)] font-bold tabular-nums text-indigo-300">
+                        {sr.bedtime_sd_min !== null ? `±${sr.bedtime_sd_min.toFixed(0)}${mUnit}` : '-'}
+                      </div>
+                      <div className="mt-0.5 text-[10.5px] text-zinc-500">
+                        {sr.nights} {lang === 'ru' ? 'ночей' : 'nights'}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-[11px] text-zinc-400">
+                    {t('wDescSleepRhythm')}
+                  </div>
+                </>
+              ) : (
+                <div className="py-6 text-xs text-zinc-500">{t('sumNoDataShort')}</div>
+              )}
+            </>
+          ),
+        }
+      }
+      case 'vo2max': {
+        const v = widgets?.vo2max
+        return {
+          onClick: () => onSelectMetric('vo2-max'),
+          hoverCls: 'hover:border-sky-500/40',
+          body: (
+            <>
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="flex items-center gap-1.5 font-medium text-zinc-300">
+                  <Wind className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                  <span>{t('wTitleVo2max')}</span>
+                </span>
+                {v?.delta_90d !== null && v?.delta_90d !== undefined && (
+                  <span className={`text-[11px] tabular-nums ${v.delta_90d >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    {v.delta_90d >= 0 ? '+' : ''}
+                    {v.delta_90d.toFixed(1)} (90d)
+                  </span>
+                )}
+              </div>
+              {v ? (
+                <>
+                  <div className="mt-2 text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
+                    {v.value.toFixed(1)}{' '}
+                    <span className="text-xs font-normal text-zinc-400">ml/kg/min</span>
+                  </div>
+                  <div className="mt-2">
+                    <Sparkline data={v.sparkline} color={isLight ? '#0284c7' : '#38bdf8'} />
+                  </div>
+                </>
+              ) : (
+                <div className="py-4 text-xs text-zinc-500">{t('sumNoDataShort')}</div>
+              )}
+            </>
+          ),
+        }
+      }
+      case 'blood_pressure': {
+        const bp = widgets?.blood_pressure
+        return {
+          onClick: () => onSelectMetric('blood-pressure'),
+          hoverCls: 'hover:border-rose-500/40',
+          body: (
+            <>
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="flex items-center gap-1.5 font-medium text-zinc-300">
+                  <HeartPulse className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+                  <span>{t('wTitleBp')}</span>
+                </span>
+                {bp && (
+                  <span className="text-[11px] text-zinc-400">{formatDate(bp.day, lang)}</span>
+                )}
+              </div>
+              {bp ? (
+                <>
+                  <div className="mt-2 text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
+                    {bp.sys.toFixed(0)} / {bp.dia.toFixed(0)}{' '}
+                    <span className="text-xs font-normal text-zinc-400">{lang === 'ru' ? 'мм' : 'mmHg'}</span>
+                  </div>
+                  <div className="mt-1 text-[11px] tabular-nums text-zinc-400">
+                    {t('wAvgLabel')} 30d: {bp.avg_sys_30d.toFixed(0)} / {bp.avg_dia_30d.toFixed(0)}
+                  </div>
+                </>
+              ) : (
+                <div className="py-4 text-xs text-zinc-500">{t('sumNoDataShort')}</div>
+              )}
+            </>
+          ),
+        }
+      }
+      case 'body_weight': {
+        const bw = widgets?.body_weight
+        return {
+          onClick: () => onSelectMetric('body-mass'),
+          hoverCls: 'hover:border-emerald-500/40',
+          body: (
+            <>
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="flex items-center gap-1.5 font-medium text-zinc-300">
+                  <Scale className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  <span>{t('wTitleWeight')}</span>
+                </span>
+                {bw?.delta_30d !== null && bw?.delta_30d !== undefined && (
+                  <span className="text-[11px] tabular-nums text-zinc-400">
+                    {bw.delta_30d >= 0 ? '+' : ''}
+                    {bw.delta_30d.toFixed(1)} kg (30d)
+                  </span>
+                )}
+              </div>
+              {bw ? (
+                <>
+                  <div className="mt-2 text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
+                    {bw.value.toFixed(1)}{' '}
+                    <span className="text-xs font-normal text-zinc-400">kg</span>
+                  </div>
+                  <div className="mt-2">
+                    <Sparkline data={bw.sparkline} color={isLight ? '#059669' : '#34d399'} />
+                  </div>
+                </>
+              ) : (
+                <div className="py-4 text-xs text-zinc-500">{t('sumNoDataShort')}</div>
+              )}
+            </>
+          ),
+        }
+      }
+      case 'recent_journal': {
+        const j = widgets?.recent_journal
+        return {
+          onClick: onOpenJournal,
+          hoverCls: 'hover:border-orange-500/40',
+          body: (
+            <>
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="flex items-center gap-1.5 font-medium text-zinc-300">
+                  <BookOpen className="h-3.5 w-3.5 shrink-0 text-orange-400" />
+                  <span>{t('wTitleJournal')}</span>
+                </span>
+                {j && <span className="text-[11px] text-zinc-400">{formatDate(j.day, lang)}</span>}
+              </div>
+              {j ? (
+                <div className="mt-2.5 space-y-2">
+                  {j.tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {j.tags.map((lbl) => (
+                        <span
+                          key={lbl}
+                          className="rounded-pill border border-zinc-700 bg-surface-canvas px-2 py-0.5 text-[10.5px] text-zinc-200"
+                        >
+                          {lbl}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {j.note_preview && (
+                    <p className="line-clamp-2 text-[11px] leading-relaxed text-zinc-400">
+                      {j.note_preview}
+                    </p>
+                  )}
+                  <div className="text-[10.5px] text-zinc-500">{t('wPrivateHidden')}</div>
+                </div>
+              ) : (
+                <div className="py-4 text-xs text-zinc-500">{t('sumNoDataShort')}</div>
+              )}
+            </>
+          ),
+        }
+      }
+      case 'training_plan': {
+        const p = widgets?.training_plan
+        return {
+          onClick: onOpenPlan,
+          hoverCls: 'hover:border-orange-500/40',
+          body: (
+            <>
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="flex items-center gap-1.5 font-medium text-zinc-300">
+                  <CalendarRange className="h-3.5 w-3.5 shrink-0 text-orange-400" />
+                  <span>{t('wTitlePlan')}</span>
+                </span>
+                {p && (
+                  <span className="text-[11px] tabular-nums text-orange-300">
+                    {p.planned_count} {t('wPlannedCount')}
+                  </span>
+                )}
+              </div>
+              {p && p.upcoming.length > 0 ? (
+                <div className="mt-2.5 space-y-1.5">
+                  {p.upcoming.map((s, idx) => (
+                    <div
+                      key={`${s.day}-${idx}`}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-surface-canvas px-2.5 py-1.5 text-[11px]"
+                    >
+                      <div className="min-w-0 truncate font-medium text-zinc-200">
+                        {formatDate(s.day, lang)} · {s.title || s.sport}
+                      </div>
+                      {s.duration_min ? (
+                        <span className="shrink-0 tabular-nums text-zinc-400">
+                          {s.duration_min}{mUnit}
+                        </span>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="py-4 text-xs text-zinc-500">{t('wUpcomingEmpty')}</div>
+              )}
+            </>
+          ),
+        }
+      }
+    }
+  }
+
+  const renderGroup = (group: SummaryWidgetGroup) => {
+    const ids = layout[group]
+    if (ids.length === 0) return null
+    const gridCls =
+      group === 'hero'
+        ? 'grid grid-cols-1 gap-4 @[680px]/page:grid-cols-2 @[1020px]/page:grid-cols-3'
+        : 'grid grid-cols-1 gap-3.5 @[560px]/page:grid-cols-2 @[920px]/page:grid-cols-3'
+
+    return (
+      <div className={gridCls}>
+        {ids.map((id, idx) => {
+          const { onClick, hoverCls, body } = renderWidgetBody(id)
+          const isOver = dragOverId === id
+          return (
+            <div
+              key={id}
+              draggable={editing}
+              onDragStart={() => {
+                if (!editing) return
+                setDragSrc({ group, id })
+              }}
+              onDragEnd={() => {
+                setDragSrc(null)
+                setDragOverId(null)
+              }}
+              onDragOver={(e) => {
+                if (!editing || !dragSrc) return
+                e.preventDefault()
+                if (dragOverId !== id) setDragOverId(id)
+              }}
+              onDragLeave={() => {
+                if (dragOverId === id) setDragOverId(null)
+              }}
+              onDrop={(e) => {
+                e.preventDefault()
+                setDragOverId(null)
+                if (!editing || !dragSrc) return
+                onSaveLayout(reorderWidgets(layout, dragSrc.group, dragSrc.id, group, id))
+                setDragSrc(null)
+              }}
+              className={`@container/card flex min-w-0 flex-col justify-between overflow-hidden rounded-card border bg-surface-card p-4 text-left transition ${
+                editing
+                  ? isOver
+                    ? 'border-orange-500 ring-2 ring-orange-500/25 cursor-grabbing'
+                    : 'border-dashed border-orange-500/45 cursor-grab'
+                  : `border-zinc-800/90 ${hoverCls}`
+              }`}
+            >
+              {editing && (
+                <div className="mb-2.5 flex items-center justify-between gap-2 rounded-control border border-zinc-800 bg-surface-canvas px-2 py-1 text-[10.5px] text-zinc-400">
+                  <span className="inline-flex items-center gap-1 font-medium">
+                    <GripVertical className="h-3.5 w-3.5 text-zinc-500" />
+                    <span>{t('sumDragLabel')}</span>
+                  </span>
+                  <div className="flex items-center gap-0.5">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      title={t('sumMoveLeft')}
+                      onClick={() => onSaveLayout(moveWidgetInGroup(layout, group, id, -1))}
+                      className="rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-white disabled:opacity-30"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === ids.length - 1}
+                      title={t('sumMoveRight')}
+                      onClick={() => onSaveLayout(moveWidgetInGroup(layout, group, id, 1))}
+                      className="rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-white disabled:opacity-30"
+                    >
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title={t('sumHideBtn')}
+                      onClick={() => onSaveLayout(hideWidget(layout, id))}
+                      className="ml-0.5 rounded p-0.5 text-zinc-400 hover:bg-rose-500/15 hover:text-rose-300"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {editing ? (
+                <div className="flex flex-1 flex-col justify-between">{body}</div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onClick}
+                  className="flex flex-1 flex-col justify-between text-left focus:outline-none"
+                >
+                  {body}
+                </button>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
+
+  const visibleIds = listVisibleWidgetIds(layout)
+
   return (
     <div className="@container/page space-y-5 p-6">
+      {/* Top Customize Row */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => setEditing((v) => !v)}
+          className={`inline-flex items-center gap-1.5 rounded-control border px-3 py-1.5 text-xs font-medium transition ${
+            editing
+              ? 'border-orange-500 bg-orange-500 text-black'
+              : 'border-zinc-800 bg-surface-card text-zinc-300 hover:border-zinc-700 hover:text-white'
+          }`}
+        >
+          <Pencil className="h-3.5 w-3.5" />
+          <span>{editing ? t('sumDoneBtn') : t('sumCustomizeBtn')}</span>
+        </button>
+      </div>
+
+      {/* Edit Mode Toolbar */}
+      {editing && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-orange-500/40 bg-orange-500/10 px-4 py-3">
+          <p className="text-xs text-zinc-200">{t('sumEditHint')}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAddModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-control border border-zinc-700 bg-surface-card px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{t('sumAddWidgetBtn')}</span>
+            </button>
+            <button
+              type="button"
+              disabled={!isCustomized}
+              onClick={() => onSaveLayout(null)}
+              className="inline-flex items-center gap-1.5 rounded-control border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20 disabled:opacity-45"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>{t('sumResetDefaultBtn')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              className="rounded-control bg-orange-500 px-3.5 py-1.5 text-xs font-semibold text-black hover:bg-orange-400"
+            >
+              {t('sumDoneBtn')}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Readiness Gate Banner */}
-      <div className={`rounded-2xl border p-4 ${gateStyles.wrap}`}>
+      <div className={`rounded-card border p-4 ${gateStyles.wrap}`}>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-medium uppercase tracking-wider text-zinc-300">
             {t('readinessGate')}
@@ -157,463 +1033,203 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
         </div>
       </div>
 
-      {/* Hero Row: Recovery + Next-Week Budget + Marathon Forecast */}
-      <div className="grid grid-cols-1 gap-4 @[680px]/page:grid-cols-2 @[1020px]/page:grid-cols-3">
-        {/* Recovery Score Card */}
-        <button
-          onClick={() => onSelectMetric('recovery-score')}
-          className="@container/card flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-zinc-800/90 bg-surface-card p-4 text-left transition hover:border-zinc-700"
-        >
-          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-            <span className="text-xs font-semibold text-zinc-200">{t('recoveryScore')}</span>
-            <span className="text-[11px] text-zinc-400">
-              {readiness.recovery_inputs ?? comps.length}/{comps.length} {t('inputsBaseline')}
-            </span>
-          </div>
-          <div className="grid grid-cols-1 items-center gap-2 @[280px]/card:grid-cols-2">
-            <RecoveryGauge score={readiness.recovery_score} />
-            <div className="min-w-0 space-y-2.5">
-              {comps.map((c) => (
-                <div key={c.label}>
-                  <div className="mb-0.5 flex items-center justify-between gap-2 text-[10.5px] text-zinc-400">
-                    <span className="truncate">{c.label}</span>
-                    <span className="shrink-0 tabular-nums text-zinc-200">
-                      {c.val !== null && c.val !== undefined ? `${c.val.toFixed(0)}%` : '-'}
-                    </span>
-                  </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
-                    <div
-                      className={`h-full rounded-full ${c.color}`}
-                      style={{ width: `${Math.min(100, Math.max(0, c.val ?? 0))}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </button>
-
-        {/* Current-Week TRIMP Budget (Mon–Sun) */}
-        <button
-          onClick={() => onSelectMetric('training-load-trimp')}
-          className="@container/card flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-zinc-800/90 bg-surface-card p-4 text-left transition hover:border-zinc-700"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
-              <Flame className="h-4 w-4 shrink-0 text-orange-400" />
-              <span>{t('nextWeekBudget')}</span>
-            </span>
-            <span className="text-[11px] text-zinc-400">
-              {weekRangeShort ? `${weekRangeShort} · ` : ''}
-              {t('doneLabel')}:{' '}
-              <span className="font-medium text-zinc-200">
-                {completedTrimp !== undefined ? completedTrimp.toFixed(0) : '-'}
-              </span>{' '}
-              TRIMP
-            </span>
-          </div>
-          <div className="my-2">
-            <div className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
-              {forecast?.safe_budget_min?.toFixed(0) ?? '-'} –{' '}
-              {forecast?.safe_budget_max?.toFixed(0) ?? '-'}{' '}
-              <span className="text-xs font-normal text-zinc-400">TRIMP</span>
-            </div>
-            <div className="mt-1 text-[11px] text-zinc-400">
-              {t('recommended')}:{' '}
-              <span className="font-semibold text-emerald-400">
-                {forecast?.recommended_budget?.toFixed(0) ?? '-'}
-              </span>{' '}
-              · {t('remainingLabel')}:{' '}
-              <span className="font-semibold text-sky-300">
-                {forecast?.remaining_recommended?.toFixed(0) ?? '-'}
-              </span>{' '}
-              · {t('repeatAcwr')}:{' '}
-              <span className="text-zinc-200">
-                {forecast?.scenario_repeat_acwr?.toFixed(2) ?? '-'}
-              </span>{' '}
-              · {t('optimalTsb')}:{' '}
-              <span className="text-zinc-200">
-                {forecast?.scenario_optimal_tsb !== undefined
-                  ? `${forecast.scenario_optimal_tsb >= 0 ? '+' : ''}${forecast.scenario_optimal_tsb.toFixed(1)}`
-                  : '-'}
-              </span>
-            </div>
-          </div>
-          <div className="flex h-16 items-end gap-1.5 pt-2">
-            {trimp7d.map((d, idx) => {
-              const label = weekdayLabels[d.weekday ?? idx] ?? d.day.slice(8)
-              return (
-                <div key={d.day} className="flex flex-1 flex-col items-center gap-1">
-                  <div
-                    className={`flex h-10 w-full items-end rounded ${
-                      d.is_future
-                        ? 'border border-dashed border-zinc-700/70 bg-transparent'
-                        : 'bg-zinc-800/70'
-                    }`}
-                    title={`${d.day}: ${d.trimp} TRIMP`}
-                  >
-                    {!d.is_future && (
-                      <div
-                        className={`w-full rounded ${
-                          d.trimp > 0 ? 'bg-orange-500/85' : 'bg-zinc-600/60'
-                        }`}
-                        style={{
-                          height: d.trimp > 0 ? `${Math.max(10, (d.trimp / maxTrimpBar) * 100)}%` : '3px',
-                        }}
-                      />
-                    )}
-                  </div>
-                  <span
-                    className={`text-[9.5px] ${
-                      d.is_today
-                        ? 'font-semibold text-orange-300'
-                        : d.is_future
-                          ? 'text-zinc-600'
-                          : 'text-zinc-500'
-                    }`}
-                  >
-                    {label}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
-        </button>
-
-        {/* Marathon Prediction */}
-        <button
-          onClick={() => onSelectMetric('marathon-prediction')}
-          className="@container/card flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-zinc-800/90 bg-surface-card p-4 text-left transition hover:border-zinc-700"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
-              <Award className="h-4 w-4 shrink-0 text-amber-400" />
-              <span>{t('marathonForecast')}</span>
-            </span>
-            {marathon?.goal && (
-              <span className="whitespace-nowrap rounded border border-orange-500/50 bg-surface-canvas px-2 py-0.5 text-[10.5px] font-medium text-orange-400">
-                {t('goalPrefix')} {normalizeHMS(marathon.goal)}
-              </span>
-            )}
-          </div>
-
-          <div className="my-2 grid grid-cols-1 gap-2.5 @[280px]/card:grid-cols-2">
-            <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800 bg-surface-canvas p-3">
-              <div className="text-[10.5px] text-zinc-400">{t('runBasedVdot')}</div>
-              <div
-                title={marathon?.run_vdot_pred_str ?? undefined}
-                className="mt-1 text-[clamp(1.05rem,5.5cqi,1.25rem)] font-bold leading-tight tabular-nums text-emerald-400"
-              >
-                {marathon?.run_vdot_pred_str
-                  ? normalizeHMS(marathon.run_vdot_pred_str)
-                  : formatDurationHMS(marathon?.run_vdot_pred_min)}
-              </div>
-              <div className="mt-0.5 text-[10.5px] text-zinc-500">
-                VDOT {marathon?.run_vdot?.toFixed(1) ?? '-'} ({marathon?.run_vdot_runs ?? 0} {t('runsCount')})
-              </div>
-            </div>
-            <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800 bg-surface-canvas p-3">
-              <div className="text-[10.5px] text-zinc-400">{t('appleVo2Max')}</div>
-              <div
-                title={marathon?.vo2max_pred_str ?? undefined}
-                className="mt-1 text-[clamp(1.05rem,5.5cqi,1.25rem)] font-bold leading-tight tabular-nums text-sky-400"
-              >
-                {marathon?.vo2max_pred_str
-                  ? normalizeHMS(marathon.vo2max_pred_str)
-                  : formatDurationHMS(marathon?.vo2max_pred_min)}
-              </div>
-              <div className="mt-0.5 text-[10.5px] text-zinc-500">
-                VO2 {marathon?.vo2max?.toFixed(1) ?? '-'} ({formatDate(marathon?.vo2max_day, lang)})
-              </div>
-            </div>
-          </div>
-
-          <div className="text-[11px] text-zinc-400">
-            {marathon?.reference_race?.time && marathon?.reference_race?.date
-              ? `${t('calibratedNotePrefix')} (${normalizeHMS(marathon.reference_race.time)}, ${formatDate(marathon.reference_race.date, lang, { alwaysShowYear: true })}).`
-              : t('calibratedNoteDefault')}
-          </div>
-        </button>
-      </div>
+      {/* Hero Row */}
+      {layout.hero.length > 0 && renderGroup('hero')}
 
       {/* Key Physiological Metrics Grid */}
-      <div>
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-          {t('keyTelemetryHeading')}
-        </h2>
-        <div className="grid grid-cols-1 gap-3.5 @[560px]/page:grid-cols-2 @[920px]/page:grid-cols-3">
-          {/* HRV */}
-          <button
-            onClick={() => onSelectMetric('hrv')}
-            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-surface-card p-4 text-left transition hover:border-sky-500/40"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
-              <span className="flex items-center gap-1.5 font-medium text-zinc-300">
-                <Heart className="h-3.5 w-3.5 shrink-0 text-rose-400" />
-                <span>{t('overnightHrv')}</span>
-              </span>
-              <span className="text-right text-[11px] text-zinc-400">
-                {t('base60d')}: {kpis.hrv.baseline?.toFixed(1) ?? '-'} {formatUnit('ms', lang)}
-              </span>
-            </div>
-            <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-              <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
-                {kpis.hrv.value?.toFixed(1) ?? '-'}{' '}
-                <span className="text-xs font-normal text-zinc-400">{formatUnit('ms', lang)}</span>
-              </span>
-              {kpis.hrv.z_score !== null && kpis.hrv.z_score !== undefined && (
-                <span className="text-[11px] text-sky-300">
-                  7d z {kpis.hrv.z_score >= 0 ? '+' : ''}
-                  {kpis.hrv.z_score.toFixed(2)} · CV {kpis.hrv.cv_7d?.toFixed(1) ?? '-'}%
-                </span>
-              )}
-            </div>
-            <div className="mt-2">
-              <Sparkline data={kpis.hrv.sparkline} color={isLight ? '#0284c7' : '#38bdf8'} />
-            </div>
-          </button>
-
-          {/* Resting HR */}
-          <button
-            onClick={() => onSelectMetric('resting-heart-rate')}
-            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-surface-card p-4 text-left transition hover:border-rose-500/40"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
-              <span className="flex items-center gap-1.5 font-medium text-zinc-300">
-                <Heart className="h-3.5 w-3.5 shrink-0 text-rose-500" />
-                <span>{t('restingHeartRate')}</span>
-              </span>
-              <span className="text-right text-[11px] text-zinc-400">
-                {t('base30d')}: {kpis.rhr.baseline?.toFixed(1) ?? '-'} {formatUnit('bpm', lang)}
-              </span>
-            </div>
-            <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-              <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
-                {kpis.rhr.value?.toFixed(0) ?? '-'}{' '}
-                <span className="text-xs font-normal text-zinc-400">{formatUnit('bpm', lang)}</span>
-              </span>
-            </div>
-            <div className="mt-2">
-              <Sparkline data={kpis.rhr.sparkline} color={isLight ? '#e11d48' : '#fb7185'} />
-            </div>
-          </button>
-
-          {/* Sleep */}
-          <button
-            onClick={() => onSelectMetric('sleep')}
-            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-surface-card p-4 text-left transition hover:border-indigo-500/40"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
-              <span className="flex items-center gap-1.5 font-medium text-zinc-300">
-                <Moon className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
-                <span>{t('sleepArchitecture')}</span>
-              </span>
-              <span className="text-right text-[11px] text-indigo-300">
-                {t('scoreLabel')} {kpis.sleep.score?.toFixed(0) ?? '-'}% · {t('effLabel')}{' '}
-                {kpis.sleep.efficiency?.toFixed(0) ?? '-'}%
-              </span>
-            </div>
-            <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-              <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
-                {formatDurationHM(kpis.sleep.total_min, lang)}
-              </span>
-              <span className="text-[11px] text-zinc-400">
-                {t('deepLabel')} {formatDurationHM(kpis.sleep.deep_min, lang)} · {t('remLabel')}{' '}
-                {formatDurationHM(kpis.sleep.rem_min, lang)}
-              </span>
-            </div>
-            <div className="mt-2">
-              <Sparkline data={kpis.sleep.sparkline} color={isLight ? '#4f46e5' : '#818cf8'} />
-            </div>
-          </button>
-
-          {/* Fitness / Fatigue / ACWR */}
-          <button
-            onClick={() => onSelectMetric('workload-ratio-acwr')}
-            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-surface-card p-4 text-left transition hover:border-violet-500/40"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
-              <span className="flex items-center gap-1.5 font-medium text-zinc-300">
-                <TrendingUp className="h-3.5 w-3.5 shrink-0 text-violet-400" />
-                <span>{t('fitnessFatigueAcwr')}</span>
-              </span>
-              {kpis.load.acwr_risk ? (
-                (() => {
-                  const { dotClass, text } = parseStatusDot(kpis.load.acwr_risk)
-                  return (
-                    <span className="inline-flex items-center gap-1.5 text-[11px] text-zinc-300">
-                      <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
-                      <span>{text}</span>
-                    </span>
-                  )
-                })()
-              ) : (
-                <span className="text-[11px] text-zinc-300">-</span>
-              )}
-            </div>
-            <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-              <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
-                {kpis.load.acwr?.toFixed(2) ?? '-'}{' '}
-                <span className="text-xs font-normal text-zinc-400">ACWR</span>
-              </span>
-              <span className="text-[11px] tabular-nums text-zinc-400">
-                CTL {kpis.load.ctl?.toFixed(1) ?? '-'} · ATL {kpis.load.atl?.toFixed(1) ?? '-'} · TSB{' '}
-                {kpis.load.tsb !== null && kpis.load.tsb !== undefined
-                  ? `${kpis.load.tsb >= 0 ? '+' : ''}${kpis.load.tsb.toFixed(1)}`
-                  : '-'}
-              </span>
-            </div>
-            <div className="mt-2">
-              <Sparkline data={kpis.load.sparkline} color={isLight ? '#7c3aed' : '#a78bfa'} />
-            </div>
-          </button>
-
-          {/* Apple Vitals */}
-          <button
-            onClick={() => onSelectMetric('wrist-temperature')}
-            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-surface-card p-4 text-left transition hover:border-emerald-500/40"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
-              <span className="flex items-center gap-1.5 font-medium text-zinc-300">
-                <Thermometer className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                <span>{t('appleVitalsGait')}</span>
-              </span>
-              <span className="text-[11px] text-zinc-400">{t('illnessBiomech')}</span>
-            </div>
-            <div className="mt-3 grid flex-1 grid-cols-1 gap-2 text-center @[240px]/card:grid-cols-3">
-              <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg bg-zinc-900/70 p-2">
-                <div className="text-[10px] text-zinc-400">{t('wristTemp')}</div>
-                <div
-                  className={`text-[clamp(0.75rem,3.6cqi,0.875rem)] font-bold tabular-nums ${
-                    kpis.vitals.temp_spike ? 'text-rose-400' : 'text-white'
-                  }`}
-                >
-                  {kpis.vitals.wrist_temp_delta !== null && kpis.vitals.wrist_temp_delta !== undefined
-                    ? `${kpis.vitals.wrist_temp_delta >= 0 ? '+' : ''}${kpis.vitals.wrist_temp_delta.toFixed(2)}°C`
-                    : '-'}
-                </div>
-              </div>
-              <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg bg-zinc-900/70 p-2">
-                <div className="text-[10px] text-zinc-400">{t('respRate')}</div>
-                <div
-                  className={`text-[clamp(0.75rem,3.6cqi,0.875rem)] font-bold tabular-nums ${
-                    kpis.vitals.rr_spike ? 'text-amber-400' : 'text-white'
-                  }`}
-                >
-                  {kpis.vitals.rr_avg?.toFixed(1) ?? '-'}
-                </div>
-              </div>
-              <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg bg-zinc-900/70 p-2">
-                <div className="text-[10px] text-zinc-400">{t('asymmetry7d')}</div>
-                <div className="text-[clamp(0.75rem,3.6cqi,0.875rem)] font-bold tabular-nums text-white">
-                  {kpis.vitals.asymmetry_7d !== null && kpis.vitals.asymmetry_7d !== undefined
-                    ? `${kpis.vitals.asymmetry_7d.toFixed(2)}%`
-                    : '-'}
-                </div>
-              </div>
-            </div>
-          </button>
-
-          {/* Daily Steps */}
-          <button
-            onClick={() => onSelectMetric('steps')}
-            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-surface-card p-4 text-left transition hover:border-amber-500/40"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
-              <span className="flex items-center gap-1.5 font-medium text-zinc-300">
-                <Footprints className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                <span>{t('dailyStepsDedup')}</span>
-              </span>
-              <span className="text-[11px] text-zinc-400">
-                {t('activeLabel')}: {kpis.activity.active_energy?.toFixed(0) ?? '-'} {formatUnit('kcal', lang)}
-              </span>
-            </div>
-            <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-              <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
-                {kpis.activity.steps !== null && kpis.activity.steps !== undefined
-                  ? kpis.activity.steps.toLocaleString()
-                  : '-'}
-              </span>
-            </div>
-            <div className="mt-2">
-              <Sparkline data={kpis.activity.sparkline} color={isLight ? '#d97706' : '#f59e0b'} />
-            </div>
-          </button>
+      {layout.kpi.length > 0 && (
+        <div>
+          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            {t('keyTelemetryHeading')}
+          </h2>
+          {renderGroup('kpi')}
         </div>
-      </div>
+      )}
+
+      {/* Extra Added Widgets */}
+      {layout.extra.length > 0 && (
+        <div>
+          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            {t('sumExtraHeading')}
+          </h2>
+          {renderGroup('extra')}
+        </div>
+      )}
 
       {/* Recent Workouts Table */}
-      <div className="rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            {t('recentWorkouts14d')}
-          </h2>
+      {layout.show_workouts && (
+        <div className={`rounded-card border bg-surface-card p-4 ${editing ? 'border-dashed border-orange-500/45' : 'border-zinc-800/90'}`}>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              {t('recentWorkouts14d')}
+            </h2>
+            <div className="flex items-center gap-2">
+              {!editing && (
+                <button
+                  type="button"
+                  onClick={() => onSelectMetric('workouts-efficiency')}
+                  className="text-xs text-rose-400 hover:text-rose-300"
+                >
+                  {t('openFullTelemetry')}
+                </button>
+              )}
+              {editing && (
+                <button
+                  type="button"
+                  onClick={() => onSaveLayout({ ...layout, show_workouts: false })}
+                  className="inline-flex items-center gap-1 rounded-control px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-500/15"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span>{t('sumHideBtn')}</span>
+                </button>
+              )}
+            </div>
+          </div>
+          {!recent_workouts || recent_workouts.length === 0 ? (
+            <div className="py-6 text-center text-xs text-zinc-500">{t('noWorkouts14d')}</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-zinc-800 text-[11px] text-zinc-400">
+                  <tr>
+                    <th className="py-2 pr-3 font-medium">{t('colDate')}</th>
+                    <th className="py-2 pr-3 font-medium">{t('colActivity')}</th>
+                    <th className="py-2 pr-3 font-medium">{t('colDuration')}</th>
+                    <th className="py-2 pr-3 font-medium">{t('colDistance')}</th>
+                    <th className="py-2 pr-3 font-medium">{t('colHrAvgMax')}</th>
+                    <th className="py-2 pr-3 font-medium">{t('colHrZones')}</th>
+                    <th className="py-2 pr-3 font-medium">{t('colTrimp')}</th>
+                    <th className="py-2 pr-3 font-medium">{t('colEf')}</th>
+                    <th className="py-2 pr-3 font-medium">{t('colDrift')}</th>
+                    <th className="py-2 font-medium">{t('colHrr1')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-800/60 text-zinc-200">
+                  {recent_workouts.map((w) => (
+                    <tr key={w.id} className="hover:bg-zinc-800/30">
+                      <td className="py-2 pr-3 tabular-nums text-zinc-400">
+                        {formatDate(w.start_at, lang)}
+                      </td>
+                      <td className="py-2 pr-3 font-medium text-white">{w.display_type}</td>
+                      <td className="py-2 pr-3 tabular-nums">
+                        {w.duration_min ? `${w.duration_min.toFixed(0)}${mUnit}` : '-'}
+                      </td>
+                      <td className="py-2 pr-3 tabular-nums">
+                        {w.distance_km ? `${w.distance_km.toFixed(2)} ${formatUnit('km', lang)}` : '-'}
+                      </td>
+                      <td className="py-2 pr-3 tabular-nums">
+                        {w.hr_avg ? `${w.hr_avg.toFixed(0)} / ${w.hr_max?.toFixed(0) ?? '-'}` : '-'}
+                      </td>
+                      <td className="py-2 pr-3">
+                        <ZoneBar w={w} />
+                      </td>
+                      <td className="py-2 pr-3 font-semibold tabular-nums text-orange-300">
+                        {w.trimp?.toFixed(1) ?? '-'}
+                      </td>
+                      <td className="py-2 pr-3 tabular-nums">{w.ef?.toFixed(2) ?? '-'}</td>
+                      <td className="py-2 pr-3 tabular-nums">
+                        {w.decoupling_pct !== null && w.decoupling_pct !== undefined
+                          ? `${w.decoupling_pct.toFixed(1)}%`
+                          : '-'}
+                      </td>
+                      <td className="py-2 tabular-nums">
+                        {w.hrr1_bpm !== null && w.hrr1_bpm !== undefined
+                          ? `${w.hrr1_bpm.toFixed(0)} ${formatUnit('bpm', lang)}`
+                          : '-'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Bottom Add Widget Dashed Tile */}
+      {editing && (
+        <button
+          type="button"
+          onClick={() => setAddModalOpen(true)}
+          className="flex w-full items-center justify-center gap-2 rounded-card border-2 border-dashed border-zinc-700 bg-transparent px-4 py-4 text-xs font-semibold text-zinc-400 transition hover:border-orange-500/70 hover:text-orange-300"
+        >
+          <Plus className="h-4 w-4" />
+          <span>{t('sumAddWidgetTile')}</span>
+        </button>
+      )}
+
+      {/* Add Widget Modal */}
+      <Modal
+        open={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        maxWidthClass="max-w-2xl"
+        ariaLabel={t('sumAddModalTitle')}
+        className="p-5"
+      >
+        <div className="mb-4 flex items-center justify-between gap-2 border-b border-zinc-800 pb-3">
+          <h3 className="text-sm font-semibold text-white">{t('sumAddModalTitle')}</h3>
           <button
-            onClick={() => onSelectMetric('workouts-efficiency')}
-            className="text-xs text-rose-400 hover:text-rose-300"
+            type="button"
+            onClick={() => setAddModalOpen(false)}
+            className="rounded-control p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
           >
-            {t('openFullTelemetry')}
+            <X className="h-4 w-4" />
           </button>
         </div>
-        {!recent_workouts || recent_workouts.length === 0 ? (
-          <div className="py-6 text-center text-xs text-zinc-500">{t('noWorkouts14d')}</div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-zinc-800 text-[11px] text-zinc-400">
-                <tr>
-                  <th className="py-2 pr-3 font-medium">{t('colDate')}</th>
-                  <th className="py-2 pr-3 font-medium">{t('colActivity')}</th>
-                  <th className="py-2 pr-3 font-medium">{t('colDuration')}</th>
-                  <th className="py-2 pr-3 font-medium">{t('colDistance')}</th>
-                  <th className="py-2 pr-3 font-medium">{t('colHrAvgMax')}</th>
-                  <th className="py-2 pr-3 font-medium">{t('colHrZones')}</th>
-                  <th className="py-2 pr-3 font-medium">{t('colTrimp')}</th>
-                  <th className="py-2 pr-3 font-medium">{t('colEf')}</th>
-                  <th className="py-2 pr-3 font-medium">{t('colDrift')}</th>
-                  <th className="py-2 font-medium">{t('colHrr1')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-800/60 text-zinc-200">
-                {recent_workouts.map((w) => (
-                  <tr key={w.id} className="hover:bg-zinc-800/30">
-                    <td className="py-2 pr-3 tabular-nums text-zinc-400">
-                      {formatDate(w.start_at, lang)}
-                    </td>
-                    <td className="py-2 pr-3 font-medium text-white">{w.display_type}</td>
-                    <td className="py-2 pr-3 tabular-nums">
-                      {w.duration_min ? `${w.duration_min.toFixed(0)}${mUnit}` : '-'}
-                    </td>
-                    <td className="py-2 pr-3 tabular-nums">
-                      {w.distance_km ? `${w.distance_km.toFixed(2)} ${formatUnit('km', lang)}` : '-'}
-                    </td>
-                    <td className="py-2 pr-3 tabular-nums">
-                      {w.hr_avg ? `${w.hr_avg.toFixed(0)} / ${w.hr_max?.toFixed(0) ?? '-'}` : '-'}
-                    </td>
-                    <td className="py-2 pr-3">
-                      <ZoneBar w={w} />
-                    </td>
-                    <td className="py-2 pr-3 font-semibold tabular-nums text-orange-300">
-                      {w.trimp?.toFixed(1) ?? '-'}
-                    </td>
-                    <td className="py-2 pr-3 tabular-nums">{w.ef?.toFixed(2) ?? '-'}</td>
-                    <td className="py-2 pr-3 tabular-nums">
-                      {w.decoupling_pct !== null && w.decoupling_pct !== undefined
-                        ? `${w.decoupling_pct.toFixed(1)}%`
-                        : '-'}
-                    </td>
-                    <td className="py-2 tabular-nums">
-                      {w.hrr1_bpm !== null && w.hrr1_bpm !== undefined
-                        ? `${w.hrr1_bpm.toFixed(0)} ${formatUnit('bpm', lang)}`
-                        : '-'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+
+        <div className="grid max-h-[60vh] grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
+          {ALL_SUMMARY_WIDGET_IDS.map((wid) => {
+            const meta = widgetMeta[wid]
+            const isVisible = visibleIds.has(wid)
+            return (
+              <div
+                key={wid}
+                className="flex flex-col justify-between gap-2 rounded-panel border border-zinc-800 bg-surface-canvas p-3"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-zinc-100">{meta.title}</span>
+                    <button
+                      type="button"
+                      disabled={isVisible}
+                      onClick={() => onSaveLayout(addWidget(layout, wid, WIDGET_DEFAULT_GROUP[wid]))}
+                      className={`shrink-0 rounded-control px-2.5 py-1 text-[11px] font-semibold transition ${
+                        isVisible
+                          ? 'border border-zinc-800 bg-zinc-900 text-zinc-500'
+                          : 'bg-orange-500 text-black hover:bg-orange-400'
+                      }`}
+                    >
+                      {isVisible ? t('sumAddedBadge') : t('sumAddBtn')}
+                    </button>
+                  </div>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">{meta.desc}</p>
+                </div>
+              </div>
+            )
+          })}
+
+          <div className="flex flex-col justify-between gap-2 rounded-panel border border-zinc-800 bg-surface-canvas p-3">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-zinc-100">{t('wTitleWorkoutsTbl')}</span>
+                <button
+                  type="button"
+                  disabled={layout.show_workouts}
+                  onClick={() => onSaveLayout({ ...layout, show_workouts: true })}
+                  className={`shrink-0 rounded-control px-2.5 py-1 text-[11px] font-semibold transition ${
+                    layout.show_workouts
+                      ? 'border border-zinc-800 bg-zinc-900 text-zinc-500'
+                      : 'bg-orange-500 text-black hover:bg-orange-400'
+                  }`}
+                >
+                  {layout.show_workouts ? t('sumAddedBadge') : t('sumAddBtn')}
+                </button>
+              </div>
+              <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">{t('wDescWorkoutsTbl')}</p>
+            </div>
           </div>
-        )}
-      </div>
+        </div>
+      </Modal>
     </div>
   )
 }

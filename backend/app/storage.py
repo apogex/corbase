@@ -134,6 +134,128 @@ def save_ui_preferences(
     return {"theme": next_theme, "lang": next_lang, "persisted": True}
 
 
+_VALID_SUMMARY_WIDGET_IDS = {
+    "recovery",
+    "budget",
+    "marathon",
+    "hrv",
+    "rhr",
+    "sleep",
+    "acwr",
+    "vitals",
+    "steps",
+    "sleep_rhythm",
+    "vo2max",
+    "blood_pressure",
+    "body_weight",
+    "recent_journal",
+    "training_plan",
+}
+
+
+def get_dashboard_config_path() -> Path:
+    """Return path to local-only dashboard.json storing Summary layout and onboarding state."""
+    return get_local_config_dir() / "dashboard.json"
+
+
+def _sanitize_summary_layout(raw: Any) -> Optional[dict[str, Any]]:
+    if not isinstance(raw, dict):
+        return None
+    seen: set[str] = set()
+
+    def _clean_list(key: str) -> list[str]:
+        items = raw.get(key)
+        if not isinstance(items, list):
+            return []
+        out: list[str] = []
+        for item in items:
+            if isinstance(item, str) and item in _VALID_SUMMARY_WIDGET_IDS and item not in seen:
+                seen.add(item)
+                out.append(item)
+        return out
+
+    hero = _clean_list("hero")
+    kpi = _clean_list("kpi")
+    extra = _clean_list("extra")
+    show_workouts = bool(raw.get("show_workouts", True))
+    return {
+        "hero": hero,
+        "kpi": kpi,
+        "extra": extra,
+        "show_workouts": show_workouts,
+    }
+
+
+def load_dashboard_config() -> dict[str, Any]:
+    """Load persisted Summary layout and first-run onboarding flag from dashboard.json."""
+    path = get_dashboard_config_path()
+    if not path.is_file():
+        return {"summary_layout": None, "customized": False, "onboarding_completed": False}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return {"summary_layout": None, "customized": False, "onboarding_completed": False}
+        layout = _sanitize_summary_layout(data.get("summary_layout"))
+        return {
+            "summary_layout": layout,
+            "customized": layout is not None,
+            "onboarding_completed": bool(data.get("onboarding_completed", False)),
+        }
+    except Exception:
+        return {"summary_layout": None, "customized": False, "onboarding_completed": False}
+
+
+def save_dashboard_config(
+    *,
+    summary_layout: Optional[dict[str, Any]] = None,
+    clear_summary_layout: bool = False,
+    onboarding_completed: Optional[bool] = None,
+) -> dict[str, Any]:
+    """Persist Summary layout and onboarding state atomically in local-only dashboard.json."""
+    current = load_dashboard_config()
+    next_layout = current["summary_layout"]
+    next_onboarding = bool(current["onboarding_completed"])
+
+    if clear_summary_layout:
+        next_layout = None
+    elif summary_layout is not None:
+        cleaned = _sanitize_summary_layout(summary_layout)
+        if cleaned is None:
+            raise ValueError("Invalid summary_layout payload.")
+        next_layout = cleaned
+
+    if onboarding_completed is not None:
+        next_onboarding = bool(onboarding_completed)
+
+    path = get_dashboard_config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "summary_layout": next_layout,
+        "onboarding_completed": next_onboarding,
+    }
+    raw = json.dumps(payload, indent=2) + "\n"
+    fd, tmp_name = tempfile.mkstemp(prefix=".dash_", suffix=".json.tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(raw)
+            fh.flush()
+            os.fsync(fh.fileno())
+        safe_chmod(tmp_name, 0o600)
+        os.replace(tmp_name, path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+    return {
+        "summary_layout": next_layout,
+        "customized": next_layout is not None,
+        "onboarding_completed": next_onboarding,
+    }
+
+
 def get_custom_storage_label() -> str:
     """Return display label for the folder-picker root (CUSTOM_STORAGE_DIR, $HOME by default)."""
     raw = (get_settings().custom_storage_label or "Custom Folder").strip()

@@ -130,3 +130,63 @@ def test_optional_marathon_goal_validation_and_vo2_trend(tmp_path):
     assert trend["goal_min"].isna().all()
     assert trend["gap_min"].isna().all()
     assert trend["predicted_min"].notna().all()
+
+
+def test_dashboard_config_and_summary_widgets(tmp_path):
+    """GET/PUT /api/config/dashboard persists layout and onboarding flag; /api/summary returns widgets."""
+    cfg = get_settings()
+    storage_file = tmp_path / "config" / "storage.json"
+
+    with (
+        patch.object(cfg, "storage_config_path", storage_file),
+        TestClient(app) as client,
+    ):
+        r0 = client.get("/api/config/dashboard")
+        assert r0.status_code == 200
+        assert r0.json() == {
+            "summary_layout": None,
+            "customized": False,
+            "onboarding_completed": False,
+        }
+
+        custom_layout = {
+            "hero": ["recovery", "budget", "sleep_rhythm"],
+            "kpi": ["sleep", "hrv", "rhr"],
+            "extra": ["blood_pressure", "recent_journal", "unknown_widget_ignored"],
+            "show_workouts": False,
+        }
+        r1 = client.put(
+            "/api/config/dashboard",
+            json={"summary_layout": custom_layout, "onboarding_completed": True},
+        )
+        assert r1.status_code == 200
+        body = r1.json()
+        assert body["customized"] is True
+        assert body["onboarding_completed"] is True
+        assert body["summary_layout"] == {
+            "hero": ["recovery", "budget", "sleep_rhythm"],
+            "kpi": ["sleep", "hrv", "rhr"],
+            "extra": ["blood_pressure", "recent_journal"],
+            "show_workouts": False,
+        }
+
+        r_reset = client.put("/api/config/dashboard", json={"reset_layout": True})
+        assert r_reset.status_code == 200
+        assert r_reset.json()["customized"] is False
+        assert r_reset.json()["summary_layout"] is None
+        assert r_reset.json()["onboarding_completed"] is True
+
+        r_sum = client.get("/api/summary?lang=en")
+        assert r_sum.status_code == 200
+        sbody = r_sum.json()
+        if sbody.get("has_data"):
+            assert "widgets" in sbody
+            for key in (
+                "sleep_rhythm",
+                "vo2max",
+                "blood_pressure",
+                "body_weight",
+                "recent_journal",
+                "training_plan",
+            ):
+                assert key in sbody["widgets"]

@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import type { Lang } from '../i18n/translations'
 import { isTauri } from '../utils/platform'
+import type { SummaryLayoutConfig } from '../utils/summaryLayout'
 
 export type TimeRange = '1D' | '1W' | '1M' | '3M' | '6M' | '1Y' | 'ALL'
 
@@ -103,6 +104,50 @@ export interface SummaryResponse {
     source_kind: string
     ingested_at: string
   } | null
+  widgets?: {
+    sleep_rhythm?: {
+      nights: number
+      goal_min: number
+      avg_duration_min: number
+      debt_min: number
+      bedtime_sd_min: number | null
+      regularity_min: number | null
+    } | null
+    vo2max?: {
+      value: number
+      day: string
+      delta_90d: number | null
+      sparkline: { day: string; value: number }[]
+    } | null
+    blood_pressure?: {
+      sys: number
+      dia: number
+      day: string
+      avg_sys_30d: number
+      avg_dia_30d: number
+    } | null
+    body_weight?: {
+      value: number
+      day: string
+      delta_30d: number | null
+      sparkline: { day: string; value: number }[]
+    } | null
+    recent_journal?: {
+      day: string
+      tags: string[]
+      note_preview: string
+    } | null
+    training_plan?: {
+      planned_count: number
+      upcoming: { day: string; title: string; sport: string; duration_min: number | null }[]
+    } | null
+  }
+}
+
+export interface DashboardConfigResponse {
+  summary_layout: SummaryLayoutConfig | null
+  customized: boolean
+  onboarding_completed: boolean
 }
 
 export interface WorkoutRow {
@@ -869,6 +914,17 @@ export const api = {
       },
     ),
   getUiPreferences: () => fetchJson<UiPreferencesResponse>('/api/config/ui'),
+  getDashboardConfig: () => fetchJson<DashboardConfigResponse>('/api/config/dashboard'),
+  updateDashboardConfig: (payload: {
+    summary_layout?: SummaryLayoutConfig
+    reset_layout?: boolean
+    onboarding_completed?: boolean
+  }) =>
+    fetchJson<DashboardConfigResponse>('/api/config/dashboard', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
   updateUiPreferences: (payload: { theme?: ThemeMode; lang?: Lang }) =>
     fetchJson<UiPreferencesResponse>('/api/config/ui', {
       method: 'PUT',

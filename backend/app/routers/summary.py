@@ -224,6 +224,197 @@ def get_summary(
             forecast_meta.get("trimp_summary") or {},
         )
 
+        # Optional extra widget data for customizable Summary dashboard (FEAT-03)
+        start_30 = ref_day - timedelta(days=29)
+        start_90 = ref_day - timedelta(days=89)
+
+        sleep_rhythm_widget: Optional[dict[str, Any]] = None
+        try:
+            cfg_yaml_pre = load_config(str(get_athlete_config_path()))
+            slp_goal_min = int((cfg_yaml_pre.get("personal") or {}).get("total_sleep_goal_min", 480) or 480)
+            sr_rows = conn.execute(
+                """
+                SELECT day, sleep_total_min, sleep_bedtime_sd_min, sleep_regularity_min
+                FROM daily_analytics
+                WHERE day BETWEEN ? AND ? AND sleep_total_min IS NOT NULL
+                ORDER BY day ASC
+                """,
+                (start_14, ref_day),
+            ).fetchall()
+            if sr_rows:
+                durations = [float(r["sleep_total_min"]) for r in sr_rows]
+                debt_min = round(sum(slp_goal_min - d for d in durations), 0)
+                last_sr = sr_rows[-1]
+                sleep_rhythm_widget = {
+                    "nights": len(sr_rows),
+                    "goal_min": slp_goal_min,
+                    "avg_duration_min": round(sum(durations) / len(durations), 0),
+                    "debt_min": debt_min,
+                    "bedtime_sd_min": round(float(last_sr["sleep_bedtime_sd_min"]), 0)
+                    if last_sr["sleep_bedtime_sd_min"] is not None
+                    else None,
+                    "regularity_min": round(float(last_sr["sleep_regularity_min"]), 0)
+                    if last_sr["sleep_regularity_min"] is not None
+                    else None,
+                }
+        except Exception:
+            sleep_rhythm_widget = None
+
+        vo2max_widget: Optional[dict[str, Any]] = None
+        try:
+            vo2_rows = conn.execute(
+                """
+                SELECT day, vo2max
+                FROM daily_analytics
+                WHERE day BETWEEN ? AND ? AND vo2max IS NOT NULL
+                ORDER BY day ASC
+                """,
+                (start_90, ref_day),
+            ).fetchall()
+            if vo2_rows:
+                v_latest = float(vo2_rows[-1]["vo2max"])
+                v_first = float(vo2_rows[0]["vo2max"])
+                vo2max_widget = {
+                    "value": round(v_latest, 1),
+                    "day": vo2_rows[-1]["day"].isoformat(),
+                    "delta_90d": round(v_latest - v_first, 1) if len(vo2_rows) > 1 else None,
+                    "sparkline": [
+                        {"day": r["day"].isoformat(), "value": round(float(r["vo2max"]), 1)}
+                        for r in vo2_rows[-14:]
+                    ],
+                }
+        except Exception:
+            vo2max_widget = None
+
+        bp_widget: Optional[dict[str, Any]] = None
+        try:
+            bp_sys = conn.execute(
+                """
+                SELECT bucket::date AS day, avg_val
+                FROM samples_daily
+                WHERE metric_code = 'HKQuantityTypeIdentifierBloodPressureSystolic'
+                  AND bucket::date BETWEEN ? AND ?
+                  AND avg_val IS NOT NULL
+                ORDER BY day ASC
+                """,
+                (start_30, ref_day),
+            ).fetchall()
+            bp_dia = conn.execute(
+                """
+                SELECT bucket::date AS day, avg_val
+                FROM samples_daily
+                WHERE metric_code = 'HKQuantityTypeIdentifierBloodPressureDiastolic'
+                  AND bucket::date BETWEEN ? AND ?
+                  AND avg_val IS NOT NULL
+                ORDER BY day ASC
+                """,
+                (start_30, ref_day),
+            ).fetchall()
+            if bp_sys and bp_dia:
+                dia_map = {r["day"]: float(r["avg_val"]) for r in bp_dia}
+                latest_bp_day = None
+                latest_sys = None
+                latest_dia = None
+                for r in reversed(bp_sys):
+                    if r["day"] in dia_map:
+                        latest_bp_day = r["day"]
+                        latest_sys = float(r["avg_val"])
+                        latest_dia = dia_map[r["day"]]
+                        break
+                if latest_bp_day is not None and latest_sys is not None and latest_dia is not None:
+                    bp_widget = {
+                        "sys": round(latest_sys, 0),
+                        "dia": round(latest_dia, 0),
+                        "day": latest_bp_day.isoformat(),
+                        "avg_sys_30d": round(sum(float(r["avg_val"]) for r in bp_sys) / len(bp_sys), 0),
+                        "avg_dia_30d": round(sum(float(r["avg_val"]) for r in bp_dia) / len(bp_dia), 0),
+                    }
+        except Exception:
+            bp_widget = None
+
+        weight_widget: Optional[dict[str, Any]] = None
+        try:
+            w_rows = conn.execute(
+                """
+                SELECT bucket::date AS day, avg_val
+                FROM samples_daily
+                WHERE metric_code = 'HKQuantityTypeIdentifierBodyMass'
+                  AND bucket::date BETWEEN ? AND ?
+                  AND avg_val IS NOT NULL
+                ORDER BY day ASC
+                """,
+                (start_30, ref_day),
+            ).fetchall()
+            if w_rows:
+                w_latest = float(w_rows[-1]["avg_val"])
+                w_first = float(w_rows[0]["avg_val"])
+                weight_widget = {
+                    "value": round(w_latest, 1),
+                    "day": w_rows[-1]["day"].isoformat(),
+                    "delta_30d": round(w_latest - w_first, 1) if len(w_rows) > 1 else None,
+                    "sparkline": [
+                        {"day": r["day"].isoformat(), "value": round(float(r["avg_val"]), 1)}
+                        for r in w_rows[-14:]
+                    ],
+                }
+        except Exception:
+            weight_widget = None
+
+    recent_journal_widget: Optional[dict[str, Any]] = None
+    try:
+        from app.journal.store import load_entries, load_tags
+
+        j_tags = load_tags()
+        j_entries = load_entries()
+        tag_map = {t["id"]: t for t in j_tags}
+        private_ids = {t["id"] for t in j_tags if t.get("private")}
+        label_key = "label_ru" if lang == "ru" else "label_en"
+        for day_str in sorted(j_entries.keys(), reverse=True):
+            entry = j_entries[day_str]
+            if entry.get("share_with_ai") is False:
+                continue
+            labels = []
+            for tid in entry.get("tags") or []:
+                if tid in private_ids or tid not in tag_map:
+                    continue
+                labels.append(str(tag_map[tid].get(label_key) or tag_map[tid].get("label_en") or tid))
+            note_txt = str(entry.get("note") or "").strip()
+            if not labels and not note_txt:
+                continue
+            recent_journal_widget = {
+                "day": day_str,
+                "tags": labels[:6],
+                "note_preview": (note_txt[:100] + "...") if len(note_txt) > 100 else note_txt,
+            }
+            break
+    except Exception:
+        recent_journal_widget = None
+
+    training_plan_widget: Optional[dict[str, Any]] = None
+    try:
+        from app.plan.store import get_local_today, list_sessions_in_range
+
+        today = get_local_today()
+        w_start = today - timedelta(days=today.weekday())
+        w_end = w_start + timedelta(days=6)
+        planned_sessions = list_sessions_in_range(w_start, w_end)
+        today_iso = today.isoformat()
+        upcoming = [s for s in planned_sessions if str(s.get("day") or "") >= today_iso][:2]
+        training_plan_widget = {
+            "planned_count": len(planned_sessions),
+            "upcoming": [
+                {
+                    "day": str(s.get("day") or ""),
+                    "title": str(s.get("title") or ""),
+                    "sport": str(s.get("sport") or ""),
+                    "duration_min": s.get("duration_min"),
+                }
+                for s in upcoming
+            ],
+        }
+    except Exception:
+        training_plan_widget = None
+
     vo2_pred_min = latest.get("marathon_pred_vo2_min") or (latest_vo2["marathon_pred_vo2_min"] if latest_vo2 else None)
     vo2_val = latest.get("vo2max") or (latest_vo2["vo2max"] if latest_vo2 else None)
     run_vdot_info = forecast_meta.get("run_vdot") or {}
@@ -346,4 +537,12 @@ def get_summary(
         },
         "recent_workouts": localized_workouts,
         "ingest": latest_ingest,
+        "widgets": {
+            "sleep_rhythm": sleep_rhythm_widget,
+            "vo2max": vo2max_widget,
+            "blood_pressure": bp_widget,
+            "body_weight": weight_widget,
+            "recent_journal": recent_journal_widget,
+            "training_plan": training_plan_widget,
+        },
     }

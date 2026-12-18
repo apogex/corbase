@@ -3,12 +3,14 @@ import { Loader2, Moon, PanelLeftOpen, Sparkles, Sun } from 'lucide-react'
 import {
   api,
   type CategoryGroup,
+  type DashboardConfigResponse,
   type IngestStatusResponse,
   type SummaryResponse,
   type TimeRange,
 } from './api/client'
 import { AiDrawer } from './components/AiDrawer'
 import { AppSettingsModal, type AppSettingsTab } from './components/AppSettingsModal'
+import { OnboardingWizardModal } from './components/OnboardingWizardModal'
 import { Sidebar, RAIL_WIDTH } from './components/Sidebar'
 import { SUPPORTED_LANGUAGES, useI18n } from './i18n/context'
 import { useTheme } from './theme/context'
@@ -37,6 +39,11 @@ import {
   MIN_SIDEBAR_WIDTH,
   computeMaxSidebarWidth,
 } from './utils/sidebarWidth'
+import {
+  getDefaultSummaryLayout,
+  sanitizeSummaryLayout,
+  type SummaryLayoutConfig,
+} from './utils/summaryLayout'
 
 type ActiveView =
   | { type: 'summary' }
@@ -85,6 +92,9 @@ export default function App() {
   const [categories, setCategories] = useState<CategoryGroup[]>([])
   const [summary, setSummary] = useState<SummaryResponse | null>(null)
   const [summaryLoading, setSummaryLoading] = useState(true)
+  const [dashboardCfg, setDashboardCfg] = useState<DashboardConfigResponse | null>(null)
+  const [onboardingOpen, setOnboardingOpen] = useState(false)
+  const onboardingCheckedRef = useRef(false)
   const [ingestStatus, setIngestStatus] = useState<IngestStatusResponse | null>(null)
   const [activeView, setActiveView] = useState<ActiveView>({ type: 'summary' })
   const [range, setRange] = useState<TimeRange>('1W')
@@ -136,14 +146,24 @@ export default function App() {
   const loadGlobalData = useCallback(async () => {
     setSummaryLoading(true)
     try {
-      const [catRes, sumRes, ingRes] = await Promise.all([
+      const [catRes, sumRes, ingRes, dashRes] = await Promise.all([
         api.getCategories(lang),
         api.getSummary(lang),
         api.getIngestStatus(),
+        api.getDashboardConfig().catch(() => null),
       ])
       setCategories(catRes.categories)
       setSummary(sumRes)
       setIngestStatus(ingRes)
+      if (dashRes) {
+        setDashboardCfg(dashRes)
+        if (!onboardingCheckedRef.current) {
+          onboardingCheckedRef.current = true
+          if (!dashRes.onboarding_completed && sumRes.has_data === false) {
+            setOnboardingOpen(true)
+          }
+        }
+      }
       setPlanRefreshKey((prev) => prev + 1)
     } catch (err) {
       console.error('Failed to load dashboard data:', err)
@@ -154,14 +174,24 @@ export default function App() {
 
   const refreshSilently = useCallback(async () => {
     try {
-      const [catRes, sumRes, ingRes] = await Promise.all([
+      const [catRes, sumRes, ingRes, dashRes] = await Promise.all([
         api.getCategories(lang),
         api.getSummary(lang),
         api.getIngestStatus(),
+        api.getDashboardConfig().catch(() => null),
       ])
       setCategories(catRes.categories)
       setSummary(sumRes)
       setIngestStatus(ingRes)
+      if (dashRes) {
+        setDashboardCfg(dashRes)
+        if (!onboardingCheckedRef.current) {
+          onboardingCheckedRef.current = true
+          if (!dashRes.onboarding_completed && sumRes.has_data === false) {
+            setOnboardingOpen(true)
+          }
+        }
+      }
       setPlanRefreshKey((prev) => prev + 1)
     } catch {
       // ignore transient background refresh failures
@@ -272,6 +302,27 @@ export default function App() {
     }, 5000)
     return () => window.clearInterval(timer)
   }, [refreshSilently])
+
+  const handleSaveSummaryLayout = useCallback(async (next: SummaryLayoutConfig | null) => {
+    setDashboardCfg((prev) => ({
+      summary_layout: next,
+      customized: next !== null,
+      onboarding_completed: prev?.onboarding_completed ?? false,
+    }))
+    try {
+      const saved = await api.updateDashboardConfig(
+        next === null ? { reset_layout: true } : { summary_layout: next },
+      )
+      setDashboardCfg(saved)
+    } catch (err) {
+      console.error('Failed to save dashboard layout:', err)
+    }
+  }, [])
+
+  const activeSummaryLayout =
+    dashboardCfg?.customized && dashboardCfg.summary_layout
+      ? sanitizeSummaryLayout(dashboardCfg.summary_layout, Boolean(summary?.marathon?.goal))
+      : getDefaultSummaryLayout(Boolean(summary?.marathon?.goal))
 
   const openAiWithPrompt = useCallback((prompt: string) => {
     setPendingPrompt(prompt)
@@ -690,7 +741,13 @@ export default function App() {
             <SummaryPage
               data={summary}
               loading={summaryLoading}
+              layout={activeSummaryLayout}
+              isCustomized={Boolean(dashboardCfg?.customized)}
+              onSaveLayout={(next) => void handleSaveSummaryLayout(next)}
               onSelectMetric={handleSelectMetric}
+              onOpenSleepRhythm={() => setActiveView({ type: 'sleep' })}
+              onOpenJournal={() => setActiveView({ type: 'journal' })}
+              onOpenPlan={() => setActiveView({ type: 'plan' })}
               onOpenUpload={() => setActiveView({ type: 'sync' })}
             />
           ) : activeView.type === 'plan' ? (
@@ -702,14 +759,18 @@ export default function App() {
           ) : activeView.type === 'journal' ? (
             <JournalPage
               defaultDate={summary?.as_of ?? undefined}
-              keyboardDisabled={aiOpen || appSettingsOpen}
+              keyboardDisabled={aiOpen || appSettingsOpen || onboardingOpen}
             />
           ) : activeView.type === 'sleep' ? (
             <SleepRhythmPage onConfigSaved={() => void loadGlobalData()} />
           ) : activeView.type === 'settings' ? (
             <SettingsPage onConfigSaved={() => void loadGlobalData()} />
           ) : activeView.type === 'sync' ? (
-            <SyncPage ingestStatus={ingestStatus} onIngested={() => void loadGlobalData()} />
+            <SyncPage
+              ingestStatus={ingestStatus}
+              onIngested={() => void loadGlobalData()}
+              onOpenOnboarding={() => setOnboardingOpen(true)}
+            />
           ) : (
             <MetricDetailPage
               shortKey={activeView.shortKey}
@@ -717,7 +778,7 @@ export default function App() {
               onChangeRange={setRange}
               onAskAi={openAiWithPrompt}
               onOpenSleepRhythm={() => setActiveView({ type: 'sleep' })}
-              keyboardDisabled={aiOpen || appSettingsOpen}
+              keyboardDisabled={aiOpen || appSettingsOpen || onboardingOpen}
             />
           )}
         </main>
@@ -762,6 +823,22 @@ export default function App() {
         onTabChange={setAppSettingsTab}
         isAppleOs={IS_APPLE_OS}
         onClose={() => setAppSettingsOpen(false)}
+      />
+
+      <OnboardingWizardModal
+        open={onboardingOpen}
+        onClose={() => {
+          setOnboardingOpen(false)
+          setDashboardCfg((prev) => ({
+            summary_layout: prev?.summary_layout ?? null,
+            customized: prev?.customized ?? false,
+            onboarding_completed: true,
+          }))
+        }}
+        onCompleted={() => {
+          setOnboardingOpen(false)
+          void loadGlobalData()
+        }}
       />
 
       {zoomBadgePct !== null && (

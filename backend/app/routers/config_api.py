@@ -27,8 +27,10 @@ from app.storage import (
     get_local_config_dir,
     get_storage_status,
     inspect_storage_target,
+    load_dashboard_config,
     load_ui_preferences,
     safe_chmod,
+    save_dashboard_config,
     save_ui_preferences,
 )
 
@@ -444,3 +446,37 @@ def update_ui_preferences(req: UiPreferencesUpdateRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"Failed to save UI preferences: {exc}") from exc
+
+
+class SummaryLayoutModel(BaseModel):
+    hero: list[str] = Field(default_factory=list)
+    kpi: list[str] = Field(default_factory=list)
+    extra: list[str] = Field(default_factory=list)
+    show_workouts: bool = True
+
+
+class DashboardConfigUpdateRequest(BaseModel):
+    summary_layout: Optional[SummaryLayoutModel] = None
+    reset_layout: bool = False
+    onboarding_completed: Optional[bool] = None
+
+
+@router.get("/dashboard")
+def get_dashboard_config() -> dict[str, Any]:
+    """Return persisted Summary dashboard layout and first-run onboarding state."""
+    return load_dashboard_config()
+
+
+@router.put("/dashboard")
+def update_dashboard_config(req: DashboardConfigUpdateRequest) -> dict[str, Any]:
+    """Persist Summary dashboard layout and/or first-run onboarding state."""
+    try:
+        return save_dashboard_config(
+            summary_layout=req.summary_layout.model_dump() if req.summary_layout is not None else None,
+            clear_summary_layout=req.reset_layout,
+            onboarding_completed=req.onboarding_completed,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to save dashboard preferences: {exc}") from exc
