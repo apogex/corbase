@@ -269,3 +269,30 @@ def test_journal_category_crud_drag_move_and_reassignment(tmp_path):
         client.post("/api/journal/categories", json={"name_en": "Custom Tab", "name_ru": "Свой раздел"})
         bundle = client.post("/api/journal/export", json={}).json()["payload"]
         assert any(c["id"] == "custom_tab" for c in bundle["categories"])
+
+
+def test_journal_note_length_limit_16000(tmp_path):
+    cfg = get_settings()
+    tags_file = tmp_path / "journal_tags.json"
+    entries_file = tmp_path / "journal.json"
+
+    with (
+        patch.object(cfg, "journal_tags_path", tags_file),
+        patch.object(cfg, "journal_entries_path", entries_file),
+        TestClient(app) as client,
+    ):
+        long_note = "a" * 6000
+        r_ok = client.put(
+            "/api/journal/entries/2026-12-14",
+            json={"tags": [], "note": long_note, "share_with_ai": True},
+        )
+        assert r_ok.status_code == 200
+        assert len(r_ok.json()["entry"]["note"]) == 6000
+
+        oversized_note = "b" * 17000
+        r_cap = client.put(
+            "/api/journal/entries/2026-12-15",
+            json={"tags": [], "note": oversized_note, "share_with_ai": True},
+        )
+        assert r_cap.status_code == 200
+        assert len(r_cap.json()["entry"]["note"]) == 16000

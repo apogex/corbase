@@ -87,7 +87,7 @@ export async function selectDirectory(
 export async function getDesktopAppInfo(): Promise<DesktopAppInfo> {
   if (!isTauri()) {
     return {
-      version: '1.0.4',
+      version: '1.0.5',
       platform: 'web',
       dataDir: '',
       configDir: '',
@@ -130,6 +130,28 @@ export async function subscribeAboutMenu(onOpen: () => void): Promise<() => void
   return listen('open-about', () => {
     onOpen()
   })
+}
+
+/** Subscribe to the native macOS "Settings..." menu event when running in Tauri. */
+export async function subscribeSettingsMenu(onOpen: () => void): Promise<() => void> {
+  if (!isTauri()) {
+    return () => {}
+  }
+  return listen('open-settings', () => {
+    onOpen()
+  })
+}
+
+/** Fetch current desktop WebView zoom factor (1.0 = 100%). */
+export async function getUiZoom(): Promise<number | null> {
+  if (!isTauri()) return null
+  return invoke<number>('get_ui_zoom')
+}
+
+/** Set desktop WebView zoom factor and persist the preference. */
+export async function setUiZoom(zoom: number): Promise<number | null> {
+  if (!isTauri()) return null
+  return invoke<number>('set_ui_zoom', { zoom })
 }
 
 /** Increase desktop WebView zoom by one step and persist the preference. */

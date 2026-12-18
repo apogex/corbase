@@ -20,6 +20,7 @@ import {
   Pill,
   Scale,
   Search,
+  Settings,
   SlidersHorizontal,
   Sparkles,
   Thermometer,
@@ -32,6 +33,7 @@ import type { CategoryGroup, IngestStatusResponse } from '../api/client'
 import brandIcon from '../assets/brand-icon.png'
 import { useI18n } from '../i18n/context'
 import { formatDate } from '../utils/format'
+import { hasOpenModal, isEditableTarget } from '../utils/hotkeys'
 import {
   buildMetricsTree,
   categoryNodeId,
@@ -41,6 +43,7 @@ import {
   type MetricsTreeKey,
 } from '../utils/metricsTreeNav'
 import { MOD_KEY } from '../utils/platform'
+import { computeAutoFitSidebarWidth } from '../utils/sidebarWidth'
 
 export const RAIL_WIDTH = 58
 
@@ -67,9 +70,12 @@ interface SidebarProps {
   collapsed: boolean
   onToggleCollapse: () => void
   keyboardNavDisabled?: boolean
+  appSettingsOpen: boolean
+  onOpenAppSettings: () => void
+  onOpenAbout: () => void
   resizing: boolean
   onResizeStart: (e: MouseEvent<HTMLDivElement>) => void
-  onResizeReset: () => void
+  onResizeAutoFit: (nextWidth: number) => void
 }
 
 const CATEGORY_ICONS: Record<string, typeof Heart> = {
@@ -127,9 +133,12 @@ export function Sidebar({
   collapsed,
   onToggleCollapse,
   keyboardNavDisabled = false,
+  appSettingsOpen,
+  onOpenAppSettings,
+  onOpenAbout,
   resizing,
   onResizeStart,
-  onResizeReset,
+  onResizeAutoFit,
 }: SidebarProps) {
   const { lang, t } = useI18n()
   const [query, setQuery] = useState('')
@@ -139,6 +148,7 @@ export function Sidebar({
   const [showEmpty, setShowEmpty] = useState(false)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [keyboardFocusId, setKeyboardFocusId] = useState<string | null>(null)
+  const pendingSearchFocusRef = useRef(false)
 
   const activeMetricShortKey = activeView.type === 'metric' ? activeView.shortKey : null
 
@@ -201,8 +211,38 @@ export function Sidebar({
   useEffect(() => {
     if (!showMetricsDrawer) {
       setKeyboardFocusId(null)
+      return
+    }
+    if (pendingSearchFocusRef.current) {
+      pendingSearchFocusRef.current = false
+      window.requestAnimationFrame(() => {
+        searchInputRef.current?.focus()
+        searchInputRef.current?.select()
+      })
     }
   }, [showMetricsDrawer])
+
+  useEffect(() => {
+    if (activeView.type !== 'metric' || keyboardNavDisabled) return
+
+    const onSlashSearch = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+      if (e.code !== 'Slash') return
+      if (isEditableTarget(e.target) || hasOpenModal()) return
+
+      e.preventDefault()
+      if (collapsed) {
+        pendingSearchFocusRef.current = true
+        onToggleCollapse()
+      } else {
+        searchInputRef.current?.focus()
+        searchInputRef.current?.select()
+      }
+    }
+
+    window.addEventListener('keydown', onSlashSearch)
+    return () => window.removeEventListener('keydown', onSlashSearch)
+  }, [activeView.type, collapsed, keyboardNavDisabled, onToggleCollapse])
 
   useEffect(() => {
     if (!showMetricsDrawer || keyboardNavDisabled) return
@@ -353,20 +393,25 @@ export function Sidebar({
       >
         {/* Brand Squircle (exact h-14 match with main utility header) */}
         <div className="flex h-14 w-full shrink-0 items-center justify-center border-b border-zinc-800/80">
-          <button
-            type="button"
-            onClick={onSelectSummary}
-            aria-label="Corbase"
-            className="hm-brand-heartbeat group relative flex h-9 w-9 items-center justify-center rounded-xl"
-          >
-            <img
-              src={brandIcon}
-              alt=""
-              aria-hidden="true"
-              draggable={false}
-              className="h-8 w-8 shrink-0 select-none drop-shadow-[0_4px_10px_rgba(255,110,10,0.32)]"
-            />
-          </button>
+          <div className="group relative flex h-9 w-9 items-center justify-center">
+            <button
+              type="button"
+              onClick={onOpenAbout}
+              aria-label={t('aboutApp')}
+              className="hm-brand-heartbeat flex h-9 w-9 items-center justify-center rounded-xl"
+            >
+              <img
+                src={brandIcon}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                className="h-8 w-8 shrink-0 select-none drop-shadow-[0_4px_10px_rgba(255,110,10,0.32)]"
+              />
+            </button>
+            <span className={RAIL_TOOLTIP_CLASS}>
+              <span>{t('aboutApp')}</span>
+            </span>
+          </div>
         </div>
 
         {/* Primary Sections */}
@@ -400,10 +445,7 @@ export function Sidebar({
               </button>
             )
           })}
-        </nav>
-
-        {/* Bottom System Utilities (Sync only, aligned with Metrics footer divider) */}
-        <div className="flex h-12 w-full shrink-0 items-center justify-center border-t border-zinc-800/80">
+          {/* Import & Sync (6th colored item in upper rail) */}
           <button
             type="button"
             onClick={onSelectSync}
@@ -428,21 +470,35 @@ export function Sidebar({
             />
             {isUpdating ? (
               <Loader2 className="absolute top-1.5 right-1.5 h-2.5 w-2.5 animate-spin text-sky-400" />
-            ) : (
-              <span
-                className={`absolute top-2 right-2 h-1.5 w-1.5 rounded-full ${
-                  stubCount > 0
-                    ? 'bg-amber-400'
-                    : ingestStatus?.latest_analytics_day
-                      ? 'bg-emerald-400'
-                      : 'bg-zinc-500'
-                }`}
-              />
-            )}
+            ) : stubCount > 0 ? (
+              <span className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-amber-400" />
+            ) : null}
             <span className={RAIL_TOOLTIP_CLASS}>
               <span>{syncTooltip}</span>
               <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
                 7
+              </kbd>
+            </span>
+          </button>
+        </nav>
+
+        {/* Bottom System Utilities (App Settings gear aligned with Metrics footer divider) */}
+        <div className="flex h-12 w-full shrink-0 items-center justify-center border-t border-zinc-800/80">
+          <button
+            type="button"
+            onClick={onOpenAppSettings}
+            aria-label={t('appSettings')}
+            className={`group relative flex h-10 w-10 items-center justify-center rounded-xl transition ${
+              appSettingsOpen
+                ? 'bg-surface-active text-zinc-100 ring-1 ring-inset ring-zinc-600/80 shadow-sm'
+                : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-white'
+            }`}
+          >
+            <Settings className="h-4 w-4 shrink-0" />
+            <span className={RAIL_TOOLTIP_CLASS}>
+              <span>{t('appSettings')}</span>
+              <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                {MOD_KEY},
               </kbd>
             </span>
           </button>
@@ -486,17 +542,22 @@ export function Sidebar({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Escape' && query) {
-                    setQuery('')
+                  if (e.key === 'Escape') {
+                    if (query) {
+                      setQuery('')
+                    } else {
+                      e.currentTarget.blur()
+                    }
                   } else if (e.key === 'ArrowDown' && treeNodes.length > 0) {
                     e.preventDefault()
                     focusTreeNode(treeNodes[0].id, true)
                   }
                 }}
                 placeholder={t('filterMetrics')}
+                title={`${t('filterMetrics')} (/)`}
                 className="w-full rounded-lg border border-zinc-800 bg-zinc-900/70 py-1.5 pr-7 pl-8 text-xs text-zinc-200 placeholder-zinc-500 focus:border-orange-500/60 focus:outline-none"
               />
-              {query.length > 0 && (
+              {query.length > 0 ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -509,6 +570,10 @@ export function Sidebar({
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
+              ) : (
+                <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded bg-zinc-800/90 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                  /
+                </kbd>
               )}
             </div>
           </div>
@@ -634,17 +699,31 @@ export function Sidebar({
             </label>
           </div>
 
-          {/* Right-edge resize handle */}
+          {/* Right-edge separator: single border at rest, double line on hover/resize */}
           <div
             role="separator"
             aria-orientation="vertical"
+            title={t('sidebarAutoFitHint')}
             onMouseDown={onResizeStart}
-            onDoubleClick={onResizeReset}
-            className="group absolute top-0 right-0 z-20 h-full w-1.5 translate-x-1/2 cursor-col-resize"
+            onDoubleClick={() => {
+              const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1280
+              const nextWidth = computeAutoFitSidebarWidth(treeGroups, {
+                viewportWidth,
+              })
+              onResizeAutoFit(nextWidth)
+            }}
+            className={`group absolute top-0 right-0 z-20 flex h-full w-[5px] translate-x-1/2 cursor-col-resize justify-between transition-colors before:absolute before:-inset-x-1 before:inset-y-0 before:content-[''] ${
+              resizing ? 'bg-surface-canvas' : 'bg-transparent hover:bg-surface-canvas'
+            }`}
           >
             <div
-              className={`mx-auto h-full w-px transition-colors ${
-                resizing ? 'bg-orange-500/70' : 'bg-transparent group-hover:bg-orange-500/70'
+              className={`h-full w-px transition-colors ${
+                resizing ? 'bg-orange-500/80' : 'bg-transparent group-hover:bg-orange-500/80'
+              }`}
+            />
+            <div
+              className={`h-full w-px transition-colors ${
+                resizing ? 'bg-orange-500/80' : 'bg-transparent group-hover:bg-orange-500/80'
               }`}
             />
           </div>

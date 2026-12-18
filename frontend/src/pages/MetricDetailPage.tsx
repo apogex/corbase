@@ -1,10 +1,18 @@
-import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Info, Moon, Sparkles } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, Info, Moon, Sparkles, X } from 'lucide-react'
 import { api, type MetricSeriesResponse, type TimeRange } from '../api/client'
 import { MetricChart } from '../components/MetricChart'
+import { SegmentedControl } from '../components/ui'
 import { useI18n } from '../i18n/context'
 import type { Lang } from '../i18n/translations'
 import { formatDate, formatDateRange, formatDurationHM, formatDurationHMS, formatUnit } from '../utils/format'
+import {
+  METRIC_TIME_RANGES,
+  TIME_RANGE_CODE_MAP,
+  hasOpenModal,
+  isEditableTarget,
+  resolveRangeHotkey,
+} from '../utils/hotkeys'
 
 interface MetricDetailPageProps {
   shortKey: string
@@ -12,6 +20,7 @@ interface MetricDetailPageProps {
   onChangeRange: (r: TimeRange) => void
   onAskAi: (prompt: string) => void
   onOpenSleepRhythm?: () => void
+  keyboardDisabled?: boolean
 }
 
 const STEP_DAYS: Record<TimeRange, number> = {
@@ -31,7 +40,7 @@ function shiftDate(iso: string, deltaDays: number): string {
 }
 
 function formatStat(val: number | null, unit: string, shortKey: string, lang: Lang): string {
-  if (val === null || val === undefined) return '—'
+  if (val === null || val === undefined) return '-'
   if (shortKey === 'sleep') {
     return formatDurationHM(val, lang)
   }
@@ -52,16 +61,73 @@ export function MetricDetailPage({
   onChangeRange,
   onAskAi,
   onOpenSleepRhythm,
+  keyboardDisabled = false,
 }: MetricDetailPageProps) {
   const { lang, t } = useI18n()
   const [data, setData] = useState<MetricSeriesResponse | null>(null)
   const [endDate, setEndDate] = useState<string | undefined>(undefined)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [infoOpen, setInfoOpen] = useState(false)
+  const infoContainerRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     setEndDate(undefined)
+    setInfoOpen(false)
   }, [shortKey])
+
+  useEffect(() => {
+    if (!infoOpen) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        infoContainerRef.current &&
+        e.target instanceof Node &&
+        !infoContainerRef.current.contains(e.target)
+      ) {
+        setInfoOpen(false)
+      }
+    }
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setInfoOpen(false)
+      }
+    }
+    window.addEventListener('mousedown', onPointerDown)
+    window.addEventListener('keydown', onEsc)
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown)
+      window.removeEventListener('keydown', onEsc)
+    }
+  }, [infoOpen])
+
+  useEffect(() => {
+    if (keyboardDisabled) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+      if (isEditableTarget(e.target) || hasOpenModal()) return
+
+      if (e.code === 'KeyI') {
+        e.preventDefault()
+        setInfoOpen((prev) => !prev)
+        return
+      }
+
+      const nextRange = resolveRangeHotkey(
+        e.code,
+        METRIC_TIME_RANGES,
+        range,
+        TIME_RANGE_CODE_MAP,
+      )
+      if (nextRange) {
+        e.preventDefault()
+        if (nextRange === 'ALL') setEndDate(undefined)
+        onChangeRange(nextRange)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [keyboardDisabled, onChangeRange, range])
 
   useEffect(() => {
     let cancelled = false
@@ -107,14 +173,14 @@ export function MetricDetailPage({
   const latestBound = max_end_date ?? end_date
   const canGoPrev = !isAll
   const canGoNext = !isAll && end_date < latestBound
-  const ranges: { key: TimeRange; label: string }[] = [
-    { key: '1D', label: t('range1D') },
-    { key: '1W', label: t('range1W') },
-    { key: '1M', label: t('range1M') },
-    { key: '3M', label: t('range3M') },
-    { key: '6M', label: t('range6M') },
-    { key: '1Y', label: t('range1Y') },
-    { key: 'ALL', label: t('rangeAll') },
+  const ranges: { value: TimeRange; label: string; title: string }[] = [
+    { value: '1D', label: t('range1D'), title: `${t('range1D')} (D)` },
+    { value: '1W', label: t('range1W'), title: `${t('range1W')} (W)` },
+    { value: '1M', label: t('range1M'), title: `${t('range1M')} (M)` },
+    { value: '3M', label: t('range3M'), title: `${t('range3M')} ([ / ])` },
+    { value: '6M', label: t('range6M'), title: `${t('range6M')} ([ / ])` },
+    { value: '1Y', label: t('range1Y'), title: `${t('range1Y')} (Y)` },
+    { value: 'ALL', label: t('rangeAll'), title: `${t('rangeAll')} (A)` },
   ]
   const mUnit = lang === 'ru' ? 'м' : 'm'
 
@@ -154,12 +220,61 @@ export function MetricDetailPage({
             <button
               type="button"
               onClick={onOpenSleepRhythm}
-              className="flex items-center gap-1.5 rounded-xl border border-indigo-500/40 bg-indigo-500/15 px-3.5 py-2 text-xs font-medium text-indigo-200 transition hover:bg-indigo-500/25"
+              className="flex items-center gap-1.5 rounded-panel border border-indigo-500/40 bg-indigo-500/15 px-3.5 py-2 text-xs font-medium text-indigo-200 transition hover:bg-indigo-500/25"
             >
               <Moon className="h-3.5 w-3.5 text-indigo-400" />
               <span>{t('openSleepRhythm')}</span>
             </button>
           )}
+          <div ref={infoContainerRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setInfoOpen((prev) => !prev)}
+              aria-expanded={infoOpen}
+              aria-haspopup="dialog"
+              aria-label={t('metricInfoTooltip')}
+              title={`${t('metricInfoTooltip')} (I)`}
+              className={`flex h-[34px] w-[34px] items-center justify-center rounded-panel border transition ${
+                infoOpen
+                  ? 'border-sky-500/60 bg-sky-500/15 text-sky-300'
+                  : 'border-zinc-800 bg-zinc-900/80 text-zinc-400 hover:border-zinc-700 hover:text-zinc-100'
+              }`}
+            >
+              <Info className="h-4 w-4" />
+            </button>
+
+            {infoOpen && (
+              <div
+                role="dialog"
+                aria-label={`${t('aboutPrefix')} ${metric.display_name}`}
+                className="absolute top-full right-0 z-30 mt-2 w-[min(420px,calc(100vw-3rem))] rounded-panel border border-zinc-700/90 bg-surface-elevated p-4 shadow-2xl"
+              >
+                <div className="mb-2 flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-200">
+                    <Info className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                    <span>
+                      {t('aboutPrefix')} {metric.display_name}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setInfoOpen(false)}
+                    aria-label={t('aboutClose')}
+                    className="rounded-control p-0.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <p className="text-xs leading-relaxed text-zinc-300">{metric.description}</p>
+                {metric.methodology && (
+                  <div className="mt-3 rounded-control border border-zinc-800 bg-zinc-900/60 p-2.5 text-[11.5px] leading-relaxed text-zinc-400">
+                    <span className="font-semibold text-zinc-200">{t('methodologyThresholds')} </span>
+                    {metric.methodology}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
           <button
             onClick={() =>
               onAskAi(
@@ -168,7 +283,7 @@ export function MetricDetailPage({
                   : `Analyze my ${metric.display_name} over the ${range} window (${start_date} to ${end_date}) and explain how it affects my readiness and training.`,
               )
             }
-            className="flex items-center gap-1.5 rounded-xl border border-orange-500/40 bg-orange-500/15 px-3.5 py-2 text-xs font-medium text-orange-200 transition hover:bg-orange-500/25"
+            className="flex items-center gap-1.5 rounded-panel border border-orange-500/40 bg-orange-500/15 px-3.5 py-2 text-xs font-medium text-orange-200 transition hover:bg-orange-500/25"
           >
             <Sparkles className="h-3.5 w-3.5 text-orange-400" />
             <span>{t('askAiAboutMetric')}</span>
@@ -178,24 +293,17 @@ export function MetricDetailPage({
 
       {/* Quick Timeframe Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800/90 bg-surface-card px-4 py-2.5">
-        <div className="inline-flex items-center gap-0.5 rounded-lg border border-zinc-800 bg-zinc-900/90 p-0.5 text-xs">
-          {ranges.map((r) => (
-            <button
-              key={r.key}
-              onClick={() => {
-                if (r.key === 'ALL') setEndDate(undefined)
-                onChangeRange(r.key)
-              }}
-              className={`h-6 rounded-md px-2.5 font-medium transition ${
-                range === r.key
-                  ? 'bg-orange-500 font-semibold text-black'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              {r.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl<TimeRange>
+          ariaLabel={t('range1W')}
+          size="sm"
+          accent="orange"
+          value={range}
+          onChange={(next) => {
+            if (next === 'ALL') setEndDate(undefined)
+            onChangeRange(next)
+          }}
+          options={ranges}
+        />
 
         <div className="flex items-center gap-2 text-xs">
           {!isAll && endDate !== undefined && canGoNext && (
@@ -268,25 +376,25 @@ export function MetricDetailPage({
                       <td className="py-2 pr-3 tabular-nums text-zinc-400">{formatDate(String(w.t), lang)}</td>
                       <td className="py-2 pr-3 font-medium text-white">{w.display_type}</td>
                       <td className="py-2 pr-3 tabular-nums">
-                        {w.duration_min ? `${Number(w.duration_min).toFixed(0)}${mUnit}` : '—'}
+                        {w.duration_min ? `${Number(w.duration_min).toFixed(0)}${mUnit}` : '-'}
                       </td>
                       <td className="py-2 pr-3 tabular-nums">
-                        {w.distance_km ? `${Number(w.distance_km).toFixed(2)} ${formatUnit('km', lang)}` : '—'}
+                        {w.distance_km ? `${Number(w.distance_km).toFixed(2)} ${formatUnit('km', lang)}` : '-'}
                       </td>
                       <td className="py-2 pr-3 tabular-nums">
-                        {w.hr_avg ? `${Number(w.hr_avg).toFixed(0)} ${formatUnit('bpm', lang)}` : '—'}
+                        {w.hr_avg ? `${Number(w.hr_avg).toFixed(0)} ${formatUnit('bpm', lang)}` : '-'}
                       </td>
-                      <td className="py-2 pr-3 font-semibold tabular-nums text-orange-300">{w.trimp ?? '—'}</td>
-                      <td className="py-2 pr-3 tabular-nums">{w.value ?? '—'}</td>
+                      <td className="py-2 pr-3 font-semibold tabular-nums text-orange-300">{w.trimp ?? '-'}</td>
+                      <td className="py-2 pr-3 tabular-nums">{w.value ?? '-'}</td>
                       <td className="py-2 pr-3 tabular-nums">
                         {w.decoupling_pct !== null && w.decoupling_pct !== undefined
                           ? `${w.decoupling_pct}%`
-                          : '—'}
+                          : '-'}
                       </td>
                       <td className="py-2 pr-3 tabular-nums">
-                        {w.hrr1_bpm ? `${w.hrr1_bpm} ${formatUnit('bpm', lang)}` : '—'}
+                        {w.hrr1_bpm ? `${w.hrr1_bpm} ${formatUnit('bpm', lang)}` : '-'}
                       </td>
-                      <td className="py-2 tabular-nums">{w.effort ? `${w.effort} (${w.srpe ?? '—'})` : '—'}</td>
+                      <td className="py-2 tabular-nums">{w.effort ? `${w.effort} (${w.srpe ?? '-'})` : '-'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -413,7 +521,7 @@ export function MetricDetailPage({
           const fmtVal = (v: unknown) =>
             v !== null && v !== undefined && !Number.isNaN(Number(v))
               ? `${Math.round(Number(v))} ${unitLabel}`
-              : '—'
+              : '-'
           const fmtRange = (mn: unknown, mx: unknown) =>
             mn != null && mx != null
               ? `${Math.round(Number(mn))}–${Math.round(Number(mx))} ${unitLabel}`
@@ -498,23 +606,6 @@ export function MetricDetailPage({
           </div>
         </div>
       )}
-
-      {/* Description & Methodology Card */}
-      <div className="rounded-2xl border border-zinc-800/90 bg-surface-card p-5">
-        <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-300">
-          <Info className="h-4 w-4 text-sky-400" />
-          <span>
-            {t('aboutPrefix')} {metric.display_name}
-          </span>
-        </div>
-        <p className="text-sm leading-relaxed text-zinc-300">{metric.description}</p>
-        {metric.methodology && (
-          <div className="mt-3 rounded-xl border border-zinc-800 bg-zinc-900/60 p-3 text-xs leading-relaxed text-zinc-400">
-            <span className="font-semibold text-zinc-200">{t('methodologyThresholds')} </span>
-            {metric.methodology}
-          </div>
-        )}
-      </div>
     </div>
   )
 }

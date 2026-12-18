@@ -247,6 +247,9 @@ def _validate_day(day: str) -> str:
     return s
 
 
+MAX_NOTE_LENGTH = 16000
+
+
 def _clean_entry_dict(raw: Any) -> Optional[dict[str, Any]]:
     if not isinstance(raw, dict):
         return None
@@ -259,7 +262,7 @@ def _clean_entry_dict(raw: Any) -> Optional[dict[str, Any]]:
             if tid and tid not in seen:
                 seen.add(tid)
                 cleaned_tags.append(tid)
-    note = str(raw.get("note") or "").strip()[:4000]
+    note = str(raw.get("note") or "").strip()[:MAX_NOTE_LENGTH]
     share_with_ai = bool(raw.get("share_with_ai", True))
     if not cleaned_tags and not note and share_with_ai:
         return None

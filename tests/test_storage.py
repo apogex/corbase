@@ -204,7 +204,7 @@ def test_switch_to_sync_root_preset_moves_managed_and_keeps_secrets_local(tmp_pa
             synced_plan = json.loads((configs_dir / "training_plan.json").read_text())
             assert len(synced_plan["sessions"]) == 1
 
-            # Switch back to local — local_dir has no duplicates now, so copy_to_target succeeds cleanly
+            # Switch back to local - local_dir has no duplicates now, so copy_to_target succeeds cleanly
             # and removes files from synced folder
             back = client.put("/api/config/storage", json={"mode": "local", "strategy": "copy_to_target"})
             assert back.status_code == 200

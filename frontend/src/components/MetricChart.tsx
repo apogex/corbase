@@ -236,7 +236,7 @@ export const RecoveryGauge = memo(function RecoveryGauge({ score }: { score: num
             fontSize,
             fontWeight: 700,
             color: pal.gaugeText,
-            formatter: (v: number) => (score === null ? '—' : `${v.toFixed(1)}%`),
+            formatter: (v: number) => (score === null ? '-' : `${v.toFixed(1)}%`),
           },
           data: [{ value: val }],
         },
@@ -525,7 +525,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
             const d = series[idx]
             if (!d) return ''
             const fmtSpan = (avg: unknown, mn: unknown, mx: unknown) => {
-              if (avg == null && mn == null) return '—'
+              if (avg == null && mn == null) return '-'
               if (mn != null && mx != null && Number(mx) !== Number(mn)) {
                 return `${Math.round(Number(mn))}–${Math.round(Number(mx))} ${unitLabel} (${t('chartAverage').toLowerCase()} ${Math.round(Number(avg ?? mx))})`
               }
@@ -534,7 +534,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
             const pp =
               d.sys != null && d.dia != null
                 ? `${Math.round(Number(d.sys) - Number(d.dia))} ${unitLabel}`
-                : '—'
+                : '-'
             const lines = [
               `<b>${labels[idx]}</b>`,
               `<span style="color:${pal.bpSysTooltip}">● ${t('bpSystolic')}:</span> ${fmtSpan(d.sys, d.sys_min, d.sys_max)}`,
@@ -1062,11 +1062,11 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
         trigger: 'axis',
         ...tooltipBase,
         valueFormatter: isMarathon
-          ? (v: unknown) => (typeof v === 'number' ? formatDurationHMS(v) : '—')
+          ? (v: unknown) => (typeof v === 'number' ? formatDurationHMS(v) : '-')
           : isVitals
-            ? (v: unknown) => (typeof v === 'number' ? fmtSignedDeg(v) : '—')
+            ? (v: unknown) => (typeof v === 'number' ? fmtSignedDeg(v) : '-')
             : isRecovery
-              ? (v: unknown) => (typeof v === 'number' ? `${v.toFixed(1)}%` : '—')
+              ? (v: unknown) => (typeof v === 'number' ? `${v.toFixed(1)}%` : '-')
               : undefined,
       },
       legend:

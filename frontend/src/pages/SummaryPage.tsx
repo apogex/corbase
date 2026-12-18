@@ -43,7 +43,7 @@ function ZoneBar({ w }: { w: WorkoutRow }) {
   const z4 = w.z4_min ?? 0
   const z5 = w.z5_min ?? 0
   const tot = z1 + z2 + z3 + z4 + z5
-  if (tot <= 0) return <span className="text-zinc-600">—</span>
+  if (tot <= 0) return <span className="text-zinc-600">-</span>
   const segs = [
     { v: z1, c: 'bg-zinc-400', lbl: 'Z1' },
     { v: z2, c: 'bg-sky-400', lbl: 'Z2' },
@@ -178,7 +178,7 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                   <div className="mb-0.5 flex items-center justify-between gap-2 text-[10.5px] text-zinc-400">
                     <span className="truncate">{c.label}</span>
                     <span className="shrink-0 tabular-nums text-zinc-200">
-                      {c.val !== null && c.val !== undefined ? `${c.val.toFixed(0)}%` : '—'}
+                      {c.val !== null && c.val !== undefined ? `${c.val.toFixed(0)}%` : '-'}
                     </span>
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
@@ -207,35 +207,35 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
               {weekRangeShort ? `${weekRangeShort} · ` : ''}
               {t('doneLabel')}:{' '}
               <span className="font-medium text-zinc-200">
-                {completedTrimp !== undefined ? completedTrimp.toFixed(0) : '—'}
+                {completedTrimp !== undefined ? completedTrimp.toFixed(0) : '-'}
               </span>{' '}
               TRIMP
             </span>
           </div>
           <div className="my-2">
             <div className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
-              {forecast?.safe_budget_min?.toFixed(0) ?? '—'} –{' '}
-              {forecast?.safe_budget_max?.toFixed(0) ?? '—'}{' '}
+              {forecast?.safe_budget_min?.toFixed(0) ?? '-'} –{' '}
+              {forecast?.safe_budget_max?.toFixed(0) ?? '-'}{' '}
               <span className="text-xs font-normal text-zinc-400">TRIMP</span>
             </div>
             <div className="mt-1 text-[11px] text-zinc-400">
               {t('recommended')}:{' '}
               <span className="font-semibold text-emerald-400">
-                {forecast?.recommended_budget?.toFixed(0) ?? '—'}
+                {forecast?.recommended_budget?.toFixed(0) ?? '-'}
               </span>{' '}
               · {t('remainingLabel')}:{' '}
               <span className="font-semibold text-sky-300">
-                {forecast?.remaining_recommended?.toFixed(0) ?? '—'}
+                {forecast?.remaining_recommended?.toFixed(0) ?? '-'}
               </span>{' '}
               · {t('repeatAcwr')}:{' '}
               <span className="text-zinc-200">
-                {forecast?.scenario_repeat_acwr?.toFixed(2) ?? '—'}
+                {forecast?.scenario_repeat_acwr?.toFixed(2) ?? '-'}
               </span>{' '}
               · {t('optimalTsb')}:{' '}
               <span className="text-zinc-200">
                 {forecast?.scenario_optimal_tsb !== undefined
                   ? `${forecast.scenario_optimal_tsb >= 0 ? '+' : ''}${forecast.scenario_optimal_tsb.toFixed(1)}`
-                  : '—'}
+                  : '-'}
               </span>
             </div>
           </div>
@@ -307,7 +307,7 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                   : formatDurationHMS(marathon?.run_vdot_pred_min)}
               </div>
               <div className="mt-0.5 text-[10.5px] text-zinc-500">
-                VDOT {marathon?.run_vdot?.toFixed(1) ?? '—'} ({marathon?.run_vdot_runs ?? 0} {t('runsCount')})
+                VDOT {marathon?.run_vdot?.toFixed(1) ?? '-'} ({marathon?.run_vdot_runs ?? 0} {t('runsCount')})
               </div>
             </div>
             <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800 bg-surface-canvas p-3">
@@ -321,7 +321,7 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                   : formatDurationHMS(marathon?.vo2max_pred_min)}
               </div>
               <div className="mt-0.5 text-[10.5px] text-zinc-500">
-                VO2 {marathon?.vo2max?.toFixed(1) ?? '—'} ({formatDate(marathon?.vo2max_day, lang)})
+                VO2 {marathon?.vo2max?.toFixed(1) ?? '-'} ({formatDate(marathon?.vo2max_day, lang)})
               </div>
             </div>
           </div>
@@ -351,18 +351,18 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                 <span>{t('overnightHrv')}</span>
               </span>
               <span className="text-right text-[11px] text-zinc-400">
-                {t('base60d')}: {kpis.hrv.baseline?.toFixed(1) ?? '—'} {formatUnit('ms', lang)}
+                {t('base60d')}: {kpis.hrv.baseline?.toFixed(1) ?? '-'} {formatUnit('ms', lang)}
               </span>
             </div>
             <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
               <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
-                {kpis.hrv.value?.toFixed(1) ?? '—'}{' '}
+                {kpis.hrv.value?.toFixed(1) ?? '-'}{' '}
                 <span className="text-xs font-normal text-zinc-400">{formatUnit('ms', lang)}</span>
               </span>
               {kpis.hrv.z_score !== null && kpis.hrv.z_score !== undefined && (
                 <span className="text-[11px] text-sky-300">
                   7d z {kpis.hrv.z_score >= 0 ? '+' : ''}
-                  {kpis.hrv.z_score.toFixed(2)} · CV {kpis.hrv.cv_7d?.toFixed(1) ?? '—'}%
+                  {kpis.hrv.z_score.toFixed(2)} · CV {kpis.hrv.cv_7d?.toFixed(1) ?? '-'}%
                 </span>
               )}
             </div>
@@ -382,12 +382,12 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                 <span>{t('restingHeartRate')}</span>
               </span>
               <span className="text-right text-[11px] text-zinc-400">
-                {t('base30d')}: {kpis.rhr.baseline?.toFixed(1) ?? '—'} {formatUnit('bpm', lang)}
+                {t('base30d')}: {kpis.rhr.baseline?.toFixed(1) ?? '-'} {formatUnit('bpm', lang)}
               </span>
             </div>
             <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
               <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
-                {kpis.rhr.value?.toFixed(0) ?? '—'}{' '}
+                {kpis.rhr.value?.toFixed(0) ?? '-'}{' '}
                 <span className="text-xs font-normal text-zinc-400">{formatUnit('bpm', lang)}</span>
               </span>
             </div>
@@ -407,8 +407,8 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                 <span>{t('sleepArchitecture')}</span>
               </span>
               <span className="text-right text-[11px] text-indigo-300">
-                {t('scoreLabel')} {kpis.sleep.score?.toFixed(0) ?? '—'}% · {t('effLabel')}{' '}
-                {kpis.sleep.efficiency?.toFixed(0) ?? '—'}%
+                {t('scoreLabel')} {kpis.sleep.score?.toFixed(0) ?? '-'}% · {t('effLabel')}{' '}
+                {kpis.sleep.efficiency?.toFixed(0) ?? '-'}%
               </span>
             </div>
             <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
@@ -446,19 +446,19 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                   )
                 })()
               ) : (
-                <span className="text-[11px] text-zinc-300">—</span>
+                <span className="text-[11px] text-zinc-300">-</span>
               )}
             </div>
             <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
               <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
-                {kpis.load.acwr?.toFixed(2) ?? '—'}{' '}
+                {kpis.load.acwr?.toFixed(2) ?? '-'}{' '}
                 <span className="text-xs font-normal text-zinc-400">ACWR</span>
               </span>
               <span className="text-[11px] tabular-nums text-zinc-400">
-                CTL {kpis.load.ctl?.toFixed(1) ?? '—'} · ATL {kpis.load.atl?.toFixed(1) ?? '—'} · TSB{' '}
+                CTL {kpis.load.ctl?.toFixed(1) ?? '-'} · ATL {kpis.load.atl?.toFixed(1) ?? '-'} · TSB{' '}
                 {kpis.load.tsb !== null && kpis.load.tsb !== undefined
                   ? `${kpis.load.tsb >= 0 ? '+' : ''}${kpis.load.tsb.toFixed(1)}`
-                  : '—'}
+                  : '-'}
               </span>
             </div>
             <div className="mt-2">
@@ -488,7 +488,7 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                 >
                   {kpis.vitals.wrist_temp_delta !== null && kpis.vitals.wrist_temp_delta !== undefined
                     ? `${kpis.vitals.wrist_temp_delta >= 0 ? '+' : ''}${kpis.vitals.wrist_temp_delta.toFixed(2)}°C`
-                    : '—'}
+                    : '-'}
                 </div>
               </div>
               <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg bg-zinc-900/70 p-2">
@@ -498,7 +498,7 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                     kpis.vitals.rr_spike ? 'text-amber-400' : 'text-white'
                   }`}
                 >
-                  {kpis.vitals.rr_avg?.toFixed(1) ?? '—'}
+                  {kpis.vitals.rr_avg?.toFixed(1) ?? '-'}
                 </div>
               </div>
               <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg bg-zinc-900/70 p-2">
@@ -506,7 +506,7 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                 <div className="text-[clamp(0.75rem,3.6cqi,0.875rem)] font-bold tabular-nums text-white">
                   {kpis.vitals.asymmetry_7d !== null && kpis.vitals.asymmetry_7d !== undefined
                     ? `${kpis.vitals.asymmetry_7d.toFixed(2)}%`
-                    : '—'}
+                    : '-'}
                 </div>
               </div>
             </div>
@@ -523,14 +523,14 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                 <span>{t('dailyStepsDedup')}</span>
               </span>
               <span className="text-[11px] text-zinc-400">
-                {t('activeLabel')}: {kpis.activity.active_energy?.toFixed(0) ?? '—'} {formatUnit('kcal', lang)}
+                {t('activeLabel')}: {kpis.activity.active_energy?.toFixed(0) ?? '-'} {formatUnit('kcal', lang)}
               </span>
             </div>
             <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
               <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
                 {kpis.activity.steps !== null && kpis.activity.steps !== undefined
                   ? kpis.activity.steps.toLocaleString()
-                  : '—'}
+                  : '-'}
               </span>
             </div>
             <div className="mt-2">
@@ -580,30 +580,30 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                     </td>
                     <td className="py-2 pr-3 font-medium text-white">{w.display_type}</td>
                     <td className="py-2 pr-3 tabular-nums">
-                      {w.duration_min ? `${w.duration_min.toFixed(0)}${mUnit}` : '—'}
+                      {w.duration_min ? `${w.duration_min.toFixed(0)}${mUnit}` : '-'}
                     </td>
                     <td className="py-2 pr-3 tabular-nums">
-                      {w.distance_km ? `${w.distance_km.toFixed(2)} ${formatUnit('km', lang)}` : '—'}
+                      {w.distance_km ? `${w.distance_km.toFixed(2)} ${formatUnit('km', lang)}` : '-'}
                     </td>
                     <td className="py-2 pr-3 tabular-nums">
-                      {w.hr_avg ? `${w.hr_avg.toFixed(0)} / ${w.hr_max?.toFixed(0) ?? '—'}` : '—'}
+                      {w.hr_avg ? `${w.hr_avg.toFixed(0)} / ${w.hr_max?.toFixed(0) ?? '-'}` : '-'}
                     </td>
                     <td className="py-2 pr-3">
                       <ZoneBar w={w} />
                     </td>
                     <td className="py-2 pr-3 font-semibold tabular-nums text-orange-300">
-                      {w.trimp?.toFixed(1) ?? '—'}
+                      {w.trimp?.toFixed(1) ?? '-'}
                     </td>
-                    <td className="py-2 pr-3 tabular-nums">{w.ef?.toFixed(2) ?? '—'}</td>
+                    <td className="py-2 pr-3 tabular-nums">{w.ef?.toFixed(2) ?? '-'}</td>
                     <td className="py-2 pr-3 tabular-nums">
                       {w.decoupling_pct !== null && w.decoupling_pct !== undefined
                         ? `${w.decoupling_pct.toFixed(1)}%`
-                        : '—'}
+                        : '-'}
                     </td>
                     <td className="py-2 tabular-nums">
                       {w.hrr1_bpm !== null && w.hrr1_bpm !== undefined
                         ? `${w.hrr1_bpm.toFixed(0)} ${formatUnit('bpm', lang)}`
-                        : '—'}
+                        : '-'}
                     </td>
                   </tr>
                 ))}

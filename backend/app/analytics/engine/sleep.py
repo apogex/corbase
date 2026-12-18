@@ -18,7 +18,7 @@ Sessions are grouped by 3-hour gaps. A session starting at or after noon belongs
 to the *next* morning's calendar date (the wake-up day); a session starting before
 noon belongs to that same morning's calendar date. Short daytime naps are ignored.
 
-Sleep score (0–100) — goal-referenced, configurable in config.yaml:
+Sleep score (0–100) - goal-referenced, configurable in config.yaml:
     60 % × min(total_asleep / total_goal, 1)
   + 20 % × min(deep / deep_goal, 1)
   + 20 % × min(rem / rem_goal, 1)
@@ -69,7 +69,7 @@ def _label_night(dt: pd.Timestamp) -> pd.Timestamp | None:
 
 
 def _durations(sleep: pd.DataFrame) -> pd.Series:
-    """Per-record duration (minutes) — exact when endDate exists, else estimated."""
+    """Per-record duration (minutes) - exact when endDate exists, else estimated."""
     exact = (sleep["end"] - sleep["date"]).dt.total_seconds() / 60
 
     # Legacy estimate: time until next record in the same session

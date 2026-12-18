@@ -1,0 +1,592 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  FolderOpen,
+  Globe,
+  HardDrive,
+  Heart,
+  Info,
+  Keyboard,
+  Minus,
+  Moon,
+  Palette,
+  Plus,
+  RotateCcw,
+  Settings,
+  Sun,
+  X,
+  ZoomIn,
+} from 'lucide-react'
+import brandIcon from '../assets/brand-icon.png'
+import { SUPPORTED_LANGUAGES, useI18n } from '../i18n/context'
+import type { Lang } from '../i18n/translations'
+import { useTheme } from '../theme/context'
+import {
+  DEFAULT_GITHUB_URL,
+  DEFAULT_SUPPORT_URL,
+  getDesktopAppInfo,
+  getUiZoom,
+  isTauri,
+  openDataFolder,
+  openExternalUrl,
+  subscribeZoomChanged,
+  zoomIn,
+  zoomOut,
+  zoomReset,
+  type DesktopAppInfo,
+} from '../utils/platform'
+import { Modal, SegmentedControl } from './ui'
+
+export type AppSettingsTab = 'interface' | 'folders' | 'shortcuts' | 'about'
+
+interface AppSettingsModalProps {
+  open: boolean
+  activeTab: AppSettingsTab
+  onTabChange: (tab: AppSettingsTab) => void
+  isAppleOs: boolean
+  onClose: () => void
+}
+
+const MIN_ZOOM = 0.7
+const MAX_ZOOM = 1.6
+
+export function AppSettingsModal({
+  open,
+  activeTab,
+  onTabChange,
+  isAppleOs,
+  onClose,
+}: AppSettingsModalProps) {
+  const { lang, setLang, t } = useI18n()
+  const { theme, setTheme } = useTheme()
+  const [info, setInfo] = useState<DesktopAppInfo | null>(null)
+  const [zoom, setZoom] = useState<number>(1)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [copiedKey, setCopiedKey] = useState<'data' | 'backups' | 'config' | null>(null)
+  const copyTimerRef = useRef<number | null>(null)
+  const inTauri = isTauri()
+
+  useEffect(() => {
+    if (!open) return
+    setErrorMsg(null)
+    let active = true
+    void getDesktopAppInfo()
+      .then((res) => {
+        if (active) setInfo(res)
+      })
+      .catch(() => {
+        // ignore fallback defaults
+      })
+    if (inTauri) {
+      void getUiZoom()
+        .then((val) => {
+          if (active && typeof val === 'number' && Number.isFinite(val)) {
+            setZoom(val)
+          }
+        })
+        .catch(() => {})
+    }
+    return () => {
+      active = false
+    }
+  }, [open, inTauri])
+
+  useEffect(() => {
+    if (!open || !inTauri) return
+    let cleanup: (() => void) | null = null
+    let mounted = true
+    void subscribeZoomChanged((next) => {
+      if (mounted) setZoom(next)
+    }).then((unlisten) => {
+      if (mounted) cleanup = unlisten
+      else unlisten()
+    })
+    return () => {
+      mounted = false
+      cleanup?.()
+    }
+  }, [open, inTauri])
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+    }
+  }, [])
+
+  const modKey = isAppleOs ? '⌘' : 'Ctrl+'
+  const themeShortcut = isAppleOs ? '⌘⇧L' : 'Ctrl+Shift+L'
+  const zoomPct = Math.round(zoom * 100)
+  const version = info?.version ?? '1.0.5'
+  const githubUrl = info?.githubUrl ?? DEFAULT_GITHUB_URL
+
+  const handleOpenFolder = async (subfolder?: 'backups' | 'config') => {
+    setErrorMsg(null)
+    try {
+      await openDataFolder(subfolder)
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  const handleCopyPath = async (key: 'data' | 'backups' | 'config', value: string) => {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopiedKey(key)
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedKey(null)
+        copyTimerRef.current = null
+      }, 1500)
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  const handleZoomStep = async (action: 'in' | 'out' | 'reset') => {
+    try {
+      const next =
+        action === 'in'
+          ? await zoomIn()
+          : action === 'out'
+            ? await zoomOut()
+            : await zoomReset()
+      if (typeof next === 'number' && Number.isFinite(next)) {
+        setZoom(next)
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  const folderRows: {
+    key: 'data' | 'backups' | 'config'
+    label: string
+    path: string
+    openLabel: string
+    subfolder?: 'backups' | 'config'
+    accent: string
+  }[] = info
+    ? [
+        {
+          key: 'data',
+          label: t('aboutDataFolder'),
+          path: info.dataDir,
+          openLabel: t('aboutOpenFolder'),
+          accent: 'text-orange-400',
+        },
+        {
+          key: 'backups',
+          label: t('aboutBackupsFolder'),
+          path: info.backupsDir,
+          openLabel: t('aboutOpenBackups'),
+          subfolder: 'backups',
+          accent: 'text-emerald-400',
+        },
+        ...(info.configDir
+          ? [
+              {
+                key: 'config' as const,
+                label: t('aboutConfigFolder'),
+                path: info.configDir,
+                openLabel: t('aboutOpenFolder'),
+                subfolder: 'config' as const,
+                accent: 'text-sky-400',
+              },
+            ]
+          : []),
+      ]
+    : []
+
+  const shortcutGroups: {
+    title: string
+    items: { label: string; keys: string }[]
+  }[] = [
+    {
+      title: t('shortcutsGroupNavigation'),
+      items: [
+        { label: t('aboutShortcutViews'), keys: '1 - 7' },
+        { label: t('aboutShortcutMetrics'), keys: `${modKey}B` },
+        { label: t('shortcutMetricsTree'), keys: '↑ ↓ ← → / Enter' },
+        { label: t('shortcutSearchMetrics'), keys: '/' },
+      ],
+    },
+    {
+      title: t('shortcutsGroupMetrics'),
+      items: [
+        { label: t('shortcutMetricRanges'), keys: 'D · W · M · Y · A' },
+        { label: t('shortcutMetricRangeStep'), keys: '[ / ]' },
+        { label: t('shortcutMetricInfo'), keys: 'I' },
+      ],
+    },
+    {
+      title: t('shortcutsGroupJournal'),
+      items: [
+        { label: t('shortcutJournalNotes'), keys: 'N' },
+        { label: t('shortcutJournalBold'), keys: `${modKey}B` },
+        { label: t('shortcutJournalItalic'), keys: `${modKey}I` },
+      ],
+    },
+    {
+      title: t('shortcutsGroupSystem'),
+      items: [
+        { label: t('aboutShortcutAi'), keys: `${modKey}K` },
+        { label: t('shortcutAppSettings'), keys: `${modKey},` },
+        { label: t('shortcutHelpOverlay'), keys: '?' },
+        { label: t('aboutShortcutLang'), keys: `${modKey}T` },
+        { label: t('aboutShortcutTheme'), keys: themeShortcut },
+        ...(inTauri ? [{ label: t('aboutShortcutZoom'), keys: `${modKey}+ / − / 0` }] : []),
+        { label: t('shortcutCloseDialog'), keys: 'Esc' },
+      ],
+    },
+  ]
+
+  return (
+    <Modal open={open} onClose={onClose} ariaLabel={t('appSettings')} maxWidthClass="max-w-[680px]" className="p-5">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-3 border-b border-zinc-800/80 pb-3.5">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-panel bg-zinc-800/80 text-orange-400">
+            <Settings className="h-4 w-4" />
+          </div>
+          <div>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
+              {t('appSettings')}
+            </h2>
+            <p className="text-[11px] text-zinc-400">{t('appSettingsSubtitle')}</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t('aboutClose')}
+          className="rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Tabs */}
+      <div className="mt-3.5">
+        <SegmentedControl<AppSettingsTab>
+          ariaLabel={t('appSettings')}
+          size="lg"
+          fullWidth
+          accent="active"
+          value={activeTab}
+          onChange={onTabChange}
+          options={[
+            {
+              value: 'interface',
+              label: t('appSettingsTabInterface'),
+              icon: <Palette className="h-3.5 w-3.5 text-orange-400" />,
+            },
+            {
+              value: 'folders',
+              label: t('appSettingsTabFolders'),
+              icon: <FolderOpen className="h-3.5 w-3.5 text-emerald-400" />,
+            },
+            {
+              value: 'shortcuts',
+              label: t('appSettingsTabShortcuts'),
+              icon: <Keyboard className="h-3.5 w-3.5 text-sky-400" />,
+            },
+            {
+              value: 'about',
+              label: t('appSettingsTabAbout'),
+              icon: <Info className="h-3.5 w-3.5 text-amber-400" />,
+            },
+          ]}
+        />
+      </div>
+
+      {/* Tab Body */}
+      <div className="mt-4 max-h-[62vh] space-y-3 overflow-y-auto pr-0.5">
+        {activeTab === 'interface' && (
+          <>
+            {/* Language */}
+            <div className="flex items-center justify-between gap-4 rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-3.5">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-sky-500/15 text-sky-400">
+                  <Globe className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-zinc-200">{t('interfaceLanguage')}</div>
+                  <div className="mt-0.5 text-[11px] text-zinc-400">
+                    {t('interfaceLanguageDesc')}{' '}
+                    <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                      {modKey}T
+                    </kbd>
+                  </div>
+                </div>
+              </div>
+              <select
+                aria-label={t('interfaceLanguage')}
+                className="h-[34px] min-w-[132px] shrink-0 rounded-control border border-zinc-800 bg-zinc-900/90 px-3 text-xs font-medium text-zinc-100 focus:border-sky-500/60 focus:outline-none"
+                value={lang}
+                onChange={(e) => setLang(e.target.value as Lang)}
+              >
+                {SUPPORTED_LANGUAGES.map((item) => (
+                  <option key={item.code} value={item.code}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Theme */}
+            <div className="flex items-center justify-between gap-4 rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-3.5">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-orange-500/15 text-orange-400">
+                  {theme === 'dark' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-zinc-200">{t('interfaceTheme')}</div>
+                  <div className="mt-0.5 text-[11px] text-zinc-400">
+                    {t('interfaceAppearanceDesc')}{' '}
+                    <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                      {themeShortcut}
+                    </kbd>
+                  </div>
+                </div>
+              </div>
+              <SegmentedControl<'dark' | 'light'>
+                ariaLabel={t('interfaceTheme')}
+                size="md"
+                accent="active"
+                className="shrink-0"
+                value={theme}
+                onChange={setTheme}
+                options={[
+                  {
+                    value: 'dark',
+                    label: t('themeDark'),
+                    icon: <Moon className="h-3.5 w-3.5 text-orange-400" />,
+                  },
+                  {
+                    value: 'light',
+                    label: t('themeLight'),
+                    icon: <Sun className="h-3.5 w-3.5 text-amber-400" />,
+                  },
+                ]}
+              />
+            </div>
+
+            {/* UI Scale */}
+            <div className="flex items-center justify-between gap-4 rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-3.5">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-violet-500/15 text-violet-400">
+                  <ZoomIn className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-zinc-200">{t('interfaceScale')}</div>
+                  <div className="mt-0.5 text-[11px] text-zinc-400">
+                    {inTauri ? t('interfaceScaleDesc') : t('interfaceScaleWebHint')}{' '}
+                    <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                      {modKey}+ / − / 0
+                    </kbd>
+                  </div>
+                </div>
+              </div>
+              {inTauri && (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="inline-flex h-[34px] items-center gap-0.5 rounded-control border border-zinc-800 bg-zinc-900/90 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleZoomStep('out')}
+                      disabled={zoom <= MIN_ZOOM + 0.01}
+                      aria-label={t('zoomOutLabel')}
+                      title={`${t('zoomOutLabel')} (${modKey}-)`}
+                      className="flex h-7 w-7 items-center justify-center rounded-control-sm text-zinc-300 transition hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="min-w-[48px] text-center font-mono text-xs font-medium tabular-nums text-zinc-200">
+                      {zoomPct}%
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleZoomStep('in')}
+                      disabled={zoom >= MAX_ZOOM - 0.01}
+                      aria-label={t('zoomInLabel')}
+                      title={`${t('zoomInLabel')} (${modKey}+)`}
+                      className="flex h-7 w-7 items-center justify-center rounded-control-sm text-zinc-300 transition hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleZoomStep('reset')}
+                    disabled={Math.abs(zoom - 1) < 0.01}
+                    title={`${t('zoomResetLabel')} (${modKey}0)`}
+                    className="inline-flex h-[34px] items-center gap-1 rounded-control border border-zinc-800 bg-zinc-900/90 px-2.5 text-xs font-medium text-zinc-300 transition hover:border-zinc-700 hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    <span>100%</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
+        {activeTab === 'folders' && (
+          <>
+            {inTauri && info ? (
+              <div className="space-y-2.5">
+                {folderRows.map((row) => {
+                  const isCopied = copiedKey === row.key
+                  return (
+                    <div
+                      key={row.key}
+                      className="rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-300">
+                          {row.key === 'data' && <HardDrive className="h-3.5 w-3.5 text-orange-400" />}
+                          <span>{row.label}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleOpenFolder(row.subfolder)}
+                          className="inline-flex items-center gap-1 rounded-control-sm border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800"
+                        >
+                          <FolderOpen className={`h-3 w-3 ${row.accent}`} />
+                          <span>{row.openLabel}</span>
+                        </button>
+                      </div>
+                      <div className="mt-1.5 flex items-center gap-1.5 rounded-control-sm border border-zinc-800/60 bg-zinc-900/60 py-1 pr-1 pl-2.5">
+                        <div
+                          className="min-w-0 flex-1 overflow-x-auto py-0.5 font-mono text-[10.5px] whitespace-nowrap text-zinc-300 select-all"
+                          title={row.path}
+                        >
+                          {row.path}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyPath(row.key, row.path)}
+                          title={isCopied ? t('aboutCopied') : t('aboutCopyPath')}
+                          aria-label={isCopied ? t('aboutCopied') : t('aboutCopyPath')}
+                          className="inline-flex shrink-0 items-center justify-center rounded border border-transparent p-1 text-zinc-400 transition hover:border-zinc-700 hover:bg-zinc-800 hover:text-white"
+                        >
+                          {isCopied ? (
+                            <Check className="h-3 w-3 text-emerald-400" />
+                          ) : (
+                            <Copy className="h-3 w-3 text-zinc-400" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            ) : (
+              <div className="rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-4 text-xs leading-relaxed text-zinc-400">
+                {t('foldersWebModeHint')}
+              </div>
+            )}
+          </>
+        )}
+
+        {activeTab === 'shortcuts' && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {shortcutGroups.map((group) => (
+              <div
+                key={group.title}
+                className="rounded-panel border border-zinc-800/80 bg-zinc-950/50 p-3"
+              >
+                <div className="mb-2 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400">
+                  {group.title}
+                </div>
+                <div className="space-y-1.5 text-xs text-zinc-300">
+                  {group.items.map((item) => (
+                    <div key={item.label} className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[11.5px] text-zinc-300">{item.label}</span>
+                      <kbd className="shrink-0 rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                        {item.keys}
+                      </kbd>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {activeTab === 'about' && (
+          <div className="rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-4">
+            <div className="flex items-center gap-3">
+              <img
+                src={brandIcon}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                className="h-11 w-11 shrink-0 select-none drop-shadow-[0_4px_10px_rgba(255,110,10,0.32)]"
+              />
+              <div className="flex flex-wrap items-center gap-1.5">
+                <h3 className="text-sm font-semibold text-white">Corbase</h3>
+                <span className="rounded-pill border border-orange-500/30 bg-orange-500/15 px-2 py-0.5 font-mono text-[10.5px] font-medium text-orange-300">
+                  v{version}
+                </span>
+                <span className="rounded-pill border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[10.5px] text-zinc-300">
+                  AGPLv3
+                </span>
+                {info?.platform && info.platform !== 'web' && (
+                  <span className="rounded-pill border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[10.5px] text-zinc-400">
+                    {info.platform}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <p className="mt-3.5 whitespace-pre-line text-xs leading-relaxed text-zinc-400">
+              {t('aboutDesc')}
+            </p>
+
+            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-800/80 pt-3.5">
+              <button
+                type="button"
+                onClick={() => void openExternalUrl(githubUrl)}
+                className="inline-flex items-center gap-1.5 rounded-control border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-800"
+              >
+                <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
+                <span>{t('aboutGitHub')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void openExternalUrl(DEFAULT_SUPPORT_URL)}
+                className="inline-flex items-center gap-1.5 rounded-control border border-orange-500/30 bg-orange-500/10 px-3 py-1.5 text-xs font-medium text-orange-200 transition hover:border-orange-500/50 hover:bg-orange-500/20"
+              >
+                <Heart className="h-3.5 w-3.5 text-orange-400" />
+                <span>{t('aboutSupport')}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {errorMsg && (
+          <div className="rounded-control border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] text-red-300">
+            {errorMsg}
+          </div>
+        )}
+      </div>
+
+      {/* Footer */}
+      <div className="mt-4 flex items-center justify-end border-t border-zinc-800/80 pt-3">
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-control bg-zinc-800 px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-700"
+        >
+          {t('aboutClose')}
+        </button>
+      </div>
+    </Modal>
+  )
+}

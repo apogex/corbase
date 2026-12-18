@@ -6,14 +6,14 @@ Marathon predictions from Daniels & Gilbert's VDOT model.
 Two independent estimates:
   * Apple VO2Max → treated as a VDOT and converted with Daniels' race formula
     (`daniels_race_minutes`). Apple's watch estimate is not a true VDOT (it tends
-    to over-estimate race fitness), so a personal time factor is applied —
+    to over-estimate race fitness), so a personal time factor is applied -
     ideally derived automatically from a reference race (`calibrate_from_race`).
   * Run-based VDOT → HR-reserve ↔ VO2-reserve extrapolation from outdoor runs,
     also calibrated against the reference race.
 
 Also provides:
   - tanaka_max_hr(age)        : max-HR formula for use in zone calculation
-  - age_graded_pct(time, age) : WMA age-grading — how good is your time for your age?
+  - age_graded_pct(time, age) : WMA age-grading - how good is your time for your age?
 """
 
 from __future__ import annotations
@@ -171,20 +171,20 @@ def compute_vo2max_trend(
 # ── Run-based VDOT (independent of Apple's VO2Max estimate) ───────────────────
 
 def daniels_vo2_cost(speed_m_per_min: float) -> float:
-    """Oxygen cost of running (ml/kg/min) at a given speed — Daniels & Gilbert (1979)."""
+    """Oxygen cost of running (ml/kg/min) at a given speed - Daniels & Gilbert (1979)."""
     v = speed_m_per_min
     return -4.60 + 0.182258 * v + 0.000104 * v * v
 
 
 def daniels_pct_max(duration_min: float) -> float:
-    """Fraction of VO2max sustainable for a race of the given duration — Daniels & Gilbert."""
+    """Fraction of VO2max sustainable for a race of the given duration - Daniels & Gilbert."""
     t = duration_min
     return 0.8 + 0.1894393 * np.exp(-0.012778 * t) + 0.2989558 * np.exp(-0.1932605 * t)
 
 
 def daniels_race_minutes(vdot: float, distance_m: float = 42195.0) -> float:
     """
-    Race time (minutes) predicted by Daniels' VDOT formula — solves
+    Race time (minutes) predicted by Daniels' VDOT formula - solves
     VO2(distance / t) / pct_max(t) = VDOT for t by bisection.
     (VDOT 50 → marathon ≈ 3:10:49, matching Daniels' published table.)
     """
@@ -296,7 +296,7 @@ def compute_run_vdot(
 # ── Calibration against a reference race ─────────────────────────────────────
 
 def race_vdot(race_min: float, distance_m: float = MARATHON_M) -> float:
-    """VDOT implied by a race result — inverse of `daniels_race_minutes`."""
+    """VDOT implied by a race result - inverse of `daniels_race_minutes`."""
     return daniels_vo2_cost(distance_m / race_min) / daniels_pct_max(race_min)
 
 

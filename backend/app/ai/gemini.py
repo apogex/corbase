@@ -189,7 +189,7 @@ async def stream_gemini_reply(
     if not api_key:
         msg = (
             "### Ключ Gemini API не настроен\n\n"
-            "Нажмите на иконку шестерёнки в правом верхнем углу панели ИИ и вставьте ваш ключ Gemini API — "
+            "Нажмите на иконку шестерёнки в правом верхнем углу панели ИИ и вставьте ваш ключ Gemini API - "
             "он сохранится локально на этом компьютере (`ai.json`) и заработает сразу без перезапуска.\n\n"
             "Либо задайте `GEMINI_API_KEY` в переменных окружения или `.env` и перезапустите сервер.\n\n"
             "Все аналитические read-only инструменты (`get_readiness_summary`, `get_metric_timeseries`, "
@@ -197,7 +197,7 @@ async def stream_gemini_reply(
             if lang == "ru"
             else (
                 "### Gemini API Key Not Configured\n\n"
-                "Click the gear icon in the top-right corner of the AI panel and enter your Gemini API key — "
+                "Click the gear icon in the top-right corner of the AI panel and enter your Gemini API key - "
                 "it is saved locally on this computer (`ai.json`) and takes effect immediately without a restart.\n\n"
                 "Alternatively, set `GEMINI_API_KEY` in the environment or `.env` and restart the server.\n\n"
                 "All read-only analytical tools (`get_readiness_summary`, `get_metric_timeseries`, "

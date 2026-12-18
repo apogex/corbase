@@ -4,6 +4,22 @@ All notable changes to **Corbase** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.5] - 2026-12-18
+
+### Added
+
+- **App Settings modal (`⌘,` / `Ctrl+,` & bottom-left gear) with compact About tab:** separated app-level preferences (**Interface** for language, theme, and UI zoom; **Folders & Data** with Open/Copy paths; **Keyboard Shortcuts** cheat sheet opened via `?`; and compact **About** tab also triggered by clicking the top-left Corbase brand icon) from **Athlete Settings**.
+- **Expandable Journal Notes modal with Markdown toolbar & Preview:** added an expand button (`Maximize2`) and `N` shortcut in **Daily Journal** opening a centered Markdown editor (`H1`-`H3`, bold/italic via `⌘B`/`⌘I`, lists, checkboxes, quote, link) with Edit/Preview toggle, raised the `journal.json` note limit, and preserved the orange note dot in the calendar even when tags are attached.
+- **Metrics timeframe & search keyboard shortcuts:** layout-independent (`e.code`) hotkeys `D`/`W`/`M`/`Y`/`A`, `[`/`]` period stepping, `/` to focus the Metrics search bar, and `I` to toggle the metric info popover.
+- **Metric info popover (`ⓘ`):** moved metric description and methodology from the bottom card into an on-demand popover button next to "Ask AI", keeping the Metrics screen compact without vertical scrolling.
+- **Design System tokens & UI primitives:** added semantic radius tokens (`--radius-modal`, `--radius-panel`, `--radius-card`, `--radius-control`, `--radius-pill`) in `index.css`, reusable primitives in `frontend/src/components/ui/` (`Modal`, `Card`, `SegmentedControl`), and `docs/DESIGN_SYSTEM.md`.
+- **iPhone export options table:** documented Apple Health `export.zip`, [HealthSave](https://healthsave.app), and the planned Corbase iOS Companion in `README.md` and `README.ru.md`.
+
+### Changed
+
+- **Sidebar navigation, resize divider & smart auto-fit width:** moved **Import & Sync** into the main rail with important-only status indicator, placed **App Settings** in the bottom-left utility slot, unified the Metrics resize divider with the AI drawer's double-line style, and made double-clicking the divider auto-fit to the widest visible metric label.
+- **Top utility bar & Training Plan polish:** removed the standalone `ⓘ` button from the top bar, aligned top-bar control heights, right-aligned the `TODAY` / `СЕГОДНЯ` badge in day cards, and standardized `-` typography across UI and docs.
+
 ## [1.0.4] - 2026-12-18
 
 ### Added
@@ -79,6 +95,7 @@ First public standalone desktop release of **Corbase** — local-first recovery,
 - **macOS (unsigned / non-notarized build):** drag `Corbase.app` to `/Applications`, then clear the Gatekeeper quarantine flag with `xattr -cr "/Applications/Corbase.app"` (or allow via **System Settings → Privacy & Security → Open Anyway**). Homebrew users can run `brew install --cask --no-quarantine apogex/tap/corbase`.
 - **Linux (`x86_64`):** install via AUR (`corbase-bin`), `.deb`, `.AppImage`, or `.tar.gz`.
 
+[1.0.5]: https://github.com/apogex/corbase/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/apogex/corbase/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/apogex/corbase/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/apogex/corbase/compare/v1.0.1...v1.0.2

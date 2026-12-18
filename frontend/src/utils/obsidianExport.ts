@@ -194,7 +194,7 @@ export function buildObsidianNote({
   fmLines.push('---')
 
   const headingTitle = isRu ? kind.titleRu : kind.titleEn
-  const bodyBlocks: string[] = [`# ${headingTitle} — ${asOfDate}`]
+  const bodyBlocks: string[] = [`# ${headingTitle} - ${asOfDate}`]
 
   const snapshotCallout = buildSnapshotCallout(summary, isRu)
   if (snapshotCallout) bodyBlocks.push(snapshotCallout)
