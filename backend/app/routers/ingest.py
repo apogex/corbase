@@ -255,14 +255,16 @@ async def _run_xml_reimport(
     display_filename: Optional[str] = None,
     zip_member: Optional[str] = None,
     cleanup_dir: Optional[Path] = None,
+    delete_source_zip: bool = True,
 ) -> None:
     async with _xml_import_lock:
         try:
             target_xml = xml_path
             if zip_member:
-                target_xml = xml_path.parent / "export.xml"
+                target_xml = (cleanup_dir or xml_path.parent) / "export.xml"
                 await asyncio.to_thread(_extract_zip_member, xml_path, zip_member, target_xml)
-                xml_path.unlink(missing_ok=True)
+                if delete_source_zip:
+                    xml_path.unlink(missing_ok=True)
             res = await asyncio.to_thread(
                 import_xml,
                 target_xml,
@@ -456,6 +458,166 @@ async def upload_health_export(
     finally:
         if not task_dispatched:
             shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+class LocalPathImportRequest(BaseModel):
+    path: str
+    replace_window: Optional[bool] = None
+    replace_window_days: Optional[int] = None
+
+
+@router.post("/ingest/upload-path")
+async def upload_health_export_path(req: LocalPathImportRequest) -> dict[str, Any]:
+    raw_path = (req.path or "").strip()
+    if not raw_path:
+        raise HTTPException(status_code=400, detail="File path cannot be empty.")
+
+    try:
+        local_path = Path(raw_path).expanduser().resolve()
+    except OSError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid file path: {exc}") from exc
+
+    if not local_path.exists() or not local_path.is_file():
+        raise HTTPException(status_code=404, detail="File not found.")
+
+    fname = local_path.name[:200]
+    low_name = fname.lower()
+    if not (low_name.endswith(".csv") or low_name.endswith(".zip") or low_name.endswith(".xml")):
+        raise HTTPException(
+            status_code=400,
+            detail="Please select a valid .csv, .zip, or .xml export file.",
+        )
+
+    file_size = local_path.stat().st_size
+    if file_size == 0:
+        raise HTTPException(status_code=400, detail="Selected file is empty.")
+
+    if low_name.endswith(".csv"):
+        if file_size > _MAX_CSV_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail="Selected CSV file exceeds maximum allowed size (100 MB).",
+            )
+        raw = await asyncio.to_thread(local_path.read_bytes)
+        try:
+            res = await asyncio.to_thread(ingest_csv_bytes, raw, fname, "upload")
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Failed to parse export: {exc}") from exc
+
+        recompute_res = None
+        if res.get("status") == "success":
+            recompute_res = await analytics_scheduler.run_now()
+        return {"ingest": res, "analytics": recompute_res}
+
+    if low_name.endswith(".xml"):
+        if _xml_import_state["running"] or _xml_import_lock.locked():
+            raise HTTPException(status_code=409, detail="An Apple Health XML import is already running.")
+        effective_days = _resolve_xml_replace_days(req.replace_window, req.replace_window_days)
+        _xml_import_state["running"] = True
+        _xml_import_state["started_at"] = datetime.now(timezone.utc).isoformat()
+        _xml_import_state["finished_at"] = None
+        _xml_import_state["replace_window_days"] = effective_days
+        _xml_import_state["filename"] = fname
+        _xml_import_state["last_result"] = None
+        _xml_import_state["last_error"] = None
+
+        asyncio.create_task(
+            _run_xml_reimport(
+                local_path,
+                effective_days,
+                display_filename=fname,
+                cleanup_dir=None,
+                delete_source_zip=False,
+            )
+        )
+        return {
+            "ingest": {
+                "status": "started",
+                "kind": "xml",
+                "filename": fname,
+                "replace_window_days": effective_days,
+            },
+            "analytics": None,
+        }
+
+    # .zip: inspect entries without modifying or deleting the user's source archive
+    try:
+        csv_entries, xml_entry = await asyncio.to_thread(_pick_zip_entries, local_path)
+    except zipfile.BadZipFile as exc:
+        raise HTTPException(status_code=400, detail="Selected file is not a valid ZIP archive.") from exc
+
+    if xml_entry is not None:
+        if _xml_import_state["running"] or _xml_import_lock.locked():
+            raise HTTPException(status_code=409, detail="An Apple Health XML import is already running.")
+        effective_days = _resolve_xml_replace_days(req.replace_window, req.replace_window_days)
+        display_name = f"{fname}:{xml_entry}"
+        tmp_dir = Path(tempfile.mkdtemp(prefix="hm_zip_extract_"))
+        _xml_import_state["running"] = True
+        _xml_import_state["started_at"] = datetime.now(timezone.utc).isoformat()
+        _xml_import_state["finished_at"] = None
+        _xml_import_state["replace_window_days"] = effective_days
+        _xml_import_state["filename"] = display_name
+        _xml_import_state["last_result"] = None
+        _xml_import_state["last_error"] = None
+
+        asyncio.create_task(
+            _run_xml_reimport(
+                local_path,
+                effective_days,
+                display_filename=display_name,
+                zip_member=xml_entry,
+                cleanup_dir=tmp_dir,
+                delete_source_zip=False,
+            )
+        )
+        return {
+            "ingest": {
+                "status": "started",
+                "kind": "xml",
+                "filename": display_name,
+                "replace_window_days": effective_days,
+            },
+            "analytics": None,
+        }
+
+    if csv_entries:
+        try:
+            payloads = await asyncio.to_thread(_read_zip_csv_entries, local_path, csv_entries, fname)
+            total_read = 0
+            total_inserted = 0
+            total_workouts = 0
+            all_skipped = True
+            for inner_name, inner_raw in payloads:
+                part = await asyncio.to_thread(ingest_csv_bytes, inner_raw, inner_name, "upload")
+                total_read += int(part.get("rows_read", 0) or 0)
+                total_inserted += int(part.get("rows_inserted", 0) or 0)
+                total_workouts += int(part.get("workouts_upserted", 0) or 0)
+                if part.get("status") != "skipped":
+                    all_skipped = False
+            res = {
+                "status": "skipped" if all_skipped else "success",
+                "filename": fname,
+                "files_processed": len(payloads),
+                "rows_read": total_read,
+                "rows_inserted": total_inserted,
+                "workouts_upserted": total_workouts,
+            }
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Failed to parse export: {exc}") from exc
+
+        recompute_res = None
+        if res.get("status") == "success":
+            recompute_res = await analytics_scheduler.run_now()
+        return {"ingest": res, "analytics": recompute_res}
+
+    raise HTTPException(
+        status_code=400,
+        detail="ZIP archive does not contain any .csv or Apple Health export.xml files.",
+    )
 
 
 class XmlReimportRequest(BaseModel):

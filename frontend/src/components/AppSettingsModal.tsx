@@ -26,6 +26,7 @@ import { useTheme } from '../theme/context'
 import {
   DEFAULT_GITHUB_URL,
   DEFAULT_SUPPORT_URL,
+  DEFAULT_WEBSITE_URL,
   getDesktopAppInfo,
   getUiZoom,
   isTauri,
@@ -550,6 +551,14 @@ export function AppSettingsModal({
             </p>
 
             <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-800/80 pt-3.5">
+              <button
+                type="button"
+                onClick={() => void openExternalUrl(DEFAULT_WEBSITE_URL)}
+                className="inline-flex items-center gap-1.5 rounded-control border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-800"
+              >
+                <Globe className="h-3.5 w-3.5 text-zinc-400" />
+                <span>{t('aboutWebsite')}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => void openExternalUrl(githubUrl)}

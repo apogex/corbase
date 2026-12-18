@@ -112,7 +112,7 @@ def goal_minutes(goal_str: str) -> float:
 
 def compute_vo2max_trend(
     df_health: pd.DataFrame,
-    marathon_goal: str = "3:10:00",
+    marathon_goal: Optional[str] = "3:10:00",
     age: int | None = None,
     gender: str = "male",
     calibration_factor: float = 1.0,
@@ -154,9 +154,14 @@ def compute_vo2max_trend(
     vo2["predicted_min"] = vo2["vo2max"].apply(vdot_to_minutes) * calibration_factor
     vo2["predicted_str"] = vo2["predicted_min"].apply(minutes_to_hms)
 
-    goal_min = goal_minutes(marathon_goal)
-    vo2["goal_min"] = goal_min
-    vo2["gap_min"]  = vo2["predicted_min"] - goal_min   # negative = faster than goal
+    goal_clean = marathon_goal.strip() if isinstance(marathon_goal, str) else ""
+    if goal_clean:
+        goal_min = goal_minutes(goal_clean)
+        vo2["goal_min"] = goal_min
+        vo2["gap_min"] = vo2["predicted_min"] - goal_min   # negative = faster than goal
+    else:
+        vo2["goal_min"] = float("nan")
+        vo2["gap_min"] = float("nan")
 
     if age is not None:
         vo2["age_graded_pct"] = vo2["predicted_min"].apply(

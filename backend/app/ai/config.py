@@ -12,6 +12,15 @@ from typing import Any, Optional
 from app.config import get_settings
 
 _MODEL_RE = re.compile(r"^[A-Za-z0-9._:/-]+$")
+VALID_RESPONSE_STYLES = ("concise", "detailed")
+
+
+def sanitize_response_style(raw: str) -> str:
+    """Validate AI response style preference ('concise' or 'detailed')."""
+    s = (raw or "").strip().lower()
+    if s not in VALID_RESPONSE_STYLES:
+        raise ValueError("Invalid response_style. Use 'concise' or 'detailed'.")
+    return s
 
 AVAILABLE_MODELS: list[dict[str, str]] = [
     {"id": "gemini-3.1-pro-preview", "label": "Gemini 3.1 Pro Preview", "tier": "pro"},
@@ -109,12 +118,19 @@ def load_ai_settings() -> dict[str, Any]:
                     seen_enabled.add(norm)
                     enabled_models.append(norm)
 
+    raw_style = file_data.get("response_style")
+    if isinstance(raw_style, str) and raw_style.strip().lower() in VALID_RESPONSE_STYLES:
+        response_style = raw_style.strip().lower()
+    else:
+        response_style = "concise"
+
     return {
         "api_key": api_key,
         "key_source": key_source,
         "has_ui_key": bool(ui_key_clean),
         "has_env_key": bool(env_key_clean),
         "model": model,
+        "response_style": response_style,
         "enabled_models": enabled_models,
     }
 
@@ -129,6 +145,7 @@ def get_public_ai_settings() -> dict[str, Any]:
         "has_ui_key": resolved["has_ui_key"],
         "has_env_key": resolved["has_env_key"],
         "model": resolved["model"],
+        "response_style": resolved["response_style"],
         "enabled_models": resolved["enabled_models"],
         "available_models": AVAILABLE_MODELS,
     }
@@ -139,6 +156,7 @@ def save_ai_settings(
     clear_api_key: bool = False,
     model: Optional[str] = None,
     enabled_models: Optional[list[str]] = None,
+    response_style: Optional[str] = None,
 ) -> dict[str, Any]:
     """Persist AI settings atomically to config/ai.json with 0o600 permissions."""
     cfg = get_settings()
@@ -167,6 +185,9 @@ def save_ai_settings(
         existing_enabled = payload.get("enabled_models")
         if isinstance(existing_enabled, list) and len(existing_enabled) > 0 and clean_model not in existing_enabled:
             payload["enabled_models"] = [*existing_enabled, clean_model]
+
+    if response_style is not None:
+        payload["response_style"] = sanitize_response_style(response_style)
 
     ai_path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=".ai_", suffix=".json.tmp", dir=str(ai_path.parent))

@@ -1,8 +1,10 @@
 import { invoke, isTauri as tauriCoreIsTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { open as openNativeDialog } from '@tauri-apps/plugin-dialog'
 import { openUrl } from '@tauri-apps/plugin-opener'
 
+export const DEFAULT_WEBSITE_URL = 'https://corbase.app'
 export const DEFAULT_GITHUB_URL = 'https://github.com/apogex/corbase'
 export const DEFAULT_SUPPORT_URL = 'https://ko-fi.com/apogex'
 
@@ -194,4 +196,31 @@ export async function setWindowTheme(theme: 'dark' | 'light'): Promise<void> {
   } catch {
     // ignore native window theme errors outside desktop shell
   }
+}
+
+export type NativeDragDropEvent =
+  | { type: 'enter'; paths: string[] }
+  | { type: 'over' }
+  | { type: 'drop'; paths: string[] }
+  | { type: 'leave' }
+
+/** Subscribe to native Tauri WebView file drag-and-drop events (no-op in web mode). */
+export async function subscribeFileDrop(
+  onEvent: (ev: NativeDragDropEvent) => void,
+): Promise<() => void> {
+  if (!isTauri()) {
+    return () => {}
+  }
+  return getCurrentWebview().onDragDropEvent((event) => {
+    const payload = event.payload
+    if (payload.type === 'enter') {
+      onEvent({ type: 'enter', paths: payload.paths })
+    } else if (payload.type === 'over') {
+      onEvent({ type: 'over' })
+    } else if (payload.type === 'drop') {
+      onEvent({ type: 'drop', paths: payload.paths })
+    } else {
+      onEvent({ type: 'leave' })
+    }
+  })
 }

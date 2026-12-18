@@ -19,6 +19,7 @@ from app.ai.tools import (
     build_compact_snapshot,
     get_journal_entries,
     get_metric_timeseries,
+    get_period_report,
     get_readiness_summary,
     get_sleep_breakdown,
     get_training_load_history,
@@ -43,7 +44,7 @@ def _load_athlete_yaml_dict() -> dict[str, Any]:
         return {}
 
 
-def _build_system_prompt(lang: str) -> str:
+def _build_system_prompt(lang: str, response_style: str = "concise") -> str:
     data = _load_athlete_yaml_dict()
     personal = data.get("personal") if isinstance(data.get("personal"), dict) else {}
     weights = data.get("recovery_weights") if isinstance(data.get("recovery_weights"), dict) else {}
@@ -51,7 +52,8 @@ def _build_system_prompt(lang: str) -> str:
     gate = data.get("readiness_gate") if isinstance(data.get("readiness_gate"), dict) else {}
     ref = data.get("reference_race") if isinstance(data.get("reference_race"), dict) else None
 
-    goal = personal.get("marathon_goal", "3:30:00")
+    raw_goal = personal.get("marathon_goal")
+    goal = str(raw_goal).strip() if raw_goal else None
     max_hr = personal.get("max_hr", 185)
     hrv_base_days = personal.get("hrv_baseline_days", 60)
     rhr_base_days = personal.get("resting_hr_baseline_days", 30)
@@ -85,6 +87,26 @@ def _build_system_prompt(lang: str) -> str:
         else ""
     )
 
+    goal_line = (
+        f"Goal: {goal} marathon{ref_note}, max HR {max_hr} bpm."
+        if goal
+        else f"Profile: general health & fitness (no marathon goal set), max HR {max_hr} bpm. Do not mention marathon targets unless the user explicitly asks about racing."
+    )
+
+    if response_style == "detailed":
+        style_rule = (
+            "3. Provide a **thorough, well-structured analysis**:\n"
+            "   - Start with a concise executive summary (2-3 sentences), then organize findings under clear headings (Recovery & HRV, Sleep, Activity/Load, Vitals, Lifestyle/Journal context).\n"
+            "   - Explain physiological trends, month-over-month shifts, cross-metric correlations, and concrete next steps with numbers."
+        )
+    else:
+        style_rule = (
+            "3. Keep responses **brief and scannable** (target ~100-180 words / 4-7 concise bullet points or one small table) unless the user explicitly asks for a full/detailed breakdown or multi-week/multi-month report:\n"
+            "   - Start directly with the **bottom line** in 1-2 sentences (no preamble or restating the question).\n"
+            "   - For multi-month reports, deliver a structured multi-section summary covering all key domains cleanly without filler.\n"
+            "   - Cite the most decisive metrics/signals and end with 1-2 concrete actionable next steps."
+        )
+
     lang_rule = (
         "1. Respond strictly in natural, clear, evidence-based Russian, keeping standard sports-science abbreviations in parentheses where helpful (HRV, RHR, TRIMP, CTL, ATL, TSB, ACWR, VO2Max)."
         if lang == "ru"
@@ -95,13 +117,10 @@ def _build_system_prompt(lang: str) -> str:
 
 Strict rules:
 {lang_rule}
-2. A [Live Telemetry Snapshot] is attached directly to the user's message from DuckDB. Answer directly in ONE response without calling tools whenever the snapshot already contains the needed metrics. Call a tool ONLY if the user asks for older history (>7d/14d), a metric missing from the snapshot, or a custom SQL breakdown. Never fabricate metrics.
-3. Keep responses **brief and scannable** (target ~100-180 words / 4-7 concise bullet points or one small table) unless the user explicitly asks for a full/detailed breakdown:
-   - Start directly with the **bottom line** in 1-2 sentences (no preamble or restating the question).
-   - Cite only the 3-5 most decisive metrics/signals; skip exhaustive raw metric dumps, filler, and long disclaimers.
-   - End with 1-2 concrete actionable next steps; let the user ask follow-ups if they want deeper detail.
+2. A [Live Telemetry Snapshot] is attached directly to the user's message from DuckDB. Answer directly in ONE response without calling tools whenever the snapshot already contains the needed metrics. For multi-week or multi-month reports (e.g. 1 month, 3 months, 6 months), call `get_period_report(days)` FIRST instead of issuing many separate single-metric tool calls. Call other tools ONLY if you need a specific metric missing from the snapshot/report or a custom SQL breakdown. Never fabricate metrics.
+{style_rule}
 4. Ground every interpretation in the athlete's actual model parameters:
-   - Goal: {goal} marathon{ref_note}, max HR {max_hr} bpm.
+   - {goal_line}
    - Recovery Score (0-100%, baseline = 50%): HRV {w_hrv}% (7d lnSDNN vs {hrv_base_days}d baseline), RHR {w_rhr}% (vs {rhr_base_days}d baseline), Sleep {w_sleep}% (goal {sleep_total_h}h / {deep_goal}m Deep / {rem_goal}m REM), TSB {w_tsb}%.
    - Readiness Gate: GO (>={go_min}%), CAUTION ({caution_min}-{go_min}% or isolated <{caution_min}% or HRV z < {hrv_z_caut} or RHR >= +3.0 bpm or Wrist Temp +0.35..+{float(temp_spike)-0.01:.2f}C or RR spike >= +{rr_spike} br/min or Asymmetry >= {asym_caution}%), NO-GO (sustained <{caution_min}% for >={low_days}/{trend_win} days, ACWR > {acwr_danger}, Asymmetry >= {asym_nogo}%, or Wrist Temp spike >= +{temp_spike}C).
    - EWMA ACWR sweet spot: {acwr_low:.2f} - {acwr_high:.2f}; weekly TRIMP ramp cap +{ramp_pct}%.
@@ -169,6 +188,45 @@ def _sse(event: str, data: Any) -> str:
     return f"event: {event}\ndata: {json.dumps(data, default=str)}\n\n"
 
 
+def _coalesce_model_parts(parts: list[Any], types_mod: Any) -> list[Any]:
+    """Merge consecutive streamed text chunks and drop empty/unsigned thought parts before replaying history."""
+    out: list[Any] = []
+    text_buf: list[str] = []
+
+    def flush_text() -> None:
+        if text_buf:
+            merged = "".join(text_buf)
+            text_buf.clear()
+            if merged:
+                out.append(types_mod.Part.from_text(text=merged))
+
+    for part in parts:
+        is_thought = bool(getattr(part, "thought", False))
+        has_fc = getattr(part, "function_call", None) is not None
+        has_sig = bool(getattr(part, "thought_signature", None))
+        txt = getattr(part, "text", None)
+
+        if has_fc:
+            flush_text()
+            out.append(part)
+        elif is_thought:
+            if has_sig:
+                flush_text()
+                out.append(part)
+        elif txt:
+            if has_sig:
+                flush_text()
+                out.append(part)
+            else:
+                text_buf.append(txt)
+        elif has_sig:
+            flush_text()
+            out.append(part)
+
+    flush_text()
+    return out
+
+
 async def stream_gemini_reply(
     user_message: str,
     history: list[dict[str, str]],
@@ -179,6 +237,7 @@ async def stream_gemini_reply(
     ai_cfg = load_ai_settings()
     api_key = ai_cfg["api_key"]
     model_name = ai_cfg["model"]
+    response_style = ai_cfg.get("response_style", "concise")
     if model_override is not None and model_override.strip():
         try:
             model_name = sanitize_model_name(model_override)
@@ -228,9 +287,11 @@ async def stream_gemini_reply(
     )
 
     effective_lang = _resolve_reply_language(user_message, history, lang)
-    sys_prompt = _build_system_prompt(effective_lang)
+    sys_prompt = _build_system_prompt(effective_lang, response_style=response_style)
+    max_tokens = 16384 if response_style == "detailed" else 8192
 
     tools = [
+        get_period_report,
         get_readiness_summary,
         get_metric_timeseries,
         get_sleep_breakdown,
@@ -245,12 +306,12 @@ async def stream_gemini_reply(
         tools=tools,
         automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
         temperature=0.3,
-        max_output_tokens=4096,
+        max_output_tokens=max_tokens,
     )
     gen_config_final = types.GenerateContentConfig(
         system_instruction=sys_prompt,
         temperature=0.3,
-        max_output_tokens=4096,
+        max_output_tokens=max_tokens,
     )
 
     recorded_tools: list[dict[str, Any]] = []
@@ -261,9 +322,9 @@ async def stream_gemini_reply(
     total_thoughts_tokens = 0
 
     try:
-        # Tool-calling loop capped at 3 rounds (max 2 tool rounds + 1 final synthesis round)
-        for round_idx in range(3):
-            active_config = gen_config_final if round_idx == 2 else gen_config_with_tools
+        # Tool-calling loop capped at 5 rounds (max 4 tool rounds + 1 final synthesis round)
+        for round_idx in range(5):
+            active_config = gen_config_final if round_idx == 4 else gen_config_with_tools
             api_calls += 1
             stream = await client.aio.models.generate_content_stream(
                 model=model_name,
@@ -301,10 +362,12 @@ async def stream_gemini_reply(
                 total_out_tokens += int(getattr(round_usage, "candidates_token_count", 0) or 0)
                 total_thoughts_tokens += int(getattr(round_usage, "thoughts_token_count", 0) or 0)
 
-            if not round_fn_calls or round_idx == 2:
+            if not round_fn_calls or round_idx == 4:
                 break
 
-            contents.append(types.Content(role="model", parts=round_parts))
+            coalesced = _coalesce_model_parts(round_parts, types)
+            if coalesced:
+                contents.append(types.Content(role="model", parts=coalesced))
 
             fn_response_parts: list[types.Part] = []
             for fc in round_fn_calls:
@@ -328,6 +391,33 @@ async def stream_gemini_reply(
                 )
 
             contents.append(types.Content(role="user", parts=fn_response_parts))
+
+        # Fallback: if tool calls succeeded but visible output is still empty, request a direct synthesis.
+        if recorded_tools and not "".join(full_text_parts).strip():
+            api_calls += 1
+            prompt_hint = (
+                "Сформируй итоговый ответ на основе полученных данных выше."
+                if effective_lang == "ru"
+                else "Synthesize the final answer directly from the tool data above."
+            )
+            fallback_contents = [
+                *contents,
+                types.Content(role="user", parts=[types.Part.from_text(text=prompt_hint)]),
+            ]
+            fallback_resp = await client.aio.models.generate_content(
+                model=model_name,
+                contents=fallback_contents,
+                config=gen_config_final,
+            )
+            um_fb = getattr(fallback_resp, "usage_metadata", None)
+            if um_fb is not None:
+                total_in_tokens += int(getattr(um_fb, "prompt_token_count", 0) or 0)
+                total_out_tokens += int(getattr(um_fb, "candidates_token_count", 0) or 0)
+                total_thoughts_tokens += int(getattr(um_fb, "thoughts_token_count", 0) or 0)
+            fb_text = (getattr(fallback_resp, "text", None) or "").strip()
+            if fb_text:
+                full_text_parts.append(fb_text)
+                yield _sse("delta", {"text": fb_text})
 
         final_content = (
             "".join(full_text_parts).strip()

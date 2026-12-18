@@ -43,6 +43,7 @@ import {
   type ParsedTrainingPlan,
 } from '../utils/trainingPlanParser'
 import { SportIcon } from './SportIcon'
+import { SegmentedControl } from './ui'
 
 interface AiDrawerProps {
   open: boolean
@@ -459,6 +460,19 @@ export function AiDrawer({
       })
     } finally {
       setApplyingPlanKey(null)
+    }
+  }
+
+  const handleSelectResponseStyle = async (nextStyle: 'concise' | 'detailed') => {
+    setAiSettings((prev) => (prev ? { ...prev, response_style: nextStyle } : prev))
+    try {
+      const saved = await api.updateAiSettings({ response_style: nextStyle })
+      setAiSettings(saved)
+    } catch (err) {
+      setSettingsMsg({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Failed to save response style',
+      })
     }
   }
 
@@ -1026,6 +1040,24 @@ export function AiDrawer({
               placeholder={t('aiCustomModelPlaceholder')}
               className="w-full rounded-lg border border-zinc-700 bg-zinc-950/80 px-2.5 py-1 font-mono text-[11px] text-zinc-200 placeholder-zinc-500 focus:border-orange-500/60 focus:outline-none"
             />
+          </div>
+
+          <div>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label className="text-[10.5px] text-zinc-400">{t('aiResponseStyleLabel')}</label>
+              <SegmentedControl
+                size="sm"
+                accent="orange"
+                ariaLabel={t('aiResponseStyleLabel')}
+                value={aiSettings?.response_style ?? 'concise'}
+                onChange={(val) => void handleSelectResponseStyle(val)}
+                options={[
+                  { value: 'concise' as const, label: t('aiStyleConcise') },
+                  { value: 'detailed' as const, label: t('aiStyleDetailed') },
+                ]}
+              />
+            </div>
+            <p className="text-[10px] leading-snug text-zinc-500">{t('aiResponseStyleHint')}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">

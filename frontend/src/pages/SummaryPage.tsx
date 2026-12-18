@@ -290,9 +290,11 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
               <Award className="h-4 w-4 shrink-0 text-amber-400" />
               <span>{t('marathonForecast')}</span>
             </span>
-            <span className="whitespace-nowrap rounded border border-orange-500/50 bg-surface-canvas px-2 py-0.5 text-[10.5px] font-medium text-orange-400">
-              {t('goalPrefix')} {normalizeHMS(marathon?.goal ?? '3:30:00')}
-            </span>
+            {marathon?.goal && (
+              <span className="whitespace-nowrap rounded border border-orange-500/50 bg-surface-canvas px-2 py-0.5 text-[10.5px] font-medium text-orange-400">
+                {t('goalPrefix')} {normalizeHMS(marathon.goal)}
+              </span>
+            )}
           </div>
 
           <div className="my-2 grid grid-cols-1 gap-2.5 @[280px]/card:grid-cols-2">

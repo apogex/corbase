@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from datetime import date, timedelta
 from typing import Any, Optional
@@ -15,8 +16,19 @@ from app.routers.metrics import get_metric_series
 from app.routers.summary import get_summary
 
 
+def _sanitize_for_json(obj: Any) -> Any:
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: _sanitize_for_json(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_sanitize_for_json(v) for v in obj]
+    return obj
+
+
 def _json_safe(obj: Any) -> Any:
-    return json.loads(json.dumps(obj, default=str))
+    clean = _sanitize_for_json(obj)
+    return json.loads(json.dumps(clean, default=str, allow_nan=False))
 
 
 def _strip_nulls(row: dict[str, Any]) -> dict[str, Any]:
@@ -110,10 +122,11 @@ def build_compact_snapshot(context: Optional[dict[str, Any]] = None) -> str:
             f"rec={_fmt_num(fc.get('recommended_budget'), 0)}, safe={_fmt_num(fc.get('safe_budget_min'), 0)}-{_fmt_num(fc.get('safe_budget_max'), 0)}, "
             f"left={_fmt_num(fc.get('remaining_recommended'), 0)}"
         )
-        lines.append(
-            f"Marathon(goal={mar.get('goal', '-')}): VDOT={mar.get('run_vdot_pred_str') or '-'} (vdot={_fmt_num(mar.get('run_vdot'))}, runs={mar.get('run_vdot_runs', 0)}), "
-            f"VO2Max={mar.get('vo2max_pred_str') or '-'} (vo2={_fmt_num(mar.get('vo2max'))} on {mar.get('vo2max_day', '-')})"
-        )
+        if mar.get("goal"):
+            lines.append(
+                f"Marathon(goal={mar.get('goal')}): VDOT={mar.get('run_vdot_pred_str') or '-'} (vdot={_fmt_num(mar.get('run_vdot'))}, runs={mar.get('run_vdot_runs', 0)}), "
+                f"VO2Max={mar.get('vo2max_pred_str') or '-'} (vo2={_fmt_num(mar.get('vo2max'))} on {mar.get('vo2max_day', '-')})"
+            )
 
     try:
         pool = get_ro_pool()
@@ -269,9 +282,9 @@ def get_metric_timeseries(
     )
 
 
-def get_sleep_breakdown(days: int = 7) -> dict[str, Any]:
+def get_sleep_breakdown(days: Optional[int] = 7) -> dict[str, Any]:
     """Get nightly sleep architecture (Deep, Core, REM, Awake, Sleep Score, Efficiency, Regularity) for the last N days (max 30)."""
-    days = max(1, min(int(days), 30))
+    days = max(1, min(int(7 if days is None else days), 30))
     pool = get_ro_pool()
     with pool.connection() as conn:
         rows = conn.execute(
@@ -289,9 +302,9 @@ def get_sleep_breakdown(days: int = 7) -> dict[str, Any]:
     return _json_safe({"days": len(rows), "nights": list(reversed(rows))})
 
 
-def get_workouts_detail(days: int = 14) -> dict[str, Any]:
+def get_workouts_detail(days: Optional[int] = 14) -> dict[str, Any]:
     """Get recent workouts anchored to the latest data day (max 60 days, up to 15 workouts), plus gap info."""
-    days = max(1, min(int(days), 60))
+    days = max(1, min(int(14 if days is None else days), 60))
     pool = get_ro_pool()
     with pool.connection() as conn:
         analytics_row = conn.execute("SELECT MAX(day) AS d FROM daily_analytics").fetchone()
@@ -352,9 +365,9 @@ def get_workouts_detail(days: int = 14) -> dict[str, Any]:
     )
 
 
-def get_training_load_history(days: int = 30) -> dict[str, Any]:
+def get_training_load_history(days: Optional[int] = 30) -> dict[str, Any]:
     """Get daily Banister training load history: TRIMP, CTL, ATL, TSB, EWMA ACWR, Monotony, and Strain (max 90 days)."""
-    days = max(1, min(int(days), 90))
+    days = max(1, min(int(30 if days is None else days), 90))
     pool = get_ro_pool()
     with pool.connection() as conn:
         rows = conn.execute(
@@ -419,13 +432,13 @@ def run_readonly_sql(sql: str) -> dict[str, Any]:
     return payload
 
 
-def get_journal_entries(days: int = 60) -> dict[str, Any]:
+def get_journal_entries(days: Optional[int] = 60) -> dict[str, Any]:
     """
     Retrieve AI-visible Daily Journal tags and notes (excluding private tags and
     entries hidden from AI) for the trailing N days (1-365) to correlate lifestyle
     context (alcohol, illness, late bedtime, travel, sauna, stress) with telemetry.
     """
-    clamped = max(1, min(int(days), 365))
+    clamped = max(1, min(int(60 if days is None else days), 365))
     entries = get_ai_safe_entries(days=clamped, end_day=None, max_items=90)
     return _json_safe({"days": clamped, "count": len(entries), "entries": entries})
 
@@ -496,7 +509,234 @@ def get_training_plan(days_back: int = 7, days_ahead: int = 14) -> dict[str, Any
     )
 
 
+def _round_opt(val: Any, digits: int = 1) -> Optional[float]:
+    if val is None:
+        return None
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(f):
+        return None
+    return round(f, digits)
+
+
+def get_period_report(days: Optional[int] = 90) -> dict[str, Any]:
+    """
+    Build a comprehensive aggregated health and training report for the trailing N days
+    (7-365, e.g. 30 for 1 month, 90 for 3 months, 180 for 6 months) anchored to the latest
+    available day in DuckDB. Use this tool FIRST whenever the user asks for a multi-week
+    or multi-month health report or trend summary.
+    """
+    clamped = max(7, min(int(90 if days is None else days), 365))
+    pool = get_ro_pool()
+    with pool.connection() as conn:
+        latest_row = conn.execute("SELECT MAX(day) AS d FROM daily_analytics").fetchone()
+        end_d = latest_row["d"] if latest_row else None
+        if end_d is None:
+            return {"has_data": False, "days_requested": clamped}
+        start_d = end_d - timedelta(days=clamped - 1)
+
+        agg = conn.execute(
+            """
+            SELECT
+                COUNT(*) AS days_with_data,
+                AVG(recovery_score) AS recovery_avg,
+                MIN(recovery_score) AS recovery_min,
+                MAX(recovery_score) AS recovery_max,
+                AVG(hrv_overnight) AS hrv_avg,
+                MIN(hrv_overnight) AS hrv_min,
+                MAX(hrv_overnight) AS hrv_max,
+                AVG(rhr) AS rhr_avg,
+                MIN(rhr) AS rhr_min,
+                MAX(rhr) AS rhr_max,
+                AVG(sleep_total_min) AS sleep_avg_min,
+                MIN(sleep_total_min) AS sleep_min_min,
+                MAX(sleep_total_min) AS sleep_max_min,
+                AVG(sleep_deep_min) AS sleep_deep_avg_min,
+                AVG(sleep_rem_min) AS sleep_rem_avg_min,
+                AVG(sleep_score) AS sleep_score_avg,
+                AVG(sleep_efficiency) AS sleep_eff_avg,
+                AVG(steps_dedup) AS steps_avg,
+                MIN(steps_dedup) AS steps_min,
+                MAX(steps_dedup) AS steps_max,
+                SUM(COALESCE(trimp_daily, 0)) AS trimp_total,
+                AVG(trimp_daily) AS trimp_daily_avg,
+                AVG(acwr) AS acwr_avg,
+                MAX(acwr) AS acwr_max,
+                SUM(CASE WHEN acwr > 1.3 THEN 1 ELSE 0 END) AS acwr_high_days,
+                AVG(asymmetry_7d) AS asymmetry_avg,
+                SUM(CASE WHEN readiness_status = 'GO' THEN 1 ELSE 0 END) AS go_days,
+                SUM(CASE WHEN readiness_status = 'CAUTION' THEN 1 ELSE 0 END) AS caution_days,
+                SUM(CASE WHEN readiness_status = 'NO-GO' THEN 1 ELSE 0 END) AS nogo_days,
+                SUM(CASE WHEN COALESCE(temp_spike, FALSE) THEN 1 ELSE 0 END) AS temp_spike_days,
+                SUM(CASE WHEN COALESCE(rr_spike, FALSE) THEN 1 ELSE 0 END) AS rr_spike_days
+            FROM daily_analytics
+            WHERE day BETWEEN ? AND ?
+            """,
+            (start_d, end_d),
+        ).fetchone()
+
+        ctl_bounds = conn.execute(
+            """
+            SELECT
+                (SELECT ctl FROM daily_analytics WHERE day BETWEEN ? AND ? AND ctl IS NOT NULL ORDER BY day ASC LIMIT 1) AS ctl_start,
+                (SELECT ctl FROM daily_analytics WHERE day BETWEEN ? AND ? AND ctl IS NOT NULL ORDER BY day DESC LIMIT 1) AS ctl_end,
+                (SELECT vo2max FROM daily_analytics WHERE day BETWEEN ? AND ? AND vo2max IS NOT NULL ORDER BY day ASC LIMIT 1) AS vo2max_start,
+                (SELECT vo2max FROM daily_analytics WHERE day BETWEEN ? AND ? AND vo2max IS NOT NULL ORDER BY day DESC LIMIT 1) AS vo2max_end
+            """,
+            (start_d, end_d, start_d, end_d, start_d, end_d, start_d, end_d),
+        ).fetchone()
+
+        monthly_rows = conn.execute(
+            """
+            SELECT
+                strftime(day, '%Y-%m') AS month,
+                COUNT(*) AS days,
+                AVG(recovery_score) AS recovery_avg,
+                AVG(hrv_overnight) AS hrv_avg,
+                AVG(rhr) AS rhr_avg,
+                AVG(sleep_total_min) AS sleep_avg_min,
+                AVG(steps_dedup) AS steps_avg,
+                SUM(COALESCE(trimp_daily, 0)) AS trimp_total,
+                arg_max(ctl, day) FILTER (WHERE ctl IS NOT NULL) AS ctl_end,
+                SUM(CASE WHEN readiness_status = 'GO' THEN 1 ELSE 0 END) AS go_days,
+                SUM(CASE WHEN readiness_status = 'CAUTION' THEN 1 ELSE 0 END) AS caution_days,
+                SUM(CASE WHEN readiness_status = 'NO-GO' THEN 1 ELSE 0 END) AS nogo_days
+            FROM daily_analytics
+            WHERE day BETWEEN ? AND ?
+            GROUP BY 1
+            ORDER BY 1 ASC
+            """,
+            (start_d, end_d),
+        ).fetchall()
+
+        sport_rows = conn.execute(
+            """
+            SELECT
+                w.display_type AS sport,
+                COUNT(*) AS sessions,
+                SUM(COALESCE(w.duration_min, 0)) AS duration_min,
+                SUM(COALESCE(w.distance_km, 0)) AS distance_km,
+                SUM(COALESCE(wa.trimp, 0)) AS trimp,
+                AVG(w.hr_avg) AS hr_avg,
+                AVG(wa.ef) AS ef_avg
+            FROM workouts w
+            LEFT JOIN workout_analytics wa ON wa.workout_id = w.id
+            WHERE w.start_at::date BETWEEN ? AND ?
+            GROUP BY 1
+            ORDER BY trimp DESC, sessions DESC
+            LIMIT 8
+            """,
+            (start_d, end_d),
+        ).fetchall()
+
+    tag_counts: dict[str, int] = {}
+    try:
+        j_entries = get_ai_safe_entries(days=clamped, end_day=end_d, max_items=365)
+        for entry in j_entries:
+            for tag_id in (entry.get("tags") or []):
+                t_str = str(tag_id)
+                tag_counts[t_str] = tag_counts.get(t_str, 0) + 1
+    except Exception:
+        pass
+    top_tags = [
+        {"tag": tag, "count": cnt}
+        for tag, cnt in sorted(tag_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:10]
+    ]
+
+    agg = agg or {}
+    cb = ctl_bounds or {}
+
+    return _json_safe(
+        {
+            "has_data": int(agg.get("days_with_data") or 0) > 0,
+            "period": {
+                "start_date": start_d.isoformat(),
+                "end_date": end_d.isoformat(),
+                "days_requested": clamped,
+                "days_with_data": int(agg.get("days_with_data") or 0),
+            },
+            "summary": _strip_nulls(
+                {
+                    "recovery_avg": _round_opt(agg.get("recovery_avg"), 1),
+                    "recovery_min": _round_opt(agg.get("recovery_min"), 1),
+                    "recovery_max": _round_opt(agg.get("recovery_max"), 1),
+                    "hrv_avg": _round_opt(agg.get("hrv_avg"), 1),
+                    "hrv_min": _round_opt(agg.get("hrv_min"), 1),
+                    "hrv_max": _round_opt(agg.get("hrv_max"), 1),
+                    "rhr_avg": _round_opt(agg.get("rhr_avg"), 1),
+                    "rhr_min": _round_opt(agg.get("rhr_min"), 1),
+                    "rhr_max": _round_opt(agg.get("rhr_max"), 1),
+                    "sleep_avg_min": _round_opt(agg.get("sleep_avg_min"), 0),
+                    "sleep_min_min": _round_opt(agg.get("sleep_min_min"), 0),
+                    "sleep_max_min": _round_opt(agg.get("sleep_max_min"), 0),
+                    "sleep_deep_avg_min": _round_opt(agg.get("sleep_deep_avg_min"), 0),
+                    "sleep_rem_avg_min": _round_opt(agg.get("sleep_rem_avg_min"), 0),
+                    "sleep_score_avg": _round_opt(agg.get("sleep_score_avg"), 1),
+                    "sleep_eff_avg": _round_opt(agg.get("sleep_eff_avg"), 1),
+                    "steps_avg": _round_opt(agg.get("steps_avg"), 0),
+                    "steps_min": _round_opt(agg.get("steps_min"), 0),
+                    "steps_max": _round_opt(agg.get("steps_max"), 0),
+                    "trimp_total": _round_opt(agg.get("trimp_total"), 0),
+                    "trimp_daily_avg": _round_opt(agg.get("trimp_daily_avg"), 1),
+                    "ctl_start": _round_opt(cb.get("ctl_start"), 1),
+                    "ctl_end": _round_opt(cb.get("ctl_end"), 1),
+                    "acwr_avg": _round_opt(agg.get("acwr_avg"), 2),
+                    "acwr_max": _round_opt(agg.get("acwr_max"), 2),
+                    "acwr_high_days": int(agg.get("acwr_high_days") or 0),
+                    "vo2max_start": _round_opt(cb.get("vo2max_start"), 1),
+                    "vo2max_end": _round_opt(cb.get("vo2max_end"), 1),
+                    "asymmetry_avg": _round_opt(agg.get("asymmetry_avg"), 2),
+                    "temp_spike_days": int(agg.get("temp_spike_days") or 0),
+                    "rr_spike_days": int(agg.get("rr_spike_days") or 0),
+                    "readiness_counts": {
+                        "GO": int(agg.get("go_days") or 0),
+                        "CAUTION": int(agg.get("caution_days") or 0),
+                        "NO-GO": int(agg.get("nogo_days") or 0),
+                    },
+                }
+            ),
+            "monthly_breakdown": [
+                _strip_nulls(
+                    {
+                        "month": r["month"],
+                        "days": int(r["days"] or 0),
+                        "recovery_avg": _round_opt(r.get("recovery_avg"), 1),
+                        "hrv_avg": _round_opt(r.get("hrv_avg"), 1),
+                        "rhr_avg": _round_opt(r.get("rhr_avg"), 1),
+                        "sleep_avg_min": _round_opt(r.get("sleep_avg_min"), 0),
+                        "steps_avg": _round_opt(r.get("steps_avg"), 0),
+                        "trimp_total": _round_opt(r.get("trimp_total"), 0),
+                        "ctl_end": _round_opt(r.get("ctl_end"), 1),
+                        "go_days": int(r.get("go_days") or 0),
+                        "caution_days": int(r.get("caution_days") or 0),
+                        "nogo_days": int(r.get("nogo_days") or 0),
+                    }
+                )
+                for r in monthly_rows
+            ],
+            "workouts_by_sport": [
+                _strip_nulls(
+                    {
+                        "sport": r["sport"],
+                        "sessions": int(r["sessions"] or 0),
+                        "duration_min": _round_opt(r.get("duration_min"), 0),
+                        "distance_km": _round_opt(r.get("distance_km"), 1),
+                        "trimp": _round_opt(r.get("trimp"), 0),
+                        "hr_avg": _round_opt(r.get("hr_avg"), 0),
+                        "ef_avg": _round_opt(r.get("ef_avg"), 2),
+                    }
+                )
+                for r in sport_rows
+            ],
+            "journal_top_tags": top_tags,
+        }
+    )
+
+
 TOOL_REGISTRY = {
+    "get_period_report": get_period_report,
     "get_readiness_summary": get_readiness_summary,
     "get_metric_timeseries": get_metric_timeseries,
     "get_sleep_breakdown": get_sleep_breakdown,

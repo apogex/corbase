@@ -614,3 +614,83 @@ def test_manual_scan_immediate_and_reports_unsupported_json(tmp_path):
             conn.execute("DELETE FROM ingest_log WHERE filename = ?", (hs_name,))
             conn.commit()
         _cleanup_test_rows(unique_src)
+
+
+def test_upload_export_path_csv_zip_and_preserves_source(tmp_path):
+    """POST /api/ingest/upload-path imports CSV, CSV-in-ZIP, and XML-in-ZIP without deleting source files."""
+    import zipfile
+
+    unique_src = f"PathDrop-{uuid.uuid4().hex[:6]}"
+    csv_name = f"drop_{uuid.uuid4().hex[:6]}.csv"
+    csv_path = tmp_path / csv_name
+    csv_content = (
+        "Date,Metric,Value,Unit,Source\n"
+        f"2099-02-01T08:30:00Z,step_count,555,count,{unique_src}\n"
+    )
+    csv_path.write_text(csv_content, encoding="utf-8")
+
+    zip_csv_name = f"drop_hs_{uuid.uuid4().hex[:6]}.zip"
+    zip_csv_path = tmp_path / zip_csv_name
+    with zipfile.ZipFile(zip_csv_path, "w") as zf:
+        zf.writestr(
+            "daily.csv",
+            "Date,Metric,Value,Unit,Source\n"
+            f"2099-02-02T08:30:00Z,step_count,666,count,{unique_src}\n",
+        )
+
+    zip_xml_name = f"drop_ah_{uuid.uuid4().hex[:6]}.zip"
+    zip_xml_path = tmp_path / zip_xml_name
+    with zipfile.ZipFile(zip_xml_path, "w") as zf:
+        zf.writestr("apple_health_export/export.xml", "<HealthData locale='en_US'></HealthData>")
+
+    txt_path = tmp_path / "notes.txt"
+    txt_path.write_text("hello", encoding="utf-8")
+
+    mock_xml_result = {"status": "success", "rows_inserted": 0}
+    try:
+        with (
+            patch.object(analytics_scheduler, "run_now", new=AsyncMock(return_value={"status": "mocked"})),
+            patch("app.routers.ingest.import_xml", return_value=mock_xml_result) as mock_imp,
+            TestClient(app) as client,
+        ):
+            r_missing = client.post("/api/ingest/upload-path", json={"path": str(tmp_path / "missing.zip")})
+            assert r_missing.status_code == 404
+
+            r_bad_ext = client.post("/api/ingest/upload-path", json={"path": str(txt_path)})
+            assert r_bad_ext.status_code == 400
+
+            r_csv = client.post("/api/ingest/upload-path", json={"path": str(csv_path)})
+            assert r_csv.status_code == 200
+            assert r_csv.json()["ingest"]["status"] == "success"
+            assert r_csv.json()["ingest"]["rows_inserted"] == 1
+            assert csv_path.exists()
+
+            r_zip_csv = client.post("/api/ingest/upload-path", json={"path": str(zip_csv_path)})
+            assert r_zip_csv.status_code == 200
+            assert r_zip_csv.json()["ingest"]["status"] == "success"
+            assert r_zip_csv.json()["ingest"]["rows_inserted"] == 1
+            assert zip_csv_path.exists()
+
+            r_zip_xml = client.post("/api/ingest/upload-path", json={"path": str(zip_xml_path)})
+            assert r_zip_xml.status_code == 200
+            assert r_zip_xml.json()["ingest"]["status"] == "started"
+            assert r_zip_xml.json()["ingest"]["kind"] == "xml"
+
+            # Wait briefly for background XML task dispatched inside the TestClient loop
+            import time
+            for _ in range(50):
+                st_xml = client.get("/api/ingest/status").json()["xml_reimport"]
+                if not st_xml.get("running"):
+                    break
+                time.sleep(0.05)
+
+            assert mock_imp.called
+            assert zip_xml_path.exists(), "Original user ZIP must NEVER be deleted!"
+    finally:
+        with open_writer_connection() as conn:
+            conn.execute(
+                "DELETE FROM ingest_log WHERE filename = ? OR filename LIKE ?",
+                (csv_name, f"{zip_csv_name}:%"),
+            )
+            conn.commit()
+        _cleanup_test_rows(unique_src)

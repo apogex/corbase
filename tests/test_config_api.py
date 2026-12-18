@@ -89,3 +89,44 @@ def test_get_and_update_ui_preferences(tmp_path):
         r_corrupt = client.get("/api/config/ui")
         assert r_corrupt.status_code == 200
         assert r_corrupt.json() == {"theme": "dark", "lang": "en", "persisted": False}
+
+
+def test_optional_marathon_goal_validation_and_vo2_trend(tmp_path):
+    """marathon_goal accepts null/empty/0 for non-runners and rejects invalid strings."""
+    import pandas as pd
+    from app.analytics.engine.marathon import compute_vo2max_trend
+
+    cfg = get_settings()
+    athlete_file = tmp_path / "athlete.yaml"
+
+    with (
+        patch.object(cfg, "athlete_config_path", athlete_file),
+        TestClient(app) as client,
+    ):
+        base = client.get("/api/config/athlete").json()["config"]
+
+        for empty_val in (None, "", "0", "0:00", "0:00:00"):
+            payload = {**base, "personal": {**base["personal"], "marathon_goal": empty_val}}
+            r = client.put("/api/config/athlete", json={"config": payload, "recompute": False})
+            assert r.status_code == 200, f"Expected 200 for {empty_val!r}, got {r.text}"
+            assert r.json()["config"]["personal"]["marathon_goal"] is None
+
+        reloaded = client.get("/api/config/athlete").json()["config"]
+        assert reloaded["personal"]["marathon_goal"] is None
+
+        for bad_val in ("abc", "3:75:00", "4:12:99", "not-a-time"):
+            payload = {**base, "personal": {**base["personal"], "marathon_goal": bad_val}}
+            r_bad = client.put("/api/config/athlete", json={"config": payload, "recompute": False})
+            assert r_bad.status_code == 422, f"Expected 422 for {bad_val!r}"
+
+    df = pd.DataFrame(
+        [
+            {"date": pd.Timestamp("2026-10-01"), "type": "VO2Max", "value_num": 50.0},
+            {"date": pd.Timestamp("2026-10-02"), "type": "VO2Max", "value_num": 51.0},
+        ]
+    )
+    trend = compute_vo2max_trend(df, marathon_goal=None, age=35, gender="male")
+    assert len(trend) == 2
+    assert trend["goal_min"].isna().all()
+    assert trend["gap_min"].isna().all()
+    assert trend["predicted_min"].notna().all()

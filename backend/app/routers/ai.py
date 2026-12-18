@@ -30,6 +30,7 @@ class AiSettingsUpdate(BaseModel):
     clear_api_key: bool = False
     model: Optional[str] = None
     enabled_models: Optional[list[str]] = None
+    response_style: Optional[Literal["concise", "detailed"]] = None
 
 
 class AiTestRequest(BaseModel):
@@ -50,6 +51,7 @@ def update_ai_settings(req: AiSettingsUpdate) -> dict[str, Any]:
             clear_api_key=req.clear_api_key,
             model=req.model,
             enabled_models=req.enabled_models,
+            response_style=req.response_style,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

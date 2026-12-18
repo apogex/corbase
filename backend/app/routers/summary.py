@@ -247,7 +247,13 @@ def get_summary(
         if isinstance(ref_race, dict) and ref_race.get("date") and ref_race.get("time")
         else None
     )
-    default_goal = str((cfg_yaml.get("personal") or {}).get("marathon_goal", "3:30:00"))
+    personal_cfg = cfg_yaml.get("personal") if isinstance(cfg_yaml.get("personal"), dict) else {}
+    if "marathon_goal" in personal_cfg:
+        raw_default_goal = personal_cfg.get("marathon_goal")
+        resolved_goal: Optional[str] = str(raw_default_goal).strip() or None if raw_default_goal else None
+    else:
+        raw_cal_goal = (forecast_meta.get("calibration") or {}).get("marathon_goal")
+        resolved_goal = str(raw_cal_goal).strip() or None if raw_cal_goal else None
 
     return {
         "has_data": True,
@@ -326,7 +332,7 @@ def get_summary(
         },
         "forecast": week_forecast,
         "marathon": {
-            "goal": (forecast_meta.get("calibration") or {}).get("marathon_goal", default_goal),
+            "goal": resolved_goal,
             "vo2max": vo2_val,
             "vo2max_day": latest_vo2["day"].isoformat() if latest_vo2 else None,
             "vo2max_pred_min": vo2_pred_min,

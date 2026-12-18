@@ -81,7 +81,7 @@ export interface SummaryResponse {
     trimp_7d?: { day: string; weekday?: number; trimp: number; is_future?: boolean; is_today?: boolean }[]
   }
   marathon?: {
-    goal: string
+    goal: string | null
     vo2max: number | null
     vo2max_day: string | null
     vo2max_pred_min: number | null
@@ -322,6 +322,7 @@ export interface AiSettingsResponse {
   has_ui_key: boolean
   has_env_key: boolean
   model: string
+  response_style: 'concise' | 'detailed'
   enabled_models: string[]
   available_models: AiModelOption[]
 }
@@ -351,7 +352,7 @@ export interface AthleteConfig {
     max_safe_asymmetry: number
     max_hard_asymmetry: number
     max_hr: number
-    marathon_goal: string
+    marathon_goal: string | null
     calibration_factor: number
   }
   reference_race: {
@@ -795,6 +796,19 @@ export const api = {
       body: fd,
     })
   },
+  uploadExportPath: (
+    path: string,
+    opts?: { replace_window?: boolean; replace_window_days?: number },
+  ) =>
+    fetchJson<{ ingest: Record<string, unknown> }>('/api/ingest/upload-path', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        path,
+        ...(opts?.replace_window !== undefined ? { replace_window: opts.replace_window } : {}),
+        ...(opts?.replace_window_days !== undefined ? { replace_window_days: opts.replace_window_days } : {}),
+      }),
+    }),
   recomputeAnalytics: () => fetchJson<Record<string, unknown>>('/api/analytics/recompute', { method: 'POST' }),
   streamAiChat: (
     body: {
@@ -831,6 +845,7 @@ export const api = {
     clear_api_key?: boolean
     model?: string
     enabled_models?: string[]
+    response_style?: 'concise' | 'detailed'
   }) =>
     fetchJson<AiSettingsResponse>('/api/ai/settings', {
       method: 'PUT',

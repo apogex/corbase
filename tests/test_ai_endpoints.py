@@ -219,7 +219,7 @@ def test_ai_chat_streams_with_tool_calls_and_disables_afc(tmp_path):
 
                 assert recorded_configs[0].automatic_function_calling is not None
                 assert recorded_configs[0].automatic_function_calling.disable is True
-                assert recorded_configs[0].max_output_tokens == 4096
+                assert recorded_configs[0].max_output_tokens == 8192
                 # Thought signature preserved on round-1 model turn fed into round-2 contents
                 round2_model_turn = recorded_contents[1][-2]
                 assert round2_model_turn.role == "model"
@@ -419,3 +419,123 @@ def test_compact_snapshot_size_and_sections():
     assert "7d (" in snap
     assert "Workouts14d:" in snap
     assert "ActiveMetric(steps," in snap
+
+
+def test_get_period_report_90d_and_json_safe():
+    import json
+    from app.ai.tools import get_period_report, _json_safe
+
+    rep = get_period_report(days=90)
+    assert rep["has_data"] is True
+    assert rep["period"]["days_requested"] == 90
+    assert "summary" in rep
+    assert "monthly_breakdown" in rep
+    assert "workouts_by_sport" in rep
+    # Must serialize strictly with allow_nan=False
+    json.dumps(rep, allow_nan=False)
+
+    # _json_safe sanitizes NaN / Inf cleanly
+    cleaned = _json_safe({"a": float("nan"), "b": float("inf"), "c": 1.5})
+    assert cleaned == {"a": None, "b": None, "c": 1.5}
+
+
+def test_ai_system_prompt_non_runner_and_style():
+    non_runner_yaml = {"personal": {"age": 30, "max_hr": 187, "marathon_goal": None}}
+    with patch.object(gemini_mod, "_load_athlete_yaml_dict", return_value=non_runner_yaml):
+        concise_prompt = gemini_mod._build_system_prompt("ru", response_style="concise")
+        detailed_prompt = gemini_mod._build_system_prompt("ru", response_style="detailed")
+    assert "marathon goal" in concise_prompt.lower() or "no marathon goal" in concise_prompt.lower()
+    assert "3:30:00" not in concise_prompt
+    assert "brief and scannable" in concise_prompt
+    assert "thorough, well-structured analysis" in detailed_prompt
+    assert "get_period_report" in concise_prompt
+
+
+def test_ai_response_style_persists_in_settings(tmp_path):
+    cfg = get_settings()
+    ai_file = tmp_path / "ai.json"
+    with (
+        patch.object(cfg, "ai_config_path", ai_file),
+        patch.object(cfg, "gemini_api_key", None),
+        TestClient(app) as client,
+    ):
+        r0 = client.get("/api/ai/settings")
+        assert r0.status_code == 200
+        assert r0.json()["response_style"] == "concise"
+
+        r_bad = client.put("/api/ai/settings", json={"response_style": "verbose"})
+        assert r_bad.status_code == 422
+
+        r1 = client.put("/api/ai/settings", json={"response_style": "detailed"})
+        assert r1.status_code == 200
+        assert r1.json()["response_style"] == "detailed"
+
+        r2 = client.get("/api/ai/settings")
+        assert r2.status_code == 200
+        assert r2.json()["response_style"] == "detailed"
+
+
+def test_stream_gemini_reply_handles_multi_round_period_report():
+    import asyncio
+    from types import SimpleNamespace
+
+    async def _run():
+        call_num = {"n": 0}
+
+        async def fake_stream(model, contents, config):
+            call_num["n"] += 1
+            step = call_num["n"]
+
+            async def _gen():
+                if step == 1:
+                    fc_part = SimpleNamespace(
+                        function_call=SimpleNamespace(name="get_period_report", args={"days": 90}),
+                        text=None,
+                        thought=False,
+                        thought_signature=None,
+                    )
+                    yield SimpleNamespace(
+                        usage_metadata=None,
+                        candidates=[SimpleNamespace(content=SimpleNamespace(parts=[fc_part]))],
+                    )
+                else:
+                    txt_part = SimpleNamespace(
+                        function_call=None,
+                        text="Three-month health report ready.",
+                        thought=False,
+                        thought_signature=None,
+                    )
+                    yield SimpleNamespace(
+                        usage_metadata=None,
+                        candidates=[SimpleNamespace(content=SimpleNamespace(parts=[txt_part]))],
+                    )
+
+            return _gen()
+
+        fake_client = SimpleNamespace(
+            aio=SimpleNamespace(
+                models=SimpleNamespace(generate_content_stream=fake_stream)
+            )
+        )
+        with (
+            patch.object(
+                gemini_mod,
+                "load_ai_settings",
+                return_value={
+                    "api_key": "fake-key",
+                    "model": "gemini-2.5-flash",
+                    "response_style": "concise",
+                },
+            ),
+            patch("google.genai.Client", return_value=fake_client),
+        ):
+            events = []
+            async for ev in gemini_mod.stream_gemini_reply("отчёт по здоровью за 3 месяца", [], lang="ru"):
+                events.append(ev)
+        return events
+
+    events = asyncio.run(_run())
+    joined = "".join(events)
+    assert "get_period_report" in joined
+    assert "Three-month health report ready." in joined
+    assert "event: done" in joined

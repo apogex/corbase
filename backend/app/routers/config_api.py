@@ -51,8 +51,31 @@ class PersonalConfig(BaseModel):
     max_safe_asymmetry: float = Field(gt=0.1, le=25.0)
     max_hard_asymmetry: float = Field(gt=0.1, le=35.0)
     max_hr: int = Field(ge=120, le=230)
-    marathon_goal: str = Field(pattern=r"^\d+:\d{2}(:\d{2})?$")
+    marathon_goal: Optional[str] = None
     calibration_factor: float = Field(gt=0.5, le=2.0)
+
+    @field_validator("marathon_goal", mode="before")
+    @classmethod
+    def check_marathon_goal(cls, v: Any) -> Optional[str]:
+        import re
+
+        if v is None:
+            return None
+        s = str(v).strip()
+        if not s or s in ("0", "0:00", "0:00:00"):
+            return None
+        if not re.match(r"^\d{1,2}:\d{2}(:\d{2})?$", s):
+            raise ValueError("Marathon goal must match H:MM:SS (e.g. 3:30:00) or be left empty.")
+        parts = [int(p) for p in s.split(":")]
+        if len(parts) == 3:
+            h, m, sec = parts
+            if m >= 60 or sec >= 60 or (h == 0 and m == 0 and sec == 0):
+                raise ValueError("Marathon goal must match H:MM:SS with minutes/seconds under 60.")
+        else:
+            m, sec = parts
+            if sec >= 60 or (m == 0 and sec == 0):
+                raise ValueError("Marathon goal must match H:MM:SS with minutes/seconds under 60.")
+        return s
 
     @field_validator("hrv_night_hours")
     @classmethod
@@ -80,9 +103,21 @@ class ReferenceRaceConfig(BaseModel):
             return None
         import re
 
-        if not re.match(r"^\d+:\d{2}(:\d{2})?$", v.strip()):
+        s = v.strip()
+        if not s:
+            return None
+        if not re.match(r"^\d{1,2}:\d{2}(:\d{2})?$", s):
             raise ValueError("Reference race time must match H:MM:SS or MM:SS.")
-        return v.strip()
+        parts = [int(p) for p in s.split(":")]
+        if len(parts) == 3:
+            h, m, sec = parts
+            if m >= 60 or sec >= 60 or (h == 0 and m == 0 and sec == 0):
+                raise ValueError("Reference race time must have minutes/seconds under 60.")
+        else:
+            m, sec = parts
+            if sec >= 60 or (m == 0 and sec == 0):
+                raise ValueError("Reference race time must have minutes/seconds under 60.")
+        return s
 
 
 class RecoveryWeightsConfig(BaseModel):

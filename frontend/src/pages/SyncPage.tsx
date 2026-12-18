@@ -25,7 +25,7 @@ import {
 } from '../api/client'
 import { useI18n } from '../i18n/context'
 import { formatDate, formatDateTime } from '../utils/format'
-import { isTauri, selectDirectory } from '../utils/platform'
+import { isTauri, selectDirectory, subscribeFileDrop } from '../utils/platform'
 
 interface SyncPageProps {
   ingestStatus: IngestStatusResponse | null
@@ -204,6 +204,114 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
     const f = e.dataTransfer.files?.[0]
     if (f) void handleFile(f)
   }
+
+  const handleNativePaths = async (paths: string[]) => {
+    if (busyRef.current || paths.length === 0) return
+    const supported = paths.filter((p) => /\.(csv|zip|xml)$/i.test(p.trim()))
+    if (supported.length === 0) {
+      setMessage({ kind: 'err', text: t('unsupportedDropFormat') })
+      return
+    }
+
+    setBusy(true)
+    setMessage(null)
+    let totalInserted = 0
+    let processed = 0
+    let skipped = 0
+    let startedXmlName: string | null = null
+    let lastName = ''
+    let errorText: string | null = null
+
+    try {
+      for (const filePath of supported) {
+        lastName = filePath.split(/[\\/]/).pop() || filePath
+        const res = await api.uploadExportPath(filePath, {
+          replace_window: xmlReplaceWinRef.current,
+          replace_window_days: xmlWinDaysRef.current,
+        })
+        const st = String(res.ingest?.status ?? 'success')
+        if (st === 'started') {
+          startedXmlName = lastName
+          break
+        }
+        processed += 1
+        if (st === 'skipped') {
+          skipped += 1
+        } else {
+          totalInserted += Number(res.ingest?.rows_inserted ?? 0)
+        }
+      }
+
+      if (startedXmlName) {
+        setMessage({
+          kind: 'ok',
+          text: `"${startedXmlName}" - ${t('xmlUploadStarted')}`,
+        })
+      } else if (processed === 1 && skipped === 1) {
+        setMessage({
+          kind: 'ok',
+          text: `"${lastName}" - skipped duplicate`,
+        })
+      } else if (processed === 1) {
+        setMessage({
+          kind: 'ok',
+          text: `"${lastName}" (+${totalInserted.toLocaleString()} ${t('rowsSuffix')})`,
+        })
+      } else if (processed > 1) {
+        setMessage({
+          kind: 'ok',
+          text: `${processed} files (+${totalInserted.toLocaleString()} ${t('rowsSuffix')})`,
+        })
+      }
+      onIngestedRef.current()
+      const fresh = await api.getIngestStatus().catch(() => null)
+      if (fresh) setLiveStatus(fresh)
+    } catch (err) {
+      errorText = err instanceof Error ? err.message : 'Upload failed'
+      setMessage({ kind: 'err', text: errorText })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const busyRef = useRef(busy)
+  const xmlReplaceWinRef = useRef(xmlReplaceWin)
+  const xmlWinDaysRef = useRef(xmlWinDays)
+  const onIngestedRef = useRef(onIngested)
+  const handleNativePathsRef = useRef(handleNativePaths)
+
+  busyRef.current = busy
+  xmlReplaceWinRef.current = xmlReplaceWin
+  xmlWinDaysRef.current = xmlWinDays
+  onIngestedRef.current = onIngested
+  handleNativePathsRef.current = handleNativePaths
+
+  useEffect(() => {
+    if (!isTauri()) return
+    let active = true
+    let unlisten: (() => void) | null = null
+    void subscribeFileDrop((ev) => {
+      if (!active) return
+      if (ev.type === 'enter' || ev.type === 'over') {
+        if (!busyRef.current) setDragging(true)
+      } else if (ev.type === 'leave') {
+        setDragging(false)
+      } else if (ev.type === 'drop') {
+        setDragging(false)
+        void handleNativePathsRef.current(ev.paths)
+      }
+    }).then((fn) => {
+      if (active) {
+        unlisten = fn
+      } else {
+        fn()
+      }
+    })
+    return () => {
+      active = false
+      unlisten?.()
+    }
+  }, [])
 
   const handleRecompute = async () => {
     setBusy(true)
