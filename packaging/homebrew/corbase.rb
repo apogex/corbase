@@ -2,8 +2,7 @@ cask "corbase" do
   version "1.0.5"
   sha256 "f392e7a182aca8fd4d40626459dff022dd8228623921204ed281f73b754bf95c"
 
-  url "https://github.com/apogex/corbase/releases/download/v#{version}/Corbase_#{version}_aarch64.dmg",
-      verified: "github.com/apogex/corbase/"
+  url "https://github.com/apogex/corbase/releases/download/v#{version}/Corbase_#{version}_aarch64.dmg"
   name "Corbase"
   desc "Local-first Apple Health and endurance training analytics desktop app"
   homepage "https://corbase.app/"
