@@ -16,7 +16,7 @@
 <a id="corbase"></a>
 
 <p align="center">
-  <img src="docs/screenshots/summary.png" alt="Corbase Summary Dashboard" width="680" />
+  <img src="docs/screenshots/summary.png" alt="Corbase Summary Dashboard" width="760" />
 </p>
 
 ## Why Corbase?
@@ -46,7 +46,7 @@ If you wear an Apple Watch for running, cycling, or endurance training, Apple He
       Inspect any metric across <code>1D</code> to <code>ALL</code> against your personal rolling baseline, with full keyboard tree navigation.
       <br /><br />
       <p align="center">
-        <img src="docs/screenshots/metrics.png" alt="Corbase Metrics and Rolling Baseline" width="400" />
+        <img src="docs/screenshots/metrics.png" alt="Corbase Metrics and Rolling Baseline" width="420" />
       </p>
     </td>
     <td width="50%">
@@ -54,14 +54,26 @@ If you wear an Apple Watch for running, cycling, or endurance training, Apple He
       Schedule workouts, monitor weekly TRIMP budget and ACWR, and match planned sessions against real Apple Health workouts.
       <br /><br />
       <p align="center">
-        <img src="docs/screenshots/plan.png" alt="Corbase Weekly Training Plan" width="400" />
+        <img src="docs/screenshots/plan.png" alt="Corbase Weekly Training Plan" width="420" />
       </p>
     </td>
   </tr>
   <tr>
-    <td colspan="2" align="center">
-      <strong>Gemini AI Analyst Side Panel</strong> - Ask questions grounded in your live readiness, HRV trends, sleep architecture, and non-private journal context:<br /><br />
-      <img src="docs/screenshots/ai-analyst.png" alt="Corbase AI Analyst Drawer" width="680" />
+    <td width="50%">
+      <strong>Daily Journal & Calendar</strong><br />
+      Log daily habits, symptoms, and Markdown notes with per-tag privacy locks and a color-coded monthly calendar.
+      <br /><br />
+      <p align="center">
+        <img src="docs/screenshots/journal.png" alt="Corbase Daily Journal and Calendar" width="420" />
+      </p>
+    </td>
+    <td width="50%">
+      <strong>Gemini AI Analyst Side Panel</strong><br />
+      Ask questions grounded in your live readiness, HRV trends, sleep architecture, and non-private journal context.
+      <br /><br />
+      <p align="center">
+        <img src="docs/screenshots/ai-analyst.png" alt="Corbase AI Analyst Drawer" width="420" />
+      </p>
     </td>
   </tr>
 </table>

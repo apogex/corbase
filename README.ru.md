@@ -14,7 +14,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/screenshots/summary.png" alt="Главный экран Corbase" width="680" />
+  <img src="docs/screenshots/summary.png" alt="Главный экран Corbase" width="760" />
 </p>
 
 ## Зачем это нужно
@@ -44,7 +44,7 @@ Apple Watch отлично собирают физиологию - ночной 
       Любая метрика от <code>1Д</code> до <code>Всего</code> на фоне вашей персональной скользящей базы + быстрая навигация стрелками с клавиатуры.
       <br /><br />
       <p align="center">
-        <img src="docs/screenshots/metrics.png" alt="График HRV и базовая линия в Corbase" width="400" />
+        <img src="docs/screenshots/metrics.png" alt="График HRV и базовая линия в Corbase" width="420" />
       </p>
     </td>
     <td width="50%">
@@ -52,14 +52,26 @@ Apple Watch отлично собирают физиологию - ночной 
       Планирование мультиспорт-недели, контроль бюджета TRIMP и ACWR, автоматическая сверка с тренировками из Apple Health.
       <br /><br />
       <p align="center">
-        <img src="docs/screenshots/plan.png" alt="Недельный план тренировок в Corbase" width="400" />
+        <img src="docs/screenshots/plan.png" alt="Недельный план тренировок в Corbase" width="420" />
       </p>
     </td>
   </tr>
   <tr>
-    <td colspan="2" align="center">
-      <strong>Панель ИИ-аналитика (Gemini)</strong> - разборы тренировок и готовности на базе реальных метрик и открытых заметок дневника:<br /><br />
-      <img src="docs/screenshots/ai-analyst.png" alt="Панель ИИ-аналитика в Corbase" width="680" />
+    <td width="50%">
+      <strong>Дневник и календарь</strong><br />
+      Отмечайте привычки, симптомы и заметки в Markdown с замками приватности на тегах и цветовым календарём месяца.
+      <br /><br />
+      <p align="center">
+        <img src="docs/screenshots/journal.png" alt="Дневник и календарь в Corbase" width="420" />
+      </p>
+    </td>
+    <td width="50%">
+      <strong>Панель ИИ-аналитика (Gemini)</strong><br />
+      Разборы тренировок и готовности на базе реальных метрик, сна и открытых заметок дневника.
+      <br /><br />
+      <p align="center">
+        <img src="docs/screenshots/ai-analyst.png" alt="Панель ИИ-аналитика в Corbase" width="420" />
+      </p>
     </td>
   </tr>
 </table>
