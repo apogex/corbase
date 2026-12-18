@@ -185,7 +185,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="Corbase API",
-    version="1.0.3",
+    version="1.0.4",
     lifespan=lifespan,
 )
 

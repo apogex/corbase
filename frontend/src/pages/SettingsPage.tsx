@@ -150,14 +150,50 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
 
   return (
     <div className="space-y-5 p-6">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
+            <Globe className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+              {t('secInterface')}
+            </h2>
+            <p className="mt-0.5 text-xs text-zinc-400">
+              {t('interfaceLanguageDesc')}{' '}
+              <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                {MOD_KEY}T
+              </kbd>
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2.5">
+          <span className="text-xs font-medium text-zinc-400">{t('interfaceLanguage')}</span>
+          <select
+            aria-label={t('interfaceLanguage')}
+            className="rounded-lg border border-zinc-800 bg-zinc-900/80 px-3 py-1.5 text-xs font-medium text-zinc-100 focus:border-sky-500/60 focus:outline-none"
+            value={lang}
+            onChange={(e) => setLang(e.target.value as Lang)}
+          >
+            {SUPPORTED_LANGUAGES.map((item) => (
+              <option key={item.code} value={item.code}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </section>
+
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
             <SlidersHorizontal className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-sm font-semibold text-white">{t('athleteSettings')}</h1>
+            <h1 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+              {t('athleteSettings')}
+            </h1>
             <p className="mt-0.5 text-xs text-zinc-400">
               {t('sourceFile')} <code className="text-zinc-200">{configPath || 'config/athlete.yaml'}</code>
             </p>
@@ -218,43 +254,9 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
         </div>
       )}
 
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] px-5 py-3.5">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
-            <Globe className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
-              {t('secInterface')}
-            </h2>
-            <p className="mt-0.5 text-[11.5px] text-zinc-400">
-              {t('interfaceLanguageDesc')}{' '}
-              <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
-                {MOD_KEY}T
-              </kbd>
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2.5">
-          <span className="text-xs font-medium text-zinc-400">{t('interfaceLanguage')}</span>
-          <select
-            aria-label={t('interfaceLanguage')}
-            className="rounded-lg border border-zinc-800 bg-zinc-900/80 px-3 py-1.5 text-xs font-medium text-zinc-100 focus:border-sky-500/60 focus:outline-none"
-            value={lang}
-            onChange={(e) => setLang(e.target.value as Lang)}
-          >
-            {SUPPORTED_LANGUAGES.map((item) => (
-              <option key={item.code} value={item.code}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </section>
-
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {/* Personal & Sleep Goals */}
-        <section className="space-y-3.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-5">
+        <section className="space-y-3.5 rounded-2xl border border-zinc-800/90 bg-surface-card p-5">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
             {t('secPersonal')}
           </h2>
@@ -345,7 +347,7 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
         </section>
 
         {/* Reference Race Calibration */}
-        <section className="space-y-3.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-5">
+        <section className="space-y-3.5 rounded-2xl border border-zinc-800/90 bg-surface-card p-5">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
             {t('secRefRace')}
           </h2>
@@ -428,7 +430,7 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
         </section>
 
         {/* Recovery Score Weights */}
-        <section className="space-y-3.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-5">
+        <section className="space-y-3.5 rounded-2xl border border-zinc-800/90 bg-surface-card p-5">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
               {t('secWeights')}
@@ -484,7 +486,7 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
         </section>
 
         {/* Baselines & Apple Vitals */}
-        <section className="space-y-3.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-5">
+        <section className="space-y-3.5 rounded-2xl border border-zinc-800/90 bg-surface-card p-5">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
             {t('secBaselines')}
           </h2>
@@ -585,7 +587,7 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
         </section>
 
         {/* ACWR & Banister Training Load */}
-        <section className="space-y-3.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-5">
+        <section className="space-y-3.5 rounded-2xl border border-zinc-800/90 bg-surface-card p-5">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
             {t('secLoad')}
           </h2>
@@ -678,7 +680,7 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
         </section>
 
         {/* Readiness Gate & Run-VDOT */}
-        <section className="space-y-3.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-5">
+        <section className="space-y-3.5 rounded-2xl border border-zinc-800/90 bg-surface-card p-5">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
             {t('secGateVdot')}
           </h2>
@@ -771,7 +773,7 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
       </div>
 
       {/* Workout Intensity Fallbacks */}
-      <section className="space-y-3 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-5">
+      <section className="space-y-3 rounded-2xl border border-zinc-800/90 bg-surface-card p-5">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
           {t('secIntensity')}
         </h2>

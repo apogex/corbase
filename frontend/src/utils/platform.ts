@@ -87,7 +87,7 @@ export async function selectDirectory(
 export async function getDesktopAppInfo(): Promise<DesktopAppInfo> {
   if (!isTauri()) {
     return {
-      version: '1.0.3',
+      version: '1.0.4',
       platform: 'web',
       dataDir: '',
       configDir: '',
@@ -162,4 +162,14 @@ export async function subscribeZoomChanged(
       onChange(event.payload)
     }
   })
+}
+
+/** Sync native desktop window theme and initial background color when running inside Tauri. */
+export async function setWindowTheme(theme: 'dark' | 'light'): Promise<void> {
+  if (!isTauri()) return
+  try {
+    await invoke('set_window_theme', { theme })
+  } catch {
+    // ignore native window theme errors outside desktop shell
+  }
 }

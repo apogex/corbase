@@ -17,7 +17,7 @@ export function SportCombobox({
   suggestions,
   required = false,
   placeholder,
-  inputBgClass = 'bg-[#0e0e13]',
+  inputBgClass = 'bg-surface-card',
 }: SportComboboxProps) {
   const [open, setOpen] = useState(false)
   const [hasTyped, setHasTyped] = useState(false)
@@ -136,7 +136,7 @@ export function SportCombobox({
       </div>
 
       {open && filtered.length > 0 && (
-        <div className="absolute bottom-full left-0 z-40 mb-1.5 max-h-60 w-full min-w-[210px] overflow-y-auto rounded-xl border border-zinc-700/80 bg-[#14141a] p-1 shadow-2xl shadow-black/80">
+        <div className="absolute bottom-full left-0 z-40 mb-1.5 max-h-60 w-full min-w-[210px] overflow-y-auto rounded-xl border border-zinc-700/80 bg-surface-elevated p-1 shadow-2xl shadow-black/80">
           {filtered.map((sp, idx) => {
             const isSelected = sp.toLowerCase() === value.trim().toLowerCase()
             const isHighlighted = idx === highlightIdx

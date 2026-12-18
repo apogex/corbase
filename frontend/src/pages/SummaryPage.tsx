@@ -11,6 +11,7 @@ import {
 import type { SummaryResponse, WorkoutRow } from '../api/client'
 import { RecoveryGauge, Sparkline } from '../components/MetricChart'
 import { useI18n } from '../i18n/context'
+import { useTheme } from '../theme/context'
 import { formatDate, formatDurationHM, formatDurationHMS, formatUnit, formatWeekRange, normalizeHMS } from '../utils/format'
 
 interface SummaryPageProps {
@@ -66,6 +67,8 @@ function ZoneBar({ w }: { w: WorkoutRow }) {
 
 export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: SummaryPageProps) {
   const { lang, t } = useI18n()
+  const { theme } = useTheme()
+  const isLight = theme === 'light'
 
   if (loading) {
     return (
@@ -96,17 +99,17 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
   const gateStyles =
     readiness.status === 'GO'
       ? {
-          wrap: 'border-emerald-500/55 bg-[#0e0e13]',
-          badge: 'border border-emerald-500/55 bg-[#060608] text-emerald-300',
+          wrap: 'border-emerald-500/55 bg-surface-card',
+          badge: 'border border-emerald-500/55 bg-surface-canvas text-emerald-300',
         }
       : readiness.status === 'CAUTION'
         ? {
-            wrap: 'border-amber-500/65 bg-[#0e0e13]',
-            badge: 'border border-amber-500/60 bg-[#060608] text-amber-300',
+            wrap: 'border-amber-500/65 bg-surface-card',
+            badge: 'border border-amber-500/60 bg-surface-canvas text-amber-300',
           }
         : {
-            wrap: 'border-rose-500/65 bg-[#0e0e13]',
-            badge: 'border border-rose-500/60 bg-[#060608] text-rose-300',
+            wrap: 'border-rose-500/65 bg-surface-card',
+            badge: 'border border-rose-500/60 bg-surface-canvas text-rose-300',
           }
 
   const weights = readiness.weights ?? { hrv: 0.45, rhr: 0.30, sleep: 0.25, stress: 0.0 }
@@ -159,7 +162,7 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
         {/* Recovery Score Card */}
         <button
           onClick={() => onSelectMetric('recovery-score')}
-          className="@container/card flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4 text-left transition hover:border-zinc-700"
+          className="@container/card flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-zinc-800/90 bg-surface-card p-4 text-left transition hover:border-zinc-700"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
             <span className="text-xs font-semibold text-zinc-200">{t('recoveryScore')}</span>
@@ -193,7 +196,7 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
         {/* Current-Week TRIMP Budget (Mon–Sun) */}
         <button
           onClick={() => onSelectMetric('training-load-trimp')}
-          className="@container/card flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4 text-left transition hover:border-zinc-700"
+          className="@container/card flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-zinc-800/90 bg-surface-card p-4 text-left transition hover:border-zinc-700"
         >
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
@@ -280,20 +283,20 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
         {/* Marathon Prediction */}
         <button
           onClick={() => onSelectMetric('marathon-prediction')}
-          className="@container/card flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4 text-left transition hover:border-zinc-700"
+          className="@container/card flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-zinc-800/90 bg-surface-card p-4 text-left transition hover:border-zinc-700"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
               <Award className="h-4 w-4 shrink-0 text-amber-400" />
               <span>{t('marathonForecast')}</span>
             </span>
-            <span className="whitespace-nowrap rounded border border-orange-500/50 bg-[#060608] px-2 py-0.5 text-[10.5px] font-medium text-orange-400">
+            <span className="whitespace-nowrap rounded border border-orange-500/50 bg-surface-canvas px-2 py-0.5 text-[10.5px] font-medium text-orange-400">
               {t('goalPrefix')} {normalizeHMS(marathon?.goal ?? '3:30:00')}
             </span>
           </div>
 
           <div className="my-2 grid grid-cols-1 gap-2.5 @[280px]/card:grid-cols-2">
-            <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800 bg-[#060608] p-3">
+            <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800 bg-surface-canvas p-3">
               <div className="text-[10.5px] text-zinc-400">{t('runBasedVdot')}</div>
               <div
                 title={marathon?.run_vdot_pred_str ?? undefined}
@@ -307,7 +310,7 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
                 VDOT {marathon?.run_vdot?.toFixed(1) ?? '—'} ({marathon?.run_vdot_runs ?? 0} {t('runsCount')})
               </div>
             </div>
-            <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800 bg-[#060608] p-3">
+            <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800 bg-surface-canvas p-3">
               <div className="text-[10.5px] text-zinc-400">{t('appleVo2Max')}</div>
               <div
                 title={marathon?.vo2max_pred_str ?? undefined}
@@ -340,7 +343,7 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
           {/* HRV */}
           <button
             onClick={() => onSelectMetric('hrv')}
-            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4 text-left transition hover:border-sky-500/40"
+            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-surface-card p-4 text-left transition hover:border-sky-500/40"
           >
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
               <span className="flex items-center gap-1.5 font-medium text-zinc-300">
@@ -364,14 +367,14 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
               )}
             </div>
             <div className="mt-2">
-              <Sparkline data={kpis.hrv.sparkline} color="#38bdf8" />
+              <Sparkline data={kpis.hrv.sparkline} color={isLight ? '#0284c7' : '#38bdf8'} />
             </div>
           </button>
 
           {/* Resting HR */}
           <button
             onClick={() => onSelectMetric('resting-heart-rate')}
-            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4 text-left transition hover:border-rose-500/40"
+            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-surface-card p-4 text-left transition hover:border-rose-500/40"
           >
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
               <span className="flex items-center gap-1.5 font-medium text-zinc-300">
@@ -389,14 +392,14 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
               </span>
             </div>
             <div className="mt-2">
-              <Sparkline data={kpis.rhr.sparkline} color="#fb7185" />
+              <Sparkline data={kpis.rhr.sparkline} color={isLight ? '#e11d48' : '#fb7185'} />
             </div>
           </button>
 
           {/* Sleep */}
           <button
             onClick={() => onSelectMetric('sleep')}
-            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4 text-left transition hover:border-indigo-500/40"
+            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-surface-card p-4 text-left transition hover:border-indigo-500/40"
           >
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
               <span className="flex items-center gap-1.5 font-medium text-zinc-300">
@@ -418,14 +421,14 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
               </span>
             </div>
             <div className="mt-2">
-              <Sparkline data={kpis.sleep.sparkline} color="#818cf8" />
+              <Sparkline data={kpis.sleep.sparkline} color={isLight ? '#4f46e5' : '#818cf8'} />
             </div>
           </button>
 
           {/* Fitness / Fatigue / ACWR */}
           <button
             onClick={() => onSelectMetric('workload-ratio-acwr')}
-            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4 text-left transition hover:border-violet-500/40"
+            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-surface-card p-4 text-left transition hover:border-violet-500/40"
           >
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
               <span className="flex items-center gap-1.5 font-medium text-zinc-300">
@@ -459,14 +462,14 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
               </span>
             </div>
             <div className="mt-2">
-              <Sparkline data={kpis.load.sparkline} color="#a78bfa" />
+              <Sparkline data={kpis.load.sparkline} color={isLight ? '#7c3aed' : '#a78bfa'} />
             </div>
           </button>
 
           {/* Apple Vitals */}
           <button
             onClick={() => onSelectMetric('wrist-temperature')}
-            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4 text-left transition hover:border-emerald-500/40"
+            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-surface-card p-4 text-left transition hover:border-emerald-500/40"
           >
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
               <span className="flex items-center gap-1.5 font-medium text-zinc-300">
@@ -512,7 +515,7 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
           {/* Daily Steps */}
           <button
             onClick={() => onSelectMetric('steps')}
-            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4 text-left transition hover:border-amber-500/40"
+            className="@container/card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-surface-card p-4 text-left transition hover:border-amber-500/40"
           >
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
               <span className="flex items-center gap-1.5 font-medium text-zinc-300">
@@ -531,14 +534,14 @@ export function SummaryPage({ data, loading, onSelectMetric, onOpenUpload }: Sum
               </span>
             </div>
             <div className="mt-2">
-              <Sparkline data={kpis.activity.sparkline} color="#f59e0b" />
+              <Sparkline data={kpis.activity.sparkline} color={isLight ? '#d97706' : '#f59e0b'} />
             </div>
           </button>
         </div>
       </div>
 
       {/* Recent Workouts Table */}
-      <div className="rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
+      <div className="rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
             {t('recentWorkouts14d')}

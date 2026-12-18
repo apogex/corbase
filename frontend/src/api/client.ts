@@ -539,6 +539,14 @@ export interface ApplyPlanRequest {
   mode?: 'replace_range' | 'replace_days' | 'append'
 }
 
+export type ThemeMode = 'dark' | 'light'
+
+export interface UiPreferencesResponse {
+  theme: ThemeMode
+  lang: Lang
+  persisted: boolean
+}
+
 export interface StorageFileInfo {
   name: string
   exists: boolean
@@ -845,6 +853,13 @@ export const api = {
         body: JSON.stringify({ config, recompute }),
       },
     ),
+  getUiPreferences: () => fetchJson<UiPreferencesResponse>('/api/config/ui'),
+  updateUiPreferences: (payload: { theme?: ThemeMode; lang?: Lang }) =>
+    fetchJson<UiPreferencesResponse>('/api/config/ui', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
   getStorageConfig: () => fetchJson<StorageStatusResponse>('/api/config/storage'),
   previewStorageConfig: (body: {
     mode: 'local' | 'sync_root' | 'custom_root'

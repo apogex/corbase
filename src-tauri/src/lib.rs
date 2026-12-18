@@ -1,6 +1,7 @@
 mod menu;
 mod paths;
 mod sidecar;
+mod ui_prefs;
 mod zoom;
 
 use std::fs;
@@ -111,6 +112,11 @@ fn zoom_reset(app: AppHandle, state: State<'_, AppState>) -> Result<f64, String>
     state.zoom.reset(&app)
 }
 
+#[tauri::command]
+fn set_window_theme(app: AppHandle, theme: String) -> Result<String, String> {
+    ui_prefs::apply_window_theme(&app, &theme)
+}
+
 #[cfg(unix)]
 fn install_signal_handlers(app_handle: AppHandle, sidecar: Arc<SidecarManager>) {
     use signal_hook::consts::{SIGINT, SIGTERM};
@@ -169,13 +175,22 @@ pub fn run() {
             set_ui_zoom,
             zoom_in,
             zoom_out,
-            zoom_reset
+            zoom_reset,
+            set_window_theme
         ])
         .setup(move |app| {
             let initial_zoom = app.state::<AppState>().zoom.current();
+            let initial_theme = ui_prefs::load_initial_theme();
+            let initial_bg = ui_prefs::theme_background_color(initial_theme);
             if let Some(window) = app.get_webview_window("main") {
                 if let Err(err) = window.set_zoom(initial_zoom) {
                     eprintln!("[tauri] warning: failed to restore zoom {initial_zoom}: {err}");
+                }
+                if let Err(err) = window.set_theme(Some(initial_theme)) {
+                    eprintln!("[tauri] warning: failed to restore theme: {err}");
+                }
+                if let Err(err) = window.set_background_color(Some(initial_bg)) {
+                    eprintln!("[tauri] warning: failed to restore background color: {err}");
                 }
             }
 

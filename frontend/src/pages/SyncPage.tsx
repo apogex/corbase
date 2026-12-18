@@ -544,14 +544,14 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
   return (
     <div className="space-y-5 p-6">
       {/* Header Card */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-400">
             <UploadCloud className="h-4 w-4" />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-sm font-semibold text-white">{t('syncImportTitle')}</h2>
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">{t('syncImportTitle')}</h2>
               <span className="rounded-full border border-zinc-800 bg-zinc-900/80 px-2.5 py-0.5 text-[11px] text-zinc-400">
                 {t('latestSample')}{' '}
                 <span className="font-medium text-zinc-200">
@@ -591,7 +591,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
         {/* Left Column: Auto-Sync Channels + Status */}
         <div className="space-y-4">
           {/* Channel 1: Universal ~/Downloads Auto-Sync */}
-          <div className="rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
+          <div className="rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
                 <FolderDown className="h-4 w-4 text-emerald-400" />
@@ -667,7 +667,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
           </div>
 
           {/* Channel 2: Sync Folder Auto-Import */}
-          <div className="rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
+          <div className="rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
                 <Cloud className="h-4 w-4 text-sky-400" />
@@ -739,7 +739,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
           </div>
 
           {/* Shared Auto-Sync Status Bar */}
-          <div className="rounded-2xl border border-zinc-800/90 bg-[#0e0e13] px-4 py-3">
+          <div className="rounded-2xl border border-zinc-800/90 bg-surface-card px-4 py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs text-zinc-400">
                 {bgActive && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-sky-400" />}
@@ -780,7 +780,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
         </div>
 
         {/* Right Column: Manual Upload Dropzone + XML Overwrite Options */}
-        <div className="flex flex-col justify-between rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-5">
+        <div className="flex flex-col justify-between rounded-2xl border border-zinc-800/90 bg-surface-card p-5">
           <div>
             <div
               onDragOver={(e) => {
@@ -899,7 +899,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
       </div>
 
       {/* Config Storage & Backup */}
-      <div className="rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-5">
+      <div className="rounded-2xl border border-zinc-800/90 bg-surface-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -1285,7 +1285,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
 
       {/* Recent Imports Log */}
       {status && status.recent_logs.length > 0 && (
-        <div className="rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
+        <div className="rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
           <div className="mb-2.5 text-xs font-semibold text-zinc-200">{t('recentImports')}</div>
           <div className="space-y-1.5 text-xs">
             {status.recent_logs.slice(0, 7).map((log) => (
@@ -1322,7 +1322,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
           onClick={() => setPickerOpen(false)}
         >
           <div
-            className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-[#0e0e13] p-5 shadow-2xl"
+            className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-surface-card p-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2 border-b border-zinc-800/80 pb-3">

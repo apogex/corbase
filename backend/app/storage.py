@@ -33,7 +33,13 @@ LOCAL_ONLY_CONFIG_FILES: tuple[str, ...] = (
     "ai.json",
     "sync.json",
     "storage.json",
+    "ui.json",
 )
+
+DEFAULT_UI_THEME = "dark"
+DEFAULT_UI_LANG = "en"
+VALID_UI_THEMES = ("dark", "light")
+VALID_UI_LANGS = ("en", "ru")
 
 _MANAGED_CONFIG_FIELDS: dict[str, str] = {
     "athlete.yaml": "athlete_config_path",
@@ -62,6 +68,70 @@ def safe_chmod(path: str | Path, mode: int = 0o600) -> None:
 def get_local_config_dir() -> Path:
     """Return the local config directory derived from storage_config_path."""
     return Path(get_settings().storage_config_path).parent
+
+
+def get_ui_preferences_path() -> Path:
+    """Return path to local-only ui.json storing theme and language preferences."""
+    return get_local_config_dir() / "ui.json"
+
+
+def load_ui_preferences() -> dict[str, Any]:
+    """Load persisted UI preferences from ui.json, falling back to dark + English."""
+    path = get_ui_preferences_path()
+    if not path.is_file():
+        return {"theme": DEFAULT_UI_THEME, "lang": DEFAULT_UI_LANG, "persisted": False}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return {"theme": DEFAULT_UI_THEME, "lang": DEFAULT_UI_LANG, "persisted": False}
+        raw_theme = data.get("theme")
+        raw_lang = data.get("lang")
+        theme = raw_theme if raw_theme in VALID_UI_THEMES else DEFAULT_UI_THEME
+        lang = raw_lang if raw_lang in VALID_UI_LANGS else DEFAULT_UI_LANG
+        return {"theme": theme, "lang": lang, "persisted": True}
+    except Exception:
+        return {"theme": DEFAULT_UI_THEME, "lang": DEFAULT_UI_LANG, "persisted": False}
+
+
+def save_ui_preferences(
+    *,
+    theme: Optional[str] = None,
+    lang: Optional[str] = None,
+) -> dict[str, Any]:
+    """Persist UI preferences atomically in local-only ui.json."""
+    current = load_ui_preferences()
+    next_theme = current["theme"]
+    next_lang = current["lang"]
+
+    if theme is not None:
+        if theme not in VALID_UI_THEMES:
+            raise ValueError(f"Unsupported theme: {theme!r}")
+        next_theme = theme
+    if lang is not None:
+        if lang not in VALID_UI_LANGS:
+            raise ValueError(f"Unsupported language: {lang!r}")
+        next_lang = lang
+
+    path = get_ui_preferences_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"theme": next_theme, "lang": next_lang}
+    raw = json.dumps(payload, indent=2) + "\n"
+    fd, tmp_name = tempfile.mkstemp(prefix=".ui_", suffix=".json.tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(raw)
+            fh.flush()
+            os.fsync(fh.fileno())
+        safe_chmod(tmp_name, 0o600)
+        os.replace(tmp_name, path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+    return {"theme": next_theme, "lang": next_lang, "persisted": True}
 
 
 def get_custom_storage_label() -> str:

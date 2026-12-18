@@ -45,3 +45,47 @@ def test_get_and_update_athlete_config(tmp_path):
         r_again = client.get("/api/config/athlete")
         assert r_again.status_code == 200
         assert r_again.json()["config"]["personal"]["max_hr"] == 188
+
+
+def test_get_and_update_ui_preferences(tmp_path):
+    cfg = get_settings()
+    storage_file = tmp_path / "config" / "storage.json"
+
+    with (
+        patch.object(cfg, "storage_config_path", storage_file),
+        TestClient(app) as client,
+    ):
+        ui_file = tmp_path / "config" / "ui.json"
+        assert not ui_file.exists()
+
+        # Default when ui.json does not exist
+        r_default = client.get("/api/config/ui")
+        assert r_default.status_code == 200
+        assert r_default.json() == {"theme": "dark", "lang": "en", "persisted": False}
+
+        # Invalid theme or lang rejected with 422
+        assert client.put("/api/config/ui", json={"theme": "sepia"}).status_code == 422
+        assert client.put("/api/config/ui", json={"lang": "de"}).status_code == 422
+
+        # Partial update persists theme and preserves default lang
+        r_theme = client.put("/api/config/ui", json={"theme": "light"})
+        assert r_theme.status_code == 200
+        assert r_theme.json() == {"theme": "light", "lang": "en", "persisted": True}
+        assert ui_file.is_file()
+        assert stat.S_IMODE(os.stat(ui_file).st_mode) == 0o600
+
+        # Subsequent partial update preserves theme and updates lang
+        r_lang = client.put("/api/config/ui", json={"lang": "ru"})
+        assert r_lang.status_code == 200
+        assert r_lang.json() == {"theme": "light", "lang": "ru", "persisted": True}
+
+        # Subsequent GET restores persisted settings
+        r_reloaded = client.get("/api/config/ui")
+        assert r_reloaded.status_code == 200
+        assert r_reloaded.json() == {"theme": "light", "lang": "ru", "persisted": True}
+
+        # Corrupt ui.json falls back cleanly to defaults
+        ui_file.write_text("{not valid json", encoding="utf-8")
+        r_corrupt = client.get("/api/config/ui")
+        assert r_corrupt.status_code == 200
+        assert r_corrupt.json() == {"theme": "dark", "lang": "en", "persisted": False}

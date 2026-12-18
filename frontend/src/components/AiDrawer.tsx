@@ -743,7 +743,7 @@ export function AiDrawer({
   return (
     <aside
       style={{ width }}
-      className="relative flex h-full shrink-0 flex-col border-l border-zinc-800/80 bg-[#09090c]"
+      className="relative flex h-full shrink-0 flex-col border-l border-zinc-800/80 bg-surface-rail"
     >
       {/* Left-edge separator: single border at rest, double line on hover/resize */}
       <div
@@ -752,7 +752,7 @@ export function AiDrawer({
         onMouseDown={onResizeStart}
         onDoubleClick={onResizeReset}
         className={`group absolute top-0 left-0 z-20 flex h-full w-[5px] -translate-x-1/2 cursor-col-resize justify-between transition-colors before:absolute before:-inset-x-1 before:inset-y-0 before:content-[''] ${
-          resizing ? 'bg-[#060608]' : 'bg-transparent hover:bg-[#060608]'
+          resizing ? 'bg-surface-canvas' : 'bg-transparent hover:bg-surface-canvas'
         }`}
       >
         <div
@@ -780,7 +780,7 @@ export function AiDrawer({
                     : t('aiNotConfiguredBadge')
                   : undefined
               }
-              className={`absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full ring-2 ring-[#09090c] ${
+              className={`absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full ring-2 ring-surface-rail ${
                 aiSettings === null
                   ? 'bg-zinc-500'
                   : isConfigured
@@ -872,7 +872,7 @@ export function AiDrawer({
       {historyOpen && (
         <div
           ref={historyRef}
-          className="absolute top-14 right-3 left-3 z-30 rounded-xl border border-zinc-700/80 bg-[#14141a] p-2.5 shadow-2xl"
+          className="absolute top-14 right-3 left-3 z-30 rounded-xl border border-zinc-700/80 bg-surface-elevated p-2.5 shadow-2xl"
         >
           <div className="mb-2 flex items-center justify-between gap-2 px-1">
             <span className="text-[11px] font-semibold text-zinc-200">
@@ -1149,8 +1149,8 @@ export function AiDrawer({
                 key={i}
                 className={`group rounded-xl px-3.5 py-2.5 ${
                   m.role === 'user'
-                    ? 'ml-6 bg-[#060608] text-white ring-1 ring-zinc-800'
-                    : 'bg-[#0e0e13] text-zinc-100 ring-1 ring-zinc-800'
+                    ? 'ml-6 bg-surface-canvas text-white ring-1 ring-zinc-800'
+                    : 'bg-surface-card text-zinc-100 ring-1 ring-zinc-800'
                 }`}
               >
                 {m.tool_calls && m.tool_calls.length > 0 && (
@@ -1181,13 +1181,13 @@ export function AiDrawer({
                       )}
                     </div>
                     {isLast && streaming && parsedPlan?.isStreamingPlan && (
-                      <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-orange-500/30 bg-[#060608] px-2.5 py-1 text-[11px] text-orange-300">
+                      <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-orange-500/30 bg-surface-canvas px-2.5 py-1 text-[11px] text-orange-300">
                         <Loader2 className="h-3 w-3 animate-spin" />
                         <span>{t('planPreparingAi')}</span>
                       </div>
                     )}
                     {isMsgDone && planDraft && (
-                      <div className="mt-2.5 space-y-2 rounded-xl border border-orange-500/45 bg-[#060608] p-2.5">
+                      <div className="mt-2.5 space-y-2 rounded-xl border border-orange-500/45 bg-surface-canvas p-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-orange-400">
@@ -1206,7 +1206,7 @@ export function AiDrawer({
                               onClick={() => void handleApplyAiPlan(planMsgKey, planDraft)}
                               className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] transition disabled:opacity-60 ${
                                 isPlanApplied
-                                  ? 'border border-emerald-500/45 bg-[#0e0e13] font-medium text-emerald-400 hover:border-emerald-400'
+                                  ? 'border border-emerald-500/45 bg-surface-card font-medium text-emerald-400 hover:border-emerald-400'
                                   : 'bg-orange-500 font-semibold text-black hover:bg-orange-400'
                               }`}
                             >
@@ -1231,7 +1231,7 @@ export function AiDrawer({
                               <button
                                 type="button"
                                 onClick={onOpenPlan}
-                                className="rounded-lg border border-zinc-700 bg-[#0e0e13] px-2 py-1 text-[10.5px] font-medium text-zinc-200 transition hover:border-orange-500/50 hover:text-white"
+                                className="rounded-lg border border-zinc-700 bg-surface-card px-2 py-1 text-[10.5px] font-medium text-zinc-200 transition hover:border-orange-500/50 hover:text-white"
                               >
                                 {t('planOpenCalendarBtn')}
                               </button>
@@ -1251,7 +1251,7 @@ export function AiDrawer({
                                 return (
                                   <span
                                     key={dIso}
-                                    className="rounded border border-zinc-800/80 bg-[#0e0e13] px-1.5 py-0.5 text-[10px] text-zinc-500"
+                                    className="rounded border border-zinc-800/80 bg-surface-card px-1.5 py-0.5 text-[10px] text-zinc-500"
                                   >
                                     {wdLbl}: {t('planRestShort')}
                                   </span>
@@ -1260,7 +1260,7 @@ export function AiDrawer({
                               return (
                                 <span
                                   key={dIso}
-                                  className="inline-flex items-center gap-1 rounded border border-zinc-700/80 bg-[#0e0e13] px-1.5 py-0.5 text-[10px] text-zinc-200"
+                                  className="inline-flex items-center gap-1 rounded border border-zinc-700/80 bg-surface-card px-1.5 py-0.5 text-[10px] text-zinc-200"
                                 >
                                   <SportIcon sport={items[0].sport} className="h-2.5 w-2.5 shrink-0" />
                                   <span>
@@ -1431,7 +1431,7 @@ export function AiDrawer({
               </button>
 
               {modelMenuOpen && (
-                <div className="absolute bottom-full left-0 z-30 mb-1.5 max-h-64 w-60 overflow-y-auto rounded-xl border border-zinc-700/80 bg-[#14141a] p-1 shadow-2xl">
+                <div className="absolute bottom-full left-0 z-30 mb-1.5 max-h-64 w-60 overflow-y-auto rounded-xl border border-zinc-700/80 bg-surface-elevated p-1 shadow-2xl">
                   {dropdownModels.map((m) => {
                     const active = m.id === selectedModel
                     return (
@@ -1498,7 +1498,7 @@ export function AiDrawer({
                   type="button"
                   onClick={stopStreaming}
                   title={t('aiStop')}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-600/80 text-white transition hover:bg-rose-500"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-600/80 text-[#ffffff] transition hover:bg-rose-500"
                 >
                   <Square className="h-3.5 w-3.5 fill-current" />
                 </button>

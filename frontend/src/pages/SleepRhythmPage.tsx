@@ -12,6 +12,7 @@ import {
 import { api, type SleepRhythmNight, type SleepRhythmResponse } from '../api/client'
 import { EChartBox } from '../components/MetricChart'
 import { useI18n } from '../i18n/context'
+import { useTheme } from '../theme/context'
 import { formatDate, formatDateRange, formatUnit } from '../utils/format'
 import {
   computeAlignedMarkerPositions,
@@ -51,6 +52,8 @@ const DELTA_TEXT_CLASS: Record<'met' | 'mild' | 'severe', string> = {
 
 export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
   const { lang, t } = useI18n()
+  const { theme } = useTheme()
+  const isLight = theme === 'light'
   const [days, setDays] = useState<WindowDays>(14)
   const [endDate, setEndDate] = useState<string | undefined>(undefined)
   const [mode, setMode] = useState<TimelineMode>('stages')
@@ -199,9 +202,9 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
     return {
       animationDuration: 220,
       tooltip: {
-        backgroundColor: '#0e0e13',
-        borderColor: '#2a2a32',
-        textStyle: { color: '#f5f5f5', fontSize: 12 },
+        backgroundColor: isLight ? '#ffffff' : '#0e0e13',
+        borderColor: isLight ? '#c5cddb' : '#2a2a32',
+        textStyle: { color: isLight ? '#10141c' : '#f5f5f5', fontSize: 12 },
         formatter: (p: any) => {
           const [, st, en, dur] = p.value
           return `<b>${p.name}</b><br/>${formatClockH(st)} – ${formatClockH(en)} (${formatSignedDurationMin(dur, lang)})`
@@ -214,18 +217,18 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
         max: maxH + padSpan,
         splitNumber: 5,
         axisLabel: {
-          color: '#a4a4b0',
+          color: isLight ? '#495264' : '#a4a4b0',
           fontSize: 10.5,
           formatter: (v: number) => formatClockH(v),
         },
-        axisLine: { lineStyle: { color: '#2a2a32' } },
-        splitLine: { lineStyle: { color: 'rgba(163,163,163,0.08)' } },
+        axisLine: { lineStyle: { color: isLight ? '#c5cddb' : '#2a2a32' } },
+        splitLine: { lineStyle: { color: isLight ? 'rgba(15,23,42,0.08)' : 'rgba(163,163,163,0.08)' } },
       },
       yAxis: {
         type: 'category',
         data: stageOrder.map((s) => stageLabelMap[s] ?? s),
         inverse: true,
-        axisLabel: { color: '#d6d6de', fontSize: 11 },
+        axisLabel: { color: isLight ? '#313847' : '#d6d6de', fontSize: 11 },
         axisLine: { show: false },
         axisTick: { show: false },
         splitLine: { show: false },
@@ -257,7 +260,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
         },
       ],
     }
-  }, [selectedNight, lang, t])
+  }, [selectedNight, lang, t, isLight])
 
   const debtChartOption = useMemo<echarts.EChartsCoreOption | null>(() => {
     if (stats.debtSeries.length === 0) return null
@@ -271,9 +274,9 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
     return {
       tooltip: {
         trigger: 'axis',
-        backgroundColor: '#0e0e13',
-        borderColor: '#2a2a32',
-        textStyle: { color: '#f5f5f5', fontSize: 12 },
+        backgroundColor: isLight ? '#ffffff' : '#0e0e13',
+        borderColor: isLight ? '#c5cddb' : '#2a2a32',
+        textStyle: { color: isLight ? '#10141c' : '#f5f5f5', fontSize: 12 },
         formatter: (params: any) => {
           const p = Array.isArray(params) ? params[0] : params
           const idx = Number(p?.dataIndex ?? 0)
@@ -293,13 +296,13 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
         type: 'category',
         boundaryGap: false,
         data: labels,
-        axisLabel: { color: '#a4a4b0', fontSize: 11 },
-        axisLine: { lineStyle: { color: '#2a2a32' } },
+        axisLabel: { color: isLight ? '#495264' : '#a4a4b0', fontSize: 11 },
+        axisLine: { lineStyle: { color: isLight ? '#c5cddb' : '#2a2a32' } },
       },
       yAxis: {
         type: 'value',
         axisLabel: {
-          color: '#a4a4b0',
+          color: isLight ? '#495264' : '#a4a4b0',
           fontSize: 11,
           formatter: (v: number) => {
             const hrs = v / 60
@@ -308,7 +311,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
             return `${sign}${rounded}${hrSuffix}`
           },
         },
-        splitLine: { lineStyle: { color: 'rgba(163,163,163,0.1)' } },
+        splitLine: { lineStyle: { color: isLight ? 'rgba(15,23,42,0.08)' : 'rgba(163,163,163,0.1)' } },
       },
       series: [
         {
@@ -335,7 +338,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
         },
       ],
     }
-  }, [stats.debtSeries, stats.cumulativeDebtMin, lang, t])
+  }, [stats.debtSeries, stats.cumulativeDebtMin, lang, t, isLight])
 
   if (loading && !data) {
     return (
@@ -482,10 +485,10 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
   return (
     <div className="@container/page space-y-5 p-6">
       {/* Interactive Controls Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800/90 bg-surface-card px-4 py-3">
         <div className="flex flex-wrap items-center gap-3">
           {/* Live Sleep Goal Slider */}
-          <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-zinc-800 bg-[#060608] px-3 py-1.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-zinc-800 bg-surface-canvas px-3 py-1.5 text-xs">
             <label htmlFor="sleep-goal-slider" className="text-zinc-400">
               {t('sleepGoalLabel')}
             </label>
@@ -540,7 +543,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
           </div>
 
           {/* Stages vs Window Toggle */}
-          <div className="inline-flex rounded-xl border border-zinc-800 bg-[#060608] p-0.5 text-xs">
+          <div className="inline-flex rounded-xl border border-zinc-800 bg-surface-canvas p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setMode('stages')}
@@ -566,7 +569,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
           </div>
 
           {/* 14 days / 30 days Window Selector */}
-          <div className="inline-flex rounded-xl border border-zinc-800 bg-[#060608] p-0.5 text-xs">
+          <div className="inline-flex rounded-xl border border-zinc-800 bg-surface-canvas p-0.5 text-xs">
             {([14, 30] as WindowDays[]).map((dVal) => (
               <button
                 key={dVal}
@@ -634,7 +637,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
       {/* 4 KPI Cards */}
       <section className="grid grid-cols-1 gap-3 @[560px]/page:grid-cols-2 @[980px]/page:grid-cols-4">
         {/* 1. Cumulative Sleep Debt */}
-        <div className="flex flex-col justify-between gap-1.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
+        <div className="flex flex-col justify-between gap-1.5 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
           <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
             <span>{t('kpiSleepDebt')}</span>
             <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium ${debtBadgeClass}`}>
@@ -651,7 +654,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
         </div>
 
         {/* 2. Bedtime Consistency */}
-        <div className="flex flex-col justify-between gap-1.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
+        <div className="flex flex-col justify-between gap-1.5 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
           <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
             <span>{t('kpiBedtimeConsistency')}</span>
             <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium ${consBadgeClass}`}>
@@ -672,7 +675,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
         </div>
 
         {/* 3. Social Jetlag */}
-        <div className="flex flex-col justify-between gap-1.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
+        <div className="flex flex-col justify-between gap-1.5 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
           <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
             <span>{t('kpiSocialJetlag')}</span>
             <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium ${jetlagBadgeClass}`}>
@@ -686,7 +689,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
         </div>
 
         {/* 4. Average Duration & Efficiency */}
-        <div className="flex flex-col justify-between gap-1.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
+        <div className="flex flex-col justify-between gap-1.5 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
           <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
             <span>{t('kpiAvgDurationEff')}</span>
             <Clock className="h-4 w-4 shrink-0 text-sky-400" />
@@ -710,7 +713,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
       {/* Hero 50/50 Split: Overnight Schedule Gantt (Left) + Night Viewer (Right) */}
       <section className="grid grid-cols-1 gap-4 @[980px]/page:grid-cols-2">
         {/* Left: Crisp HTML/CSS Overnight Sleep Schedule Gantt */}
-        <div className="flex min-w-0 flex-col justify-between gap-3 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
+        <div className="flex min-w-0 flex-col justify-between gap-3 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-white">{t('ganttTitle')}</h2>
@@ -739,7 +742,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
           <div className="w-full overflow-x-auto">
             <div className="min-w-[440px] select-none">
               {/* Aligned Avg Bedtime / Midpoint / Wake band directly over dashed lines */}
-              <div className="mb-1.5 flex items-center rounded-xl border border-zinc-800/80 bg-[#060608] py-1.5">
+              <div className="mb-1.5 flex items-center rounded-xl border border-zinc-800/80 bg-surface-canvas py-1.5">
                 <div className="w-[82px] shrink-0" />
                 <div className="relative h-7 flex-1">
                   {[
@@ -926,7 +929,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
         </div>
 
         {/* Right: Embedded Night Viewer (Hypnogram + Stage Breakdown + Recovery) */}
-        <div className="flex min-w-0 flex-col justify-between gap-3.5 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
+        <div className="flex min-w-0 flex-col justify-between gap-3.5 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
           {selectedNight ? (
             <>
               {/* Night Viewer Header */}
@@ -953,7 +956,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                     const delta = Math.round((selectedNight.asleep_min ?? 0) - goalMin)
                     const deltaClass = DELTA_TEXT_CLASS[getNightDeltaLevel(delta)]
                     return (
-                      <span className="rounded-lg border border-zinc-800 bg-[#060608] px-2.5 py-1 font-medium text-zinc-100">
+                      <span className="rounded-lg border border-zinc-800 bg-surface-canvas px-2.5 py-1 font-medium text-zinc-100">
                         {formatSignedDurationMin(selectedNight.asleep_min, lang, {
                           alwaysShowHours: true,
                         })}{' '}
@@ -964,12 +967,12 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                     )
                   })()}
                   {selectedNight.efficiency_pct !== null && (
-                    <span className="rounded-lg border border-zinc-800 bg-[#060608] px-2 py-1 text-emerald-400">
+                    <span className="rounded-lg border border-zinc-800 bg-surface-canvas px-2 py-1 text-emerald-400">
                       {Math.round(selectedNight.efficiency_pct)}% {t('effShort')}
                     </span>
                   )}
                   {selectedNight.sleep_score !== null && (
-                    <span className="rounded-lg border border-zinc-800 bg-[#060608] px-2 py-1 text-indigo-300">
+                    <span className="rounded-lg border border-zinc-800 bg-surface-canvas px-2 py-1 text-indigo-300">
                       {t('scoreLabel')} {Math.round(selectedNight.sleep_score)}%
                     </span>
                   )}
@@ -977,7 +980,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
               </div>
 
               {/* Embedded Hypnogram */}
-              <div className="rounded-xl border border-zinc-800/80 bg-[#060608] px-2 py-2">
+              <div className="rounded-xl border border-zinc-800/80 bg-surface-canvas px-2 py-2">
                 {hypnogramOption ? (
                   <EChartBox option={hypnogramOption} height={188} />
                 ) : (
@@ -994,7 +997,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                   return (
                     <div
                       key={st.key}
-                      className="rounded-xl border border-zinc-800/80 bg-[#060608] px-3 py-2"
+                      className="rounded-xl border border-zinc-800/80 bg-surface-canvas px-3 py-2"
                     >
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="inline-flex items-center gap-1.5 text-zinc-300">
@@ -1024,7 +1027,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
 
               {/* Next-Morning Recovery Strip */}
               <div className="grid grid-cols-3 gap-2.5">
-                <div className="rounded-xl border border-zinc-800/80 bg-[#060608] px-3 py-2">
+                <div className="rounded-xl border border-zinc-800/80 bg-surface-canvas px-3 py-2">
                   <div className="text-[11px] text-zinc-400">{t('nightViewerHrv')}</div>
                   <div className="mt-0.5 text-sm font-semibold tabular-nums text-sky-300">
                     {selectedNight.hrv_ms !== null
@@ -1032,7 +1035,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                       : '—'}
                   </div>
                 </div>
-                <div className="rounded-xl border border-zinc-800/80 bg-[#060608] px-3 py-2">
+                <div className="rounded-xl border border-zinc-800/80 bg-surface-canvas px-3 py-2">
                   <div className="text-[11px] text-zinc-400">{t('nightViewerRhr')}</div>
                   <div className="mt-0.5 text-sm font-semibold tabular-nums text-rose-300">
                     {selectedNight.rhr_bpm !== null
@@ -1040,7 +1043,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                       : '—'}
                   </div>
                 </div>
-                <div className="rounded-xl border border-zinc-800/80 bg-[#060608] px-3 py-2">
+                <div className="rounded-xl border border-zinc-800/80 bg-surface-canvas px-3 py-2">
                   <div className="text-[11px] text-zinc-400">{t('nightViewerRecovery')}</div>
                   <div className="mt-0.5 text-sm font-semibold tabular-nums text-emerald-300">
                     {selectedNight.recovery_score !== null
@@ -1061,7 +1064,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
       {/* Bottom 2-Column Analytics */}
       <section className="grid grid-cols-1 gap-4 @[980px]/page:grid-cols-2">
         {/* Cumulative Sleep Debt Curve (ECharts) */}
-        <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
+        <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-white">{t('debtCurveTitle')}</h2>
@@ -1082,7 +1085,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
         </div>
 
         {/* Weekday vs Weekend Rhythm */}
-        <div className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-[#0e0e13] p-4">
+        <div className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-white">{t('rhythmCompareTitle')}</h2>
@@ -1140,7 +1143,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                       </b>
                     </span>
                   </div>
-                  <div className="relative h-5 w-full overflow-hidden rounded-md border border-zinc-800 bg-[#060608]">
+                  <div className="relative h-5 w-full overflow-hidden rounded-md border border-zinc-800 bg-surface-canvas">
                     {bed !== null && wake !== null && (
                       <div
                         className="absolute top-0.5 bottom-0.5 rounded"
@@ -1181,7 +1184,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
             })}
           </div>
 
-          <div className="rounded-xl border border-zinc-800 bg-[#060608] p-3 text-xs leading-relaxed text-zinc-400">
+          <div className="rounded-xl border border-zinc-800 bg-surface-canvas p-3 text-xs leading-relaxed text-zinc-400">
             <span className="font-semibold text-zinc-200">{t('rhythmInsightLabel')} </span>
             {stats.jetlagLevel === null
               ? t('rhythmInsightInsufficient')

@@ -1,4 +1,5 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
+import { api } from '../api/client'
 import { translations, type Lang, type TranslationKey } from './translations'
 
 export const SUPPORTED_LANGUAGES: ReadonlyArray<{ code: Lang; label: string }> = [
@@ -12,28 +13,43 @@ interface LanguageContextValue {
   t: (key: TranslationKey) => string
 }
 
-const STORAGE_KEY = 'hm_lang'
+export const LANG_STORAGE_KEY = 'hm_lang'
+
+export function readStoredLang(): Lang {
+  try {
+    const saved = window.localStorage.getItem(LANG_STORAGE_KEY)
+    return saved === 'ru' ? 'ru' : 'en'
+  } catch {
+    return 'en'
+  }
+}
+
+export function writeStoredLang(lang: Lang): void {
+  try {
+    window.localStorage.setItem(LANG_STORAGE_KEY, lang)
+  } catch {
+    // ignore storage errors
+  }
+}
 
 const LanguageContext = createContext<LanguageContextValue | null>(null)
 
-export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY)
-      return saved === 'ru' ? 'ru' : 'en'
-    } catch {
-      return 'en'
-    }
-  })
+export function LanguageProvider({
+  children,
+  initialLang,
+}: {
+  children: ReactNode
+  initialLang?: Lang
+}) {
+  const [lang, setLangState] = useState<Lang>(() => initialLang ?? readStoredLang())
 
-  const setLang = (next: Lang) => {
+  const setLang = useCallback((next: Lang) => {
     setLangState(next)
-    try {
-      localStorage.setItem(STORAGE_KEY, next)
-    } catch {
-      // ignore storage errors
-    }
-  }
+    writeStoredLang(next)
+    void api.updateUiPreferences({ lang: next }).catch(() => {
+      // ignore offline preference sync errors; localStorage already updated
+    })
+  }, [])
 
   const t = (key: TranslationKey): string => {
     return translations[lang][key] as string

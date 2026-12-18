@@ -27,7 +27,9 @@ from app.storage import (
     get_local_config_dir,
     get_storage_status,
     inspect_storage_target,
+    load_ui_preferences,
     safe_chmod,
+    save_ui_preferences,
 )
 
 router = APIRouter(prefix="/api/config", tags=["config"])
@@ -385,3 +387,25 @@ def create_config_storage_dir(req: StorageMkdirRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"Failed to create folder: {exc}") from exc
+
+
+class UiPreferencesUpdateRequest(BaseModel):
+    theme: Optional[Literal["dark", "light"]] = None
+    lang: Optional[Literal["en", "ru"]] = None
+
+
+@router.get("/ui")
+def get_ui_preferences() -> dict[str, Any]:
+    """Return persisted UI preferences (theme & language) with dark + English defaults."""
+    return load_ui_preferences()
+
+
+@router.put("/ui")
+def update_ui_preferences(req: UiPreferencesUpdateRequest) -> dict[str, Any]:
+    """Persist UI preferences (theme & language) to local config/ui.json."""
+    try:
+        return save_ui_preferences(theme=req.theme, lang=req.lang)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to save UI preferences: {exc}") from exc

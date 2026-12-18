@@ -258,9 +258,15 @@ export const translations = {
     storageIcloudStubsWarn: 'Some config files are evicted to iCloud (download pending):',
 
     // Settings Page
-    secInterface: 'Interface & Language',
+    secInterface: 'Preferred Language',
+    interfaceTheme: 'Theme',
+    themeDark: 'Dark',
+    themeLight: 'Light',
+    switchToLightTheme: 'Switch to Light Theme',
+    switchToDarkTheme: 'Switch to Dark Theme',
     interfaceLanguage: 'Language',
     interfaceLanguageDesc: 'Applies immediately across the app. Quick toggle shortcut:',
+    interfaceAppearanceDesc: 'Saved automatically and restored on next launch.',
     loadingConfig: 'Loading athlete configuration...',
     sourceFile: 'Source file:',
     resetBtn: 'Reset',
@@ -557,6 +563,7 @@ export const translations = {
     aboutShortcutMetrics: 'Toggle Metrics Panel',
     aboutShortcutViews: 'Switch Sections',
     aboutShortcutLang: 'Switch Language (EN / RU)',
+    aboutShortcutTheme: 'Toggle Theme (Dark / Light)',
     aboutShortcutZoom: 'Zoom In / Out / Reset',
     aboutClose: 'Close',
 
@@ -879,9 +886,15 @@ export const translations = {
     storageIcloudStubsWarn: 'Часть файлов выгружена в iCloud (ожидают скачивания):',
 
     // Settings Page
-    secInterface: 'Интерфейс и язык',
+    secInterface: 'Предпочитаемый язык',
+    interfaceTheme: 'Тема',
+    themeDark: 'Тёмная',
+    themeLight: 'Светлая',
+    switchToLightTheme: 'Включить светлую тему',
+    switchToDarkTheme: 'Включить тёмную тему',
     interfaceLanguage: 'Язык интерфейса',
     interfaceLanguageDesc: 'Применяется сразу во всём приложении. Быстрое переключение:',
+    interfaceAppearanceDesc: 'Сохраняется автоматически и применяется при следующем открытии.',
     loadingConfig: 'Загрузка настроек атлета...',
     sourceFile: 'Файл конфигурации:',
     resetBtn: 'Сбросить',
@@ -1178,6 +1191,7 @@ export const translations = {
     aboutShortcutMetrics: 'Скрыть/показать метрики',
     aboutShortcutViews: 'Переключение разделов',
     aboutShortcutLang: 'Сменить язык (EN / RU)',
+    aboutShortcutTheme: 'Сменить тему (Тёмная / Светлая)',
     aboutShortcutZoom: 'Масштаб интерфейса',
     aboutClose: 'Закрыть',
 
