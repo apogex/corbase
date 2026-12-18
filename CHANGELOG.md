@@ -4,7 +4,7 @@ All notable changes to **Corbase** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.4] - 2026-12-17
+## [1.0.4] - 2026-12-18
 
 ### Added
 
@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Changed
 
 - **Distinct Sidebar icons for Training Plan and Daily Journal:** updated the **Daily Journal** icon to `NotebookPen` (keeping `CalendarRange` for **Training Plan**) so the two adjacent views are immediately distinguishable at a glance.
+- **UI & typography polish:** unified main section and category headings to uppercase across views, placed **Preferred Language** at the top of Settings, expanded Daily Journal notes to 5 rows, unified the Metrics period stepper capsule, and added spacing between Training Plan week-stepper arrows and the `Today` button.
 - **License migrated from `MIT` to `GNU AGPLv3` (`AGPL-3.0-only`):** replaced `LICENSE` with the full GNU Affero General Public License v3 and updated package, desktop bundle, AUR, and documentation metadata.
 
 ## [1.0.3] - 2026-12-17

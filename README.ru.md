@@ -128,7 +128,7 @@ xattr -cr "/Applications/Corbase.app"
 | Данные | macOS | Linux |
 | :--- | :--- | :--- |
 | База DuckDB, inbox, бэкапы | `~/Library/Application Support/Corbase/` | `~/.local/share/corbase/` (`$XDG_DATA_HOME`) |
-| Локальные конфиги (`ai.json`, `sync.json`, `storage.json`, дневник) | `~/Library/Application Support/Corbase/config/` | `~/.config/corbase/` (`$XDG_CONFIG_HOME`) |
+| Локальные конфиги (`ai.json`, `sync.json`, `storage.json`, `ui.json`, дневник) | `~/Library/Application Support/Corbase/config/` | `~/.config/corbase/` (`$XDG_CONFIG_HOME`) |
 
 > Если вы пользовались более ранней сборкой под названием **Health Monitor**, при первом запуске Corbase автоматически перенесёт прежние папки (`~/Library/Application Support/Health Monitor` на macOS и `~/.local/share/health-monitor` + `~/.config/health-monitor` на Linux), если новая папка ещё не создана или пуста. Для переносной папки можно задать `CORBASE_DATA_DIR=/путь` (старые переменные `HEALTH_MONITOR_*` тоже поддерживаются).
 
@@ -138,7 +138,8 @@ xattr -cr "/Applications/Corbase.app"
 | :--- | :--- |
 | `⌘K` / `Ctrl+K` | Открыть / скрыть панель ИИ-аналитика |
 | `⌘B` / `Ctrl+B` | Перейти к метрикам / скрыть панель каталога метрик |
-| `⌘T` / `Ctrl+T` | Мгновенно переключить язык (**EN ↔ RU**) *(или выбрать в **Настройки → Интерфейс и язык**)* |
+| `⌘T` / `Ctrl+T` | Мгновенно переключить язык (**EN ↔ RU**) *(или выбрать в **Настройки → Язык интерфейса**)* |
+| `⌘⇧L` / `Ctrl+Shift+L` | Переключить тему (**Тёмная ↔ Светлая**) |
 | `⌘+` / `⌘−` / `⌘0` *(на Linux через `Ctrl`)* | Масштаб интерфейса (увеличить / уменьшить / 100%) |
 | `1` – `6` | Переключение между разделами (Сводка, Метрики, План, Дневник, Настройки, Импорт) |
 | `↑` `↓` `←` `→` `Enter` *(в разделе Метрики)* | Навигация по дереву категорий и метрик с клавиатуры |

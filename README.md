@@ -130,7 +130,7 @@ xattr -cr "/Applications/Corbase.app"
 | Data | macOS | Linux |
 | :--- | :--- | :--- |
 | DuckDB database, inbox, backups | `~/Library/Application Support/Corbase/` | `~/.local/share/corbase/` (`$XDG_DATA_HOME`) |
-| Local configs (`ai.json`, `sync.json`, `storage.json`, notes) | `~/Library/Application Support/Corbase/config/` | `~/.config/corbase/` (`$XDG_CONFIG_HOME`) |
+| Local configs (`ai.json`, `sync.json`, `storage.json`, `ui.json`, notes) | `~/Library/Application Support/Corbase/config/` | `~/.config/corbase/` (`$XDG_CONFIG_HOME`) |
 
 > Upgrading from an earlier **Health Monitor** build? Corbase automatically migrates `~/Library/Application Support/Health Monitor` (macOS) and `~/.local/share/health-monitor` + `~/.config/health-monitor` (Linux) on first launch when the new `Corbase` / `corbase` folder is empty or does not exist yet. Set `CORBASE_DATA_DIR=/custom/path` to use a portable folder instead (legacy `HEALTH_MONITOR_*` env vars remain supported as fallbacks).
 
@@ -140,7 +140,8 @@ xattr -cr "/Applications/Corbase.app"
 | :--- | :--- |
 | `⌘K` / `Ctrl+K` | Open or close the AI Analyst drawer |
 | `⌘B` / `Ctrl+B` | Jump to Metrics or toggle the Metrics catalog drawer |
-| `⌘T` / `Ctrl+T` | Switch language instantaneously (**EN ↔ RU**) *(or choose in **Settings → Interface & Language**)* |
+| `⌘T` / `Ctrl+T` | Switch language instantaneously (**EN ↔ RU**) *(or choose in **Settings → Preferred Language**)* |
+| `⌘⇧L` / `Ctrl+Shift+L` | Switch theme (**Dark ↔ Light**) |
 | `⌘+` / `⌘−` / `⌘0` *(or `Ctrl+` on Linux)* | Zoom UI in / out / reset to 100% |
 | `1` – `6` | Switch between Summary, Metrics, Training Plan, Journal, Settings, Sync |
 | `↑` `↓` `←` `→` `Enter` *(in Metrics)* | Navigate categories and metrics from the keyboard |
