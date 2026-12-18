@@ -9,7 +9,7 @@
     <a href="https://github.com/apogex/corbase/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/apogex/corbase/ci.yml?branch=main&label=CI" alt="CI" height="20" /></a>&nbsp;<a href="https://github.com/apogex/corbase/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-AGPLv3-orange.svg" alt="GNU AGPLv3 License" height="20" /></a>&nbsp;<a href="https://github.com/apogex/corbase/releases"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-52525b.svg" alt="macOS and Linux" height="20" /></a>
   </p>
   <p>
-    <a href="README.md">English</a> · <strong>Русский</strong> · <a href="#установка">Установка</a> · <a href="#скриншоты">Скриншоты</a> · <a href="CHANGELOG.md">Changelog</a>
+    <a href="https://corbase.app/ru/"><strong>corbase.app</strong></a> · <a href="README.md">English</a> · <strong>Русский</strong> · <a href="#установка">Установка</a> · <a href="#скриншоты">Скриншоты</a> · <a href="CHANGELOG.md">Changelog</a>
   </p>
 </div>
 
