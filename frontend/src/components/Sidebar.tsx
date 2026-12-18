@@ -405,7 +405,7 @@ export function Sidebar({
                 alt=""
                 aria-hidden="true"
                 draggable={false}
-                className="h-8 w-8 shrink-0 select-none drop-shadow-[0_4px_10px_rgba(255,110,10,0.32)]"
+                className="h-8 w-8 shrink-0 select-none drop-shadow-[0_4px_10px_rgba(255,159,10,0.32)]"
               />
             </button>
             <span className={RAIL_TOOLTIP_CLASS}>

@@ -527,7 +527,7 @@ export function AppSettingsModal({
                 alt=""
                 aria-hidden="true"
                 draggable={false}
-                className="h-11 w-11 shrink-0 select-none drop-shadow-[0_4px_10px_rgba(255,110,10,0.32)]"
+                className="h-11 w-11 shrink-0 select-none drop-shadow-[0_4px_10px_rgba(255,159,10,0.32)]"
               />
               <div className="flex flex-wrap items-center gap-1.5">
                 <h3 className="text-sm font-semibold text-white">Corbase</h3>
