@@ -18,7 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Changed
 
 - **Sidebar navigation, resize divider & smart auto-fit width:** moved **Import & Sync** into the main rail with important-only status indicator, placed **App Settings** in the bottom-left utility slot, unified the Metrics resize divider with the AI drawer's double-line style, and made double-clicking the divider auto-fit to the widest visible metric label.
-- **Top utility bar & Training Plan polish:** removed the standalone `ⓘ` button from the top bar, aligned top-bar control heights, right-aligned the `TODAY` / `СЕГОДНЯ` badge in day cards, and standardized `-` typography across UI and docs.
+- **Top utility bar & Training Plan polish:** removed the standalone `ⓘ` button from the top bar, aligned top-bar control heights, and right-aligned the `TODAY` / `СЕГОДНЯ` badge in day cards.
 
 ## [1.0.4] - 2026-12-18
 
