@@ -170,7 +170,7 @@ See [`.env.example`](.env.example) for optional overrides (no `.env` file is req
 
 ## Support
 
-Corbase is free, open-source, and has no subscriptions or telemetry. If it helps your training, you can optionally support development via [**GitHub Sponsors**](https://github.com/sponsors/apogex) or [**Ko-fi**](https://ko-fi.com/apogex).
+Corbase is free, open-source (GNU AGPLv3), and has no subscriptions or telemetry. If it helps your training, you can optionally support development via [**GitHub Sponsors**](https://github.com/sponsors/apogex) or [**Ko-fi**](https://ko-fi.com/apogex) - community support goes directly toward self-funded milestones like an Apple Developer account (native macOS notarization and a minimalist iPhone Health exporter) and a future Windows / Microsoft Store release (Linux stays free forever).
 
 ## License
 
