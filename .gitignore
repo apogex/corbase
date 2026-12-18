@@ -36,5 +36,6 @@ src-tauri/gen/
 .DS_Store
 *.tsbuildinfo
 
-# Local planning docs, chat index, and internal mockups
+# Local planning docs, chat index, internal mockups, and local agent rules
 docs/local/
+.agents/
