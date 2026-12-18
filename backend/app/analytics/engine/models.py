@@ -11,8 +11,8 @@ from datetime import date, timedelta
 import pandas as pd
 from typing import List, Optional, Sequence, Tuple
 
-DEFAULT_ASYM_CAUTION = 3.0  # % — walking asymmetry CAUTION trigger
-DEFAULT_ASYM_NOGO = 5.0     # % — walking asymmetry NO-GO trigger
+DEFAULT_ASYM_CAUTION = 3.0  # % - walking asymmetry CAUTION trigger
+DEFAULT_ASYM_NOGO = 5.0     # % - walking asymmetry NO-GO trigger
 
 # Recovery score is centred at 50 = personal baseline (z = 0); 20 points per SD.
 DEFAULT_GO_RECOVERY_MIN = 45       # z ≥ -0.25 → normal / well recovered
@@ -34,7 +34,7 @@ def asymmetry_window_avg(
     Walking asymmetry (%) over the calendar window [end_date - window_days + 1, end_date].
 
     Note: Apple's samples are heavily zero-inflated (~85 % exact zeros), so the median
-    is almost always 0 and carries no signal — the mean is the default. Pass
+    is almost always 0 and carries no signal - the mean is the default. Pass
     stat="median" or stat="p90" for alternative summaries.
     end_date defaults to the latest date present in df_health. Returns None if no samples.
     Values are expected in percent (loader.py converts Apple's fraction to %).
@@ -151,7 +151,7 @@ def compute_readiness_gate(
     elif go_acwr_lo <= acwr <= go_acwr_hi:
         reasons.append(f"✅ ACWR {acwr:.2f} in optimal zone [{go_acwr_lo}–{go_acwr_hi}]")
     elif acwr > go_acwr_hi:
-        reasons.append(f"🟡 ACWR {acwr:.2f} elevated ({go_acwr_hi}–{nogo_acwr}) — prioritize easy aerobic volume")
+        reasons.append(f"🟡 ACWR {acwr:.2f} elevated ({go_acwr_hi}–{nogo_acwr}) - prioritize easy aerobic volume")
         flags_caution += 1
     else:
         reasons.append(f"🟡 ACWR {acwr:.2f} < {go_acwr_lo} (Low acute training stimulus)")
@@ -161,10 +161,10 @@ def compute_readiness_gate(
     if asymmetry_7d_avg is None or pd.isna(asymmetry_7d_avg):
         reasons.append("⬜ Asymmetry data not available")
     elif asymmetry_7d_avg >= hard_asym:
-        reasons.append(f"🔴 Gait Asymmetry {asymmetry_7d_avg:.2f}% ≥ {hard_asym}% — High biomechanical risk")
+        reasons.append(f"🔴 Gait Asymmetry {asymmetry_7d_avg:.2f}% ≥ {hard_asym}% - High biomechanical risk")
         flags_nogo += 1
     elif asymmetry_7d_avg >= max_asym:
-        reasons.append(f"🟡 Gait Asymmetry {asymmetry_7d_avg:.2f}% ≥ {max_asym}% — Monitor running mechanics")
+        reasons.append(f"🟡 Gait Asymmetry {asymmetry_7d_avg:.2f}% ≥ {max_asym}% - Monitor running mechanics")
         flags_caution += 1
     else:
         reasons.append(f"✅ Gait Asymmetry {asymmetry_7d_avg:.2f}% < {max_asym}%")
@@ -175,11 +175,11 @@ def compute_readiness_gate(
         if rhr_delta >= rhr_caution_delta:
             reasons.append(
                 f"🟡 Resting HR elevated: {float(rhr):.0f} bpm (+{rhr_delta:.1f} vs {float(rhr_baseline):.1f} baseline) "
-                f"— possible illness or incomplete recovery"
+                f"- possible illness or incomplete recovery"
             )
             flags_caution += 1
     if temp_spike:
-        reasons.append("🔴 Wrist temperature spike above baseline — possible fever/illness (rest recommended)")
+        reasons.append("🔴 Wrist temperature spike above baseline - possible fever/illness (rest recommended)")
         flags_nogo += 1
     elif (
         wrist_temp_delta is not None
@@ -188,11 +188,11 @@ def compute_readiness_gate(
     ):
         reasons.append(
             f"🟡 Wrist temperature mildly elevated (+{float(wrist_temp_delta):.2f}°C vs baseline) "
-            f"— monitor for early illness"
+            f"- monitor for early illness"
         )
         flags_caution += 1
     if rr_spike:
-        reasons.append("🟡 Respiratory rate spike above baseline — possible illness or high fatigue")
+        reasons.append("🟡 Respiratory rate spike above baseline - possible illness or high fatigue")
         flags_caution += 1
 
     if flags_nogo:

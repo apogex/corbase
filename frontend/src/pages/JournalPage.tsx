@@ -17,6 +17,7 @@ import {
   Loader2,
   Lock,
   LockOpen,
+  Maximize2,
   Moon,
   NotebookPen,
   Pencil,
@@ -39,11 +40,15 @@ import {
   type JournalStateResponse,
   type JournalTag,
 } from '../api/client'
+import { JournalNotesModal } from '../components/JournalNotesModal'
 import { useI18n } from '../i18n/context'
 import { translations, type Lang } from '../i18n/translations'
+import { hasOpenModal, isEditableTarget } from '../utils/hotkeys'
+import { MAX_JOURNAL_NOTE_LENGTH } from '../utils/markdownFormat'
 
 interface JournalPageProps {
   defaultDate?: string
+  keyboardDisabled?: boolean
 }
 
 const STARTER_FREQUENT_IDS = [
@@ -170,7 +175,7 @@ function activeChipClass(sentiment: JournalSentiment): string {
   return 'border-sky-500/70 bg-sky-500/15 text-sky-200 ring-1 ring-sky-500/20'
 }
 
-export function JournalPage({ defaultDate }: JournalPageProps) {
+export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPageProps) {
   const { lang, t } = useI18n()
 
   const initialDay = defaultDate || localTodayIso()
@@ -231,8 +236,23 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
   const [draggingTagId, setDraggingTagId] = useState<string | null>(null)
   const [dragOverCatId, setDragOverCatId] = useState<string | null>(null)
 
-  // Backup/Restore modal
+  // Backup/Restore modal & expanded notes modal
   const [backupOpen, setBackupOpen] = useState(false)
+  const [notesModalOpen, setNotesModalOpen] = useState(false)
+
+  useEffect(() => {
+    if (keyboardDisabled || notesModalOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+      if (isEditableTarget(e.target) || hasOpenModal()) return
+      if (e.code === 'KeyN') {
+        e.preventDefault()
+        setNotesModalOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [keyboardDisabled, notesModalOpen])
 
   const noteTimerRef = useRef<number | null>(null)
   const dirtyNoteRef = useRef<{ day: string; note: string; tags: string[]; share: boolean } | null>(
@@ -897,7 +917,7 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
                 if (present.has('positive')) dots.push(sentimentDotClass('positive'))
                 if (present.has('negative')) dots.push(sentimentDotClass('negative'))
                 if (present.has('neutral')) dots.push(sentimentDotClass('neutral'))
-                if (dots.length === 0 && entry.note.trim()) {
+                if (entry.note.trim()) {
                   dots.push('bg-amber-400')
                 }
               }
@@ -1518,25 +1538,64 @@ export function JournalPage({ defaultDate }: JournalPageProps) {
 
           {/* Notes Section */}
           <div className="mt-4 shrink-0 border-t border-zinc-800/80 pt-3.5">
-            <label
-              htmlFor="journal-notes"
-              className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-zinc-400"
-            >
-              {t('journalNotes')}
-            </label>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label
+                htmlFor="journal-notes"
+                className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400"
+              >
+                {t('journalNotes')}
+              </label>
+              <div className="flex items-center gap-2">
+                {noteDraft.length > 0 && (
+                  <span
+                    className={`font-mono text-[10px] tabular-nums ${
+                      noteDraft.length >= MAX_JOURNAL_NOTE_LENGTH
+                        ? 'text-rose-400'
+                        : noteDraft.length >= Math.floor(MAX_JOURNAL_NOTE_LENGTH * 0.9)
+                          ? 'text-amber-400'
+                          : 'text-zinc-500'
+                    }`}
+                  >
+                    {noteDraft.length.toLocaleString()} / {MAX_JOURNAL_NOTE_LENGTH.toLocaleString()}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setNotesModalOpen(true)}
+                  title={`${t('journalExpandNotes')} (N)`}
+                  aria-label={t('journalExpandNotes')}
+                  className="inline-flex items-center gap-1 rounded-control-sm border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-400 transition hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100"
+                >
+                  <Maximize2 className="h-3 w-3" />
+                  <span>{t('journalExpandBtn')}</span>
+                </button>
+              </div>
+            </div>
             <textarea
               id="journal-notes"
-              rows={5}
+              rows={3}
               wrap="soft"
+              maxLength={MAX_JOURNAL_NOTE_LENGTH}
               value={noteDraft}
               onChange={(e) => handleNoteChange(e.target.value)}
               onBlur={flushPendingNote}
               placeholder={t('journalNotesPlaceholder')}
-              className="block min-h-[120px] w-full min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-zinc-800 bg-zinc-950/80 px-3.5 py-2.5 text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 outline-none focus:border-emerald-500/60"
+              className="block min-h-[76px] w-full min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words rounded-panel border border-zinc-800 bg-zinc-950/80 px-3.5 py-2 text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 outline-none focus:border-emerald-500/60"
             />
           </div>
         </section>
       </div>
+
+      <JournalNotesModal
+        open={notesModalOpen}
+        dayLabel={formattedSelectedDate}
+        value={noteDraft}
+        saving={saving}
+        savedIndicator={savedIndicator}
+        onChange={handleNoteChange}
+        onFlush={flushPendingNote}
+        onClose={() => setNotesModalOpen(false)}
+      />
 
       {backupOpen && (
         <JournalBackupModal

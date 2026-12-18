@@ -8,7 +8,7 @@ Methodology:
 - Uses rolling z-score transformations against historical personal baselines.
   Baselines are *calendar* windows that END THE DAY BEFORE the scored day
   (closed="left"), so today's value never contaminates its own baseline.
-  * HRV: daily ln(SDNN) — preferring overnight samples — smoothed with a 7-day
+  * HRV: daily ln(SDNN) - preferring overnight samples - smoothed with a 7-day
     rolling mean and compared with the 60-day baseline of daily values: 45% weight
   * Resting Heart Rate (inverted: lower RHR = higher score, daily vs 30-day baseline): 30% weight
   * Sleep Quality & Architecture (goal-referenced sleep score, z-scored vs its 30-day baseline): 25% weight
@@ -107,7 +107,7 @@ def compute_daily_hrv_features(
     daily["hrv_z"] = (daily["ln_hrv_7d"] - base_mean) / base_std
     daily["hrv_z_daily"] = (daily["ln_hrv"] - base_mean) / base_std
 
-    # 7-day rolling coefficient of variation (SD / Mean * 100) — catches day-to-day
+    # 7-day rolling coefficient of variation (SD / Mean * 100) - catches day-to-day
     # autonomic instability (e.g. illness swings) even when the 7-day mean looks normal.
     hrv_s = pd.Series(daily["hrv"].to_numpy(dtype=float), index=pd.to_datetime(daily["day"]))
     hrv_7d_roll = hrv_s.rolling(f"{smoothing_days}D", min_periods=4)
@@ -307,7 +307,7 @@ def compute_recovery_score(
     else:
         res["rhr_z"] = np.nan
 
-    # Merge Sleep — z-score of the goal-referenced sleep score vs its own rolling
+    # Merge Sleep - z-score of the goal-referenced sleep score vs its own rolling
     # baseline, so the sleep component is centred at 50 like HRV / RHR / TSB.
     if df_sleep is not None and not df_sleep.empty:
         s = df_sleep[["night_date", "sleep_score"]].copy()

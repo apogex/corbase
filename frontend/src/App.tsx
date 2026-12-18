@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Info, Loader2, Moon, PanelLeftOpen, Sparkles, Sun } from 'lucide-react'
+import { Loader2, Moon, PanelLeftOpen, Sparkles, Sun } from 'lucide-react'
 import {
   api,
   type CategoryGroup,
@@ -7,8 +7,8 @@ import {
   type SummaryResponse,
   type TimeRange,
 } from './api/client'
-import { AboutModal } from './components/AboutModal'
 import { AiDrawer } from './components/AiDrawer'
+import { AppSettingsModal, type AppSettingsTab } from './components/AppSettingsModal'
 import { Sidebar, RAIL_WIDTH } from './components/Sidebar'
 import { SUPPORTED_LANGUAGES, useI18n } from './i18n/context'
 import { useTheme } from './theme/context'
@@ -18,16 +18,24 @@ import { SettingsPage } from './pages/SettingsPage'
 import { SummaryPage } from './pages/SummaryPage'
 import { SyncPage } from './pages/SyncPage'
 import { TrainingPlanPage } from './pages/TrainingPlanPage'
+import { hasOpenModal, isEditableTarget } from './utils/hotkeys'
 import {
   IS_APPLE_OS,
   MOD_KEY,
   isTauri,
   subscribeAboutMenu,
+  subscribeSettingsMenu,
   subscribeZoomChanged,
   zoomIn,
   zoomOut,
   zoomReset,
 } from './utils/platform'
+import {
+  DEFAULT_SIDEBAR_WIDTH,
+  MAX_SIDEBAR_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+  computeMaxSidebarWidth,
+} from './utils/sidebarWidth'
 
 type ActiveView =
   | { type: 'summary' }
@@ -37,9 +45,6 @@ type ActiveView =
   | { type: 'sync' }
   | { type: 'metric'; shortKey: string }
 
-const DEFAULT_SIDEBAR_WIDTH = 256
-const MIN_SIDEBAR_WIDTH = 210
-const MAX_SIDEBAR_WIDTH = 440
 const SIDEBAR_WIDTH_KEY = 'hm_sidebar_width'
 const SIDEBAR_COLLAPSED_KEY = 'hm_sidebar_collapsed'
 
@@ -82,7 +87,12 @@ export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>({ type: 'summary' })
   const [range, setRange] = useState<TimeRange>('1W')
   const [aiOpen, setAiOpen] = useState(false)
-  const [aboutOpen, setAboutOpen] = useState(false)
+  const [appSettingsOpen, setAppSettingsOpen] = useState(false)
+  const [appSettingsTab, setAppSettingsTab] = useState<AppSettingsTab>('interface')
+  const openAppSettings = useCallback((tab: AppSettingsTab = 'interface') => {
+    setAppSettingsTab(tab)
+    setAppSettingsOpen(true)
+  }, [])
   const [zoomBadgePct, setZoomBadgePct] = useState<number | null>(null)
   const zoomToastTimerRef = useRef<number | null>(null)
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null)
@@ -163,7 +173,7 @@ export default function App() {
   useEffect(() => {
     let cleanup: (() => void) | null = null
     let mounted = true
-    void subscribeAboutMenu(() => setAboutOpen(true)).then((unlisten) => {
+    void subscribeAboutMenu(() => openAppSettings('about')).then((unlisten) => {
       if (mounted) cleanup = unlisten
       else unlisten()
     })
@@ -171,7 +181,20 @@ export default function App() {
       mounted = false
       cleanup?.()
     }
-  }, [])
+  }, [openAppSettings])
+
+  useEffect(() => {
+    let cleanup: (() => void) | null = null
+    let mounted = true
+    void subscribeSettingsMenu(() => openAppSettings('interface')).then((unlisten) => {
+      if (mounted) cleanup = unlisten
+      else unlisten()
+    })
+    return () => {
+      mounted = false
+      cleanup?.()
+    }
+  }, [openAppSettings])
 
   useEffect(() => {
     let cleanup: (() => void) | null = null
@@ -281,9 +304,11 @@ export default function App() {
     }
   }, [activeView.type, categories, toggleSidebarCollapsed])
 
-  // Keyboard shortcuts: Cmd/Ctrl+K toggles AI drawer, Cmd/Ctrl+B toggles Metrics panel (when in Metrics), zoom shortcuts in Tauri, 1-6 switch sections
+  // Keyboard shortcuts: Cmd/Ctrl+K toggles AI drawer, Cmd/Ctrl+B toggles Metrics panel, Cmd/Ctrl+, opens App Settings, ? opens Shortcuts, zoom in Tauri, 1-6 switch sections
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
+
       if (isTauri() && !e.altKey) {
         const modActive = IS_APPLE_OS ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
         if (modActive) {
@@ -351,21 +376,31 @@ export default function App() {
           const idx = SUPPORTED_LANGUAGES.findIndex((item) => item.code === lang)
           const next = SUPPORTED_LANGUAGES[(idx + 1) % SUPPORTED_LANGUAGES.length]
           setLang(next.code)
+        } else if (e.code === 'Comma' || e.key === ',') {
+          e.preventDefault()
+          openAppSettings('interface')
         }
         return
       }
 
-      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
-      const target = e.target
+      const editable = isEditableTarget(e.target)
+      const modalOpen = hasOpenModal()
+
       if (
-        target instanceof HTMLElement &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !editable &&
+        !modalOpen &&
+        (e.key === '?' || (e.code === 'Slash' && e.shiftKey))
       ) {
+        e.preventDefault()
+        openAppSettings('shortcuts')
         return
       }
+
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+      if (editable || modalOpen) return
 
       if (e.code === 'Digit1') {
         e.preventDefault()
@@ -389,7 +424,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [handleSelectMetrics, lang, setLang, toggleTheme])
+  }, [handleSelectMetrics, lang, openAppSettings, setLang, toggleTheme])
 
   // Drag-resize left Metrics panel and persist width
   useEffect(() => {
@@ -399,8 +434,9 @@ export default function App() {
     document.body.style.userSelect = 'none'
 
     const onMouseMove = (e: MouseEvent) => {
+      const maxAllowed = computeMaxSidebarWidth(window.innerWidth)
       const clamped = Math.min(
-        MAX_SIDEBAR_WIDTH,
+        maxAllowed,
         Math.max(MIN_SIDEBAR_WIDTH, Math.round(e.clientX - RAIL_WIDTH)),
       )
       setSidebarWidth(clamped)
@@ -518,16 +554,19 @@ export default function App() {
         width={sidebarWidth}
         collapsed={sidebarCollapsed}
         onToggleCollapse={toggleSidebarCollapsed}
-        keyboardNavDisabled={aiOpen || aboutOpen}
+        keyboardNavDisabled={aiOpen || appSettingsOpen}
+        appSettingsOpen={appSettingsOpen}
+        onOpenAppSettings={() => openAppSettings('interface')}
+        onOpenAbout={() => openAppSettings('about')}
         resizing={resizing}
         onResizeStart={(e) => {
           e.preventDefault()
           setResizing(true)
         }}
-        onResizeReset={() => {
-          setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
+        onResizeAutoFit={(nextWidth) => {
+          setSidebarWidth(nextWidth)
           try {
-            window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(DEFAULT_SIDEBAR_WIDTH))
+            window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(nextWidth))
           } catch {
             // ignore storage errors
           }
@@ -576,7 +615,7 @@ export default function App() {
             ) && (
               <div
                 title={t('bgRecomputeActive')}
-                className="flex items-center gap-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-[11px] font-medium text-sky-300"
+                className="flex h-8 items-center gap-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 text-[11px] font-medium text-sky-300"
               >
                 <Loader2 className="h-3 w-3 animate-spin" />
                 <span>{t('updatingStatsBadge')}</span>
@@ -586,7 +625,7 @@ export default function App() {
             <div
               role="group"
               aria-label={t('interfaceTheme')}
-              className="inline-flex h-7 items-center rounded-lg border border-zinc-800 bg-zinc-900/80 p-0.5"
+              className="inline-flex h-8 items-center rounded-lg border border-zinc-800 bg-zinc-900/80 p-0.5"
             >
               <button
                 type="button"
@@ -594,7 +633,7 @@ export default function App() {
                 aria-pressed={theme === 'dark'}
                 title={`${t('themeDark')} (${IS_APPLE_OS ? '⌘⇧L' : 'Ctrl+Shift+L'})`}
                 aria-label={t('themeDark')}
-                className={`flex h-full w-6 items-center justify-center rounded-md transition ${
+                className={`flex h-full w-7 items-center justify-center rounded-md transition ${
                   theme === 'dark'
                     ? 'bg-surface-active text-orange-400 shadow-sm ring-1 ring-orange-500/50'
                     : 'text-zinc-400 hover:text-orange-400'
@@ -608,7 +647,7 @@ export default function App() {
                 aria-pressed={theme === 'light'}
                 title={`${t('themeLight')} (${IS_APPLE_OS ? '⌘⇧L' : 'Ctrl+Shift+L'})`}
                 aria-label={t('themeLight')}
-                className={`flex h-full w-6 items-center justify-center rounded-md transition ${
+                className={`flex h-full w-7 items-center justify-center rounded-md transition ${
                   theme === 'light'
                     ? 'bg-surface-active text-amber-400 shadow-sm ring-1 ring-amber-500/50'
                     : 'text-zinc-400 hover:text-amber-400'
@@ -619,18 +658,8 @@ export default function App() {
             </div>
 
             <button
-              type="button"
-              onClick={() => setAboutOpen(true)}
-              title={t('aboutApp')}
-              aria-label={t('aboutApp')}
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-400 transition hover:border-zinc-700 hover:text-white"
-            >
-              <Info className="h-3.5 w-3.5" />
-            </button>
-
-            <button
               onClick={() => setAiOpen((prev) => !prev)}
-              className={`flex min-w-[164px] items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+              className={`flex h-8 min-w-[164px] items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition ${
                 aiOpen
                   ? 'border-orange-500/80 bg-surface-elevated text-orange-400'
                   : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:border-orange-500/50 hover:text-white'
@@ -661,7 +690,10 @@ export default function App() {
               onClearFocusWeek={() => setPlanFocusWeek(null)}
             />
           ) : activeView.type === 'journal' ? (
-            <JournalPage defaultDate={summary?.as_of ?? undefined} />
+            <JournalPage
+              defaultDate={summary?.as_of ?? undefined}
+              keyboardDisabled={aiOpen || appSettingsOpen}
+            />
           ) : activeView.type === 'settings' ? (
             <SettingsPage onConfigSaved={() => void loadGlobalData()} />
           ) : activeView.type === 'sync' ? (
@@ -672,6 +704,7 @@ export default function App() {
               range={range}
               onChangeRange={setRange}
               onAskAi={openAiWithPrompt}
+              keyboardDisabled={aiOpen || appSettingsOpen}
             />
           )}
         </main>
@@ -710,10 +743,12 @@ export default function App() {
         }}
       />
 
-      <AboutModal
-        open={aboutOpen}
+      <AppSettingsModal
+        open={appSettingsOpen}
+        activeTab={appSettingsTab}
+        onTabChange={setAppSettingsTab}
         isAppleOs={IS_APPLE_OS}
-        onClose={() => setAboutOpen(false)}
+        onClose={() => setAppSettingsOpen(false)}
       />
 
       {zoomBadgePct !== null && (

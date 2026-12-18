@@ -695,7 +695,7 @@ export function TrainingPlanPage({
                       }`}
                     >
                       <div className="flex min-w-0 flex-wrap items-center justify-between gap-1 px-0.5">
-                        <div className="flex min-w-0 flex-wrap items-center gap-1 text-xs">
+                        <div className="flex shrink-0 items-center gap-1 text-xs">
                           <span
                             className={`shrink-0 font-semibold ${
                               d.is_today ? 'text-orange-400' : 'text-zinc-100'
@@ -704,16 +704,20 @@ export function TrainingPlanPage({
                             {wdLabel}
                           </span>
                           <span className="shrink-0 tabular-nums text-zinc-500">{dayNum}</span>
-                          {d.is_today && (
-                            <span className="max-w-full truncate rounded bg-orange-500 px-1.5 py-0.5 text-[9px] font-bold leading-none text-black">
-                              {t('planTodayBadge')}
-                            </span>
-                          )}
                         </div>
-                        {d.sessions.length >= 2 && (
-                          <span className="shrink-0 rounded-full border border-zinc-800 bg-surface-card px-1.5 py-0.5 text-[10px] tabular-nums text-zinc-400">
-                            {d.sessions.length}x
-                          </span>
+                        {(d.is_today || d.sessions.length >= 2) && (
+                          <div className="ml-auto flex min-w-0 items-center justify-end gap-1">
+                            {d.sessions.length >= 2 && (
+                              <span className="shrink-0 rounded-full border border-zinc-800 bg-surface-card px-1.5 py-0.5 text-[10px] tabular-nums text-zinc-400">
+                                {d.sessions.length}x
+                              </span>
+                            )}
+                            {d.is_today && (
+                              <span className="max-w-full truncate rounded bg-orange-500 px-1.5 py-0.5 text-[9px] font-bold leading-none text-black">
+                                {t('planTodayBadge')}
+                              </span>
+                            )}
+                          </div>
                         )}
                       </div>
 
@@ -1030,7 +1034,7 @@ export function TrainingPlanPage({
                                     · {t('planOutputLabel')}: <b>{actualStats}</b>
                                   </>
                                 )}{' '}
-                                · TRIMP: <b>{s.actual.trimp !== null ? Math.round(s.actual.trimp) : '—'}</b>
+                                · TRIMP: <b>{s.actual.trimp !== null ? Math.round(s.actual.trimp) : '-'}</b>
                               </div>
                               <p className="text-zinc-400">
                                 {t('planSyncedNote')}

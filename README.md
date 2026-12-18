@@ -21,11 +21,11 @@
 
 ## Why Corbase?
 
-If you wear an Apple Watch for running, cycling, or endurance training, Apple Health already records years of rich physiology — overnight HRV, resting heart rate, sleep stages, wrist temperature, respiratory rate, workouts, and VO2Max. Yet inspecting that history means squinting at isolated phone charts, or paying monthly subscriptions to upload your personal biometric history to third-party clouds.
+If you wear an Apple Watch for running, cycling, or endurance training, Apple Health already records years of rich physiology - overnight HRV, resting heart rate, sleep stages, wrist temperature, respiratory rate, workouts, and VO2Max. Yet inspecting that history means squinting at isolated phone charts, or paying monthly subscriptions to upload your personal biometric history to third-party clouds.
 
 **Corbase puts everything on your own desktop in a single local DuckDB database:**
 - No Docker, no external database servers, no accounts, and no telemetry leaving your machine.
-- Your data stays in plain local files under your OS user folder — and you can optionally sync your athlete profile, training plan, and daily journal through your own **iCloud Drive** or **Syncthing** folder without touching external servers.
+- Your data stays in plain local files under your OS user folder - and you can optionally sync your athlete profile, training plan, and daily journal through your own **iCloud Drive** or **Syncthing** folder without touching external servers.
 - Built-in **Gemini AI Analyst** is completely optional: bring your own API key, decide which journal tags stay private (locked), and ask questions grounded directly in your local numbers.
 
 ## What You Get
@@ -60,7 +60,7 @@ If you wear an Apple Watch for running, cycling, or endurance training, Apple He
   </tr>
   <tr>
     <td colspan="2" align="center">
-      <strong>Gemini AI Analyst Side Panel</strong> — Ask questions grounded in your live readiness, HRV trends, sleep architecture, and non-private journal context:<br /><br />
+      <strong>Gemini AI Analyst Side Panel</strong> - Ask questions grounded in your live readiness, HRV trends, sleep architecture, and non-private journal context:<br /><br />
       <img src="docs/screenshots/ai-analyst.png" alt="Corbase AI Analyst Drawer" width="680" />
     </td>
   </tr>
@@ -74,18 +74,18 @@ Download pre-built desktop installers from [**GitHub Releases**](https://github.
 
 ### macOS (Apple Silicon `aarch64`)
 
-**Option A — DMG Installer**
+**Option A - DMG Installer**
 1. Download `Corbase_<version>_aarch64.dmg` from [GitHub Releases](https://github.com/apogex/corbase/releases).
 2. Open the `.dmg` and drag **Corbase** into **Applications**.
-3. **Important — First Launch (macOS Quarantine / Gatekeeper):**
-   Corbase is open-source and currently distributed without a paid Apple Developer notarization certificate, so macOS adds a quarantine flag (`com.apple.quarantine`) to downloaded binaries and may say *"Corbase cannot be opened"* or *"Corbase is damaged"*. That just means it is unsigned — you can clear the quarantine flag safely in two ways:
+3. **Important - First Launch (macOS Quarantine / Gatekeeper):**
+   Corbase is open-source and currently distributed without a paid Apple Developer notarization certificate, so macOS adds a quarantine flag (`com.apple.quarantine`) to downloaded binaries and may say *"Corbase cannot be opened"* or *"Corbase is damaged"*. That just means it is unsigned - you can clear the quarantine flag safely in two ways:
    - **Via Terminal (fastest):**
      ```bash
      xattr -cr "/Applications/Corbase.app"
      ```
    - **Via System Settings:** try opening Corbase once → open **System Settings → Privacy & Security** → scroll down and click **Open Anyway**.
 
-**Option B — Homebrew Cask** *(via [`apogex/homebrew-tap`](https://github.com/apogex/homebrew-tap))*
+**Option B - Homebrew Cask** *(via [`apogex/homebrew-tap`](https://github.com/apogex/homebrew-tap))*
 ```bash
 brew install --cask apogex/tap/corbase
 xattr -cr "/Applications/Corbase.app"
@@ -117,13 +117,22 @@ xattr -cr "/Applications/Corbase.app"
 
 ## Getting Started & Importing Apple Health Data
 
-1. Open **Athlete Settings** (`5`) to fill in your age, max heart rate (`HRmax`), sleep targets, marathon goal, interface language, and optional reference race.
-2. Open **Import & Sync** (`6`) to load your history:
-   - **Initial full history:** On iPhone, go to **Health app → Profile → Export All Health Data** (`export.zip`) and drop the archive right into Corbase.
-   - **Ongoing automatic sync:** Corbase works seamlessly with **HealthSave: Export Health Data** (iOS):
-     - **Downloads watcher:** Drop `healthsave*.csv` / `.zip` files into `~/Downloads` via AirDrop, LocalSend, or Taildrop — Corbase imports and cleans them up automatically.
-     - **Cloud folder watcher:** Drop exports into `<Sync Root>/Corbase/Sync Data` (**iCloud Drive** on macOS, `~/Sync` / **Syncthing** on Linux, or any custom folder configured in Settings).
-   - **Syncing settings & journal across machines:** In **Import & Sync → User Configs & Backup Location**, keep `athlete.yaml`, `training_plan.json`, `journal.json`, and `journal_tags.json` in `Corbase/Configs` inside iCloud Drive / Syncthing while keeping `ai.json` (your Gemini key), `sync.json`, and `storage.json` strictly local.
+1. Open **App Settings** (`⌘,` / `Ctrl+,` or the gear icon) to pick your language, theme, and UI zoom, then open **Athlete Settings** (`5`) to fill in your age, max heart rate (`HRmax`), sleep targets, marathon goal, and optional reference race.
+2. Open **Import & Sync** (`6`) to load your history from iPhone:
+
+### iPhone Export Options
+
+| Method | Best for | Price | Pros / Cons |
+| :--- | :--- | :--- | :--- |
+| **Apple Health `export.zip`** *(built-in Health app)* | One-time full historical import (all years & workouts) | Free | **Pros:** complete raw archive, zero third-party apps.<br>**Cons:** manual export, large `.zip` file over multiple years. |
+| **[HealthSave: Export Health Data](https://healthsave.app)** | Fast daily or weekly incremental sync | Free up to 7 days *(optional one-time Pro)* | **Pros:** lightweight CSV/ZIP exports via AirDrop, LocalSend, Taildrop, iCloud Drive, or Syncthing; no subscription.<br>**Cons:** free tier exports up to 7 days at a time. |
+| **Corbase iOS Companion** *(planned)* | Native one-tap & automated sync directly to iCloud Drive / Syncthing | - | **Pros:** tailored directly for Corbase sync folders without manual file routing.<br>**Cons:** in roadmap (pending Apple Developer Program milestone). |
+
+- **Initial full history:** On iPhone, go to **Health app → Profile → Export All Health Data** (`export.zip`) and drop the archive right into Corbase.
+- **Ongoing automatic sync:** Corbase works seamlessly with **HealthSave: Export Health Data** (iOS):
+  - **Downloads watcher:** Drop `healthsave*.csv` / `.zip` files into `~/Downloads` via AirDrop, LocalSend, or Taildrop - Corbase imports and cleans them up automatically.
+  - **Cloud folder watcher:** Drop exports into `<Sync Root>/Corbase/Sync Data` (**iCloud Drive** on macOS, `~/Sync` / **Syncthing** on Linux, or any custom folder configured in Settings).
+- **Syncing settings & journal across machines:** In **Import & Sync → User Configs & Backup Location**, keep `athlete.yaml`, `training_plan.json`, `journal.json`, and `journal_tags.json` in `Corbase/Configs` inside iCloud Drive / Syncthing while keeping `ai.json` (your Gemini key), `sync.json`, and `storage.json` strictly local.
 
 ### Where Your Data Lives
 
@@ -140,11 +149,18 @@ xattr -cr "/Applications/Corbase.app"
 | :--- | :--- |
 | `⌘K` / `Ctrl+K` | Open or close the AI Analyst drawer |
 | `⌘B` / `Ctrl+B` | Jump to Metrics or toggle the Metrics catalog drawer |
-| `⌘T` / `Ctrl+T` | Switch language instantaneously (**EN ↔ RU**) *(or choose in **Settings → Preferred Language**)* |
+| `⌘,` / `Ctrl+,` | Open **App Settings** (Interface, Folders & Data, Keyboard Shortcuts) |
+| `?` | Open the **Keyboard Shortcuts** cheat sheet |
+| `⌘T` / `Ctrl+T` | Switch language instantaneously (**EN ↔ RU**) *(or choose in **App Settings → Interface**)* |
 | `⌘⇧L` / `Ctrl+Shift+L` | Switch theme (**Dark ↔ Light**) |
 | `⌘+` / `⌘−` / `⌘0` *(or `Ctrl+` on Linux)* | Zoom UI in / out / reset to 100% |
-| `1` – `6` | Switch between Summary, Metrics, Training Plan, Journal, Settings, Sync |
+| `1` – `6` | Switch between Summary, Metrics, Training Plan, Journal, Athlete Settings, Sync |
 | `↑` `↓` `←` `→` `Enter` *(in Metrics)* | Navigate categories and metrics from the keyboard |
+| `/` *(in Metrics)* | Focus the Metrics search box |
+| `D` `W` `M` `Y` `A` / `[` `]` *(in Metrics)* | Switch chart timeframe (`1D`, `1W`, `1M`, `1Y`, `ALL`) or step shorter / longer |
+| `I` *(in Metrics)* | Toggle metric description & methodology popover |
+| `N` *(in Journal)* | Open notes editor for selected day |
+| `⌘B` / `⌘I` *(in Journal Notes modal)* | Bold / Italic Markdown formatting |
 
 ## Privacy & Cloud Boundary
 

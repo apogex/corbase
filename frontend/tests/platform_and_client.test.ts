@@ -11,11 +11,13 @@ import {
 import {
   DEFAULT_GITHUB_URL,
   getDesktopAppInfo,
+  getUiZoom,
   isTauri,
   openDataFolder,
   openExternalUrl,
   pickNativeDirectory,
   selectDirectory,
+  setUiZoom,
   setWindowTheme,
   zoomIn,
   zoomOut,
@@ -373,6 +375,31 @@ test('UI preferences API and setWindowTheme use auth token and Tauri IPC safely'
     await api.getUiPreferences()
     assert.equal(env.fetchCalls[2].url, 'http://127.0.0.1:56789/api/config/ui')
     assert.equal(env.fetchCalls[2].headers.get('X-Corbase-Token'), 'ui-tok')
+  } finally {
+    env.restore()
+  }
+})
+
+test('getUiZoom and setUiZoom no-op in browser mode and invoke Tauri IPC in desktop mode', async () => {
+  const env = setupMockEnv()
+  try {
+    env.enableBrowserMode()
+    assert.equal(await getUiZoom(), null)
+    assert.equal(await setUiZoom(1.2), null)
+    assert.equal(env.ipcCalls.length, 0)
+
+    env.enableTauriMode((cmd, args) => {
+      if (cmd === 'get_ui_zoom') return 1.1
+      if (cmd === 'set_ui_zoom') return args.zoom
+      throw new Error(`Unexpected command: ${cmd}`)
+    })
+
+    assert.equal(await getUiZoom(), 1.1)
+    assert.equal(await setUiZoom(1.2), 1.2)
+    assert.deepEqual(env.ipcCalls, [
+      { cmd: 'get_ui_zoom', args: {} },
+      { cmd: 'set_ui_zoom', args: { zoom: 1.2 } },
+    ])
   } finally {
     env.restore()
   }

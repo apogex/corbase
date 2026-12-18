@@ -1,6 +1,6 @@
 [package]
 name = "corbase"
-version = "1.0.4"
+version = "1.0.5"
 description = "Local-first Apple Health & endurance training analytics dashboard"
 authors = ["apogex"]
 license = "AGPL-3.0-only"

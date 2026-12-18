@@ -30,9 +30,9 @@ def load_config(path: str) -> dict:
     except FileNotFoundError:
         if path not in _MISSING_CONFIG_WARNED:
             _MISSING_CONFIG_WARNED.add(path)
-            logger.warning("Athlete config '%s' not found — using defaults.", path)
+            logger.warning("Athlete config '%s' not found - using defaults.", path)
         else:
-            logger.debug("Athlete config '%s' not found — using defaults.", path)
+            logger.debug("Athlete config '%s' not found - using defaults.", path)
         return {}
 
 

@@ -41,7 +41,7 @@ export function formatUnit(unit: string | null | undefined, lang: Lang = 'en'): 
 }
 
 export function formatDurationHM(minutes: number | null | undefined, lang: Lang = 'en'): string {
-  if (minutes === null || minutes === undefined || Number.isNaN(minutes)) return '—'
+  if (minutes === null || minutes === undefined || Number.isNaN(minutes)) return '-'
   const total = Math.max(0, Math.round(minutes))
   const h = Math.floor(total / 60)
   const m = total % 60
@@ -52,7 +52,7 @@ export function formatDurationHM(minutes: number | null | undefined, lang: Lang 
 }
 
 export function formatDurationHMS(minutes: number | null | undefined): string {
-  if (minutes === null || minutes === undefined || Number.isNaN(minutes)) return '—'
+  if (minutes === null || minutes === undefined || Number.isNaN(minutes)) return '-'
   const totalSec = Math.max(0, Math.round(minutes * 60))
   const h = Math.floor(totalSec / 3600)
   const m = Math.floor((totalSec % 3600) / 60)
@@ -62,7 +62,7 @@ export function formatDurationHMS(minutes: number | null | undefined): string {
 }
 
 export function normalizeHMS(hms: string | null | undefined): string {
-  if (!hms) return '—'
+  if (!hms) return '-'
   const match = /^(\d{1,2}):(\d{2}):(\d{2})$/.exec(hms.trim())
   if (!match) return hms
   return `${Number(match[1])}:${match[2]}:${match[3]}`
@@ -76,7 +76,7 @@ export function formatDate(
   lang: Lang = 'en',
   opts?: { alwaysShowYear?: boolean },
 ): string {
-  if (!iso) return '—'
+  if (!iso) return '-'
   const datePart = iso.slice(0, 10)
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart)
   if (!match) return iso
@@ -94,7 +94,7 @@ export function formatDate(
 }
 
 export function formatDateTime(iso: string | null | undefined, lang: Lang = 'en'): string {
-  if (!iso) return '—'
+  if (!iso) return '-'
   const dt = new Date(iso)
   if (Number.isNaN(dt.getTime())) return iso
   const pad = (n: number) => String(n).padStart(2, '0')

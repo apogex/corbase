@@ -183,9 +183,9 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
         kind: 'ok',
         text:
           st === 'started'
-            ? `"${file.name}" — ${t('xmlUploadStarted')}`
+            ? `"${file.name}" - ${t('xmlUploadStarted')}`
             : st === 'skipped'
-              ? `"${file.name}" — skipped duplicate`
+              ? `"${file.name}" - skipped duplicate`
               : `"${file.name}" (+${ins.toLocaleString()} ${t('rowsSuffix')})`,
       })
       onIngested()
@@ -490,7 +490,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
 
       const detailNote =
         res.strategy_applied === 'use_existing'
-          ? ` — ${t('storageRestoredNote')}`
+          ? ` - ${t('storageRestoredNote')}`
           : res.copied_files.length > 0
             ? ` (${t('storageCopiedFilesNote')} ${res.copied_files.join(', ')})`
             : ''

@@ -143,7 +143,7 @@ export function formatTrainingPlanAsMarkdownTable(
   for (const d of allDays) {
     const items = byDay.get(d)
     if (!items || items.length === 0) {
-      rows.push(`| ${d} | ${isRu ? 'Отдых' : 'Rest'} | — | 0 | 0 | |`)
+      rows.push(`| ${d} | ${isRu ? 'Отдых' : 'Rest'} | - | 0 | 0 | |`)
       continue
     }
     for (const s of items) {

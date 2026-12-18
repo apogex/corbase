@@ -11,7 +11,7 @@ Zone 3 (Tempo)      : 70–80 % HRmax
 Zone 4 (Threshold)  : 80–90 % HRmax
 Zone 5 (VO2Max)     :  > 90 % HRmax
 
-Only HR samples inside a workout window are used — all-day passive HR would
+Only HR samples inside a workout window are used - all-day passive HR would
 inflate Zone 1 to thousands of minutes per week.
 """
 
@@ -131,7 +131,7 @@ def workout_cardio_metrics(
 ) -> pd.DataFrame:
     """
     Per-workout sports-physiology metrics (index aligned to df_workouts):
-      * ef             : Efficiency Factor — Cycling: power_avg / hr_avg (W/bpm);
+      * ef             : Efficiency Factor - Cycling: power_avg / hr_avg (W/bpm);
                          Running: speed (m/min) / hr_avg.
       * decoupling_pct : Aerobic Decoupling / cardiac drift (%) comparing 1st vs 2nd
                          half of cardio sessions ≥ 20 min (skips first 5 min warm-up
