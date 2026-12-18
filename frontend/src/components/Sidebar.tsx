@@ -444,7 +444,7 @@ export function Sidebar({
           {/* Metrics Panel Header (exact h-14 match) */}
           <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-zinc-800/80 px-3.5">
             <div className="min-w-0">
-              <div className="truncate text-sm font-semibold tracking-tight text-white">
+              <div className="truncate text-xs font-semibold uppercase tracking-wider text-zinc-100">
                 {t('metrics')}
               </div>
               <div className="truncate text-[11px] text-zinc-400">

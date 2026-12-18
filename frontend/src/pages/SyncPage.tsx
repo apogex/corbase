@@ -551,7 +551,7 @@ export function SyncPage({ ingestStatus, onIngested }: SyncPageProps) {
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-sm font-semibold text-white">{t('syncImportTitle')}</h2>
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">{t('syncImportTitle')}</h2>
               <span className="rounded-full border border-zinc-800 bg-zinc-900/80 px-2.5 py-0.5 text-[11px] text-zinc-400">
                 {t('latestSample')}{' '}
                 <span className="font-medium text-zinc-200">

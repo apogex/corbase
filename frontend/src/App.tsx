@@ -549,18 +549,18 @@ export default function App() {
                 <PanelLeftOpen className="h-3.5 w-3.5" />
               </button>
             )}
-            <div className="min-w-0 truncate text-sm tracking-tight">
+            <div className="min-w-0 truncate text-xs tracking-wider">
               {breadcrumbPrefix && (
                 <>
-                  <span className="font-medium text-zinc-400">{breadcrumbPrefix}</span>
+                  <span className="font-medium uppercase text-zinc-400">{breadcrumbPrefix}</span>
                   <span className="mx-1.5 text-zinc-600">/</span>
                 </>
               )}
-              <span className="font-semibold text-zinc-100">{breadcrumbTitle}</span>
+              <span className="font-semibold uppercase text-zinc-100">{breadcrumbTitle}</span>
               {breadcrumbKey && (
                 <span
                   title={breadcrumbCode ?? undefined}
-                  className="ml-1.5 font-mono text-xs font-normal text-zinc-500"
+                  className="ml-1.5 font-mono text-xs font-normal tracking-normal text-zinc-500"
                 >
                   ({breadcrumbKey})
                 </span>
