@@ -255,7 +255,7 @@ export const translations = {
     storageIcloudStubsWarn: 'Some config files are evicted to iCloud (download pending):',
 
     // Settings Page
-    secInterface: 'Interface & Language',
+    secInterface: 'Preferred Language',
     interfaceTheme: 'Theme',
     themeDark: 'Dark',
     themeLight: 'Light',
@@ -818,7 +818,7 @@ export const translations = {
     storageIcloudStubsWarn: 'Часть файлов выгружена в iCloud (ожидают скачивания):',
 
     // Settings Page
-    secInterface: 'Интерфейс и язык',
+    secInterface: 'Предпочитаемый язык',
     interfaceTheme: 'Тема',
     themeDark: 'Тёмная',
     themeLight: 'Светлая',
