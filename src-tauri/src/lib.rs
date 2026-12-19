@@ -161,6 +161,28 @@ fn set_window_theme(app: AppHandle, theme: String) -> Result<String, String> {
     ui_prefs::apply_window_theme(&app, &theme)
 }
 
+fn apply_wizard_inner_size<R: Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    target_inner_h: f64,
+    work_area: Option<(f64, f64)>,
+) {
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let (w, clamped_h) = compute_fitted_wizard_size(target_inner_h, work_area);
+    let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize::new(w, clamped_h)));
+    if let Ok(actual_phys) = window.inner_size() {
+        let actual_inner_h = actual_phys.to_logical::<f64>(scale).height;
+        let deficit = target_inner_h - actual_inner_h;
+        if deficit > 1.0 {
+            let (_, compensated_h) =
+                compute_fitted_wizard_size(clamped_h + deficit.ceil(), work_area);
+            let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize::new(
+                w,
+                compensated_h,
+            )));
+        }
+    }
+}
+
 #[tauri::command]
 fn set_window_mode(app: AppHandle, mode: String) -> Result<String, String> {
     let normalized = mode.trim();
@@ -184,12 +206,13 @@ fn set_window_mode(app: AppHandle, mode: String) -> Result<String, String> {
                     .to_logical::<f64>(monitor.scale_factor());
                 (size.width, size.height)
             });
-            let (w, h) = compute_wizard_window_size(work_area);
+            let zoom = app.state::<AppState>().zoom.current();
+            let target_inner_h = (WIZARD_TARGET_HEIGHT * zoom).ceil();
             let _ = window.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(
                 WIZARD_MIN_WIDTH,
                 WIZARD_MIN_HEIGHT,
             ))));
-            let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize::new(w, h)));
+            apply_wizard_inner_size(&window, target_inner_h, work_area);
             let _ = window.center();
             let _ = window.show();
             let _ = window.set_focus();
@@ -234,8 +257,9 @@ fn fit_wizard_height(app: AppHandle, height: f64, recenter: Option<bool>) -> Res
             .to_logical::<f64>(monitor.scale_factor());
         (size.width, size.height)
     });
-    let (w, h) = compute_fitted_wizard_size(height, work_area);
-    let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize::new(w, h)));
+    let zoom = app.state::<AppState>().zoom.current();
+    let target_inner_h = (height * zoom).ceil();
+    apply_wizard_inner_size(&window, target_inner_h, work_area);
     if recenter.unwrap_or(false) {
         let _ = window.center();
     }

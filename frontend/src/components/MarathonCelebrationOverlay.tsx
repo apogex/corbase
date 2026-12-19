@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Sparkles, Trophy } from 'lucide-react'
 import { useI18n } from '../i18n/context'
 import type { MarathonCelebrationKind } from '../utils/marathonCelebration'
@@ -35,9 +35,9 @@ const CONFETTI_COLORS = [
   '#f8fafc',
 ]
 
-const DURATION_MS = 4200
-const FADE_START_MS = 3400
-const PIECE_COUNT = 140
+const DURATION_MS = 4800
+const FADE_START_MS = 3900
+const PIECE_COUNT = 320
 
 export function MarathonCelebrationOverlay({
   celebration,
@@ -46,29 +46,45 @@ export function MarathonCelebrationOverlay({
   const { t } = useI18n()
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const onDoneRef = useRef(onDone)
+  const [fading, setFading] = useState(false)
   onDoneRef.current = onDone
 
   useEffect(() => {
-    if (!celebration) return
+    if (!celebration) {
+      setFading(false)
+      return
+    }
+    setFading(false)
+
+    const fadeTimer = window.setTimeout(() => setFading(true), FADE_START_MS)
 
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
     if (prefersReduced) {
-      const timer = window.setTimeout(() => onDoneRef.current(), 3200)
-      return () => window.clearTimeout(timer)
+      const timer = window.setTimeout(() => onDoneRef.current(), DURATION_MS)
+      return () => {
+        window.clearTimeout(fadeTimer)
+        window.clearTimeout(timer)
+      }
     }
 
     const canvas = canvasRef.current
     if (!canvas) {
-      const timer = window.setTimeout(() => onDoneRef.current(), 3200)
-      return () => window.clearTimeout(timer)
+      const timer = window.setTimeout(() => onDoneRef.current(), DURATION_MS)
+      return () => {
+        window.clearTimeout(fadeTimer)
+        window.clearTimeout(timer)
+      }
     }
     const ctx = canvas.getContext('2d')
     if (!ctx) {
-      const timer = window.setTimeout(() => onDoneRef.current(), 3200)
-      return () => window.clearTimeout(timer)
+      const timer = window.setTimeout(() => onDoneRef.current(), DURATION_MS)
+      return () => {
+        window.clearTimeout(fadeTimer)
+        window.clearTimeout(timer)
+      }
     }
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
@@ -89,18 +105,18 @@ export function MarathonCelebrationOverlay({
 
     const pieces: ConfettiPiece[] = Array.from({ length: PIECE_COUNT }, () => ({
       x: Math.random() * width,
-      y: -Math.random() * 180 - 12,
-      w: 6 + Math.random() * 6,
-      h: 4 + Math.random() * 6,
-      vx: (Math.random() - 0.5) * 95,
-      vy: 140 + Math.random() * 160,
+      y: -Math.random() * 420 - 16,
+      w: 8 + Math.random() * 8,
+      h: 5 + Math.random() * 8,
+      vx: (Math.random() - 0.5) * 120,
+      vy: 150 + Math.random() * 210,
       rot: Math.random() * Math.PI * 2,
-      vrot: (Math.random() - 0.5) * 8,
-      swayAmp: 18 + Math.random() * 34,
-      swayFreq: 1.5 + Math.random() * 2.5,
+      vrot: (Math.random() - 0.5) * 9,
+      swayAmp: 22 + Math.random() * 40,
+      swayFreq: 1.4 + Math.random() * 2.6,
       swayPhase: Math.random() * Math.PI * 2,
       tiltPhase: Math.random() * Math.PI * 2,
-      tiltSpeed: 3 + Math.random() * 5,
+      tiltSpeed: 3 + Math.random() * 5.5,
       color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
     }))
 
@@ -128,7 +144,7 @@ export function MarathonCelebrationOverlay({
       const sec = elapsed / 1000
 
       for (const p of pieces) {
-        p.vy += 170 * dt
+        p.vy += 175 * dt
         p.vx *= 1 - 0.35 * dt
         p.x += (p.vx + Math.sin(sec * p.swayFreq + p.swayPhase) * p.swayAmp) * dt
         p.y += p.vy * dt
@@ -154,6 +170,7 @@ export function MarathonCelebrationOverlay({
     rafId = window.requestAnimationFrame(tick)
 
     return () => {
+      window.clearTimeout(fadeTimer)
       window.cancelAnimationFrame(rafId)
       window.removeEventListener('resize', resize)
     }
@@ -170,14 +187,20 @@ export function MarathonCelebrationOverlay({
       className="pointer-events-none fixed inset-0 z-[100] overflow-hidden"
     >
       <canvas ref={canvasRef} className="block h-full w-full" />
-      <div className="fixed top-20 left-1/2 -translate-x-1/2">
-        <div className="flex items-center gap-2.5 rounded-full border border-orange-500/50 bg-surface-elevated/95 px-5 py-2.5 text-sm font-bold text-white shadow-2xl backdrop-blur">
+      <div
+        className={`fixed inset-0 flex items-center justify-center p-6 transition-opacity duration-700 ${
+          fading ? 'opacity-0' : 'opacity-100'
+        }`}
+      >
+        <div className="flex items-center gap-4 rounded-2xl border-2 border-orange-500/70 bg-surface-elevated/95 px-10 py-6 shadow-[0_24px_80px_rgba(0,0,0,0.75),0_0_48px_rgba(255,159,10,0.3)] backdrop-blur-md">
           {isJoker ? (
-            <Sparkles className="h-4 w-4 shrink-0 text-orange-400" />
+            <Sparkles className="h-10 w-10 shrink-0 text-orange-400" />
           ) : (
-            <Trophy className="h-4 w-4 shrink-0 text-orange-400" />
+            <Trophy className="h-10 w-10 shrink-0 text-orange-400" />
           )}
-          <span>{message}</span>
+          <span className="text-3xl font-extrabold tracking-tight text-white sm:text-5xl">
+            {message}
+          </span>
         </div>
       </div>
     </div>

@@ -87,6 +87,7 @@ export function OnboardingWizardModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const headerRef = useRef<HTMLDivElement | null>(null)
   const stepperRef = useRef<HTMLDivElement | null>(null)
+  const bodyScrollRef = useRef<HTMLDivElement | null>(null)
   const bodyInnerRef = useRef<HTMLDivElement | null>(null)
   const footerRef = useRef<HTMLDivElement | null>(null)
   const lastFittedHeightRef = useRef<number>(0)
@@ -372,27 +373,50 @@ export function OnboardingWizardModal({
     let cancelled = false
     let raf1 = 0
     let raf2 = 0
+
+    const measureAndFit = () => {
+      if (cancelled) return
+      const headerH = headerRef.current?.getBoundingClientRect().height ?? 0
+      const stepperH = stepperRef.current?.getBoundingClientRect().height ?? 0
+      const bodyInnerH = bodyInnerRef.current?.getBoundingClientRect().height ?? 0
+      const footerH = footerRef.current?.getBoundingClientRect().height ?? 0
+      if (headerH <= 0 || bodyInnerH <= 0) return
+
+      let padY = 28
+      if (bodyScrollRef.current) {
+        const st = window.getComputedStyle(bodyScrollRef.current)
+        const parsed = parseFloat(st.paddingTop) + parseFloat(st.paddingBottom)
+        if (Number.isFinite(parsed) && parsed >= 0) padY = parsed
+      }
+
+      const desired = Math.ceil(headerH + stepperH + bodyInnerH + padY + footerH + 10)
+      if (Math.abs(desired - lastFittedHeightRef.current) >= 2) {
+        lastFittedHeightRef.current = desired
+        const shouldCenter = !didInitialCenterRef.current
+        didInitialCenterRef.current = true
+        void fitWizardHeight(desired, shouldCenter)
+      }
+    }
+
     raf1 = window.requestAnimationFrame(() => {
-      raf2 = window.requestAnimationFrame(() => {
-        if (cancelled) return
-        const headerH = headerRef.current?.getBoundingClientRect().height ?? 0
-        const stepperH = stepperRef.current?.getBoundingClientRect().height ?? 0
-        const bodyInnerH = bodyInnerRef.current?.getBoundingClientRect().height ?? 0
-        const footerH = footerRef.current?.getBoundingClientRect().height ?? 0
-        if (headerH <= 0 || bodyInnerH <= 0) return
-        const desired = Math.ceil(headerH + stepperH + bodyInnerH + 32 + footerH)
-        if (Math.abs(desired - lastFittedHeightRef.current) >= 4) {
-          lastFittedHeightRef.current = desired
-          const shouldCenter = !didInitialCenterRef.current
-          didInitialCenterRef.current = true
-          void fitWizardHeight(desired, shouldCenter)
-        }
-      })
+      raf2 = window.requestAnimationFrame(measureAndFit)
     })
+
+    const observer =
+      typeof ResizeObserver !== 'undefined' && bodyInnerRef.current
+        ? new ResizeObserver(() => {
+            window.requestAnimationFrame(measureAndFit)
+          })
+        : null
+    if (observer && bodyInnerRef.current) {
+      observer.observe(bodyInnerRef.current)
+    }
+
     return () => {
       cancelled = true
       window.cancelAnimationFrame(raf1)
       window.cancelAnimationFrame(raf2)
+      observer?.disconnect()
     }
   }, [open, isFullBleed, step, runnerMode, lang, storageChoice, uploadMsg, errorMsg, baseConfig])
 
@@ -462,6 +486,7 @@ export function OnboardingWizardModal({
 
       {/* Body */}
       <div
+        ref={bodyScrollRef}
         className={
           isFullBleed
             ? 'flex-1 overflow-y-auto px-5 py-3.5'
