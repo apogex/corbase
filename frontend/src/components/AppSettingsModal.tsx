@@ -1036,7 +1036,8 @@ export function AppSettingsModal({
         )}
 
         {activeTab === 'about' && (
-          <div className="rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-4">
+          <>
+            <div className="rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-4">
             <div className="flex items-center gap-3">
               <img
                 src={brandIcon}
@@ -1101,9 +1102,10 @@ export function AppSettingsModal({
                 <span>{t('aboutSupport')}</span>
               </button>
             </div>
+            </div>
 
             {inTauri && (
-              <div className="mt-4 rounded-panel border border-zinc-800/80 bg-zinc-900/40 p-3">
+              <div className="rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2 text-xs font-medium text-zinc-200">
                     <RefreshCw
@@ -1259,7 +1261,7 @@ export function AppSettingsModal({
                 )}
               </div>
             )}
-          </div>
+          </>
         )}
 
         {errorMsg && (
