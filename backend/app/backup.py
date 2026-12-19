@@ -54,6 +54,8 @@ LOCAL_BACKUP_CONFIG_FILES: tuple[str, ...] = (
 _ALLOWED_LOCAL_SET = frozenset(LOCAL_BACKUP_CONFIG_FILES)
 _ALLOWED_MANAGED_SET = frozenset(MANAGED_CONFIG_FILES)
 
+_MAX_CONFIG_MEMBER_BYTES = 32 * 1024 * 1024
+
 _ENC_MAGIC = b"CBKP"
 _ENC_VERSION = 1
 _ENC_ITERATIONS = 250_000
@@ -544,17 +546,27 @@ def restore_backup_from_file(
                 with zf.open("health.duckdb", "r") as src_db, tmp_db.open("wb") as dst_db:
                     shutil.copyfileobj(src_db, dst_db, length=1024 * 1024)
 
-                for member in zf.namelist():
-                    if ".." in member or member.startswith("/"):
+                for info in zf.infolist():
+                    member = info.filename
+                    if info.is_dir() or ".." in member or member.startswith("/"):
                         continue
                     if member.startswith("configs/local/"):
                         fname = member[len("configs/local/") :]
-                        if fname in _ALLOWED_LOCAL_SET:
-                            local_payloads[fname] = zf.read(member)
+                        target = local_payloads if fname in _ALLOWED_LOCAL_SET else None
                     elif member.startswith("configs/managed/"):
                         fname = member[len("configs/managed/") :]
-                        if fname in _ALLOWED_MANAGED_SET:
-                            managed_payloads[fname] = zf.read(member)
+                        target = managed_payloads if fname in _ALLOWED_MANAGED_SET else None
+                    else:
+                        continue
+                    if target is None:
+                        continue
+                    # Config files are small text files; reject oversized members (zip bombs).
+                    if info.file_size > _MAX_CONFIG_MEMBER_BYTES:
+                        raise ValueError(f"Backup config file is too large: {fname}")
+                    data = zf.read(info)
+                    if len(data) > _MAX_CONFIG_MEMBER_BYTES:
+                        raise ValueError(f"Backup config file is too large: {fname}")
+                    target[fname] = data
         except zipfile.BadZipFile as exc:
             raise ValueError("Invalid or corrupted backup archive.") from exc
 
@@ -738,6 +750,19 @@ def reset_all_data(
     }
 
 
+def _cli_password(*, confirm: bool) -> str:
+    """Read a backup password from CORBASE_BACKUP_PASSWORD or an interactive prompt (never argv)."""
+    env_value = os.environ.get("CORBASE_BACKUP_PASSWORD")
+    if env_value:
+        return env_value
+    import getpass
+
+    value = getpass.getpass("Backup password: ")
+    if confirm and getpass.getpass("Repeat password: ") != value:
+        raise SystemExit("Passwords do not match.")
+    return value
+
+
 def main() -> None:
     logging.basicConfig(
         level=logging.INFO,
@@ -748,27 +773,27 @@ def main() -> None:
 
     p_create = sub.add_parser("create", help="Create a full Corbase snapshot (DB + configs)")
     p_create.add_argument("--keep", type=int, default=DEFAULT_BACKUP_KEEP_COUNT)
-    p_create.add_argument("--password", default=None)
+    p_create.add_argument("--encrypt", action="store_true", help="Prompt for an encryption password")
 
     sub.add_parser("list", help="List available Corbase backups")
 
     p_restore = sub.add_parser("restore", help="Restore Corbase from a backup file")
     p_restore.add_argument("backup_path", help="Path to a .corbase, .zip, or .duckdb backup file")
-    p_restore.add_argument("--password", default=None)
     p_restore.add_argument("--no-safety-backup", action="store_true")
 
     args = parser.parse_args()
     if args.command == "create":
-        res = create_backup(keep_count=args.keep, password=args.password)
+        res = create_backup(keep_count=args.keep, password=_cli_password(confirm=True) if args.encrypt else None)
         print(f"Backup written to {res['path']} ({res['size_bytes']} bytes)")
     elif args.command == "list":
         for item in list_backups():
             print(f"{item['filename']}\t{item['size_bytes']}\t{item['created_at']}")
     elif args.command == "restore":
+        backup_path = Path(args.backup_path).expanduser()
         res = restore_backup_from_file(
-            Path(args.backup_path).expanduser(),
+            backup_path,
             create_safety_backup=not args.no_safety_backup,
-            password=args.password,
+            password=_cli_password(confirm=False) if backup_path.suffix.lower() == ".corbase" else None,
         )
         print(
             f"Restored from {res['filename']} "

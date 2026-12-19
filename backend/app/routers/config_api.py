@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import tempfile
 from datetime import date as DateType
 from pathlib import Path
@@ -37,6 +38,25 @@ from app.storage import (
 router = APIRouter(prefix="/api/config", tags=["config"])
 
 
+_DURATION_RE = re.compile(r"^\d{1,2}:\d{2}(:\d{2})?$")
+
+
+def _validate_duration_text(s: str, *, format_error: str, range_error: str) -> str:
+    """Validate H:MM:SS or MM:SS (non-zero, minutes/seconds under 60) and return it unchanged."""
+    if not _DURATION_RE.match(s):
+        raise ValueError(format_error)
+    parts = [int(p) for p in s.split(":")]
+    if len(parts) == 3:
+        h, m, sec = parts
+        if m >= 60 or sec >= 60 or (h == 0 and m == 0 and sec == 0):
+            raise ValueError(range_error)
+    else:
+        m, sec = parts
+        if sec >= 60 or (m == 0 and sec == 0):
+            raise ValueError(range_error)
+    return s
+
+
 class PersonalConfig(BaseModel):
     age: int = Field(ge=10, le=110)
     gender: Literal["male", "female"] = "male"
@@ -59,25 +79,16 @@ class PersonalConfig(BaseModel):
     @field_validator("marathon_goal", mode="before")
     @classmethod
     def check_marathon_goal(cls, v: Any) -> Optional[str]:
-        import re
-
         if v is None:
             return None
         s = str(v).strip()
         if not s or s in ("0", "0:00", "0:00:00"):
             return None
-        if not re.match(r"^\d{1,2}:\d{2}(:\d{2})?$", s):
-            raise ValueError("Marathon goal must match H:MM:SS (e.g. 3:30:00) or be left empty.")
-        parts = [int(p) for p in s.split(":")]
-        if len(parts) == 3:
-            h, m, sec = parts
-            if m >= 60 or sec >= 60 or (h == 0 and m == 0 and sec == 0):
-                raise ValueError("Marathon goal must match H:MM:SS with minutes/seconds under 60.")
-        else:
-            m, sec = parts
-            if sec >= 60 or (m == 0 and sec == 0):
-                raise ValueError("Marathon goal must match H:MM:SS with minutes/seconds under 60.")
-        return s
+        return _validate_duration_text(
+            s,
+            format_error="Marathon goal must match H:MM:SS (e.g. 3:30:00) or be left empty.",
+            range_error="Marathon goal must match H:MM:SS with minutes/seconds under 60.",
+        )
 
     @field_validator("hrv_night_hours")
     @classmethod
@@ -101,25 +112,16 @@ class ReferenceRaceConfig(BaseModel):
     @field_validator("time")
     @classmethod
     def check_time(cls, v: Optional[str]) -> Optional[str]:
-        if v is None or v == "":
+        if v is None:
             return None
-        import re
-
         s = v.strip()
         if not s:
             return None
-        if not re.match(r"^\d{1,2}:\d{2}(:\d{2})?$", s):
-            raise ValueError("Reference race time must match H:MM:SS or MM:SS.")
-        parts = [int(p) for p in s.split(":")]
-        if len(parts) == 3:
-            h, m, sec = parts
-            if m >= 60 or sec >= 60 or (h == 0 and m == 0 and sec == 0):
-                raise ValueError("Reference race time must have minutes/seconds under 60.")
-        else:
-            m, sec = parts
-            if sec >= 60 or (m == 0 and sec == 0):
-                raise ValueError("Reference race time must have minutes/seconds under 60.")
-        return s
+        return _validate_duration_text(
+            s,
+            format_error="Reference race time must match H:MM:SS or MM:SS.",
+            range_error="Reference race time must have minutes/seconds under 60.",
+        )
 
 
 class RecoveryWeightsConfig(BaseModel):
@@ -449,9 +451,9 @@ def update_ui_preferences(req: UiPreferencesUpdateRequest) -> dict[str, Any]:
 
 
 class SummaryLayoutModel(BaseModel):
-    hero: list[str] = Field(default_factory=list)
-    kpi: list[str] = Field(default_factory=list)
-    extra: list[str] = Field(default_factory=list)
+    hero: list[str] = Field(default_factory=list, max_length=32)
+    kpi: list[str] = Field(default_factory=list, max_length=32)
+    extra: list[str] = Field(default_factory=list, max_length=32)
     show_workouts: bool = True
 
 

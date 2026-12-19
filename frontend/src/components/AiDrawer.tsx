@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+import { SafeMarkdown } from './ui/SafeMarkdown'
 import {
   AlertTriangle,
   Bot,
@@ -1202,9 +1201,9 @@ export function AiDrawer({
                   <>
                     <div className="prose-ai leading-relaxed">
                       {m.content ? (
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                        <SafeMarkdown>
                           {parsedPlan?.displayMarkdown ?? m.content}
-                        </ReactMarkdown>
+                        </SafeMarkdown>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 text-zinc-400">
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />

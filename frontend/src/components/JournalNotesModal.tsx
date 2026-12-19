@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+import { SafeMarkdown } from './ui/SafeMarkdown'
 import {
   Bold,
   Check,
@@ -210,7 +209,7 @@ export function JournalNotesModal({
           <div className="h-[calc(46vh+42px)] min-h-[302px] overflow-y-auto rounded-panel border border-zinc-800 bg-zinc-950/60 px-4 py-3 text-xs leading-relaxed text-zinc-200">
             {value.trim() ? (
               <div className="prose-ai">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{value}</ReactMarkdown>
+                <SafeMarkdown>{value}</SafeMarkdown>
               </div>
             ) : (
               <div className="flex h-full items-center justify-center text-xs text-zinc-500">

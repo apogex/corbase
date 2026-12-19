@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+import { SafeMarkdown } from '../components/ui/SafeMarkdown'
 import {
   Activity,
   Award,
@@ -1072,9 +1071,9 @@ export function SummaryPage({
                     )}
                     {j.note_preview && (
                       <div className="max-h-28 overflow-hidden text-[11.5px] leading-relaxed text-zinc-300 [&_a]:text-orange-400 [&_a]:underline [&_code]:rounded [&_code]:bg-zinc-800 [&_code]:px-1 [&_code]:text-[10.5px] [&_em]:italic [&_h1]:mb-1 [&_h1]:text-xs [&_h1]:font-semibold [&_h1]:text-zinc-100 [&_h2]:mb-1 [&_h2]:text-xs [&_h2]:font-semibold [&_h2]:text-zinc-100 [&_h3]:mb-0.5 [&_h3]:text-[11.5px] [&_h3]:font-semibold [&_h3]:text-zinc-200 [&_ol]:list-decimal [&_ol]:pl-4 [&_p]:mb-1 [&_p:last-child]:mb-0 [&_strong]:font-semibold [&_strong]:text-zinc-100 [&_ul]:list-disc [&_ul]:pl-4">
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                        <SafeMarkdown>
                           {j.note_preview}
-                        </ReactMarkdown>
+                        </SafeMarkdown>
                       </div>
                     )}
                   </>

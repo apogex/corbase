@@ -558,3 +558,20 @@ def test_full_backup_and_encrypted_backup_restore_with_configs(tmp_path: Path):
             assert r_restore_enc.json()["encrypted"] is True
             assert json.loads((local_cfg_dir / "ai.json").read_text())["api_key"] == secret_key
             assert "great" in (local_cfg_dir / "journal.json").read_text()
+
+            # 8. Oversized config member inside archive is rejected before anything is replaced
+            src_zip = backups_dir / zip_meta["filename"]
+            bomb_zip = backups_dir / "corbase_20990101_000000_bomb.zip"
+            with zipfile.ZipFile(src_zip) as zin, zipfile.ZipFile(bomb_zip, "w", zipfile.ZIP_DEFLATED) as zout:
+                for info in zin.infolist():
+                    if info.filename == "configs/local/ai.json":
+                        zout.writestr(info.filename, b"x" * 4096)
+                    else:
+                        zout.writestr(info, zin.read(info))
+            with patch("app.backup._MAX_CONFIG_MEMBER_BYTES", 1024):
+                r_bomb = client.post(
+                    "/api/backups/restore",
+                    json={"filename": bomb_zip.name, "create_safety_backup": False},
+                )
+            assert r_bomb.status_code == 400
+            assert json.loads((local_cfg_dir / "ai.json").read_text())["api_key"] == secret_key
