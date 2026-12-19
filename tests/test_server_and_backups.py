@@ -395,13 +395,18 @@ def test_reset_all_data_preserves_or_deletes_synced_configs(tmp_path: Path):
         patch("app.backup.get_active_config_dir", return_value=sync_dir),
         patch("app.backup.get_local_config_dir", return_value=local_cfg_dir),
     ):
-        # 1. Reset WITHOUT deleting synced configs
+        # 1. Reset WITHOUT deleting backups or synced configs
         with TestClient(app) as client:
-            r1 = client.post("/api/backups/reset", json={"include_synced_configs": False})
+            r1 = client.post(
+                "/api/backups/reset",
+                json={"include_synced_configs": False, "include_backups": False},
+            )
             assert r1.status_code == 200
             body1 = r1.json()
             assert body1["reset"] is True
-            assert body1["deleted_backups"] == 1
+            assert body1["deleted_backups"] == 0
+            assert body1["backups_preserved"] is True
+            assert (backups_dir / "health_20261219_000000.duckdb").is_file()
             assert body1["synced_configs_preserved"] is True
             assert body1["deleted_synced_files"] == []
             assert not (local_cfg_dir / "ai.json").exists()
@@ -417,12 +422,18 @@ def test_reset_all_data_preserves_or_deletes_synced_configs(tmp_path: Path):
                 assert conn.execute("SELECT COUNT(*) FROM health_samples").fetchone()[0] == 0
                 assert conn.execute("SELECT COUNT(*) FROM metric_catalog").fetchone()[0] > 0
 
-        # 2. Reset WITH deleting synced configs (unrelated notes.txt still preserved!)
+        # 2. Reset WITH deleting backups and synced configs (unrelated notes.txt still preserved!)
         with TestClient(app) as client:
-            r2 = client.post("/api/backups/reset", json={"include_synced_configs": True})
+            r2 = client.post(
+                "/api/backups/reset",
+                json={"include_synced_configs": True, "include_backups": True},
+            )
             assert r2.status_code == 200
             body2 = r2.json()
             assert body2["reset"] is True
+            assert body2["deleted_backups"] == 1
+            assert body2["backups_preserved"] is False
+            assert not (backups_dir / "health_20261219_000000.duckdb").exists()
             assert set(body2["deleted_synced_files"]) == {"athlete.yaml", "journal.json"}
             assert not (sync_dir / "athlete.yaml").exists()
             assert not (sync_dir / "journal.json").exists()

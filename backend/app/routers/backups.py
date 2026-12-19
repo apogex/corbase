@@ -44,6 +44,7 @@ class RestoreBackupRequest(BaseModel):
 
 class ResetAllDataRequest(BaseModel):
     include_synced_configs: bool = False
+    include_backups: bool = False
 
 
 @router.get("")
@@ -177,9 +178,13 @@ def remove_db_backup(filename: str) -> dict[str, Any]:
 
 @router.post("/reset")
 def reset_corbase_data(req: ResetAllDataRequest | None = None) -> dict[str, Any]:
-    """Wipe local database, backups, and configs; optionally remove synced managed files."""
+    """Wipe local database and configs; optionally remove backups and synced managed files."""
     include_synced = bool(req.include_synced_configs) if req is not None else False
+    include_backups = bool(req.include_backups) if req is not None else False
     try:
-        return reset_all_data(include_synced_configs=include_synced)
+        return reset_all_data(
+            include_synced_configs=include_synced,
+            include_backups=include_backups,
+        )
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"Failed to reset Corbase data: {exc}") from exc

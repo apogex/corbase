@@ -641,8 +641,12 @@ def delete_backup(filename: str, backup_dir: Optional[Path] = None) -> bool:
     return True
 
 
-def reset_all_data(*, include_synced_configs: bool = False) -> dict[str, Any]:
-    """Delete local Corbase database, backups, inbox files, and configs; optionally delete synced managed files."""
+def reset_all_data(
+    *,
+    include_synced_configs: bool = False,
+    include_backups: bool = False,
+) -> dict[str, Any]:
+    """Delete local Corbase database, inbox files, and configs; optionally delete backups and synced managed files."""
     cfg = get_settings()
     storage_status = get_storage_status()
     local_config_dir = get_local_config_dir()
@@ -686,15 +690,16 @@ def reset_all_data(*, include_synced_configs: bool = False) -> dict[str, Any]:
                     pass
 
     deleted_backups = 0
-    backups_dir = get_backups_dir()
-    if backups_dir.is_dir():
-        for entry in backups_dir.iterdir():
-            if entry.is_file() and _is_backup_file(entry):
-                try:
-                    entry.unlink()
-                    deleted_backups += 1
-                except OSError as exc:
-                    logger.warning("Failed to remove backup %s: %s", entry, exc)
+    if include_backups:
+        backups_dir = get_backups_dir()
+        if backups_dir.is_dir():
+            for entry in backups_dir.iterdir():
+                if entry.is_file() and _is_backup_file(entry):
+                    try:
+                        entry.unlink()
+                        deleted_backups += 1
+                    except OSError as exc:
+                        logger.warning("Failed to remove backup %s: %s", entry, exc)
 
     # Clear local inbox only when it lives inside the database's data directory.
     try:
@@ -716,9 +721,10 @@ def reset_all_data(*, include_synced_configs: bool = False) -> dict[str, Any]:
         wconn.commit()
 
     logger.info(
-        "Reset Corbase data (local_files=%d, backups=%d, synced_files=%d, preserved_sync=%s)",
+        "Reset Corbase data (local_files=%d, backups=%d, preserved_backups=%s, synced_files=%d, preserved_sync=%s)",
         len(deleted_local_files),
         deleted_backups,
+        bool(not include_backups),
         len(deleted_synced_files),
         bool(is_external_sync and not include_synced_configs),
     )
@@ -726,6 +732,7 @@ def reset_all_data(*, include_synced_configs: bool = False) -> dict[str, Any]:
         "reset": True,
         "deleted_local_files": deleted_local_files,
         "deleted_backups": deleted_backups,
+        "backups_preserved": bool(not include_backups),
         "deleted_synced_files": deleted_synced_files,
         "synced_configs_preserved": bool(is_external_sync and not include_synced_configs),
     }

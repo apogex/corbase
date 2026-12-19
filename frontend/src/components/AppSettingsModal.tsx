@@ -98,6 +98,7 @@ export function AppSettingsModal({
   const [storageStatus, setStorageStatus] = useState<StorageStatusResponse | null>(null)
   const [confirmResetOpen, setConfirmResetOpen] = useState(false)
   const [includeSyncedConfigs, setIncludeSyncedConfigs] = useState(false)
+  const [includeBackups, setIncludeBackups] = useState(false)
   const [resettingData, setResettingData] = useState(false)
   const [resetErrorMsg, setResetErrorMsg] = useState<string | null>(null)
   const copyTimerRef = useRef<number | null>(null)
@@ -180,12 +181,17 @@ export function AppSettingsModal({
   }, [open, activeTab])
 
   const hasSyncedFolder = Boolean(storageStatus && storageStatus.mode !== 'local')
+  const backupsCount = backupsData?.backups.length ?? 0
+  const hasBackups = backupsCount > 0
 
   const handleConfirmResetAllData = async () => {
     setResettingData(true)
     setResetErrorMsg(null)
     try {
-      await api.resetAllData(hasSyncedFolder && includeSyncedConfigs)
+      await api.resetAllData({
+        includeSyncedConfigs: hasSyncedFolder && includeSyncedConfigs,
+        includeBackups: hasBackups && includeBackups,
+      })
       try {
         window.localStorage.clear()
       } catch {
@@ -896,6 +902,7 @@ export function AppSettingsModal({
                 <button
                   type="button"
                   onClick={() => {
+                    setIncludeBackups(false)
                     setIncludeSyncedConfigs(false)
                     setResetErrorMsg(null)
                     setConfirmResetOpen(true)
@@ -1050,6 +1057,33 @@ export function AppSettingsModal({
 
       <label
         className={`mt-4 flex items-start gap-2.5 rounded-panel border p-3 text-xs ${
+          hasBackups
+            ? 'cursor-pointer border-rose-500/35 bg-rose-500/10 text-zinc-200'
+            : 'border-zinc-800 bg-zinc-950/60 text-zinc-400'
+        }`}
+      >
+        <input
+          type="checkbox"
+          checked={hasBackups && includeBackups}
+          disabled={!hasBackups || resettingData}
+          onChange={(e) => setIncludeBackups(e.target.checked)}
+          className="mt-0.5 h-4 w-4 shrink-0 accent-rose-500 disabled:opacity-50"
+        />
+        <div className="min-w-0 flex-1">
+          <div className={hasBackups ? 'font-medium text-zinc-100' : 'font-medium text-zinc-400'}>
+            {t('resetIncludeBackupsLabel')}
+            {hasBackups && (
+              <span className="ml-1.5 font-mono text-[11px] text-zinc-400">({backupsCount})</span>
+            )}
+          </div>
+          <div className={`mt-1 text-[11px] leading-relaxed ${hasBackups ? 'text-zinc-400' : 'text-zinc-500'}`}>
+            {hasBackups ? t('resetBackupsKeepHint') : t('resetNoBackupsHint')}
+          </div>
+        </div>
+      </label>
+
+      <label
+        className={`mt-2.5 flex items-start gap-2.5 rounded-panel border p-3 text-xs ${
           hasSyncedFolder
             ? 'cursor-pointer border-rose-500/35 bg-rose-500/10 text-zinc-200'
             : 'border-zinc-800 bg-zinc-950/60 text-zinc-400'

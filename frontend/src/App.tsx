@@ -712,7 +712,11 @@ export default function App() {
   }
 
   if (!initialBootResolved) {
-    return <div className="min-h-screen w-screen bg-surface-canvas" />
+    return (
+      <div className="flex min-h-screen w-screen items-center justify-center bg-surface-canvas">
+        <Loader2 className="h-6 w-6 animate-spin text-orange-400" />
+      </div>
+    )
   }
 
   if (onboardingStandalone && onboardingOpen) {

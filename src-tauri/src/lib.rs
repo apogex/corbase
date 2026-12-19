@@ -166,6 +166,28 @@ fn set_window_theme(app: AppHandle, theme: String) -> Result<String, String> {
     ui_prefs::apply_window_theme(&app, &theme)
 }
 
+fn should_show_main_immediately(config_dir: &std::path::Path, data_dir: &std::path::Path) -> bool {
+    let dash_path = config_dir.join("dashboard.json");
+    if let Ok(text) = fs::read_to_string(&dash_path) {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&text) {
+            if val
+                .get("onboarding_completed")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+            {
+                return true;
+            }
+        }
+    }
+    let db_path = data_dir.join("db").join("health.duckdb");
+    if let Ok(meta) = fs::metadata(&db_path) {
+        if meta.len() > 512 * 1024 {
+            return true;
+        }
+    }
+    false
+}
+
 fn apply_wizard_inner_size<R: Runtime>(
     window: &tauri::WebviewWindow<R>,
     target_inner_h: f64,
@@ -335,6 +357,10 @@ pub fn run() {
                 if let Err(err) = window.set_background_color(Some(initial_bg)) {
                     eprintln!("[tauri] warning: failed to restore background color: {err}");
                 }
+                if should_show_main_immediately(&resolve_config_dir(), &resolve_data_dir()) {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
             }
 
             #[cfg(target_os = "macos")]
@@ -462,5 +488,36 @@ mod tests {
             compute_fitted_wizard_size(1200.0, None),
             (WIZARD_TARGET_WIDTH, 960.0)
         );
+    }
+
+    #[test]
+    fn detects_returning_vs_clean_first_run_launch() {
+        let base = std::env::temp_dir().join(format!(
+            "corbase_first_run_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        let cfg_dir = base.join("config");
+        let data_dir = base.join("data");
+        fs::create_dir_all(data_dir.join("db")).unwrap();
+        fs::create_dir_all(&cfg_dir).unwrap();
+
+        assert!(!should_show_main_immediately(&cfg_dir, &data_dir));
+
+        fs::write(
+            cfg_dir.join("dashboard.json"),
+            r#"{"onboarding_completed": true}"#,
+        )
+        .unwrap();
+        assert!(should_show_main_immediately(&cfg_dir, &data_dir));
+
+        fs::remove_file(cfg_dir.join("dashboard.json")).unwrap();
+        assert!(!should_show_main_immediately(&cfg_dir, &data_dir));
+
+        let db_file = fs::File::create(data_dir.join("db").join("health.duckdb")).unwrap();
+        db_file.set_len(600 * 1024).unwrap();
+        assert!(should_show_main_immediately(&cfg_dir, &data_dir));
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

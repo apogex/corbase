@@ -795,6 +795,7 @@ export interface ResetAllDataResponse {
   reset: boolean
   deleted_local_files: string[]
   deleted_backups: number
+  backups_preserved?: boolean
   deleted_synced_files: string[]
   synced_configs_preserved: boolean
 }
@@ -1222,10 +1223,13 @@ export const api = {
       `/api/backups/${encodeURIComponent(filename)}`,
       { method: 'DELETE' },
     ),
-  resetAllData: (includeSyncedConfigs: boolean) =>
+  resetAllData: (opts: { includeSyncedConfigs: boolean; includeBackups: boolean }) =>
     fetchJson<ResetAllDataResponse>('/api/backups/reset', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ include_synced_configs: includeSyncedConfigs }),
+      body: JSON.stringify({
+        include_synced_configs: opts.includeSyncedConfigs,
+        include_backups: opts.includeBackups,
+      }),
     }),
 }
