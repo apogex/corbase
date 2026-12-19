@@ -820,6 +820,23 @@ export default function App() {
               </div>
             )}
 
+            {activeView.type === 'summary' && summary?.has_data && (
+              <button
+                type="button"
+                onClick={() => setSummaryEditing((v) => !v)}
+                title={summaryEditing ? t('sumDoneBtn') : t('sumCustomizeBtn')}
+                aria-label={summaryEditing ? t('sumDoneBtn') : t('sumCustomizeBtn')}
+                aria-pressed={summaryEditing}
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${
+                  summaryEditing
+                    ? 'border-orange-500 bg-orange-500 text-black'
+                    : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:border-zinc-700 hover:text-white'
+                }`}
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </button>
+            )}
+
             <div
               role="group"
               aria-label={t('interfaceTheme')}
@@ -854,23 +871,6 @@ export default function App() {
                 <Sun className="h-3.5 w-3.5" />
               </button>
             </div>
-
-            {activeView.type === 'summary' && summary?.has_data && (
-              <button
-                type="button"
-                onClick={() => setSummaryEditing((v) => !v)}
-                title={summaryEditing ? t('sumDoneBtn') : t('sumCustomizeBtn')}
-                aria-label={summaryEditing ? t('sumDoneBtn') : t('sumCustomizeBtn')}
-                aria-pressed={summaryEditing}
-                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${
-                  summaryEditing
-                    ? 'border-orange-500 bg-orange-500 text-black'
-                    : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:border-zinc-700 hover:text-white'
-                }`}
-              >
-                <Pencil className="h-3.5 w-3.5" />
-              </button>
-            )}
 
             <button
               onClick={() => setAiOpen((prev) => !prev)}
