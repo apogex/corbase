@@ -87,7 +87,11 @@ export function AppSettingsModal({
   const [restoringFilename, setRestoringFilename] = useState<string | null>(null)
   const [confirmRestoreFilename, setConfirmRestoreFilename] = useState<string | null>(null)
   const [deletingFilename, setDeletingFilename] = useState<string | null>(null)
-  const [backupStatusMsg, setBackupStatusMsg] = useState<string | null>(null)
+  const [backupStatus, setBackupStatus] = useState<{
+    kind: 'created' | 'restored'
+    filename: string
+    safety?: string | null
+  } | null>(null)
   const [backupErrorMsg, setBackupErrorMsg] = useState<string | null>(null)
   const [backupPassword, setBackupPassword] = useState('')
   const [restorePassword, setRestorePassword] = useState('')
@@ -163,7 +167,7 @@ export function AppSettingsModal({
 
   useEffect(() => {
     if (!open || activeTab !== 'folders') return
-    setBackupStatusMsg(null)
+    setBackupStatus(null)
     setBackupErrorMsg(null)
     setConfirmRestoreFilename(null)
     setBackupPassword('')
@@ -205,7 +209,7 @@ export function AppSettingsModal({
       return
     }
     setCreatingBackup(true)
-    setBackupStatusMsg(null)
+    setBackupStatus(null)
     setBackupErrorMsg(null)
     setConfirmRestoreFilename(null)
     setRestorePassword('')
@@ -215,7 +219,7 @@ export function AppSettingsModal({
       setBackupsData((prev) =>
         prev ? { ...prev, backups: res.backups } : prev,
       )
-      setBackupStatusMsg(`${t('backupsCreatedMsg')}: ${res.backup.filename}`)
+      setBackupStatus({ kind: 'created', filename: res.backup.filename })
       await loadBackups()
     } catch (err) {
       setBackupErrorMsg(err instanceof Error ? err.message : String(err))
@@ -231,14 +235,17 @@ export function AppSettingsModal({
       return
     }
     setRestoringFilename(filename)
-    setBackupStatusMsg(null)
+    setBackupStatus(null)
     setBackupErrorMsg(null)
     try {
       const res = await api.restoreBackup(filename, encrypted ? trimmed : undefined)
       setConfirmRestoreFilename(null)
       setRestorePassword('')
-      const safetyNote = res.safety_backup ? ` (${res.safety_backup})` : ''
-      setBackupStatusMsg(`${t('backupsRestoredMsg')}: ${filename}${safetyNote}`)
+      setBackupStatus({
+        kind: 'restored',
+        filename,
+        safety: res.safety_backup,
+      })
       await loadBackups()
       void api
         .getStorageConfig()
@@ -254,7 +261,7 @@ export function AppSettingsModal({
 
   const handleDeleteBackup = async (filename: string) => {
     setDeletingFilename(filename)
-    setBackupStatusMsg(null)
+    setBackupStatus(null)
     setBackupErrorMsg(null)
     if (confirmRestoreFilename === filename) {
       setConfirmRestoreFilename(null)
@@ -466,7 +473,7 @@ export function AppSettingsModal({
       </div>
 
       {/* Tab Body */}
-      <div className="mt-4 max-h-[62vh] space-y-3 overflow-y-auto pr-0.5">
+      <div className="mt-4 flex max-h-[calc(100vh-12rem)] flex-col gap-3 overflow-x-hidden overflow-y-auto pr-1 [scrollbar-gutter:stable]">
         {activeTab === 'interface' && (
           <>
             {/* Language */}
@@ -599,7 +606,7 @@ export function AppSettingsModal({
         {activeTab === 'folders' && (
           <>
             {inTauri && info ? (
-              <div className="space-y-2.5">
+              <div className="w-full min-w-0 space-y-2.5">
                 {folderRows.map((row) => {
                   const isCopied = copiedKey === row.key
                   return (
@@ -653,7 +660,7 @@ export function AppSettingsModal({
             )}
 
             {/* Manual Full Backups (DB + All Configs) */}
-            <div className="rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-3">
+            <div className="w-full min-w-0 rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-3">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <Database className="h-3.5 w-3.5 shrink-0 text-orange-400" />
@@ -705,10 +712,14 @@ export function AppSettingsModal({
                 </button>
               </div>
 
-              {backupStatusMsg && (
+              {backupStatus && (
                 <div className="mt-2.5 flex items-center gap-1.5 rounded-control-sm border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-300">
                   <Check className="h-3.5 w-3.5 shrink-0" />
-                  <span className="min-w-0 truncate">{backupStatusMsg}</span>
+                  <span className="min-w-0 truncate">
+                    {backupStatus.kind === 'created'
+                      ? `${t('backupsCreatedMsg')}: ${backupStatus.filename}`
+                      : `${t('backupsRestoredMsg')}: ${backupStatus.filename}${backupStatus.safety ? ` (${backupStatus.safety})` : ''}`}
+                  </span>
                 </div>
               )}
 
@@ -873,8 +884,8 @@ export function AppSettingsModal({
             </div>
 
             {/* Danger Zone: Delete All Data */}
-            <div className="rounded-panel border border-rose-500/30 bg-rose-500/5 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="w-full min-w-0 rounded-panel border border-rose-500/30 bg-rose-500/5 p-3">
+              <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-rose-300">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
