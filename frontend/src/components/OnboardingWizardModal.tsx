@@ -5,6 +5,7 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
   Cloud,
   ExternalLink,
   FolderOpen,
@@ -19,18 +20,17 @@ import { useI18n } from '../i18n/context'
 import type { Lang } from '../i18n/translations'
 import {
   sanitizeIntInput,
-  sanitizeTimeInput,
   tanakaMaxHr,
   validateTimeHMS,
 } from '../utils/athleteValidation'
-import { formatDurationHM } from '../utils/format'
+import { formatDurationHM, formatUnit } from '../utils/format'
 import {
   isTauri,
   openExternalUrl,
   selectDirectory,
   subscribeFileDrop,
 } from '../utils/platform'
-import { Modal } from './ui'
+import { Modal, TimeHMSInput } from './ui'
 
 interface OnboardingWizardModalProps {
   open: boolean
@@ -53,8 +53,8 @@ export function OnboardingWizardModal({
   // Step 1 fields
   const [ageStr, setAgeStr] = useState('35')
   const [gender, setGender] = useState<'male' | 'female'>('male')
-  const [editMaxHr, setEditMaxHr] = useState(false)
-  const [maxHrOverride, setMaxHrOverride] = useState('184')
+  const [maxHrManual, setMaxHrManual] = useState(false)
+  const [maxHrStr, setMaxHrStr] = useState('184')
   const [sleepGoalMin, setSleepGoalMin] = useState(480)
   const [runnerMode, setRunnerMode] = useState(false)
   const [marathonGoal, setMarathonGoal] = useState('3:30:00')
@@ -94,8 +94,8 @@ export function OnboardingWizardModal({
         setAgeStr(String(cfgRes.config.personal.age))
         setGender(cfgRes.config.personal.gender)
         const autoHr = tanakaMaxHr(cfgRes.config.personal.age)
-        setMaxHrOverride(String(cfgRes.config.personal.max_hr))
-        setEditMaxHr(cfgRes.config.personal.max_hr !== autoHr)
+        setMaxHrStr(String(cfgRes.config.personal.max_hr))
+        setMaxHrManual(cfgRes.config.personal.max_hr !== autoHr)
         setSleepGoalMin(cfgRes.config.personal.total_sleep_goal_min || 480)
         const hasGoal = Boolean(cfgRes.config.personal.marathon_goal)
         setRunnerMode(hasGoal)
@@ -124,7 +124,16 @@ export function OnboardingWizardModal({
   const ageNum = Number(ageStr)
   const validAge = Number.isInteger(ageNum) && ageNum >= 10 && ageNum <= 110
   const autoMaxHr = tanakaMaxHr(validAge ? ageNum : 35)
-  const effectiveMaxHr = editMaxHr ? Number(maxHrOverride) : autoMaxHr
+  const effectiveMaxHr = maxHrManual ? Number(maxHrStr) : autoMaxHr
+  const maxHrValid =
+    Number.isInteger(effectiveMaxHr) && effectiveMaxHr >= 120 && effectiveMaxHr <= 230
+  const marathonGoalError =
+    runnerMode && !validateTimeHMS(marathonGoal)
+      ? lang === 'ru'
+        ? 'Укажите время в формате Ч:ММ:СС (например, 3:30:00).'
+        : 'Enter a valid time in H:MM:SS format (e.g. 3:30:00).'
+      : null
+  const step1HasError = !validAge || !maxHrValid || Boolean(marathonGoalError)
 
   const handleUploadFile = async (file: File) => {
     setUploading(true)
@@ -328,6 +337,8 @@ export function OnboardingWizardModal({
       onClose={() => void handleSkip()}
       maxWidthClass="max-w-2xl"
       ariaLabel={t('onbTitle')}
+      closeOnBackdrop={false}
+      closeOnEscape={false}
       className="overflow-hidden p-0"
     >
       {/* Header */}
@@ -398,75 +409,108 @@ export function OnboardingWizardModal({
         {step === 0 && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <label className="space-y-1 text-xs">
-                <span className="font-medium text-zinc-400">{t('interfaceLanguage')}</span>
-                <select
-                  value={lang}
-                  onChange={(e) => setLang(e.target.value as Lang)}
-                  className="w-full rounded-control border border-zinc-800 bg-surface-canvas px-3 py-2 text-xs text-zinc-100 focus:border-orange-500/60 focus:outline-none"
-                >
-                  <option value="ru">Русский</option>
-                  <option value="en">English</option>
-                </select>
+              <label className="block space-y-1 text-xs">
+                <span className="block font-medium text-zinc-400">{t('interfaceLanguage')}</span>
+                <div className="relative">
+                  <select
+                    value={lang}
+                    onChange={(e) => setLang(e.target.value as Lang)}
+                    className="h-9 w-full appearance-none rounded-control border border-zinc-800 bg-surface-canvas pl-3 pr-8 text-xs text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                  >
+                    <option value="ru">Русский</option>
+                    <option value="en">English</option>
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+                </div>
               </label>
-              <label className="space-y-1 text-xs">
-                <span className="font-medium text-zinc-400">{t('age')}</span>
+              <label className="block space-y-1 text-xs">
+                <span className="block font-medium text-zinc-400">{t('age')}</span>
                 <input
                   type="text"
                   inputMode="numeric"
                   value={ageStr}
-                  onChange={(e) => setAgeStr(sanitizeIntInput(e.target.value))}
-                  className="w-full rounded-control border border-zinc-800 bg-surface-canvas px-3 py-2 text-xs tabular-nums text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                  onChange={(e) => {
+                    const nextAge = sanitizeIntInput(e.target.value)
+                    setAgeStr(nextAge)
+                    const n = Number(nextAge)
+                    if (!maxHrManual && Number.isInteger(n) && n >= 10 && n <= 110) {
+                      setMaxHrStr(String(tanakaMaxHr(n)))
+                    }
+                  }}
+                  className={`h-9 w-full rounded-control border bg-surface-canvas px-3 text-xs tabular-nums text-zinc-100 focus:outline-none ${
+                    validAge ? 'border-zinc-800 focus:border-orange-500/60' : 'border-rose-500/70'
+                  }`}
                 />
               </label>
-              <label className="space-y-1 text-xs">
-                <span className="font-medium text-zinc-400">{t('sex')}</span>
-                <select
-                  value={gender}
-                  onChange={(e) => setGender(e.target.value as 'male' | 'female')}
-                  className="w-full rounded-control border border-zinc-800 bg-surface-canvas px-3 py-2 text-xs text-zinc-100 focus:border-orange-500/60 focus:outline-none"
-                >
-                  <option value="male">{t('male')}</option>
-                  <option value="female">{t('female')}</option>
-                </select>
+              <label className="block space-y-1 text-xs">
+                <span className="block font-medium text-zinc-400">{t('sex')}</span>
+                <div className="relative">
+                  <select
+                    value={gender}
+                    onChange={(e) => setGender(e.target.value as 'male' | 'female')}
+                    className="h-9 w-full appearance-none rounded-control border border-zinc-800 bg-surface-canvas pl-3 pr-8 text-xs text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                  >
+                    <option value="male">{t('male')}</option>
+                    <option value="female">{t('female')}</option>
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+                </div>
               </label>
             </div>
 
-            {/* Auto Max HR (Tanaka) */}
+            {/* Auto Max HR (Tanaka) - unified editable field with bpm unit inside */}
             <div className="rounded-panel border border-zinc-800 bg-surface-canvas p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
                   <div className="text-xs font-medium text-zinc-200">{t('onbMaxHrAutoLabel')}</div>
                   <div className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
                     {t('onbMaxHrFormulaHint')}
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  {editMaxHr ? (
+                <div className="flex shrink-0 items-center gap-2">
+                  <div
+                    className={`flex h-9 items-center gap-1.5 rounded-control border bg-zinc-900 px-3 transition focus-within:outline-none ${
+                      maxHrValid
+                        ? 'border-zinc-700 focus-within:border-orange-500/60'
+                        : 'border-rose-500/70 focus-within:border-rose-400'
+                    }`}
+                  >
                     <input
                       type="text"
                       inputMode="numeric"
-                      value={maxHrOverride}
-                      onChange={(e) => setMaxHrOverride(sanitizeIntInput(e.target.value))}
-                      className="w-20 rounded-control border border-orange-500/50 bg-zinc-900 px-2.5 py-1 text-xs font-bold tabular-nums text-white focus:outline-none"
+                      maxLength={3}
+                      aria-label={t('onbMaxHrAutoLabel')}
+                      value={maxHrManual ? maxHrStr : String(autoMaxHr)}
+                      onChange={(e) => {
+                        const clean = sanitizeIntInput(e.target.value).slice(0, 3)
+                        setMaxHrManual(true)
+                        setMaxHrStr(clean)
+                      }}
+                      className="w-10 bg-transparent text-right text-xs font-bold tabular-nums text-white focus:outline-none"
                     />
-                  ) : (
-                    <span className="rounded-control border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-bold tabular-nums text-white">
-                      {autoMaxHr} bpm
+                    <span className="select-none text-[11px] text-zinc-400">
+                      {formatUnit('bpm', lang)}
                     </span>
+                  </div>
+                  {maxHrManual && Number(maxHrStr) !== autoMaxHr && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMaxHrManual(false)
+                        setMaxHrStr(String(autoMaxHr))
+                      }}
+                      className="h-9 rounded-control border border-zinc-700 bg-zinc-900 px-2.5 text-[11px] font-medium text-zinc-300 hover:bg-zinc-800"
+                    >
+                      {t('onbMaxHrResetAuto')} ({autoMaxHr})
+                    </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!editMaxHr) setMaxHrOverride(String(autoMaxHr))
-                      setEditMaxHr((v) => !v)
-                    }}
-                    className="rounded-control border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:bg-zinc-800"
-                  >
-                    {editMaxHr ? t('onbMaxHrUseAutoBtn') : t('onbMaxHrEditBtn')}
-                  </button>
                 </div>
               </div>
+              {!maxHrValid && (
+                <p className="mt-1.5 text-[10.5px] text-rose-400">
+                  {lang === 'ru' ? 'Введите число от 120 до 230.' : 'Enter a value from 120 to 230.'}
+                </p>
+              )}
             </div>
 
             {/* Sleep Goal Slider */}
@@ -520,18 +564,19 @@ export function OnboardingWizardModal({
                 </button>
               </div>
               {runnerMode && (
-                <div className="max-w-xs pt-1">
-                  <label className="space-y-1 text-xs">
-                    <span className="font-medium text-zinc-400">{t('marathonGoal')} (H:MM:SS)</span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      placeholder="3:30:00"
+                <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
+                  <div className="space-y-1 text-xs sm:col-start-2">
+                    <span className="block font-medium text-zinc-400">{t('marathonGoal')}</span>
+                    <TimeHMSInput
                       value={marathonGoal}
-                      onChange={(e) => setMarathonGoal(sanitizeTimeInput(e.target.value))}
-                      className="w-full rounded-control border border-zinc-800 bg-surface-canvas px-3 py-1.5 text-xs tabular-nums text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                      onChange={setMarathonGoal}
+                      hasError={Boolean(marathonGoalError)}
+                      ariaLabel={t('marathonGoal')}
                     />
-                  </label>
+                    {marathonGoalError && (
+                      <p className="text-[10.5px] leading-snug text-rose-400">{marathonGoalError}</p>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -794,7 +839,7 @@ export function OnboardingWizardModal({
         {step < 3 ? (
           <button
             type="button"
-            disabled={saving}
+            disabled={saving || (step === 0 && step1HasError)}
             onClick={() => setStep((s) => Math.min(3, s + 1))}
             className="rounded-control bg-orange-500 px-4 py-1.5 text-xs font-semibold text-black hover:bg-orange-400 disabled:opacity-50"
           >

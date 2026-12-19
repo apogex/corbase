@@ -6,6 +6,8 @@ interface ModalProps {
   ariaLabel: string
   maxWidthClass?: string
   className?: string
+  closeOnBackdrop?: boolean
+  closeOnEscape?: boolean
   children: ReactNode
 }
 
@@ -16,10 +18,12 @@ export function Modal({
   ariaLabel,
   maxWidthClass = 'max-w-xl',
   className = '',
+  closeOnBackdrop = true,
+  closeOnEscape = true,
   children,
 }: ModalProps) {
   useEffect(() => {
-    if (!open) return
+    if (!open || !closeOnEscape) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
@@ -29,14 +33,14 @@ export function Modal({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, onClose])
+  }, [open, closeOnEscape, onClose])
 
   if (!open) return null
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-      onClick={onClose}
+      onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
         role="dialog"

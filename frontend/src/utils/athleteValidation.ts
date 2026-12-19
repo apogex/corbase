@@ -85,9 +85,69 @@ export function sanitizeDecimalInput(raw: string, allowNegative = false): string
   return cleaned
 }
 
-/** Allow digits and ':' only, up to 8 characters (H:MM:SS or HH:MM:SS). */
+/** Parse H:MM:SS or MM:SS into string segments for TimeHMSInput. */
+export function parseHMSParts(value: string): { h: string; m: string; s: string } {
+  const cleaned = (value || '').trim()
+  if (!cleaned) return { h: '', m: '', s: '' }
+  const parts = cleaned.split(':')
+  if (parts.length === 3) {
+    return {
+      h: parts[0].replace(/\D+/g, '').slice(0, 2),
+      m: parts[1].replace(/\D+/g, '').slice(0, 2),
+      s: parts[2].replace(/\D+/g, '').slice(0, 2),
+    }
+  }
+  if (parts.length === 2) {
+    return {
+      h: '0',
+      m: parts[0].replace(/\D+/g, '').slice(0, 2),
+      s: parts[1].replace(/\D+/g, '').slice(0, 2),
+    }
+  }
+  const digits = cleaned.replace(/\D+/g, '').slice(0, 6)
+  if (digits.length === 0) return { h: '', m: '', s: '' }
+  if (digits.length <= 2) return { h: digits, m: '', s: '' }
+  if (digits.length <= 4) return { h: digits.slice(0, digits.length - 2), m: digits.slice(-2), s: '' }
+  return {
+    h: digits.slice(0, digits.length - 4),
+    m: digits.slice(-4, -2),
+    s: digits.slice(-2),
+  }
+}
+
+/** Combine H, MM, SS segments back into a compact H:MM:SS string (or '' when empty). */
+export function formatHMSParts(h: string, m: string, s: string): string {
+  const hh = h.replace(/\D+/g, '').slice(0, 2)
+  const mm = m.replace(/\D+/g, '').slice(0, 2)
+  const ss = s.replace(/\D+/g, '').slice(0, 2)
+  if (!hh && !mm && !ss) return ''
+  return `${hh}:${mm}:${ss}`
+}
+
+/** Strictly constrain raw input to H:MM:SS structure (hours <= 2 digits, mm/ss <= 2 digits). */
 export function sanitizeTimeInput(raw: string): string {
-  return raw.replace(/[^0-9:]/g, '').slice(0, 8)
+  const stripped = raw.replace(/[^0-9:]/g, '')
+  if (!stripped) return ''
+  if (stripped.includes(':')) {
+    const segs = stripped.split(':').slice(0, 3)
+    const clean = segs.map((seg, idx) => {
+      const d = seg.replace(/\D+/g, '').slice(0, 2)
+      if (idx > 0 && d.length === 2 && Number(d) > 59) return '59'
+      return d
+    })
+    return clean.join(':')
+  }
+  const digits = stripped.replace(/\D+/g, '').slice(0, 6)
+  if (digits.length <= 2) return digits
+  if (digits.length <= 4) {
+    const h = digits.slice(0, digits.length - 2)
+    const m = digits.slice(-2)
+    return `${h}:${Number(m) > 59 ? '59' : m}`
+  }
+  const h = digits.slice(0, digits.length - 4)
+  const m = digits.slice(-4, -2)
+  const s = digits.slice(-2)
+  return `${h}:${Number(m) > 59 ? '59' : m}:${Number(s) > 59 ? '59' : s}`
 }
 
 /** Tanaka formula: max HR = 208 - 0.7 * age. */

@@ -437,7 +437,7 @@ export default function App() {
       }
 
       const editable = isEditableTarget(e.target)
-      const modalOpen = hasOpenModal()
+      const modalOpen = onboardingOpen || appSettingsOpen || hasOpenModal()
 
       if (
         !e.metaKey &&
@@ -480,7 +480,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [handleSelectMetrics, lang, openAppSettings, setLang, toggleTheme])
+  }, [appSettingsOpen, handleSelectMetrics, lang, onboardingOpen, openAppSettings, setLang, toggleTheme])
 
   // Drag-resize left Metrics panel and persist width
   useEffect(() => {

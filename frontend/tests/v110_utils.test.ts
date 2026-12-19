@@ -5,6 +5,8 @@ import {
   countTabErrors,
   draftToConfig,
   formatBackendValidationError,
+  formatHMSParts,
+  parseHMSParts,
   sanitizeDecimalInput,
   sanitizeIntInput,
   sanitizeTimeInput,
@@ -83,6 +85,12 @@ test('input sanitizers strip invalid characters cleanly', () => {
   assert.equal(sanitizeDecimalInput('-0.5', true), '-0.5')
   assert.equal(sanitizeDecimalInput('-0.5', false), '0.5')
   assert.equal(sanitizeTimeInput('3a:30:00xyz'), '3:30:00')
+  assert.equal(sanitizeTimeInput('31231231'), '31:23:12')
+  assert.equal(sanitizeTimeInput('3:99:88'), '3:59:59')
+  assert.deepEqual(parseHMSParts('3:30:00'), { h: '3', m: '30', s: '00' })
+  assert.deepEqual(parseHMSParts('45:10'), { h: '0', m: '45', s: '10' })
+  assert.equal(formatHMSParts('3', '30', '00'), '3:30:00')
+  assert.equal(formatHMSParts('', '', ''), '')
   assert.equal(tanakaMaxHr(35), 184)
 })
 

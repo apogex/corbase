@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   Info,
   RefreshCw,
   RotateCcw,
@@ -9,7 +10,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import { api, type AthleteConfig } from '../api/client'
-import { SegmentedControl } from '../components/ui'
+import { SegmentedControl, TimeHMSInput } from '../components/ui'
 import { useI18n } from '../i18n/context'
 import {
   configToDraft,
@@ -18,7 +19,6 @@ import {
   formatBackendValidationError,
   sanitizeDecimalInput,
   sanitizeIntInput,
-  sanitizeTimeInput,
   tanakaMaxHr,
   validateAthleteDraft,
   type AthleteFormDraft,
@@ -113,7 +113,7 @@ function Field({
 }
 
 function inputClass(hasError?: boolean): string {
-  return `w-full rounded-control border bg-zinc-900/80 px-3 py-1.5 text-xs tabular-nums text-zinc-100 placeholder-zinc-500 focus:outline-none ${
+  return `h-9 w-full rounded-control border bg-zinc-900/80 px-3 text-xs tabular-nums text-zinc-100 placeholder-zinc-500 focus:outline-none ${
     hasError
       ? 'border-rose-500/70 focus:border-rose-400'
       : 'border-zinc-800 focus:border-sky-500/60'
@@ -401,14 +401,17 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
                 />
               </Field>
               <Field label={t('sex')} hint={t('sexHint')}>
-                <select
-                  className={inputClass(false)}
-                  value={draft.personal.gender}
-                  onChange={(e) => updatePersonal('gender', e.target.value as 'male' | 'female')}
-                >
-                  <option value="male">{t('male')}</option>
-                  <option value="female">{t('female')}</option>
-                </select>
+                <div className="relative">
+                  <select
+                    className={`${inputClass(false)} appearance-none pr-8`}
+                    value={draft.personal.gender}
+                    onChange={(e) => updatePersonal('gender', e.target.value as 'male' | 'female')}
+                  >
+                    <option value="male">{t('male')}</option>
+                    <option value="female">{t('female')}</option>
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+                </div>
               </Field>
               <div className="sm:col-span-2">
                 <Field
@@ -429,7 +432,7 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
                       <button
                         type="button"
                         onClick={() => updatePersonal('max_hr', String(tanakaHint))}
-                        className="shrink-0 whitespace-nowrap rounded-control border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-200 transition hover:bg-zinc-800"
+                        className="h-9 shrink-0 whitespace-nowrap rounded-control border border-zinc-700 bg-zinc-900 px-2.5 text-[11px] font-medium text-zinc-200 transition hover:bg-zinc-800"
                       >
                         {t('maxHrTanakaBtn')} ({tanakaHint})
                       </button>
@@ -550,18 +553,13 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
               <div className="max-w-xs">
                 <Field
                   label={t('marathonGoal')}
-                  hint="H:MM:SS"
                   error={errors['personal.marathon_goal']}
                 >
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    placeholder="3:30:00"
-                    className={inputClass(Boolean(errors['personal.marathon_goal']))}
+                  <TimeHMSInput
                     value={draft.personal.marathon_goal}
-                    onChange={(e) =>
-                      updatePersonal('marathon_goal', sanitizeTimeInput(e.target.value))
-                    }
+                    onChange={(val) => updatePersonal('marathon_goal', val)}
+                    hasError={Boolean(errors['personal.marathon_goal'])}
+                    ariaLabel={t('marathonGoal')}
                   />
                 </Field>
               </div>
@@ -613,16 +611,16 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
                 </Field>
                 <Field
                   label={t('finishTime')}
-                  hint="H:MM:SS"
                   error={errors['reference_race.time']}
                 >
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    placeholder="3:25:00"
-                    className={inputClass(Boolean(errors['reference_race.time']))}
+                  <TimeHMSInput
                     value={draft.reference_race.time}
-                    onChange={(e) => updateRace('time', sanitizeTimeInput(e.target.value))}
+                    onChange={(val) => updateRace('time', val)}
+                    hasError={Boolean(errors['reference_race.time'])}
+                    ariaLabel={t('finishTime')}
+                    placeholderH="3"
+                    placeholderM="25"
+                    placeholderS="00"
                   />
                 </Field>
                 <Field
