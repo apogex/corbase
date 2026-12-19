@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Loader2, Moon, PanelLeftOpen, Sparkles, Sun } from 'lucide-react'
+import { Loader2, Moon, PanelLeftOpen, Pencil, Sparkles, Sun } from 'lucide-react'
 import {
   api,
   type CategoryGroup,
@@ -92,6 +92,8 @@ export default function App() {
   const [categories, setCategories] = useState<CategoryGroup[]>([])
   const [summary, setSummary] = useState<SummaryResponse | null>(null)
   const [summaryLoading, setSummaryLoading] = useState(true)
+  const [summaryEditing, setSummaryEditing] = useState(false)
+  const summaryEnteredOnceRef = useRef(false)
   const [dashboardCfg, setDashboardCfg] = useState<DashboardConfigResponse | null>(null)
   const [onboardingOpen, setOnboardingOpen] = useState(false)
   const onboardingCheckedRef = useRef(false)
@@ -201,6 +203,18 @@ export default function App() {
   useEffect(() => {
     void loadGlobalData()
   }, [loadGlobalData])
+
+  useEffect(() => {
+    if (activeView.type !== 'summary') {
+      setSummaryEditing(false)
+      return
+    }
+    if (!summaryEnteredOnceRef.current) {
+      summaryEnteredOnceRef.current = true
+      return
+    }
+    void api.getSummary(lang).then(setSummary).catch(() => {})
+  }, [activeView.type, lang])
 
   useEffect(() => {
     let cleanup: (() => void) | null = null
@@ -683,6 +697,21 @@ export default function App() {
               </div>
             )}
 
+            {activeView.type === 'summary' && summary?.has_data && (
+              <button
+                type="button"
+                onClick={() => setSummaryEditing((v) => !v)}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition ${
+                  summaryEditing
+                    ? 'border-orange-500 bg-orange-500 text-black'
+                    : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:border-zinc-700 hover:text-white'
+                }`}
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                <span>{summaryEditing ? t('sumDoneBtn') : t('sumCustomizeBtn')}</span>
+              </button>
+            )}
+
             <div
               role="group"
               aria-label={t('interfaceTheme')}
@@ -741,6 +770,8 @@ export default function App() {
             <SummaryPage
               data={summary}
               loading={summaryLoading}
+              editing={summaryEditing}
+              onSetEditing={setSummaryEditing}
               layout={activeSummaryLayout}
               isCustomized={Boolean(dashboardCfg?.customized)}
               onSaveLayout={(next) => void handleSaveSummaryLayout(next)}

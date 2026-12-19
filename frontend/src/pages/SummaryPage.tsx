@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import {
   Activity,
   Award,
@@ -12,7 +14,6 @@ import {
   Heart,
   HeartPulse,
   Moon,
-  Pencil,
   Plus,
   RotateCcw,
   Scale,
@@ -36,11 +37,13 @@ import {
 } from '../utils/format'
 import {
   ALL_SUMMARY_WIDGET_IDS,
+  MAX_HERO_WIDGETS,
   WIDGET_DEFAULT_GROUP,
   addWidget,
   hideWidget,
   listVisibleWidgetIds,
   moveWidgetInGroup,
+  moveWidgetToGroupEnd,
   reorderWidgets,
   type SummaryLayoutConfig,
   type SummaryWidgetGroup,
@@ -50,6 +53,8 @@ import {
 interface SummaryPageProps {
   data: SummaryResponse | null
   loading: boolean
+  editing: boolean
+  onSetEditing: (next: boolean) => void
   layout: SummaryLayoutConfig
   isCustomized: boolean
   onSaveLayout: (next: SummaryLayoutConfig | null) => void
@@ -114,6 +119,8 @@ function formatDebtHM(debtMin: number, lang: 'en' | 'ru'): string {
 export function SummaryPage({
   data,
   loading,
+  editing,
+  onSetEditing,
   layout,
   isCustomized,
   onSaveLayout,
@@ -126,13 +133,14 @@ export function SummaryPage({
   const { lang, t } = useI18n()
   const { theme } = useTheme()
   const isLight = theme === 'light'
-  const [editing, setEditing] = useState(false)
   const [addModalOpen, setAddModalOpen] = useState(false)
   const [draftLayout, setDraftLayout] = useState<SummaryLayoutConfig>(layout)
   const latestDraftRef = useRef<SummaryLayoutConfig>(layout)
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({})
+  const endSlotRefs = useRef<Partial<Record<SummaryWidgetGroup, HTMLDivElement | null>>>({})
   const prevRectsRef = useRef<Map<string, DOMRect>>(new Map())
-  const lastHoverSwapRef = useRef<{ id: SummaryWidgetId; at: number } | null>(null)
+  const lastHoverSwapRef = useRef<{ key: string; at: number } | null>(null)
+  const [hoverEndGroup, setHoverEndGroup] = useState<SummaryWidgetGroup | null>(null)
   const [pointerDrag, setPointerDrag] = useState<{
     id: SummaryWidgetId
     group: SummaryWidgetGroup
@@ -237,9 +245,17 @@ export function SummaryPage({
           }
         }
 
+        const findGroupOf = (cfg: SummaryLayoutConfig, wid: SummaryWidgetId): SummaryWidgetGroup => {
+          if (cfg.hero.includes(wid)) return 'hero'
+          if (cfg.kpi.includes(wid)) return 'kpi'
+          return 'extra'
+        }
+
         if (hit) {
+          setHoverEndGroup(null)
+          const swapKey = `card:${hit.id}`
           const prevSwap = lastHoverSwapRef.current
-          const cooledDown = !prevSwap || prevSwap.id !== hit.id || now - prevSwap.at > 90
+          const cooledDown = !prevSwap || prevSwap.key !== swapKey || now - prevSwap.at > 90
           if (cooledDown) {
             const updated = reorderWidgets(
               latestDraftRef.current,
@@ -252,8 +268,45 @@ export function SummaryPage({
               captureCardRects()
               latestDraftRef.current = updated
               setDraftLayout(updated)
-              nextGroup = hit.group
-              lastHoverSwapRef.current = { id: hit.id, at: now }
+              nextGroup = findGroupOf(updated, cur.id)
+              lastHoverSwapRef.current = { key: swapKey, at: now }
+            }
+          }
+        } else {
+          let endHit: SummaryWidgetGroup | null = null
+          for (const grp of ['hero', 'kpi', 'extra'] as SummaryWidgetGroup[]) {
+            const el = endSlotRefs.current[grp]
+            if (!el) continue
+            const rect = el.getBoundingClientRect()
+            if (
+              e.clientX >= rect.left &&
+              e.clientX <= rect.right &&
+              e.clientY >= rect.top &&
+              e.clientY <= rect.bottom
+            ) {
+              endHit = grp
+              break
+            }
+          }
+          setHoverEndGroup(endHit)
+          if (endHit) {
+            const swapKey = `end:${endHit}`
+            const prevSwap = lastHoverSwapRef.current
+            const cooledDown = !prevSwap || prevSwap.key !== swapKey || now - prevSwap.at > 90
+            if (cooledDown) {
+              const updated = moveWidgetToGroupEnd(
+                latestDraftRef.current,
+                cur.group,
+                cur.id,
+                endHit,
+              )
+              if (updated !== latestDraftRef.current) {
+                captureCardRects()
+                latestDraftRef.current = updated
+                setDraftLayout(updated)
+                nextGroup = findGroupOf(updated, cur.id)
+                lastHoverSwapRef.current = { key: swapKey, at: now }
+              }
             }
           }
         }
@@ -277,6 +330,7 @@ export function SummaryPage({
       document.body.style.userSelect = ''
       document.body.style.cursor = ''
       lastHoverSwapRef.current = null
+      setHoverEndGroup(null)
       setPointerDrag(null)
       if (cur?.active && latestDraftRef.current !== layoutPropRef.current) {
         onSaveLayoutRef.current(latestDraftRef.current)
@@ -855,7 +909,7 @@ export function SummaryPage({
           onClick: () => onSelectMetric('vo2-max'),
           hoverCls: 'hover:border-sky-500/40',
           body: (
-            <>
+            <div>
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="flex items-center gap-1.5 font-medium text-zinc-300">
                   <Wind className="h-3.5 w-3.5 shrink-0 text-sky-400" />
@@ -881,7 +935,7 @@ export function SummaryPage({
               ) : (
                 <div className="py-4 text-xs text-zinc-500">{t('sumNoDataShort')}</div>
               )}
-            </>
+            </div>
           ),
         }
       }
@@ -891,7 +945,7 @@ export function SummaryPage({
           onClick: () => onSelectMetric('blood-pressure'),
           hoverCls: 'hover:border-rose-500/40',
           body: (
-            <>
+            <div>
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="flex items-center gap-1.5 font-medium text-zinc-300">
                   <HeartPulse className="h-3.5 w-3.5 shrink-0 text-rose-400" />
@@ -914,7 +968,7 @@ export function SummaryPage({
               ) : (
                 <div className="py-4 text-xs text-zinc-500">{t('sumNoDataShort')}</div>
               )}
-            </>
+            </div>
           ),
         }
       }
@@ -924,7 +978,7 @@ export function SummaryPage({
           onClick: () => onSelectMetric('body-mass'),
           hoverCls: 'hover:border-emerald-500/40',
           body: (
-            <>
+            <div>
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="flex items-center gap-1.5 font-medium text-zinc-300">
                   <Scale className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
@@ -950,7 +1004,7 @@ export function SummaryPage({
               ) : (
                 <div className="py-4 text-xs text-zinc-500">{t('sumNoDataShort')}</div>
               )}
-            </>
+            </div>
           ),
         }
       }
@@ -961,36 +1015,42 @@ export function SummaryPage({
           hoverCls: 'hover:border-orange-500/40',
           body: (
             <>
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="flex items-center gap-1.5 font-medium text-zinc-300">
-                  <BookOpen className="h-3.5 w-3.5 shrink-0 text-orange-400" />
-                  <span>{t('wTitleJournal')}</span>
-                </span>
-                {j && <span className="text-[11px] text-zinc-400">{formatDate(j.day, lang)}</span>}
-              </div>
-              {j ? (
-                <div className="mt-2.5 space-y-2">
-                  {j.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {j.tags.map((lbl) => (
-                        <span
-                          key={lbl}
-                          className="rounded-pill border border-zinc-700 bg-surface-canvas px-2 py-0.5 text-[10.5px] text-zinc-200"
-                        >
-                          {lbl}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  {j.note_preview && (
-                    <p className="line-clamp-2 text-[11px] leading-relaxed text-zinc-400">
-                      {j.note_preview}
-                    </p>
-                  )}
-                  <div className="text-[10.5px] text-zinc-500">{t('wPrivateHidden')}</div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="flex items-center gap-1.5 font-medium text-zinc-300">
+                    <BookOpen className="h-3.5 w-3.5 shrink-0 text-orange-400" />
+                    <span>{t('wTitleJournal')}</span>
+                  </span>
+                  {j && <span className="text-[11px] text-zinc-400">{formatDate(j.day, lang)}</span>}
                 </div>
-              ) : (
-                <div className="py-4 text-xs text-zinc-500">{t('sumNoDataShort')}</div>
+                {j ? (
+                  <>
+                    {j.tags.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {j.tags.map((lbl) => (
+                          <span
+                            key={lbl}
+                            className="rounded-pill border border-zinc-700 bg-surface-canvas px-2 py-0.5 text-[10.5px] text-zinc-200"
+                          >
+                            {lbl}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {j.note_preview && (
+                      <div className="max-h-28 overflow-hidden text-[11.5px] leading-relaxed text-zinc-300 [&_a]:text-orange-400 [&_a]:underline [&_code]:rounded [&_code]:bg-zinc-800 [&_code]:px-1 [&_code]:text-[10.5px] [&_em]:italic [&_h1]:mb-1 [&_h1]:text-xs [&_h1]:font-semibold [&_h1]:text-zinc-100 [&_h2]:mb-1 [&_h2]:text-xs [&_h2]:font-semibold [&_h2]:text-zinc-100 [&_h3]:mb-0.5 [&_h3]:text-[11.5px] [&_h3]:font-semibold [&_h3]:text-zinc-200 [&_ol]:list-decimal [&_ol]:pl-4 [&_p]:mb-1 [&_p:last-child]:mb-0 [&_strong]:font-semibold [&_strong]:text-zinc-100 [&_ul]:list-disc [&_ul]:pl-4">
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          {j.note_preview}
+                        </ReactMarkdown>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="py-4 text-xs text-zinc-500">{t('sumNoDataShort')}</div>
+                )}
+              </div>
+              {j && (
+                <div className="mt-2.5 text-[10.5px] text-zinc-500">{t('wPrivateHidden')}</div>
               )}
             </>
           ),
@@ -1002,7 +1062,7 @@ export function SummaryPage({
           onClick: onOpenPlan,
           hoverCls: 'hover:border-orange-500/40',
           body: (
-            <>
+            <div>
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="flex items-center gap-1.5 font-medium text-zinc-300">
                   <CalendarRange className="h-3.5 w-3.5 shrink-0 text-orange-400" />
@@ -1035,7 +1095,7 @@ export function SummaryPage({
               ) : (
                 <div className="py-4 text-xs text-zinc-500">{t('wUpcomingEmpty')}</div>
               )}
-            </>
+            </div>
           ),
         }
       }
@@ -1101,7 +1161,11 @@ export function SummaryPage({
 
   const renderGroup = (group: SummaryWidgetGroup) => {
     const ids = activeLayout[group]
-    if (ids.length === 0) return null
+    const showEndSlot = Boolean(
+      pointerDrag?.active &&
+        (group !== 'hero' || activeLayout.hero.length < MAX_HERO_WIDGETS),
+    )
+    if (ids.length === 0 && !showEndSlot) return null
     const gridCls =
       group === 'hero'
         ? 'grid grid-cols-1 gap-4 @[680px]/page:grid-cols-2 @[1020px]/page:grid-cols-3'
@@ -1158,6 +1222,22 @@ export function SummaryPage({
             </div>
           )
         })}
+
+        {showEndSlot && (
+          <div
+            ref={(el) => {
+              endSlotRefs.current[group] = el
+            }}
+            className={`flex min-h-[120px] flex-col items-center justify-center gap-1.5 rounded-card border-2 border-dashed px-4 py-6 text-center text-[11px] font-medium transition ${
+              hoverEndGroup === group
+                ? 'border-orange-500 bg-orange-500/10 text-orange-300'
+                : 'border-zinc-700/90 bg-zinc-900/35 text-zinc-400'
+            }`}
+          >
+            <Plus className="h-4 w-4" />
+            <span>{t('sumDropEndHint')}</span>
+          </div>
+        )}
       </div>
     )
   }
@@ -1168,22 +1248,6 @@ export function SummaryPage({
 
   return (
     <div className="@container/page space-y-5 p-6">
-      {/* Top Customize Row */}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <button
-          type="button"
-          onClick={() => setEditing((v) => !v)}
-          className={`inline-flex items-center gap-1.5 rounded-control border px-3 py-1.5 text-xs font-medium transition ${
-            editing
-              ? 'border-orange-500 bg-orange-500 text-black'
-              : 'border-zinc-800 bg-surface-card text-zinc-300 hover:border-zinc-700 hover:text-white'
-          }`}
-        >
-          <Pencil className="h-3.5 w-3.5" />
-          <span>{editing ? t('sumDoneBtn') : t('sumCustomizeBtn')}</span>
-        </button>
-      </div>
-
       {/* Edit Mode Toolbar */}
       {editing && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-orange-500/40 bg-orange-500/10 px-4 py-3">
@@ -1208,7 +1272,7 @@ export function SummaryPage({
             </button>
             <button
               type="button"
-              onClick={() => setEditing(false)}
+              onClick={() => onSetEditing(false)}
               className="rounded-control bg-orange-500 px-3.5 py-1.5 text-xs font-semibold text-black hover:bg-orange-400"
             >
               {t('sumDoneBtn')}
@@ -1241,10 +1305,11 @@ export function SummaryPage({
       </div>
 
       {/* Hero Row */}
-      {activeLayout.hero.length > 0 && renderGroup('hero')}
+      {(activeLayout.hero.length > 0 || (pointerDrag?.active && activeLayout.hero.length < MAX_HERO_WIDGETS)) &&
+        renderGroup('hero')}
 
       {/* Key Physiological Metrics Grid */}
-      {activeLayout.kpi.length > 0 && (
+      {(activeLayout.kpi.length > 0 || pointerDrag?.active) && (
         <div>
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
             {t('keyTelemetryHeading')}
@@ -1254,7 +1319,7 @@ export function SummaryPage({
       )}
 
       {/* Extra Added Widgets */}
-      {activeLayout.extra.length > 0 && (
+      {(activeLayout.extra.length > 0 || pointerDrag?.active) && (
         <div>
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
             {t('sumExtraHeading')}

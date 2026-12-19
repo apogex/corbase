@@ -79,6 +79,18 @@ export function getDefaultSummaryLayout(hasMarathonGoal: boolean): SummaryLayout
   }
 }
 
+export const MAX_HERO_WIDGETS = 3
+
+function enforceHeroCap(layout: SummaryLayoutConfig): SummaryLayoutConfig {
+  if (layout.hero.length <= MAX_HERO_WIDGETS) return layout
+  const overflow = layout.hero.slice(MAX_HERO_WIDGETS)
+  return {
+    ...layout,
+    hero: layout.hero.slice(0, MAX_HERO_WIDGETS),
+    kpi: [...overflow, ...layout.kpi],
+  }
+}
+
 export function sanitizeSummaryLayout(
   raw: Partial<SummaryLayoutConfig> | null | undefined,
   fallbackHasMarathonGoal = true,
@@ -101,12 +113,12 @@ export function sanitizeSummaryLayout(
     }
     return out
   }
-  return {
+  return enforceHeroCap({
     hero: cleanList(raw.hero),
     kpi: cleanList(raw.kpi),
     extra: cleanList(raw.extra),
     show_workouts: typeof raw.show_workouts === 'boolean' ? raw.show_workouts : true,
-  }
+  })
 }
 
 export function listVisibleWidgetIds(layout: SummaryLayoutConfig): Set<SummaryWidgetId> {
@@ -134,10 +146,10 @@ export function addWidget(
     return layout
   }
   const grp = targetGroup ?? WIDGET_DEFAULT_GROUP[id]
-  return {
+  return enforceHeroCap({
     ...layout,
     [grp]: [...layout[grp], id],
-  }
+  })
 }
 
 export function moveWidgetInGroup(
@@ -179,5 +191,30 @@ export function reorderWidgets(
   } else {
     next[dstGroup].splice(dstIdx, 0, srcId)
   }
-  return next
+  return enforceHeroCap(next)
+}
+
+export function moveWidgetToGroupEnd(
+  layout: SummaryLayoutConfig,
+  srcGroup: SummaryWidgetGroup,
+  srcId: SummaryWidgetId,
+  dstGroup: SummaryWidgetGroup,
+): SummaryLayoutConfig {
+  if (
+    srcGroup === dstGroup &&
+    layout[srcGroup][layout[srcGroup].length - 1] === srcId
+  ) {
+    return layout
+  }
+  const next: SummaryLayoutConfig = {
+    hero: [...layout.hero],
+    kpi: [...layout.kpi],
+    extra: [...layout.extra],
+    show_workouts: layout.show_workouts,
+  }
+  const srcIdx = next[srcGroup].indexOf(srcId)
+  if (srcIdx === -1) return layout
+  next[srcGroup].splice(srcIdx, 1)
+  next[dstGroup].push(srcId)
+  return enforceHeroCap(next)
 }

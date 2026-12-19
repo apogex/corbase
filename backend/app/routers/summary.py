@@ -384,7 +384,7 @@ def get_summary(
             recent_journal_widget = {
                 "day": day_str,
                 "tags": labels[:6],
-                "note_preview": (note_txt[:100] + "...") if len(note_txt) > 100 else note_txt,
+                "note_preview": (note_txt[:260] + "...") if len(note_txt) > 260 else note_txt,
             }
             break
     except Exception:

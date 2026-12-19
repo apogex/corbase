@@ -20,6 +20,7 @@ import {
   getDefaultSummaryLayout,
   hideWidget,
   moveWidgetInGroup,
+  moveWidgetToGroupEnd,
   reorderWidgets,
   sanitizeSummaryLayout,
 } from '../src/utils/summaryLayout'
@@ -170,4 +171,28 @@ test('summary layout reorder, move, hide, add, and sanitize work cleanly', () =>
     extra: ['sleep_rhythm'],
     show_workouts: false,
   })
+
+  // Adding or dragging a 4th widget into hero bumps the overflow card to the front of kpi
+  const fourthAdded = addWidget(base, 'vo2max', 'hero')
+  assert.equal(fourthAdded.hero.length, 3)
+  assert.deepEqual(fourthAdded.hero, ['recovery', 'budget', 'marathon'])
+  assert.equal(fourthAdded.kpi[0], 'vo2max')
+
+  const draggedIntoFullHero = reorderWidgets(base, 'kpi', 'hrv', 'hero', 'budget')
+  assert.equal(draggedIntoFullHero.hero.length, 3)
+  assert.deepEqual(draggedIntoFullHero.hero, ['recovery', 'hrv', 'budget'])
+  assert.equal(draggedIntoFullHero.kpi[0], 'marathon')
+
+  // moveWidgetToGroupEnd appends to end of own or target group and enforces hero cap
+  const movedEndSame = moveWidgetToGroupEnd(base, 'kpi', 'hrv', 'kpi')
+  assert.equal(movedEndSame.kpi[movedEndSame.kpi.length - 1], 'hrv')
+  assert.equal(moveWidgetToGroupEnd(movedEndSame, 'kpi', 'hrv', 'kpi'), movedEndSame)
+
+  const movedEndExtra = moveWidgetToGroupEnd(base, 'kpi', 'steps', 'extra')
+  assert.deepEqual(movedEndExtra.extra, ['steps'])
+  assert.ok(!movedEndExtra.kpi.includes('steps'))
+
+  const movedEndFullHero = moveWidgetToGroupEnd(base, 'kpi', 'sleep', 'hero')
+  assert.equal(movedEndFullHero.hero.length, 3)
+  assert.equal(movedEndFullHero.kpi[0], 'sleep')
 })

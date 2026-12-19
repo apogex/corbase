@@ -385,193 +385,197 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
 
       {activeTab === 'basic' ? (
         <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-          {/* Basic Profile */}
-          <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
-              {t('secPersonal')}
-            </h2>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label={t('age')} hint={t('years')} error={errors['personal.age']}>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  className={inputClass(Boolean(errors['personal.age']))}
-                  value={draft.personal.age}
-                  onChange={(e) => updatePersonal('age', sanitizeIntInput(e.target.value))}
-                />
-              </Field>
-              <Field label={t('sex')} hint={t('sexHint')}>
-                <div className="relative">
-                  <select
-                    className={`${inputClass(false)} appearance-none pr-8`}
-                    value={draft.personal.gender}
-                    onChange={(e) => updatePersonal('gender', e.target.value as 'male' | 'female')}
+          <div className="space-y-4">
+            {/* Basic Profile */}
+            <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                {t('secPersonal')}
+              </h2>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label={t('age')} hint={t('years')} error={errors['personal.age']}>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    className={inputClass(Boolean(errors['personal.age']))}
+                    value={draft.personal.age}
+                    onChange={(e) => updatePersonal('age', sanitizeIntInput(e.target.value))}
+                  />
+                </Field>
+                <Field label={t('sex')} hint={t('sexHint')}>
+                  <div className="relative">
+                    <select
+                      className={`${inputClass(false)} appearance-none pr-8`}
+                      value={draft.personal.gender}
+                      onChange={(e) => updatePersonal('gender', e.target.value as 'male' | 'female')}
+                    >
+                      <option value="male">{t('male')}</option>
+                      <option value="female">{t('female')}</option>
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+                  </div>
+                </Field>
+                <div className="sm:col-span-2">
+                  <Field
+                    label={t('maxHr')}
+                    hint={formatUnit('bpm', lang)}
+                    tooltip={t('tipMaxHr')}
+                    error={errors['personal.max_hr']}
                   >
-                    <option value="male">{t('male')}</option>
-                    <option value="female">{t('female')}</option>
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        className={inputClass(Boolean(errors['personal.max_hr']))}
+                        value={draft.personal.max_hr}
+                        onChange={(e) => updatePersonal('max_hr', sanitizeIntInput(e.target.value))}
+                      />
+                      {tanakaHint !== null && (
+                        <button
+                          type="button"
+                          onClick={() => updatePersonal('max_hr', String(tanakaHint))}
+                          className="h-9 shrink-0 whitespace-nowrap rounded-control border border-zinc-700 bg-zinc-900 px-2.5 text-[11px] font-medium text-zinc-200 transition hover:bg-zinc-800"
+                        >
+                          {t('maxHrTanakaBtn')} ({tanakaHint})
+                        </button>
+                      )}
+                    </div>
+                  </Field>
                 </div>
-              </Field>
-              <div className="sm:col-span-2">
-                <Field
-                  label={t('maxHr')}
-                  hint={formatUnit('bpm', lang)}
-                  tooltip={t('tipMaxHr')}
-                  error={errors['personal.max_hr']}
-                >
-                  <div className="flex items-center gap-2">
+              </div>
+            </section>
+
+            {/* Optional Running / Marathon Goal */}
+            <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                    <span>{t('secRunningGoal')}</span>
+                    <InfoTooltip text={t('tipMarathonGoal')} />
+                  </h2>
+                  <p className="mt-1 text-[11.5px] text-zinc-400">{t('runnerModeHint')}</p>
+                </div>
+                <label className="flex cursor-pointer items-center gap-2 rounded-control border border-zinc-700 bg-zinc-900/80 px-3 py-1.5 text-xs text-zinc-200">
+                  <input
+                    type="checkbox"
+                    checked={draft.personal.runner_enabled}
+                    onChange={(e) => {
+                      const checked = e.target.checked
+                      setDraft((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              personal: {
+                                ...prev.personal,
+                                runner_enabled: checked,
+                                marathon_goal: checked
+                                  ? prev.personal.marathon_goal || '3:30:00'
+                                  : prev.personal.marathon_goal,
+                              },
+                            }
+                          : prev,
+                      )
+                    }}
+                    className="accent-orange-500"
+                  />
+                  <span>{t('runnerModeLabel')}</span>
+                </label>
+              </div>
+
+              {draft.personal.runner_enabled ? (
+                <div className="max-w-xs">
+                  <Field
+                    label={t('marathonGoal')}
+                    error={errors['personal.marathon_goal']}
+                  >
+                    <TimeHMSInput
+                      value={draft.personal.marathon_goal}
+                      onChange={(val) => updatePersonal('marathon_goal', val)}
+                      hasError={Boolean(errors['personal.marathon_goal'])}
+                      ariaLabel={t('marathonGoal')}
+                    />
+                  </Field>
+                </div>
+              ) : (
+                <p className="rounded-panel border border-zinc-800 bg-surface-canvas px-3.5 py-2.5 text-[11.5px] text-zinc-400">
+                  {t('runnerModeOffNote')}
+                </p>
+              )}
+            </section>
+          </div>
+          <div className="space-y-4">
+            {/* Sleep Goals */}
+            <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5">
+              <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                <span>{t('secSleepGoals')}</span>
+                <InfoTooltip text={t('tipSleepGoals')} />
+              </h2>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <Field
+                    label={t('totalSleepGoal')}
+                    hint={
+                      Number.isFinite(totalSleepNum) && totalSleepNum > 0
+                        ? `${formatUnit('min', lang)} (${formatDurationHM(totalSleepNum, lang)})`
+                        : formatUnit('min', lang)
+                    }
+                    error={errors['personal.total_sleep_goal_min']}
+                  >
                     <input
                       type="text"
                       inputMode="numeric"
-                      className={inputClass(Boolean(errors['personal.max_hr']))}
-                      value={draft.personal.max_hr}
-                      onChange={(e) => updatePersonal('max_hr', sanitizeIntInput(e.target.value))}
+                      className={inputClass(Boolean(errors['personal.total_sleep_goal_min']))}
+                      value={draft.personal.total_sleep_goal_min}
+                      onChange={(e) =>
+                        updatePersonal('total_sleep_goal_min', sanitizeIntInput(e.target.value))
+                      }
                     />
-                    {tanakaHint !== null && (
-                      <button
-                        type="button"
-                        onClick={() => updatePersonal('max_hr', String(tanakaHint))}
-                        className="h-9 shrink-0 whitespace-nowrap rounded-control border border-zinc-700 bg-zinc-900 px-2.5 text-[11px] font-medium text-zinc-200 transition hover:bg-zinc-800"
-                      >
-                        {t('maxHrTanakaBtn')} ({tanakaHint})
-                      </button>
-                    )}
-                  </div>
-                </Field>
-              </div>
-            </div>
-          </section>
-
-          {/* Sleep Goals */}
-          <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5">
-            <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-300">
-              <span>{t('secSleepGoals')}</span>
-              <InfoTooltip text={t('tipSleepGoals')} />
-            </h2>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
+                  </Field>
+                </div>
                 <Field
-                  label={t('totalSleepGoal')}
+                  label="Deep"
                   hint={
-                    Number.isFinite(totalSleepNum) && totalSleepNum > 0
-                      ? `${formatUnit('min', lang)} (${formatDurationHM(totalSleepNum, lang)})`
+                    Number.isFinite(deepSleepNum) && deepSleepNum > 0
+                      ? formatDurationHM(deepSleepNum, lang)
                       : formatUnit('min', lang)
                   }
-                  error={errors['personal.total_sleep_goal_min']}
+                  error={errors['personal.deep_sleep_goal_min']}
                 >
                   <input
                     type="text"
                     inputMode="numeric"
-                    className={inputClass(Boolean(errors['personal.total_sleep_goal_min']))}
-                    value={draft.personal.total_sleep_goal_min}
+                    className={inputClass(Boolean(errors['personal.deep_sleep_goal_min']))}
+                    value={draft.personal.deep_sleep_goal_min}
                     onChange={(e) =>
-                      updatePersonal('total_sleep_goal_min', sanitizeIntInput(e.target.value))
+                      updatePersonal('deep_sleep_goal_min', sanitizeIntInput(e.target.value))
+                    }
+                  />
+                </Field>
+                <Field
+                  label="REM"
+                  hint={
+                    Number.isFinite(remSleepNum) && remSleepNum > 0
+                      ? formatDurationHM(remSleepNum, lang)
+                      : formatUnit('min', lang)
+                  }
+                  error={errors['personal.rem_sleep_goal_min']}
+                >
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    className={inputClass(Boolean(errors['personal.rem_sleep_goal_min']))}
+                    value={draft.personal.rem_sleep_goal_min}
+                    onChange={(e) =>
+                      updatePersonal('rem_sleep_goal_min', sanitizeIntInput(e.target.value))
                     }
                   />
                 </Field>
               </div>
-              <Field
-                label="Deep"
-                hint={
-                  Number.isFinite(deepSleepNum) && deepSleepNum > 0
-                    ? formatDurationHM(deepSleepNum, lang)
-                    : formatUnit('min', lang)
-                }
-                error={errors['personal.deep_sleep_goal_min']}
-              >
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  className={inputClass(Boolean(errors['personal.deep_sleep_goal_min']))}
-                  value={draft.personal.deep_sleep_goal_min}
-                  onChange={(e) =>
-                    updatePersonal('deep_sleep_goal_min', sanitizeIntInput(e.target.value))
-                  }
-                />
-              </Field>
-              <Field
-                label="REM"
-                hint={
-                  Number.isFinite(remSleepNum) && remSleepNum > 0
-                    ? formatDurationHM(remSleepNum, lang)
-                    : formatUnit('min', lang)
-                }
-                error={errors['personal.rem_sleep_goal_min']}
-              >
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  className={inputClass(Boolean(errors['personal.rem_sleep_goal_min']))}
-                  value={draft.personal.rem_sleep_goal_min}
-                  onChange={(e) =>
-                    updatePersonal('rem_sleep_goal_min', sanitizeIntInput(e.target.value))
-                  }
-                />
-              </Field>
-            </div>
-          </section>
-
-          {/* Optional Running / Marathon Goal */}
-          <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-300">
-                  <span>{t('secRunningGoal')}</span>
-                  <InfoTooltip text={t('tipMarathonGoal')} />
-                </h2>
-                <p className="mt-1 text-[11.5px] text-zinc-400">{t('runnerModeHint')}</p>
-              </div>
-              <label className="flex cursor-pointer items-center gap-2 rounded-control border border-zinc-700 bg-zinc-900/80 px-3 py-1.5 text-xs text-zinc-200">
-                <input
-                  type="checkbox"
-                  checked={draft.personal.runner_enabled}
-                  onChange={(e) => {
-                    const checked = e.target.checked
-                    setDraft((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            personal: {
-                              ...prev.personal,
-                              runner_enabled: checked,
-                              marathon_goal: checked
-                                ? prev.personal.marathon_goal || '3:30:00'
-                                : prev.personal.marathon_goal,
-                            },
-                          }
-                        : prev,
-                    )
-                  }}
-                  className="accent-orange-500"
-                />
-                <span>{t('runnerModeLabel')}</span>
-              </label>
-            </div>
-
-            {draft.personal.runner_enabled ? (
-              <div className="max-w-xs">
-                <Field
-                  label={t('marathonGoal')}
-                  error={errors['personal.marathon_goal']}
-                >
-                  <TimeHMSInput
-                    value={draft.personal.marathon_goal}
-                    onChange={(val) => updatePersonal('marathon_goal', val)}
-                    hasError={Boolean(errors['personal.marathon_goal'])}
-                    ariaLabel={t('marathonGoal')}
-                  />
-                </Field>
-              </div>
-            ) : (
-              <p className="rounded-panel border border-zinc-800 bg-surface-canvas px-3.5 py-2.5 text-[11.5px] text-zinc-400">
-                {t('runnerModeOffNote')}
-              </p>
-            )}
-          </section>
+            </section>
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+          <div className="space-y-4">
             {/* Reference Race Calibration */}
             <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5">
               <div className="flex items-center justify-between gap-2">
@@ -649,66 +653,6 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
                     onChange={(e) =>
                       updatePersonal('calibration_factor', sanitizeDecimalInput(e.target.value))
                     }
-                  />
-                </Field>
-              </div>
-            </section>
-
-            {/* Recovery Score Weights */}
-            <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-300">
-                  <span>{t('secWeights')}</span>
-                  <InfoTooltip text={t('tipWeights')} />
-                </h2>
-                <span
-                  className={`rounded-control px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
-                    weightsValid
-                      ? 'bg-emerald-500/15 text-emerald-300'
-                      : 'bg-rose-500/20 text-rose-300'
-                  }`}
-                >
-                  {t('sumLabel')} {weightsSum.toFixed(2)} {weightsValid ? '✓' : t('mustEqual1')}
-                </span>
-              </div>
-              {errors['recovery_weights.sum'] && (
-                <p className="text-[11px] text-rose-400">{errors['recovery_weights.sum']}</p>
-              )}
-              <div className="grid grid-cols-2 gap-3">
-                <Field label={t('hrvWeight')} error={errors['recovery_weights.hrv']}>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    className={inputClass(Boolean(errors['recovery_weights.hrv']))}
-                    value={draft.recovery_weights.hrv}
-                    onChange={(e) => updateWeights('hrv', sanitizeDecimalInput(e.target.value))}
-                  />
-                </Field>
-                <Field label={t('sleepWeight')} error={errors['recovery_weights.sleep']}>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    className={inputClass(Boolean(errors['recovery_weights.sleep']))}
-                    value={draft.recovery_weights.sleep}
-                    onChange={(e) => updateWeights('sleep', sanitizeDecimalInput(e.target.value))}
-                  />
-                </Field>
-                <Field label={t('rhrWeight')} error={errors['recovery_weights.rhr']}>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    className={inputClass(Boolean(errors['recovery_weights.rhr']))}
-                    value={draft.recovery_weights.rhr}
-                    onChange={(e) => updateWeights('rhr', sanitizeDecimalInput(e.target.value))}
-                  />
-                </Field>
-                <Field label={t('tsbWeight')} error={errors['recovery_weights.stress']}>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    className={inputClass(Boolean(errors['recovery_weights.stress']))}
-                    value={draft.recovery_weights.stress}
-                    onChange={(e) => updateWeights('stress', sanitizeDecimalInput(e.target.value))}
                   />
                 </Field>
               </div>
@@ -888,140 +832,6 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
               </div>
             </section>
 
-            {/* ACWR & Banister Training Load */}
-            <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5">
-              <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-300">
-                <span>{t('secLoad')}</span>
-                <InfoTooltip text={t('tipLoad')} />
-              </h2>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field
-                  label={t('acuteChronicSeed')}
-                  hint={t('daysUnit')}
-                  error={errors['acwr.acute_days'] || errors['acwr.chronic_days'] || errors['acwr.seed_days']}
-                >
-                  <div className="grid grid-cols-3 gap-2">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      className={inputClass(Boolean(errors['acwr.acute_days']))}
-                      value={draft.acwr.acute_days}
-                      onChange={(e) => updateAcwr('acute_days', sanitizeIntInput(e.target.value))}
-                    />
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      className={inputClass(Boolean(errors['acwr.chronic_days']))}
-                      value={draft.acwr.chronic_days}
-                      onChange={(e) => updateAcwr('chronic_days', sanitizeIntInput(e.target.value))}
-                    />
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      className={inputClass(Boolean(errors['acwr.seed_days']))}
-                      value={draft.acwr.seed_days}
-                      onChange={(e) => updateAcwr('seed_days', sanitizeIntInput(e.target.value))}
-                    />
-                  </div>
-                </Field>
-                <Field
-                  label={t('sweetSpotBand')}
-                  hint={t('lowHighHint')}
-                  tooltip={t('tipAcwrBand')}
-                  error={errors['acwr.sweet_spot_low'] || errors['acwr.sweet_spot_high']}
-                >
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      className={inputClass(Boolean(errors['acwr.sweet_spot_low']))}
-                      value={draft.acwr.sweet_spot_low}
-                      onChange={(e) =>
-                        updateAcwr('sweet_spot_low', sanitizeDecimalInput(e.target.value))
-                      }
-                    />
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      className={inputClass(Boolean(errors['acwr.sweet_spot_high']))}
-                      value={draft.acwr.sweet_spot_high}
-                      onChange={(e) =>
-                        updateAcwr('sweet_spot_high', sanitizeDecimalInput(e.target.value))
-                      }
-                    />
-                  </div>
-                </Field>
-                <Field
-                  label={t('dangerDetraining')}
-                  hint={t('highLowHint')}
-                  error={errors['acwr.danger_threshold'] || errors['acwr.detraining_below']}
-                >
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      className={inputClass(Boolean(errors['acwr.danger_threshold']))}
-                      value={draft.acwr.danger_threshold}
-                      onChange={(e) =>
-                        updateAcwr('danger_threshold', sanitizeDecimalInput(e.target.value))
-                      }
-                    />
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      className={inputClass(Boolean(errors['acwr.detraining_below']))}
-                      value={draft.acwr.detraining_below}
-                      onChange={(e) =>
-                        updateAcwr('detraining_below', sanitizeDecimalInput(e.target.value))
-                      }
-                    />
-                  </div>
-                </Field>
-                <Field
-                  label={t('targetAcwrRamp')}
-                  hint={t('ratioFracHint')}
-                  tooltip={t('tipRampCap')}
-                  error={errors['acwr.target_acwr'] || errors['acwr.max_weekly_increase']}
-                >
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      className={inputClass(Boolean(errors['acwr.target_acwr']))}
-                      value={draft.acwr.target_acwr}
-                      onChange={(e) =>
-                        updateAcwr('target_acwr', sanitizeDecimalInput(e.target.value))
-                      }
-                    />
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      className={inputClass(Boolean(errors['acwr.max_weekly_increase']))}
-                      value={draft.acwr.max_weekly_increase}
-                      onChange={(e) =>
-                        updateAcwr('max_weekly_increase', sanitizeDecimalInput(e.target.value))
-                      }
-                    />
-                  </div>
-                </Field>
-                <Field
-                  label={t('maxGapImpute')}
-                  hint={t('daysUnit')}
-                  error={errors['acwr.max_gap_fill_days']}
-                >
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    className={inputClass(Boolean(errors['acwr.max_gap_fill_days']))}
-                    value={draft.acwr.max_gap_fill_days}
-                    onChange={(e) =>
-                      updateAcwr('max_gap_fill_days', sanitizeIntInput(e.target.value))
-                    }
-                  />
-                </Field>
-              </div>
-            </section>
-
             {/* Readiness Gate & Run-VDOT */}
             <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5">
               <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-300">
@@ -1166,42 +976,239 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
                 </Field>
               </div>
             </section>
-          {/* Workout Intensity Fallbacks */}
-          <section className="space-y-3 rounded-card border border-zinc-800/90 bg-surface-card p-5">
-            <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-300">
-              <span>{t('secIntensity')}</span>
-              <InfoTooltip text={t('tipIntensity')} />
-            </h2>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {Object.entries(draft.workout_intensity).map(([k, v]) => (
-                <Field
-                  key={k}
-                  label={k.replace('HKWorkoutActivityType', '')}
-                  error={errors[`workout_intensity.${k}`]}
+          </div>
+          <div className="space-y-4">
+            {/* Recovery Score Weights */}
+            <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                  <span>{t('secWeights')}</span>
+                  <InfoTooltip text={t('tipWeights')} />
+                </h2>
+                <span
+                  className={`rounded-control px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                    weightsValid
+                      ? 'bg-emerald-500/15 text-emerald-300'
+                      : 'bg-rose-500/20 text-rose-300'
+                  }`}
                 >
+                  {t('sumLabel')} {weightsSum.toFixed(2)} {weightsValid ? '✓' : t('mustEqual1')}
+                </span>
+              </div>
+              {errors['recovery_weights.sum'] && (
+                <p className="text-[11px] text-rose-400">{errors['recovery_weights.sum']}</p>
+              )}
+              <div className="grid grid-cols-2 gap-3">
+                <Field label={t('hrvWeight')} error={errors['recovery_weights.hrv']}>
                   <input
                     type="text"
                     inputMode="decimal"
-                    className={inputClass(Boolean(errors[`workout_intensity.${k}`]))}
-                    value={v}
+                    className={inputClass(Boolean(errors['recovery_weights.hrv']))}
+                    value={draft.recovery_weights.hrv}
+                    onChange={(e) => updateWeights('hrv', sanitizeDecimalInput(e.target.value))}
+                  />
+                </Field>
+                <Field label={t('sleepWeight')} error={errors['recovery_weights.sleep']}>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    className={inputClass(Boolean(errors['recovery_weights.sleep']))}
+                    value={draft.recovery_weights.sleep}
+                    onChange={(e) => updateWeights('sleep', sanitizeDecimalInput(e.target.value))}
+                  />
+                </Field>
+                <Field label={t('rhrWeight')} error={errors['recovery_weights.rhr']}>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    className={inputClass(Boolean(errors['recovery_weights.rhr']))}
+                    value={draft.recovery_weights.rhr}
+                    onChange={(e) => updateWeights('rhr', sanitizeDecimalInput(e.target.value))}
+                  />
+                </Field>
+                <Field label={t('tsbWeight')} error={errors['recovery_weights.stress']}>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    className={inputClass(Boolean(errors['recovery_weights.stress']))}
+                    value={draft.recovery_weights.stress}
+                    onChange={(e) => updateWeights('stress', sanitizeDecimalInput(e.target.value))}
+                  />
+                </Field>
+              </div>
+            </section>
+
+            {/* ACWR & Banister Training Load */}
+            <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5">
+              <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                <span>{t('secLoad')}</span>
+                <InfoTooltip text={t('tipLoad')} />
+              </h2>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field
+                  label={t('acuteChronicSeed')}
+                  hint={t('daysUnit')}
+                  error={errors['acwr.acute_days'] || errors['acwr.chronic_days'] || errors['acwr.seed_days']}
+                >
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      className={inputClass(Boolean(errors['acwr.acute_days']))}
+                      value={draft.acwr.acute_days}
+                      onChange={(e) => updateAcwr('acute_days', sanitizeIntInput(e.target.value))}
+                    />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      className={inputClass(Boolean(errors['acwr.chronic_days']))}
+                      value={draft.acwr.chronic_days}
+                      onChange={(e) => updateAcwr('chronic_days', sanitizeIntInput(e.target.value))}
+                    />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      className={inputClass(Boolean(errors['acwr.seed_days']))}
+                      value={draft.acwr.seed_days}
+                      onChange={(e) => updateAcwr('seed_days', sanitizeIntInput(e.target.value))}
+                    />
+                  </div>
+                </Field>
+                <Field
+                  label={t('sweetSpotBand')}
+                  hint={t('lowHighHint')}
+                  tooltip={t('tipAcwrBand')}
+                  error={errors['acwr.sweet_spot_low'] || errors['acwr.sweet_spot_high']}
+                >
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      className={inputClass(Boolean(errors['acwr.sweet_spot_low']))}
+                      value={draft.acwr.sweet_spot_low}
+                      onChange={(e) =>
+                        updateAcwr('sweet_spot_low', sanitizeDecimalInput(e.target.value))
+                      }
+                    />
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      className={inputClass(Boolean(errors['acwr.sweet_spot_high']))}
+                      value={draft.acwr.sweet_spot_high}
+                      onChange={(e) =>
+                        updateAcwr('sweet_spot_high', sanitizeDecimalInput(e.target.value))
+                      }
+                    />
+                  </div>
+                </Field>
+                <Field
+                  label={t('dangerDetraining')}
+                  hint={t('highLowHint')}
+                  error={errors['acwr.danger_threshold'] || errors['acwr.detraining_below']}
+                >
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      className={inputClass(Boolean(errors['acwr.danger_threshold']))}
+                      value={draft.acwr.danger_threshold}
+                      onChange={(e) =>
+                        updateAcwr('danger_threshold', sanitizeDecimalInput(e.target.value))
+                      }
+                    />
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      className={inputClass(Boolean(errors['acwr.detraining_below']))}
+                      value={draft.acwr.detraining_below}
+                      onChange={(e) =>
+                        updateAcwr('detraining_below', sanitizeDecimalInput(e.target.value))
+                      }
+                    />
+                  </div>
+                </Field>
+                <Field
+                  label={t('targetAcwrRamp')}
+                  hint={t('ratioFracHint')}
+                  tooltip={t('tipRampCap')}
+                  error={errors['acwr.target_acwr'] || errors['acwr.max_weekly_increase']}
+                >
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      className={inputClass(Boolean(errors['acwr.target_acwr']))}
+                      value={draft.acwr.target_acwr}
+                      onChange={(e) =>
+                        updateAcwr('target_acwr', sanitizeDecimalInput(e.target.value))
+                      }
+                    />
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      className={inputClass(Boolean(errors['acwr.max_weekly_increase']))}
+                      value={draft.acwr.max_weekly_increase}
+                      onChange={(e) =>
+                        updateAcwr('max_weekly_increase', sanitizeDecimalInput(e.target.value))
+                      }
+                    />
+                  </div>
+                </Field>
+                <Field
+                  label={t('maxGapImpute')}
+                  hint={t('daysUnit')}
+                  error={errors['acwr.max_gap_fill_days']}
+                >
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    className={inputClass(Boolean(errors['acwr.max_gap_fill_days']))}
+                    value={draft.acwr.max_gap_fill_days}
                     onChange={(e) =>
-                      setDraft((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              workout_intensity: {
-                                ...prev.workout_intensity,
-                                [k]: sanitizeDecimalInput(e.target.value),
-                              },
-                            }
-                          : prev,
-                      )
+                      updateAcwr('max_gap_fill_days', sanitizeIntInput(e.target.value))
                     }
                   />
                 </Field>
-              ))}
-            </div>
-          </section>
+              </div>
+            </section>
+
+            {/* Workout Intensity Fallbacks */}
+            <section className="space-y-3 rounded-card border border-zinc-800/90 bg-surface-card p-5">
+              <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                <span>{t('secIntensity')}</span>
+                <InfoTooltip text={t('tipIntensity')} />
+              </h2>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {Object.entries(draft.workout_intensity).map(([k, v]) => (
+                  <Field
+                    key={k}
+                    label={k.replace('HKWorkoutActivityType', '')}
+                    error={errors[`workout_intensity.${k}`]}
+                  >
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      className={inputClass(Boolean(errors[`workout_intensity.${k}`]))}
+                      value={v}
+                      onChange={(e) =>
+                        setDraft((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                workout_intensity: {
+                                  ...prev.workout_intensity,
+                                  [k]: sanitizeDecimalInput(e.target.value),
+                                },
+                              }
+                            : prev,
+                        )
+                      }
+                    />
+                  </Field>
+                ))}
+              </div>
+            </section>
+          </div>
         </div>
       )}
     </div>

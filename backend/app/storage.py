@@ -177,6 +177,9 @@ def _sanitize_summary_layout(raw: Any) -> Optional[dict[str, Any]]:
     hero = _clean_list("hero")
     kpi = _clean_list("kpi")
     extra = _clean_list("extra")
+    if len(hero) > 3:
+        kpi = hero[3:] + kpi
+        hero = hero[:3]
     show_workouts = bool(raw.get("show_workouts", True))
     return {
         "hero": hero,
