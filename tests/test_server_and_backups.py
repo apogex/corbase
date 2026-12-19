@@ -353,3 +353,77 @@ def test_native_duckdb_backup_restore_validation_and_rotation(tmp_path: Path):
         with open_writer_connection() as conn:
             conn.execute("DELETE FROM ingest_log WHERE filename = ?", (marker_filename,))
             conn.commit()
+
+
+def test_reset_all_data_preserves_or_deletes_synced_configs(tmp_path: Path):
+    cfg = get_settings()
+    data_dir = tmp_path / "data"
+    local_cfg_dir = data_dir / "config"
+    backups_dir = data_dir / "backups"
+    inbox_dir = data_dir / "inbox"
+    sync_dir = tmp_path / "sync_configs"
+    for d in (local_cfg_dir, backups_dir, inbox_dir, sync_dir):
+        d.mkdir(parents=True, exist_ok=True)
+
+    db_path = data_dir / "health.duckdb"
+    # Seed a local DuckDB backup, inbox file, local configs, and synced managed files
+    (backups_dir / "health_20261219_000000.duckdb").write_bytes(b"backup")
+    (inbox_dir / "healthsave.csv").write_text("a,b\n1,2\n", encoding="utf-8")
+    (local_cfg_dir / "ai.json").write_text('{"api_key":"secret"}', encoding="utf-8")
+    (local_cfg_dir / "dashboard.json").write_text('{"onboarding_completed":true}', encoding="utf-8")
+    (local_cfg_dir / "desktop.json").write_text('{"zoom":1.2}', encoding="utf-8")
+    (local_cfg_dir / "storage.json").write_text(
+        json.dumps({"mode": "custom_root", "custom_path": str(sync_dir)}),
+        encoding="utf-8",
+    )
+    (sync_dir / "athlete.yaml").write_text("personal:\n  age: 35\n", encoding="utf-8")
+    (sync_dir / "journal.json").write_text("[]", encoding="utf-8")
+    (sync_dir / "notes.txt").write_text("keep me", encoding="utf-8")
+
+    fake_status = {
+        "mode": "custom_root",
+        "configs_subfolder": "Corbase/Configs",
+        "custom_path": str(sync_dir),
+    }
+
+    with (
+        patch.object(cfg, "duckdb_path", db_path),
+        patch.object(cfg, "backups_dir", backups_dir),
+        patch.object(cfg, "inbox_dir", inbox_dir),
+        patch.object(cfg, "storage_config_path", local_cfg_dir / "storage.json"),
+        patch("app.backup.get_storage_status", return_value=fake_status),
+        patch("app.backup.get_active_config_dir", return_value=sync_dir),
+        patch("app.backup.get_local_config_dir", return_value=local_cfg_dir),
+    ):
+        # 1. Reset WITHOUT deleting synced configs
+        with TestClient(app) as client:
+            r1 = client.post("/api/backups/reset", json={"include_synced_configs": False})
+            assert r1.status_code == 200
+            body1 = r1.json()
+            assert body1["reset"] is True
+            assert body1["deleted_backups"] == 1
+            assert body1["synced_configs_preserved"] is True
+            assert body1["deleted_synced_files"] == []
+            assert not (local_cfg_dir / "ai.json").exists()
+            assert not (local_cfg_dir / "dashboard.json").exists()
+            assert not (local_cfg_dir / "desktop.json").exists()
+            assert not (local_cfg_dir / "storage.json").exists()
+            assert not (inbox_dir / "healthsave.csv").exists()
+            assert (sync_dir / "athlete.yaml").exists()
+            assert (sync_dir / "journal.json").exists()
+            assert (sync_dir / "notes.txt").exists()
+
+            with open_ro_connection() as conn:
+                assert conn.execute("SELECT COUNT(*) FROM health_samples").fetchone()[0] == 0
+                assert conn.execute("SELECT COUNT(*) FROM metric_catalog").fetchone()[0] > 0
+
+        # 2. Reset WITH deleting synced configs (unrelated notes.txt still preserved!)
+        with TestClient(app) as client:
+            r2 = client.post("/api/backups/reset", json={"include_synced_configs": True})
+            assert r2.status_code == 200
+            body2 = r2.json()
+            assert body2["reset"] is True
+            assert set(body2["deleted_synced_files"]) == {"athlete.yaml", "journal.json"}
+            assert not (sync_dir / "athlete.yaml").exists()
+            assert not (sync_dir / "journal.json").exists()
+            assert (sync_dir / "notes.txt").exists()

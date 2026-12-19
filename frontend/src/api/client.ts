@@ -787,6 +787,14 @@ export interface RestoreBackupResponse {
   workout_rows: number
 }
 
+export interface ResetAllDataResponse {
+  reset: boolean
+  deleted_local_files: string[]
+  deleted_backups: number
+  deleted_synced_files: string[]
+  synced_configs_preserved: boolean
+}
+
 export const api = {
   getCategories: (lang: Lang = 'en') =>
     fetchJson<{ categories: CategoryGroup[] }>(`/api/categories?lang=${lang}`),
@@ -1206,4 +1214,10 @@ export const api = {
       `/api/backups/${encodeURIComponent(filename)}`,
       { method: 'DELETE' },
     ),
+  resetAllData: (includeSyncedConfigs: boolean) =>
+    fetchJson<ResetAllDataResponse>('/api/backups/reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ include_synced_configs: includeSyncedConfigs }),
+    }),
 }

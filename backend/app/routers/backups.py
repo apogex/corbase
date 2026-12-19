@@ -18,6 +18,7 @@ from app.backup import (
     delete_backup,
     get_backups_dir,
     list_backups,
+    reset_all_data,
     resolve_backup_path,
     restore_backup_by_filename,
     restore_backup_from_file,
@@ -37,6 +38,10 @@ class CreateBackupRequest(BaseModel):
 class RestoreBackupRequest(BaseModel):
     filename: str
     create_safety_backup: bool = True
+
+
+class ResetAllDataRequest(BaseModel):
+    include_synced_configs: bool = False
 
 
 @router.get("")
@@ -156,3 +161,13 @@ def remove_db_backup(filename: str) -> dict[str, Any]:
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return {"deleted": True, "filename": os.path.basename(filename)}
+
+
+@router.post("/reset")
+def reset_corbase_data(req: ResetAllDataRequest | None = None) -> dict[str, Any]:
+    """Wipe local database, backups, and configs; optionally remove synced managed files."""
+    include_synced = bool(req.include_synced_configs) if req is not None else False
+    try:
+        return reset_all_data(include_synced_configs=include_synced)
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to reset Corbase data: {exc}") from exc

@@ -366,6 +366,31 @@ def replace_database_file(source_path: Path) -> None:
         init_pools()
 
 
+def wipe_database_file() -> None:
+    """Close, delete, and recreate an empty migrated DuckDB database file."""
+    global _writer_pool, _ro_pool, _root_conn, _root_db_path
+    cfg = get_settings()
+    db_path = Path(cfg.duckdb_path)
+    with _write_lock:
+        with _init_lock:
+            _writer_pool = None
+            _ro_pool = None
+            if _root_conn is not None:
+                try:
+                    _root_conn.close()
+                except Exception:
+                    pass
+                _root_conn = None
+                _root_db_path = None
+
+            for target in (db_path, Path(f"{db_path}.wal"), Path(f"{db_path}.tmp")):
+                target.unlink(missing_ok=True)
+
+            _get_root_connection()
+        run_migrations()
+        init_pools()
+
+
 def get_writer_pool() -> DuckDBPool:
     if _writer_pool is None:
         init_pools()

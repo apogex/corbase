@@ -18,6 +18,14 @@ from app.db import (
     open_ro_connection,
     open_writer_connection,
     replace_database_file,
+    wipe_database_file,
+)
+from app.storage import (
+    LOCAL_ONLY_CONFIG_FILES,
+    MANAGED_CONFIG_FILES,
+    get_active_config_dir,
+    get_local_config_dir,
+    get_storage_status,
 )
 
 logger = logging.getLogger(__name__)
@@ -270,6 +278,96 @@ def delete_backup(filename: str, backup_dir: Optional[Path] = None) -> bool:
         raise FileNotFoundError(f"Backup not found: {filename}")
     target.unlink()
     return True
+
+
+def reset_all_data(*, include_synced_configs: bool = False) -> dict[str, Any]:
+    """Delete local Corbase database, backups, inbox files, and configs; optionally delete synced managed files."""
+    cfg = get_settings()
+    storage_status = get_storage_status()
+    local_config_dir = get_local_config_dir()
+    active_config_dir = get_active_config_dir()
+
+    try:
+        same_dir = active_config_dir.resolve() == local_config_dir.resolve()
+    except OSError:
+        same_dir = active_config_dir == local_config_dir
+
+    is_external_sync = storage_status["mode"] != "local" and not same_dir
+
+    deleted_synced_files: list[str] = []
+    if include_synced_configs and is_external_sync:
+        for name in MANAGED_CONFIG_FILES:
+            target = active_config_dir / name
+            try:
+                if target.is_file():
+                    target.unlink()
+                    deleted_synced_files.append(name)
+            except OSError as exc:
+                logger.warning("Failed to remove synced file %s: %s", target, exc)
+
+    deleted_local_files: list[str] = []
+    local_names = (*MANAGED_CONFIG_FILES, *LOCAL_ONLY_CONFIG_FILES, "dashboard.json", "desktop.json")
+    for name in local_names:
+        target = local_config_dir / name
+        try:
+            if target.is_file():
+                target.unlink()
+                deleted_local_files.append(name)
+        except OSError as exc:
+            logger.warning("Failed to remove local config file %s: %s", target, exc)
+
+    if local_config_dir.is_dir():
+        for entry in local_config_dir.iterdir():
+            if entry.is_file() and entry.name.startswith(".") and entry.name.endswith(".tmp"):
+                try:
+                    entry.unlink()
+                except OSError:
+                    pass
+
+    deleted_backups = 0
+    backups_dir = get_backups_dir()
+    if backups_dir.is_dir():
+        for entry in backups_dir.iterdir():
+            if entry.is_file() and entry.suffix.lower() == ".duckdb":
+                try:
+                    entry.unlink()
+                    deleted_backups += 1
+                except OSError as exc:
+                    logger.warning("Failed to remove backup %s: %s", entry, exc)
+
+    # Clear local inbox only when it lives inside the database's data directory.
+    try:
+        data_root = Path(cfg.duckdb_path).resolve().parent
+        inbox_dir = Path(cfg.inbox_dir).resolve()
+        if inbox_dir.is_dir() and inbox_dir.is_relative_to(data_root) and inbox_dir != data_root:
+            for entry in inbox_dir.iterdir():
+                if entry.is_file():
+                    try:
+                        entry.unlink()
+                    except OSError:
+                        pass
+    except OSError:
+        pass
+
+    wipe_database_file()
+    with open_writer_connection() as wconn:
+        seed_catalog(wconn)
+        wconn.commit()
+
+    logger.info(
+        "Reset Corbase data (local_files=%d, backups=%d, synced_files=%d, preserved_sync=%s)",
+        len(deleted_local_files),
+        deleted_backups,
+        len(deleted_synced_files),
+        bool(is_external_sync and not include_synced_configs),
+    )
+    return {
+        "reset": True,
+        "deleted_local_files": deleted_local_files,
+        "deleted_backups": deleted_backups,
+        "deleted_synced_files": deleted_synced_files,
+        "synced_configs_preserved": bool(is_external_sync and not include_synced_configs),
+    }
 
 
 def main() -> None:

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  AlertTriangle,
   Check,
   Copy,
   Database,
@@ -22,7 +23,7 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react'
-import { api, type BackupsListResponse } from '../api/client'
+import { api, type BackupsListResponse, type StorageStatusResponse } from '../api/client'
 import brandIcon from '../assets/brand-icon.png'
 import { SUPPORTED_LANGUAGES, useI18n } from '../i18n/context'
 import type { Lang } from '../i18n/translations'
@@ -36,6 +37,7 @@ import {
   isTauri,
   openDataFolder,
   openExternalUrl,
+  setWindowTheme,
   subscribeZoomChanged,
   zoomIn,
   zoomOut,
@@ -86,6 +88,11 @@ export function AppSettingsModal({
   const [deletingFilename, setDeletingFilename] = useState<string | null>(null)
   const [backupStatusMsg, setBackupStatusMsg] = useState<string | null>(null)
   const [backupErrorMsg, setBackupErrorMsg] = useState<string | null>(null)
+  const [storageStatus, setStorageStatus] = useState<StorageStatusResponse | null>(null)
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false)
+  const [includeSyncedConfigs, setIncludeSyncedConfigs] = useState(false)
+  const [resettingData, setResettingData] = useState(false)
+  const [resetErrorMsg, setResetErrorMsg] = useState<string | null>(null)
   const copyTimerRef = useRef<number | null>(null)
   const inTauri = isTauri()
 
@@ -157,7 +164,34 @@ export function AppSettingsModal({
     setBackupErrorMsg(null)
     setConfirmRestoreFilename(null)
     void loadBackups()
+    void api
+      .getStorageConfig()
+      .then((res) => setStorageStatus(res))
+      .catch(() => {})
   }, [open, activeTab])
+
+  const hasSyncedFolder = Boolean(storageStatus && storageStatus.mode !== 'local')
+
+  const handleConfirmResetAllData = async () => {
+    setResettingData(true)
+    setResetErrorMsg(null)
+    try {
+      await api.resetAllData(hasSyncedFolder && includeSyncedConfigs)
+      try {
+        window.localStorage.clear()
+      } catch {
+        // ignore storage errors
+      }
+      if (inTauri) {
+        await zoomReset().catch(() => {})
+        await setWindowTheme('dark').catch(() => {})
+      }
+      window.location.reload()
+    } catch (err) {
+      setResetErrorMsg(err instanceof Error ? err.message : String(err))
+      setResettingData(false)
+    }
+  }
 
   const handleCreateBackup = async () => {
     setCreatingBackup(true)
@@ -343,7 +377,15 @@ export function AppSettingsModal({
   ]
 
   return (
-    <Modal open={open} onClose={onClose} ariaLabel={t('appSettings')} maxWidthClass="max-w-[680px]" className="p-5">
+    <>
+    <Modal
+      open={open}
+      onClose={onClose}
+      ariaLabel={t('appSettings')}
+      maxWidthClass="max-w-[680px]"
+      closeOnEscape={!confirmResetOpen}
+      className="p-5"
+    >
       {/* Header */}
       <div className="flex items-center justify-between gap-3 border-b border-zinc-800/80 pb-3.5">
         <div className="flex items-center gap-2.5">
@@ -742,6 +784,31 @@ export function AppSettingsModal({
                 )}
               </div>
             </div>
+
+            {/* Danger Zone: Delete All Data */}
+            <div className="rounded-panel border border-rose-500/30 bg-rose-500/5 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-rose-300">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+                    <span>{t('dangerZoneTitle')}</span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-zinc-400">{t('dangerZoneDesc')}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIncludeSyncedConfigs(false)
+                    setResetErrorMsg(null)
+                    setConfirmResetOpen(true)
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-control border border-rose-500/45 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-200 transition hover:border-rose-400/60 hover:bg-rose-500/25 hover:text-white"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{t('dangerZoneBtn')}</span>
+                </button>
+              </div>
+            </div>
           </>
         )}
 
@@ -857,5 +924,91 @@ export function AppSettingsModal({
         </button>
       </div>
     </Modal>
+
+    <Modal
+      open={confirmResetOpen}
+      onClose={() => {
+        if (!resettingData) setConfirmResetOpen(false)
+      }}
+      maxWidthClass="max-w-md"
+      ariaLabel={t('resetModalTitle')}
+      closeOnBackdrop={!resettingData}
+      closeOnEscape={!resettingData}
+      className="p-5"
+    >
+      <div className="flex items-center gap-2.5">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-panel bg-rose-500/15 text-rose-400">
+          <AlertTriangle className="h-4 w-4" />
+        </div>
+        <h3 className="text-sm font-semibold text-white">{t('resetModalTitle')}</h3>
+      </div>
+
+      <p className="mt-3 text-xs leading-relaxed text-zinc-300">{t('resetModalIntro')}</p>
+      <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-zinc-400">
+        <li>{t('resetItemDb')}</li>
+        <li>{t('resetItemLocal')}</li>
+        <li>{t('resetItemConfigs')}</li>
+      </ul>
+
+      <label
+        className={`mt-4 flex items-start gap-2.5 rounded-panel border p-3 text-xs ${
+          hasSyncedFolder
+            ? 'cursor-pointer border-rose-500/35 bg-rose-500/10 text-zinc-200'
+            : 'border-zinc-800 bg-zinc-950/60 text-zinc-400'
+        }`}
+      >
+        <input
+          type="checkbox"
+          checked={hasSyncedFolder && includeSyncedConfigs}
+          disabled={!hasSyncedFolder || resettingData}
+          onChange={(e) => setIncludeSyncedConfigs(e.target.checked)}
+          className="mt-0.5 h-4 w-4 shrink-0 accent-rose-500 disabled:opacity-50"
+        />
+        <div className="min-w-0 flex-1">
+          <div className={hasSyncedFolder ? 'font-medium text-zinc-100' : 'font-medium text-zinc-400'}>
+            {t('resetIncludeSyncedLabel')}
+          </div>
+          {hasSyncedFolder ? (
+            <div className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+              <span>{t('resetSyncedFolderHint')} </span>
+              <span className="font-mono text-zinc-200">{storageStatus?.active_display_path}</span>
+            </div>
+          ) : (
+            <div className="mt-1 text-[11px] text-zinc-500">{t('resetLocalOnlyHint')}</div>
+          )}
+        </div>
+      </label>
+
+      {resetErrorMsg && (
+        <div className="mt-3 rounded-control border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] text-red-300">
+          {resetErrorMsg}
+        </div>
+      )}
+
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+        <button
+          type="button"
+          disabled={resettingData}
+          onClick={() => setConfirmResetOpen(false)}
+          className="rounded-control border border-zinc-700 bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800 disabled:opacity-50"
+        >
+          {t('backupsCancelBtn')}
+        </button>
+        <button
+          type="button"
+          disabled={resettingData}
+          onClick={() => void handleConfirmResetAllData()}
+          className="inline-flex items-center gap-1.5 rounded-control bg-rose-600 px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-500 disabled:opacity-50"
+        >
+          {resettingData ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Trash2 className="h-3.5 w-3.5" />
+          )}
+          <span>{resettingData ? t('resetDeletingBtn') : t('resetConfirmBtn')}</span>
+        </button>
+      </div>
+    </Modal>
+    </>
   )
 }
