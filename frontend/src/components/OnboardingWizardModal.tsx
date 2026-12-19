@@ -11,6 +11,8 @@ import {
   FolderOpen,
   HardDrive,
   Heart,
+  Minus,
+  Plus,
   ShieldCheck,
   UploadCloud,
 } from 'lucide-react'
@@ -423,25 +425,58 @@ export function OnboardingWizardModal({
                   <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
                 </div>
               </label>
-              <label className="block space-y-1 text-xs">
+              <div className="block space-y-1 text-xs">
                 <span className="block font-medium text-zinc-400">{t('age')}</span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={ageStr}
-                  onChange={(e) => {
-                    const nextAge = sanitizeIntInput(e.target.value)
-                    setAgeStr(nextAge)
-                    const n = Number(nextAge)
-                    if (!maxHrManual && Number.isInteger(n) && n >= 10 && n <= 110) {
-                      setMaxHrStr(String(tanakaMaxHr(n)))
-                    }
-                  }}
-                  className={`h-9 w-full rounded-control border bg-surface-canvas px-3 text-xs tabular-nums text-zinc-100 focus:outline-none ${
-                    validAge ? 'border-zinc-800 focus:border-orange-500/60' : 'border-rose-500/70'
+                <div
+                  className={`flex h-9 w-full items-center overflow-hidden rounded-control border bg-surface-canvas ${
+                    validAge ? 'border-zinc-800 focus-within:border-orange-500/60' : 'border-rose-500/70'
                   }`}
-                />
-              </label>
+                >
+                  <button
+                    type="button"
+                    aria-label="Decrease age"
+                    disabled={validAge && ageNum <= 10}
+                    onClick={() => {
+                      const base = validAge ? ageNum : 35
+                      const next = Math.max(10, Math.min(110, base - 1))
+                      setAgeStr(String(next))
+                      if (!maxHrManual) setMaxHrStr(String(tanakaMaxHr(next)))
+                    }}
+                    className="flex h-full w-8 shrink-0 items-center justify-center border-r border-zinc-800 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35"
+                  >
+                    <Minus className="h-3.5 w-3.5" />
+                  </button>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    aria-label={t('age')}
+                    value={ageStr}
+                    onChange={(e) => {
+                      const nextAge = sanitizeIntInput(e.target.value)
+                      setAgeStr(nextAge)
+                      const n = Number(nextAge)
+                      if (!maxHrManual && Number.isInteger(n) && n >= 10 && n <= 110) {
+                        setMaxHrStr(String(tanakaMaxHr(n)))
+                      }
+                    }}
+                    className="min-w-0 flex-1 bg-transparent px-1 text-center text-xs tabular-nums text-zinc-100 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Increase age"
+                    disabled={validAge && ageNum >= 110}
+                    onClick={() => {
+                      const base = validAge ? ageNum : 35
+                      const next = Math.max(10, Math.min(110, base + 1))
+                      setAgeStr(String(next))
+                      if (!maxHrManual) setMaxHrStr(String(tanakaMaxHr(next)))
+                    }}
+                    className="flex h-full w-8 shrink-0 items-center justify-center border-l border-zinc-800 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
               <label className="block space-y-1 text-xs">
                 <span className="block font-medium text-zinc-400">{t('sex')}</span>
                 <div className="relative">

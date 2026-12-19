@@ -12,6 +12,7 @@ import { AiDrawer } from './components/AiDrawer'
 import { AppSettingsModal, type AppSettingsTab } from './components/AppSettingsModal'
 import { OnboardingWizardModal } from './components/OnboardingWizardModal'
 import { Sidebar, RAIL_WIDTH } from './components/Sidebar'
+import { Modal } from './components/ui'
 import { SUPPORTED_LANGUAGES, useI18n } from './i18n/context'
 import { useTheme } from './theme/context'
 import { MetricDetailPage } from './pages/MetricDetailPage'
@@ -94,6 +95,10 @@ export default function App() {
   const [summaryLoading, setSummaryLoading] = useState(true)
   const [summaryEditing, setSummaryEditing] = useState(false)
   const summaryEnteredOnceRef = useRef(false)
+  const [settingsDirty, setSettingsDirty] = useState(false)
+  const settingsSaveRef = useRef<((recompute: boolean) => Promise<boolean>) | null>(null)
+  const [pendingNavAction, setPendingNavAction] = useState<(() => void) | null>(null)
+  const [savingPendingNav, setSavingPendingNav] = useState(false)
   const [dashboardCfg, setDashboardCfg] = useState<DashboardConfigResponse | null>(null)
   const [onboardingOpen, setOnboardingOpen] = useState(false)
   const onboardingCheckedRef = useRef(false)
@@ -274,11 +279,23 @@ export default function App() {
     wasUpdating: boolean
     lastFinishedAt: string | null
     latestDay: string | null
+    xmlRunning: boolean
+    xmlRows: number | null
   }>({
     wasUpdating: false,
     lastFinishedAt: null,
     latestDay: null,
+    xmlRunning: false,
+    xmlRows: null,
   })
+
+  const isBackgroundBusy = Boolean(
+    ingestStatus?.analytics_recompute?.running ||
+      ingestStatus?.analytics_recompute?.pending ||
+      ingestStatus?.watcher_ingesting ||
+      ingestStatus?.xml_reimport?.running,
+  )
+  const pollIntervalMs = isBackgroundBusy || !summary?.has_data ? 2000 : 5000
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -294,9 +311,16 @@ export default function App() {
           )
           const nextFinished = next.analytics_recompute?.last_finished_at ?? null
           const nextLatestDay = next.latest_analytics_day ?? null
+          const nextXmlRunning = Boolean(next.xml_reimport?.running)
+          const nextXmlRows =
+            next.xml_reimport?.last_result?.rows_inserted !== undefined
+              ? Number(next.xml_reimport.last_result.rows_inserted)
+              : null
           const prev = syncTrackerRef.current
 
           const finishedTransition = prev.wasUpdating && !nextUpdating
+          const xmlFinishedTransition = prev.xmlRunning && !nextXmlRunning
+          const xmlRowsChanged = prev.xmlRows !== nextXmlRows && nextXmlRows !== null
           const finishedChanged =
             prev.lastFinishedAt !== null && nextFinished !== null && nextFinished !== prev.lastFinishedAt
           const latestDayChanged =
@@ -306,16 +330,24 @@ export default function App() {
             wasUpdating: nextUpdating,
             lastFinishedAt: nextFinished,
             latestDay: nextLatestDay,
+            xmlRunning: nextXmlRunning,
+            xmlRows: nextXmlRows,
           }
 
-          if (finishedTransition || finishedChanged || latestDayChanged) {
+          if (
+            finishedTransition ||
+            xmlFinishedTransition ||
+            xmlRowsChanged ||
+            finishedChanged ||
+            latestDayChanged
+          ) {
             void refreshSilently()
           }
         })
         .catch(() => {})
-    }, 5000)
+    }, pollIntervalMs)
     return () => window.clearInterval(timer)
-  }, [refreshSilently])
+  }, [pollIntervalMs, refreshSilently])
 
   const handleSaveSummaryLayout = useCallback(async (next: SummaryLayoutConfig | null) => {
     setDashboardCfg((prev) => ({
@@ -343,33 +375,51 @@ export default function App() {
     setAiOpen(true)
   }, [])
 
-  const handleSelectMetric = useCallback((shortKey: string) => {
-    lastMetricKeyRef.current = shortKey
-    setRange('1W')
-    setActiveView({ type: 'metric', shortKey })
-  }, [])
+  const navigateWithGuard = useCallback(
+    (action: () => void) => {
+      if (activeView.type === 'settings' && settingsDirty) {
+        setPendingNavAction(() => action)
+        return
+      }
+      action()
+    },
+    [activeView.type, settingsDirty],
+  )
+
+  const handleSelectMetric = useCallback(
+    (shortKey: string) => {
+      navigateWithGuard(() => {
+        lastMetricKeyRef.current = shortKey
+        setRange('1W')
+        setActiveView({ type: 'metric', shortKey })
+      })
+    },
+    [navigateWithGuard],
+  )
 
   const handleSelectMetrics = useCallback(() => {
     if (activeView.type === 'metric') {
       toggleSidebarCollapsed()
       return
     }
-    let targetKey = lastMetricKeyRef.current
-    const allMetrics = categories.flatMap((c) => c.metrics)
-    if (!allMetrics.some((m) => m.short_key === targetKey)) {
-      const firstAvail = allMetrics.find((m) => m.has_data) ?? allMetrics[0]
-      targetKey = firstAvail?.short_key || 'recovery-score'
-    }
-    lastMetricKeyRef.current = targetKey
-    setRange('1W')
-    setActiveView({ type: 'metric', shortKey: targetKey })
-    setSidebarCollapsed(false)
-    try {
-      window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, 'false')
-    } catch {
-      // ignore storage errors
-    }
-  }, [activeView.type, categories, toggleSidebarCollapsed])
+    navigateWithGuard(() => {
+      let targetKey = lastMetricKeyRef.current
+      const allMetrics = categories.flatMap((c) => c.metrics)
+      if (!allMetrics.some((m) => m.short_key === targetKey)) {
+        const firstAvail = allMetrics.find((m) => m.has_data) ?? allMetrics[0]
+        targetKey = firstAvail?.short_key || 'recovery-score'
+      }
+      lastMetricKeyRef.current = targetKey
+      setRange('1W')
+      setActiveView({ type: 'metric', shortKey: targetKey })
+      setSidebarCollapsed(false)
+      try {
+        window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, 'false')
+      } catch {
+        // ignore storage errors
+      }
+    })
+  }, [activeView.type, categories, navigateWithGuard, toggleSidebarCollapsed])
 
   // Keyboard shortcuts: Cmd/Ctrl+K toggles AI drawer, Cmd/Ctrl+B toggles Metrics panel, Cmd/Ctrl+, opens App Settings, ? opens Shortcuts, zoom in Tauri, 1-6 switch sections
   useEffect(() => {
@@ -471,30 +521,30 @@ export default function App() {
 
       if (e.code === 'Digit1') {
         e.preventDefault()
-        setActiveView({ type: 'summary' })
+        navigateWithGuard(() => setActiveView({ type: 'summary' }))
       } else if (e.code === 'Digit2') {
         e.preventDefault()
         handleSelectMetrics()
       } else if (e.code === 'Digit3') {
         e.preventDefault()
-        setActiveView({ type: 'plan' })
+        navigateWithGuard(() => setActiveView({ type: 'plan' }))
       } else if (e.code === 'Digit4') {
         e.preventDefault()
-        setActiveView({ type: 'journal' })
+        navigateWithGuard(() => setActiveView({ type: 'journal' }))
       } else if (e.code === 'Digit5') {
         e.preventDefault()
-        setActiveView({ type: 'sleep' })
+        navigateWithGuard(() => setActiveView({ type: 'sleep' }))
       } else if (e.code === 'Digit6') {
         e.preventDefault()
         setActiveView({ type: 'settings' })
       } else if (e.code === 'Digit7') {
         e.preventDefault()
-        setActiveView({ type: 'sync' })
+        navigateWithGuard(() => setActiveView({ type: 'sync' }))
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [appSettingsOpen, handleSelectMetrics, lang, onboardingOpen, openAppSettings, setLang, toggleTheme])
+  }, [appSettingsOpen, handleSelectMetrics, lang, navigateWithGuard, onboardingOpen, openAppSettings, setLang, toggleTheme])
 
   // Drag-resize left Metrics panel and persist width
   useEffect(() => {
@@ -617,13 +667,13 @@ export default function App() {
       <Sidebar
         categories={categories}
         activeView={activeView}
-        onSelectSummary={() => setActiveView({ type: 'summary' })}
+        onSelectSummary={() => navigateWithGuard(() => setActiveView({ type: 'summary' }))}
         onSelectMetrics={handleSelectMetrics}
-        onSelectPlan={() => setActiveView({ type: 'plan' })}
-        onSelectJournal={() => setActiveView({ type: 'journal' })}
-        onSelectSleep={() => setActiveView({ type: 'sleep' })}
+        onSelectPlan={() => navigateWithGuard(() => setActiveView({ type: 'plan' }))}
+        onSelectJournal={() => navigateWithGuard(() => setActiveView({ type: 'journal' }))}
+        onSelectSleep={() => navigateWithGuard(() => setActiveView({ type: 'sleep' }))}
         onSelectSettings={() => setActiveView({ type: 'settings' })}
-        onSelectSync={() => setActiveView({ type: 'sync' })}
+        onSelectSync={() => navigateWithGuard(() => setActiveView({ type: 'sync' }))}
         onSelectMetric={handleSelectMetric}
         ingestStatus={ingestStatus}
         width={sidebarWidth}
@@ -770,6 +820,7 @@ export default function App() {
             <SummaryPage
               data={summary}
               loading={summaryLoading}
+              ingestStatus={ingestStatus}
               editing={summaryEditing}
               onSetEditing={setSummaryEditing}
               layout={activeSummaryLayout}
@@ -778,7 +829,7 @@ export default function App() {
               onSelectMetric={handleSelectMetric}
               onOpenSleepRhythm={() => setActiveView({ type: 'sleep' })}
               onOpenJournal={() => setActiveView({ type: 'journal' })}
-              onOpenPlan={() => setActiveView({ type: 'plan' })}
+              onOpenPlan={() => navigateWithGuard(() => setActiveView({ type: 'plan' }))}
               onOpenUpload={() => setActiveView({ type: 'sync' })}
             />
           ) : activeView.type === 'plan' ? (
@@ -795,7 +846,11 @@ export default function App() {
           ) : activeView.type === 'sleep' ? (
             <SleepRhythmPage onConfigSaved={() => void loadGlobalData()} />
           ) : activeView.type === 'settings' ? (
-            <SettingsPage onConfigSaved={() => void loadGlobalData()} />
+            <SettingsPage
+              onConfigSaved={() => void loadGlobalData()}
+              onDirtyChange={setSettingsDirty}
+              saveHandlerRef={settingsSaveRef}
+            />
           ) : activeView.type === 'sync' ? (
             <SyncPage
               ingestStatus={ingestStatus}
@@ -831,7 +886,7 @@ export default function App() {
           setPlanRefreshKey((prev) => prev + 1)
           if (weekStart) setPlanFocusWeek(weekStart)
         }}
-        onOpenPlan={() => setActiveView({ type: 'plan' })}
+        onOpenPlan={() => navigateWithGuard(() => setActiveView({ type: 'plan' }))}
         width={aiWidth}
         resizing={resizingAi}
         onResizeStart={(e) => {
@@ -871,6 +926,62 @@ export default function App() {
           void loadGlobalData()
         }}
       />
+
+      <Modal
+        open={pendingNavAction !== null}
+        onClose={() => setPendingNavAction(null)}
+        maxWidthClass="max-w-md"
+        ariaLabel={t('unsavedSettingsTitle')}
+        className="p-5"
+      >
+        <h3 className="text-sm font-semibold text-white">{t('unsavedSettingsTitle')}</h3>
+        <p className="mt-2 text-xs leading-relaxed text-zinc-400">{t('unsavedSettingsBody')}</p>
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            disabled={savingPendingNav}
+            onClick={() => setPendingNavAction(null)}
+            className="rounded-control border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
+          >
+            {t('unsavedSettingsStay')}
+          </button>
+          <button
+            type="button"
+            disabled={savingPendingNav}
+            onClick={() => {
+              const fn = pendingNavAction
+              setSettingsDirty(false)
+              setPendingNavAction(null)
+              fn?.()
+            }}
+            className="rounded-control border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
+          >
+            {t('unsavedSettingsDiscard')}
+          </button>
+          <button
+            type="button"
+            disabled={savingPendingNav}
+            onClick={() => {
+              void (async () => {
+                setSavingPendingNav(true)
+                const ok = await settingsSaveRef.current?.(false)
+                setSavingPendingNav(false)
+                if (ok) {
+                  const fn = pendingNavAction
+                  setSettingsDirty(false)
+                  setPendingNavAction(null)
+                  fn?.()
+                } else {
+                  setPendingNavAction(null)
+                }
+              })()
+            }}
+            className="rounded-control bg-orange-500 px-3.5 py-1.5 text-xs font-semibold text-black hover:bg-orange-400 disabled:opacity-50"
+          >
+            {savingPendingNav ? t('savingBtn') : t('unsavedSettingsSave')}
+          </button>
+        </div>
+      </Modal>
 
       {zoomBadgePct !== null && (
         <div

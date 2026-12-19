@@ -13,6 +13,7 @@ import {
   GripVertical,
   Heart,
   HeartPulse,
+  Loader2,
   Moon,
   Plus,
   RotateCcw,
@@ -22,7 +23,7 @@ import {
   Wind,
   X,
 } from 'lucide-react'
-import type { SummaryResponse, WorkoutRow } from '../api/client'
+import type { IngestStatusResponse, SummaryResponse, WorkoutRow } from '../api/client'
 import { RecoveryGauge, Sparkline } from '../components/MetricChart'
 import { Modal } from '../components/ui'
 import { useI18n } from '../i18n/context'
@@ -53,6 +54,7 @@ import {
 interface SummaryPageProps {
   data: SummaryResponse | null
   loading: boolean
+  ingestStatus?: IngestStatusResponse | null
   editing: boolean
   onSetEditing: (next: boolean) => void
   layout: SummaryLayoutConfig
@@ -119,6 +121,7 @@ function formatDebtHM(debtMin: number, lang: 'en' | 'ru'): string {
 export function SummaryPage({
   data,
   loading,
+  ingestStatus,
   editing,
   onSetEditing,
   layout,
@@ -382,6 +385,40 @@ export function SummaryPage({
   }
 
   if (!data || !data.has_data || !data.readiness || !data.kpis) {
+    const isXmlImporting = Boolean(ingestStatus?.xml_reimport?.running)
+    const isRecomputing = Boolean(
+      ingestStatus?.analytics_recompute?.running || ingestStatus?.analytics_recompute?.pending,
+    )
+    const isWatching = Boolean(ingestStatus?.watcher_ingesting)
+    if (isXmlImporting || isRecomputing || isWatching) {
+      const title = isXmlImporting
+        ? t('summaryImportingXmlTitle')
+        : isRecomputing
+          ? t('summaryComputingTitle')
+          : t('summaryWatchingTitle')
+      const desc = isRecomputing ? t('summaryComputingDesc') : t('summaryImportingXmlDesc')
+      const filename = ingestStatus?.xml_reimport?.filename
+      return (
+        <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
+          <Loader2 className="h-10 w-10 animate-spin text-orange-400" />
+          <h2 className="text-lg font-semibold text-white">{title}</h2>
+          {isXmlImporting && filename && (
+            <span className="rounded-pill border border-orange-500/35 bg-orange-500/10 px-2.5 py-0.5 font-mono text-[11px] text-orange-300">
+              {filename}
+            </span>
+          )}
+          <p className="max-w-md text-xs leading-relaxed text-zinc-400">{desc}</p>
+          <button
+            type="button"
+            onClick={onOpenUpload}
+            className="rounded-control border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
+          >
+            {t('summaryOpenImportStatus')}
+          </button>
+        </div>
+      )
+    }
+
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
         <Activity className="h-10 w-10 text-orange-400" />
@@ -1049,9 +1086,6 @@ export function SummaryPage({
                   <div className="py-4 text-xs text-zinc-500">{t('sumNoDataShort')}</div>
                 )}
               </div>
-              {j && (
-                <div className="mt-2.5 text-[10.5px] text-zinc-500">{t('wPrivateHidden')}</div>
-              )}
             </>
           ),
         }

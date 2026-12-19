@@ -547,7 +547,17 @@ export function AppSettingsModal({
             </div>
 
             <p className="mt-3.5 whitespace-pre-line text-xs leading-relaxed text-zinc-400">
-              {t('aboutDesc')}
+              {t('aboutDesc')
+                .split(/\b(cor|base)\b/g)
+                .map((part, idx) =>
+                  part === 'cor' || part === 'base' ? (
+                    <span key={idx} className="font-semibold text-orange-400">
+                      {part}
+                    </span>
+                  ) : (
+                    part
+                  ),
+                )}
             </p>
 
             <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-800/80 pt-3.5">

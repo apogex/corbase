@@ -1,16 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
   Info,
+  Minus,
+  Plus,
   RefreshCw,
   RotateCcw,
   Save,
   SlidersHorizontal,
 } from 'lucide-react'
 import { api, type AthleteConfig } from '../api/client'
-import { SegmentedControl, TimeHMSInput } from '../components/ui'
+import { DateInput, SegmentedControl, TimeHMSInput } from '../components/ui'
 import { useI18n } from '../i18n/context'
 import {
   configToDraft,
@@ -27,6 +29,8 @@ import { formatDurationHM, formatUnit } from '../utils/format'
 
 interface SettingsPageProps {
   onConfigSaved: () => void
+  onDirtyChange?: (dirty: boolean) => void
+  saveHandlerRef?: MutableRefObject<((recompute: boolean) => Promise<boolean>) | null>
 }
 
 type SettingsTab = 'basic' | 'advanced'
@@ -120,7 +124,7 @@ function inputClass(hasError?: boolean): string {
   }`
 }
 
-export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
+export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: SettingsPageProps) {
   const { lang, t } = useI18n()
   const [activeTab, setActiveTab] = useState<SettingsTab>('basic')
   const [original, setOriginal] = useState<AthleteFormDraft | null>(null)
@@ -164,6 +168,80 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
   )
   const tabErrorCounts = useMemo(() => countTabErrors(errors), [errors])
   const hasErrors = Object.keys(errors).length > 0
+
+  const isDirty = useMemo(
+    () => Boolean(original && draft && JSON.stringify(original) !== JSON.stringify(draft)),
+    [original, draft],
+  )
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty)
+  }, [isDirty, onDirtyChange])
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false)
+    }
+  }, [onDirtyChange])
+
+  useEffect(() => {
+    if (!isDirty) return
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [isDirty])
+
+  const handleSave = useCallback(
+    async (recompute: boolean): Promise<boolean> => {
+      if (!draft) return false
+      if (hasErrors) {
+        setStatus({ kind: 'err', text: t('fixErrorsBanner') })
+        if (tabErrorCounts.basic > 0 && activeTab !== 'basic') {
+          setActiveTab('basic')
+        } else if (tabErrorCounts.basic === 0 && tabErrorCounts.advanced > 0 && activeTab !== 'advanced') {
+          setActiveTab('advanced')
+        }
+        return false
+      }
+      setSavingMode(recompute ? 'recompute' : 'save')
+      setStatus(null)
+      try {
+        const payload: AthleteConfig = draftToConfig(draft)
+        const res = await api.updateAthleteConfig(payload, recompute)
+        const savedDraft = configToDraft(res.config)
+        setOriginal(structuredClone(savedDraft))
+        setDraft(structuredClone(savedDraft))
+        setStatus({
+          kind: 'ok',
+          text: recompute ? t('savedAndRecomputed') : t('savedOnly'),
+        })
+        onConfigSaved()
+        return true
+      } catch (err) {
+        setStatus({
+          kind: 'err',
+          text: formatBackendValidationError(err, lang),
+        })
+        return false
+      } finally {
+        setSavingMode(null)
+      }
+    },
+    [draft, hasErrors, t, tabErrorCounts.basic, tabErrorCounts.advanced, activeTab, onConfigSaved, lang],
+  )
+
+  useEffect(() => {
+    if (!saveHandlerRef) return
+    saveHandlerRef.current = handleSave
+    return () => {
+      if (saveHandlerRef.current === handleSave) {
+        saveHandlerRef.current = null
+      }
+    }
+  }, [saveHandlerRef, handleSave])
 
   if (loading || !draft) {
     return (
@@ -226,40 +304,6 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
 
   const updateVdot = <K extends keyof AthleteFormDraft['run_vdot']>(key: K, val: string) => {
     setDraft((prev) => (prev ? { ...prev, run_vdot: { ...prev.run_vdot, [key]: val } } : prev))
-  }
-
-  const handleSave = async (recompute: boolean) => {
-    if (!draft) return
-    if (hasErrors) {
-      setStatus({ kind: 'err', text: t('fixErrorsBanner') })
-      if (tabErrorCounts.basic > 0 && activeTab !== 'basic') {
-        setActiveTab('basic')
-      } else if (tabErrorCounts.basic === 0 && tabErrorCounts.advanced > 0 && activeTab !== 'advanced') {
-        setActiveTab('advanced')
-      }
-      return
-    }
-    setSavingMode(recompute ? 'recompute' : 'save')
-    setStatus(null)
-    try {
-      const payload: AthleteConfig = draftToConfig(draft)
-      const res = await api.updateAthleteConfig(payload, recompute)
-      const savedDraft = configToDraft(res.config)
-      setOriginal(structuredClone(savedDraft))
-      setDraft(structuredClone(savedDraft))
-      setStatus({
-        kind: 'ok',
-        text: recompute ? t('savedAndRecomputed') : t('savedOnly'),
-      })
-      onConfigSaved()
-    } catch (err) {
-      setStatus({
-        kind: 'err',
-        text: formatBackendValidationError(err, lang),
-      })
-    } finally {
-      setSavingMode(null)
-    }
   }
 
   const tabOptions = [
@@ -358,12 +402,19 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
           options={tabOptions}
           accent="orange"
         />
-        {hasErrors && (
-          <span className="inline-flex items-center gap-1.5 rounded-pill border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-[11px] text-rose-300">
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-            <span>{t('fixErrorsBanner')}</span>
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {isDirty && !hasErrors && (
+            <span className="inline-flex items-center gap-1.5 rounded-pill border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-300">
+              <span>{t('unsavedChangesBadge')}</span>
+            </span>
+          )}
+          {hasErrors && (
+            <span className="inline-flex items-center gap-1.5 rounded-pill border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-[11px] text-rose-300">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              <span>{t('fixErrorsBanner')}</span>
+            </span>
+          )}
+        </div>
       </div>
 
       {status && (
@@ -393,13 +444,46 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
               </h2>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label={t('age')} hint={t('years')} error={errors['personal.age']}>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    className={inputClass(Boolean(errors['personal.age']))}
-                    value={draft.personal.age}
-                    onChange={(e) => updatePersonal('age', sanitizeIntInput(e.target.value))}
-                  />
+                  <div
+                    className={`flex h-9 w-full items-center overflow-hidden rounded-control border bg-zinc-900/80 ${
+                      errors['personal.age']
+                        ? 'border-rose-500/70 focus-within:border-rose-400'
+                        : 'border-zinc-800 focus-within:border-sky-500/60'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      aria-label="Decrease age"
+                      disabled={Number.isInteger(ageNum) && ageNum <= 10}
+                      onClick={() => {
+                        const base = Number.isInteger(ageNum) && ageNum >= 10 && ageNum <= 110 ? ageNum : 35
+                        updatePersonal('age', String(Math.max(10, Math.min(110, base - 1))))
+                      }}
+                      className="flex h-full w-8 shrink-0 items-center justify-center border-r border-zinc-800 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35"
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      aria-label={t('age')}
+                      className="min-w-0 flex-1 bg-transparent px-1 text-center text-xs tabular-nums text-zinc-100 focus:outline-none"
+                      value={draft.personal.age}
+                      onChange={(e) => updatePersonal('age', sanitizeIntInput(e.target.value))}
+                    />
+                    <button
+                      type="button"
+                      aria-label="Increase age"
+                      disabled={Number.isInteger(ageNum) && ageNum >= 110}
+                      onClick={() => {
+                        const base = Number.isInteger(ageNum) && ageNum >= 10 && ageNum <= 110 ? ageNum : 35
+                        updatePersonal('age', String(Math.max(10, Math.min(110, base + 1))))
+                      }}
+                      className="flex h-full w-8 shrink-0 items-center justify-center border-l border-zinc-800 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </Field>
                 <Field label={t('sex')} hint={t('sexHint')}>
                   <div className="relative">
@@ -604,12 +688,11 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
               </div>
               <p className="text-[11.5px] text-zinc-400">{t('refRaceDesc')}</p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field label={t('raceDate')} hint="YYYY-MM-DD">
-                  <input
-                    type="date"
-                    className={inputClass(false)}
+                <Field label={t('raceDate')}>
+                  <DateInput
                     value={draft.reference_race.date}
-                    onChange={(e) => updateRace('date', e.target.value)}
+                    onChange={(val) => updateRace('date', val)}
+                    ariaLabel={t('raceDate')}
                   />
                 </Field>
                 <Field
@@ -617,13 +700,11 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
                   error={errors['reference_race.time']}
                 >
                   <TimeHMSInput
+                    allowEmpty
                     value={draft.reference_race.time}
                     onChange={(val) => updateRace('time', val)}
                     hasError={Boolean(errors['reference_race.time'])}
                     ariaLabel={t('finishTime')}
-                    placeholderH="3"
-                    placeholderM="25"
-                    placeholderS="00"
                   />
                 </Field>
                 <Field

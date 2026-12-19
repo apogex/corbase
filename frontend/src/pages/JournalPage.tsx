@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import {
   Activity,
   ArchiveRestore,
@@ -192,6 +194,8 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
   })
 
   const [noteDraft, setNoteDraft] = useState('')
+  const [editingNote, setEditingNote] = useState(false)
+  const noteTextareaRef = useRef<HTMLTextAreaElement>(null)
   const [saving, setSaving] = useState(false)
   const [savedIndicator, setSavedIndicator] = useState(false)
 
@@ -284,7 +288,17 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
   // Sync noteDraft when switching selectedDay or loading initial state
   useEffect(() => {
     setNoteDraft(state?.entries[selectedDay]?.note ?? '')
+    setEditingNote(false)
   }, [selectedDay, state !== null]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (editingNote && noteTextareaRef.current) {
+      const el = noteTextareaRef.current
+      el.focus()
+      const end = el.value.length
+      el.setSelectionRange(end, end)
+    }
+  }, [editingNote])
 
   const persistEntry = useCallback(
     async (day: string, tags: string[], note: string, shareWithAi: boolean) => {
@@ -1571,17 +1585,39 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                 </button>
               </div>
             </div>
-            <textarea
-              id="journal-notes"
-              rows={3}
-              wrap="soft"
-              maxLength={MAX_JOURNAL_NOTE_LENGTH}
-              value={noteDraft}
-              onChange={(e) => handleNoteChange(e.target.value)}
-              onBlur={flushPendingNote}
-              placeholder={t('journalNotesPlaceholder')}
-              className="block min-h-[76px] w-full min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words rounded-panel border border-zinc-800 bg-zinc-950/80 px-3.5 py-2 text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 outline-none focus:border-emerald-500/60"
-            />
+            {!editingNote && noteDraft.trim().length > 0 ? (
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => setEditingNote(true)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    setEditingNote(true)
+                  }
+                }}
+                className="min-h-[76px] max-h-[160px] w-full cursor-text overflow-y-auto break-words rounded-panel border border-zinc-800 bg-zinc-950/80 px-3.5 py-2 text-xs leading-relaxed text-zinc-100 transition hover:border-zinc-700 [&_a]:text-emerald-400 [&_a]:underline [&_code]:rounded [&_code]:bg-zinc-800 [&_code]:px-1 [&_em]:italic [&_h1]:mb-1 [&_h1]:text-sm [&_h1]:font-bold [&_h2]:mb-1 [&_h2]:text-xs [&_h2]:font-bold [&_h3]:mb-0.5 [&_h3]:text-xs [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-4 [&_p]:mb-1.5 [&_p:last-child]:mb-0 [&_strong]:font-semibold [&_strong]:text-white [&_ul]:list-disc [&_ul]:pl-4"
+              >
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>{noteDraft}</ReactMarkdown>
+              </div>
+            ) : (
+              <textarea
+                ref={noteTextareaRef}
+                id="journal-notes"
+                rows={3}
+                wrap="soft"
+                maxLength={MAX_JOURNAL_NOTE_LENGTH}
+                value={noteDraft}
+                onChange={(e) => handleNoteChange(e.target.value)}
+                onFocus={() => setEditingNote(true)}
+                onBlur={() => {
+                  flushPendingNote()
+                  setEditingNote(false)
+                }}
+                placeholder={t('journalNotesPlaceholder')}
+                className="block min-h-[76px] w-full min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words rounded-panel border border-zinc-800 bg-zinc-950/80 px-3.5 py-2 text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 outline-none focus:border-emerald-500/60"
+              />
+            )}
           </div>
         </section>
       </div>

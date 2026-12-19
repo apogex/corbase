@@ -1,5 +1,5 @@
-import { useRef } from 'react'
-import { formatHMSParts, parseHMSParts } from '../../utils/athleteValidation'
+import { ChevronDown } from 'lucide-react'
+import { parseHMSParts } from '../../utils/athleteValidation'
 
 interface TimeHMSInputProps {
   value: string
@@ -7,14 +7,18 @@ interface TimeHMSInputProps {
   hasError?: boolean
   ariaLabel?: string
   className?: string
+  allowEmpty?: boolean
   placeholderH?: string
   placeholderM?: string
   placeholderS?: string
 }
 
+const HOURS = Array.from({ length: 24 }, (_, i) => String(i))
+const MINUTES_SECONDS = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'))
+
 /**
- * Segmented H:MM:SS input that keeps fixed ':' separators and clamps minutes/seconds to 00-59.
- * Prevents malformed strings while staying comfortable to type with digits, ':', or Backspace.
+ * Unified H:MM:SS picker backed by 3 native dropdowns.
+ * Avoids WKWebView focus-jump input quirks and guarantees valid bounded times.
  */
 export function TimeHMSInput({
   value,
@@ -22,150 +26,106 @@ export function TimeHMSInput({
   hasError = false,
   ariaLabel = 'Time H:MM:SS',
   className = '',
-  placeholderH = '3',
-  placeholderM = '30',
-  placeholderS = '00',
+  allowEmpty = false,
+  placeholderH = '--',
+  placeholderM = '--',
+  placeholderS = '--',
 }: TimeHMSInputProps) {
-  const hRef = useRef<HTMLInputElement>(null)
-  const mRef = useRef<HTMLInputElement>(null)
-  const sRef = useRef<HTMLInputElement>(null)
+  const rawParts = parseHMSParts(value)
+  const isEmpty = !rawParts.h && !rawParts.m && !rawParts.s
 
-  const parts = parseHMSParts(value)
+  const hVal = rawParts.h ? String(Number(rawParts.h)) : allowEmpty && isEmpty ? '' : '0'
+  const mVal = rawParts.m ? rawParts.m.padStart(2, '0') : allowEmpty && isEmpty ? '' : '00'
+  const sVal = rawParts.s ? rawParts.s.padStart(2, '0') : allowEmpty && isEmpty ? '' : '00'
 
-  const commit = (h: string, m: string, s: string) => {
-    onChange(formatHMSParts(h, m, s))
-  }
-
-  const handleHChange = (raw: string) => {
-    const digits = raw.replace(/\D+/g, '').slice(0, 2)
-    if (digits && Number(digits) > 23) return
-    commit(digits, parts.m, parts.s)
-    if (digits.length >= 1 && Number(digits) >= 3) {
-      mRef.current?.focus()
-      mRef.current?.select()
-    } else if (digits.length === 2) {
-      mRef.current?.focus()
-      mRef.current?.select()
-    }
-  }
-
-  const handleMChange = (raw: string) => {
-    const digits = raw.replace(/\D+/g, '').slice(0, 2)
-    if (digits && Number(digits) > 59) return
-    commit(parts.h, digits, parts.s)
-    if (digits.length === 2) {
-      sRef.current?.focus()
-      sRef.current?.select()
-    }
-  }
-
-  const handleSChange = (raw: string) => {
-    const digits = raw.replace(/\D+/g, '').slice(0, 2)
-    if (digits && Number(digits) > 59) return
-    commit(parts.h, parts.m, digits)
-  }
-
-  const handleBlur = () => {
-    if (!parts.h && !parts.m && !parts.s) {
-      onChange('')
+  const updateSegment = (part: 'h' | 'm' | 's', next: string) => {
+    if (allowEmpty && next === '') {
+      if (part === 'h') {
+        onChange('')
+        return
+      }
+      const fallbackH = hVal || '0'
+      const nextM = part === 'm' ? '00' : mVal || '00'
+      const nextS = part === 's' ? '00' : sVal || '00'
+      onChange(`${fallbackH}:${nextM}:${nextS}`)
       return
     }
-    const hh = parts.h ? String(Number(parts.h)) : '0'
-    const mm = parts.m ? parts.m.padStart(2, '0') : '00'
-    const ss = parts.s ? parts.s.padStart(2, '0') : '00'
+    const hh = part === 'h' ? next : hVal || '0'
+    const mm = part === 'm' ? next : mVal || '00'
+    const ss = part === 's' ? next : sVal || '00'
     onChange(`${hh}:${mm}:${ss}`)
   }
 
-  const segCls =
-    'bg-transparent text-center text-xs tabular-nums text-zinc-100 placeholder-zinc-600 focus:outline-none'
+  const selectWrapCls = 'relative flex min-w-0 flex-1 items-center'
+  const selectCls =
+    'h-7 w-full appearance-none rounded bg-transparent pl-2 pr-5 text-center text-xs font-medium tabular-nums text-zinc-100 focus:bg-zinc-800/70 focus:outline-none cursor-pointer'
 
   return (
     <div
       role="group"
       aria-label={ariaLabel}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          hRef.current?.focus()
-        }
-      }}
-      className={`flex h-9 w-full items-center gap-0.5 rounded-control border bg-surface-canvas px-3 text-xs tabular-nums transition focus-within:outline-none ${
+      className={`flex h-9 w-full items-center gap-0.5 rounded-control border bg-surface-canvas px-1.5 text-xs tabular-nums transition focus-within:outline-none ${
         hasError
           ? 'border-rose-500/70 focus-within:border-rose-400'
           : 'border-zinc-800 focus-within:border-orange-500/60'
       } ${className}`}
     >
-      <input
-        ref={hRef}
-        type="text"
-        inputMode="numeric"
-        maxLength={2}
-        value={parts.h}
-        placeholder={placeholderH}
-        aria-label={`${ariaLabel} hours`}
-        onChange={(e) => handleHChange(e.target.value)}
-        onBlur={handleBlur}
-        onKeyDown={(e) => {
-          if (e.key === ':' || e.key === 'ArrowRight') {
-            if (e.key === ':' || (e.currentTarget.selectionStart ?? 0) >= parts.h.length) {
-              e.preventDefault()
-              mRef.current?.focus()
-              mRef.current?.select()
-            }
-          }
-        }}
-        className={`${segCls} w-6`}
-      />
+      <div className={selectWrapCls}>
+        <select
+          value={hVal}
+          aria-label={`${ariaLabel} hours`}
+          onChange={(e) => updateSegment('h', e.target.value)}
+          className={selectCls}
+        >
+          {allowEmpty && <option value="">{placeholderH}</option>}
+          {HOURS.map((h) => (
+            <option key={h} value={h}>
+              {h}
+            </option>
+          ))}
+        </select>
+        <ChevronDown className="pointer-events-none absolute right-1 h-3 w-3 text-zinc-500" />
+      </div>
+
       <span className="select-none text-zinc-500">:</span>
-      <input
-        ref={mRef}
-        type="text"
-        inputMode="numeric"
-        maxLength={2}
-        value={parts.m}
-        placeholder={placeholderM}
-        aria-label={`${ariaLabel} minutes`}
-        onChange={(e) => handleMChange(e.target.value)}
-        onBlur={handleBlur}
-        onKeyDown={(e) => {
-          if (e.key === ':' || e.key === 'ArrowRight') {
-            if (e.key === ':' || (e.currentTarget.selectionStart ?? 0) >= parts.m.length) {
-              e.preventDefault()
-              sRef.current?.focus()
-              sRef.current?.select()
-            }
-          } else if (e.key === 'Backspace' && parts.m === '') {
-            e.preventDefault()
-            hRef.current?.focus()
-          } else if (e.key === 'ArrowLeft' && (e.currentTarget.selectionStart ?? 0) === 0) {
-            e.preventDefault()
-            hRef.current?.focus()
-          }
-        }}
-        className={`${segCls} w-7`}
-      />
+
+      <div className={selectWrapCls}>
+        <select
+          value={mVal}
+          aria-label={`${ariaLabel} minutes`}
+          onChange={(e) => updateSegment('m', e.target.value)}
+          className={selectCls}
+        >
+          {allowEmpty && <option value="">{placeholderM}</option>}
+          {MINUTES_SECONDS.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+        </select>
+        <ChevronDown className="pointer-events-none absolute right-1 h-3 w-3 text-zinc-500" />
+      </div>
+
       <span className="select-none text-zinc-500">:</span>
-      <input
-        ref={sRef}
-        type="text"
-        inputMode="numeric"
-        maxLength={2}
-        value={parts.s}
-        placeholder={placeholderS}
-        aria-label={`${ariaLabel} seconds`}
-        onChange={(e) => handleSChange(e.target.value)}
-        onBlur={handleBlur}
-        onKeyDown={(e) => {
-          if (e.key === 'Backspace' && parts.s === '') {
-            e.preventDefault()
-            mRef.current?.focus()
-          } else if (e.key === 'ArrowLeft' && (e.currentTarget.selectionStart ?? 0) === 0) {
-            e.preventDefault()
-            mRef.current?.focus()
-          }
-        }}
-        className={`${segCls} w-7`}
-      />
-      <span className="ml-auto select-none text-[10.5px] text-zinc-500">H:MM:SS</span>
+
+      <div className={selectWrapCls}>
+        <select
+          value={sVal}
+          aria-label={`${ariaLabel} seconds`}
+          onChange={(e) => updateSegment('s', e.target.value)}
+          className={selectCls}
+        >
+          {allowEmpty && <option value="">{placeholderS}</option>}
+          {MINUTES_SECONDS.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+        <ChevronDown className="pointer-events-none absolute right-1 h-3 w-3 text-zinc-500" />
+      </div>
+
+      <span className="ml-1 shrink-0 pr-1.5 select-none text-[10px] text-zinc-500">H:MM:SS</span>
     </div>
   )
 }
