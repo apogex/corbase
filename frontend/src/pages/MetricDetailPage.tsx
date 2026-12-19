@@ -4,7 +4,7 @@ import { api, type MetricSeriesResponse, type TimeRange } from '../api/client'
 import { MetricChart } from '../components/MetricChart'
 import { SegmentedControl } from '../components/ui'
 import { useI18n } from '../i18n/context'
-import type { Lang } from '../i18n/translations'
+import { translations, type Lang } from '../i18n/translations'
 import { formatDate, formatDateRange, formatDurationHM, formatDurationHMS, formatUnit } from '../utils/format'
 import {
   METRIC_TIME_RANGES,
@@ -210,7 +210,7 @@ export function MetricDetailPage({
               }`}
             >
               {stats.delta_pct >= 0 ? '+' : ''}
-              {stats.delta_pct}% {t('vsPrior')} {range}
+              {stats.delta_pct}% {translations[lang].vsPriorRange[range] ?? `${t('vsPrior')} ${range}`}
             </span>
           )}
         </div>

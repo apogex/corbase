@@ -440,10 +440,12 @@ def test_get_period_report_90d_and_json_safe():
 
 
 def test_ai_system_prompt_non_runner_and_style():
-    non_runner_yaml = {"personal": {"age": 30, "max_hr": 187, "marathon_goal": None}}
+    non_runner_yaml = {"personal": {"age": 30, "gender": "female", "max_hr": 187, "marathon_goal": None}}
     with patch.object(gemini_mod, "_load_athlete_yaml_dict", return_value=non_runner_yaml):
         concise_prompt = gemini_mod._build_system_prompt("ru", response_style="concise")
         detailed_prompt = gemini_mod._build_system_prompt("ru", response_style="detailed")
+    assert "age 30" in concise_prompt
+    assert "sex female" in concise_prompt
     assert "marathon goal" in concise_prompt.lower() or "no marathon goal" in concise_prompt.lower()
     assert "3:30:00" not in concise_prompt
     assert "brief and scannable" in concise_prompt

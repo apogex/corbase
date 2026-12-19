@@ -78,6 +78,11 @@ RU_METRICS: dict[str, tuple[str, str, Optional[str]]] = {
         "Стандартное отклонение нормальных межпульсовых интервалов (SDNN). Более высокий ночной HRV отражает лучшее парасимпатическое восстановление.",
         "Модель отдаёт приоритет ночным замерам (22:00–09:00) по 7-дневному скользящему среднему ln(SDNN) относительно 60-дневной личной базы.",
     ),
+    "heart-rate-variability-rmssd": (
+        "Вариабельность сердечного ритма (HRV RMSSD)",
+        "Корень из среднего квадрата разностей соседних межпульсовых интервалов (RMSSD) - чувствительный маркер парасимпатического восстановления.",
+        None,
+    ),
     "resting-heart-rate": (
         "Пульс в покое (RHR)",
         "Минимальный устойчивый пульс в состоянии покоя и сна. Резкий рост относительно нормы часто сигнализирует о недовосстановлении, обезвоживании или начале болезни.",
@@ -428,8 +433,75 @@ RU_WORKOUT_TYPES: dict[str, str] = {
     "Jump Rope": "Скакалка",
     "Snow Sports": "Зимний спорт",
     "Skating Sports": "Коньки / ролики",
+    "Mind and Body": "Разум и тело",
+    "Mind And Body": "Разум и тело",
+    "Pilates": "Пилатес",
+    "Barre": "Барре",
+    "Dance": "Танцы",
+    "Cardio Dance": "Кардиотанцы",
+    "Social Dance": "Танцы",
+    "Tennis": "Теннис",
+    "Badminton": "Бадминтон",
+    "Pickleball": "Пиклбол",
+    "Squash": "Сквош",
+    "Boxing": "Бокс",
+    "Kickboxing": "Кикбоксинг",
+    "Martial Arts": "Единоборства",
+    "Climbing": "Скалолазание",
+    "Golf": "Гольф",
+    "Downhill Skiing": "Горные лыжи",
+    "Cross Country Skiing": "Беговые лыжи",
+    "Snowboarding": "Сноуборд",
+    "Surfing Sports": "Сёрфинг",
+    "Sailing": "Парусный спорт",
+    "Volleyball": "Волейбол",
+    "Baseball": "Бейсбол",
+    "Softball": "Софтбол",
+    "American Football": "Американский футбол",
+    "Australian Football": "Австралийский футбол",
+    "Rugby": "Регби",
+    "Hockey": "Хоккей",
+    "Lacrosse": "Лакросс",
+    "Cricket": "Крикет",
+    "Fencing": "Фехтование",
+    "Archery": "Стрельба из лука",
+    "Gymnastics": "Гимнастика",
+    "Track and Field": "Лёгкая атлетика",
+    "Play": "Активные игры",
+    "Preparation and Recovery": "Разминка и восстановление",
+    "Step Training": "Степ-аэробика",
+    "Stairs": "Лестница",
+    "Tai Chi": "Тай-чи",
+    "Water Fitness": "Аквааэробика",
+    "Water Polo": "Водное поло",
+    "Water Sports": "Водные виды спорта",
+    "Wrestling": "Борьба",
+    "Fitness Gaming": "Фитнес-игры",
+    "Swim Bike Run": "Триатлон",
+    "Transition": "Транзитная зона",
+    "Underwater Diving": "Дайвинг",
+    "Disc Sports": "Фрисби",
+    "Equestrian Sports": "Конный спорт",
+    "Fishing": "Рыбалка",
+    "Handball": "Гандбол",
+    "Hunting": "Охота",
+    "Bowling": "Боулинг",
+    "Curling": "Кёрлинг",
+    "Racquetball": "Ракетбол",
+    "Hand Cycling": "Хэндбайк",
+    "Wheelchair Walk Pace": "Коляска (ходьба)",
+    "Wheelchair Run Pace": "Коляска (бег)",
+    "Outdoor Swim": "Плавание на открытой воде",
+    "Indoor Swim": "Плавание в бассейне",
+    "Open Water Swim": "Плавание на открытой воде",
+    "Pool Swim": "Плавание в бассейне",
+    "Strength": "Силовая тренировка",
+    "Trainer": "Велостанок",
+    "Treadmill": "Беговая дорожка",
     "Other Workout": "Другая тренировка",
 }
+
+_RU_WORKOUT_TYPES_LOWER: dict[str, str] = {k.lower(): v for k, v in RU_WORKOUT_TYPES.items()}
 
 RU_ACWR_RISK: dict[str, str] = {
     "Insufficient data": "Недостаточно данных",
@@ -452,7 +524,8 @@ def localize_metric(metric: dict[str, Any], lang: str) -> dict[str, Any]:
         return metric
     out = dict(metric)
     out["category"] = localize_category_name(str(out.get("category", "")), lang)
-    sk = out.get("short_key", "")
+    sk = str(out.get("short_key", ""))
+    code_lower = str(out.get("code", "")).lower()
     if sk in RU_METRICS:
         title, desc, meth = RU_METRICS[sk]
         out["display_name"] = title
@@ -460,13 +533,20 @@ def localize_metric(metric: dict[str, Any], lang: str) -> dict[str, Any]:
             out["description"] = desc
         if "methodology" in out and meth is not None:
             out["methodology"] = meth
+    elif "rmssd" in sk.lower() or "rmssd" in code_lower:
+        title, desc, _ = RU_METRICS["heart-rate-variability-rmssd"]
+        out["display_name"] = title
+        if "description" in out and not out.get("description"):
+            out["description"] = desc
     return out
 
 
 def localize_workout_type(display_type: str, lang: str) -> str:
     if lang != "ru":
         return display_type
-    return RU_WORKOUT_TYPES.get(display_type, display_type)
+    return RU_WORKOUT_TYPES.get(display_type) or _RU_WORKOUT_TYPES_LOWER.get(
+        display_type.lower(), display_type
+    )
 
 
 def localize_acwr_risk(risk: Optional[str], lang: str) -> Optional[str]:

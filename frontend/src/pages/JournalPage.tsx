@@ -5,6 +5,7 @@ import {
   Activity,
   ArchiveRestore,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Compass,
@@ -815,12 +816,15 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
     return lang === 'ru' ? `${wd}, ${day} ${mon} ${year}` : `${wd}, ${mon} ${day}, ${year}`
   }, [selectedDay, lang])
 
-  const formattedViewMonth = useMemo(() => {
-    const mon = translations[lang].journalMonthsFull[viewMonth.month - 1] ?? String(viewMonth.month)
-    return `${mon} ${viewMonth.year}`
-  }, [viewMonth.year, viewMonth.month, lang])
-
   const todayIso = localTodayIso()
+  const todayYear = Number(todayIso.slice(0, 4))
+  const journalYearOptions = useMemo(() => {
+    const minY = Math.min(2015, viewMonth.year)
+    const maxY = Math.max(todayYear + 1, viewMonth.year)
+    const out: number[] = []
+    for (let y = minY; y <= maxY; y++) out.push(y)
+    return out
+  }, [todayYear, viewMonth.year])
   const hasEntryOnSelectedDay = Boolean(state?.entries[selectedDay])
 
   if (loading && !state) {
@@ -873,8 +877,43 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[350px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)]">
         {/* Left Card: Calendar & Month Summary */}
         <section className="flex flex-col rounded-xl border border-zinc-800/80 bg-surface-rail p-4">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-white">{formattedViewMonth}</h2>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <div className="relative flex items-center">
+                <select
+                  aria-label="Select month"
+                  value={viewMonth.month}
+                  onChange={(e) =>
+                    setViewMonth((prev) => ({ ...prev, month: Number(e.target.value) }))
+                  }
+                  className="h-7 appearance-none rounded-md border border-zinc-800 bg-zinc-900 pl-2 pr-6 text-xs font-semibold text-white focus:border-emerald-500/60 focus:outline-none cursor-pointer"
+                >
+                  {translations[lang].journalMonthsFull.map((mon, idx) => (
+                    <option key={mon} value={idx + 1}>
+                      {mon}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-1.5 h-3 w-3 text-zinc-400" />
+              </div>
+              <div className="relative flex items-center">
+                <select
+                  aria-label="Select year"
+                  value={viewMonth.year}
+                  onChange={(e) =>
+                    setViewMonth((prev) => ({ ...prev, year: Number(e.target.value) }))
+                  }
+                  className="h-7 appearance-none rounded-md border border-zinc-800 bg-zinc-900 pl-2 pr-6 text-xs font-semibold tabular-nums text-white focus:border-emerald-500/60 focus:outline-none cursor-pointer"
+                >
+                  {journalYearOptions.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-1.5 h-3 w-3 text-zinc-400" />
+              </div>
+            </div>
             <div className="flex items-center gap-1">
               <button
                 type="button"

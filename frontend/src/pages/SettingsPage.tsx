@@ -572,14 +572,14 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                     }
                     error={errors['personal.total_sleep_goal_min']}
                   >
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      className={inputClass(Boolean(errors['personal.total_sleep_goal_min']))}
+                    <NumericStepper
                       value={draft.personal.total_sleep_goal_min}
-                      onChange={(e) =>
-                        updatePersonal('total_sleep_goal_min', sanitizeIntInput(e.target.value))
-                      }
+                      onChange={(val) => updatePersonal('total_sleep_goal_min', val)}
+                      min={180}
+                      max={720}
+                      fallback={480}
+                      hasError={Boolean(errors['personal.total_sleep_goal_min'])}
+                      ariaLabel={t('totalSleepGoal')}
                     />
                   </Field>
                 </div>
@@ -592,14 +592,14 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   }
                   error={errors['personal.deep_sleep_goal_min']}
                 >
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    className={inputClass(Boolean(errors['personal.deep_sleep_goal_min']))}
+                  <NumericStepper
                     value={draft.personal.deep_sleep_goal_min}
-                    onChange={(e) =>
-                      updatePersonal('deep_sleep_goal_min', sanitizeIntInput(e.target.value))
-                    }
+                    onChange={(val) => updatePersonal('deep_sleep_goal_min', val)}
+                    min={10}
+                    max={300}
+                    fallback={60}
+                    hasError={Boolean(errors['personal.deep_sleep_goal_min'])}
+                    ariaLabel="Deep sleep goal"
                   />
                 </Field>
                 <Field
@@ -611,14 +611,14 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   }
                   error={errors['personal.rem_sleep_goal_min']}
                 >
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    className={inputClass(Boolean(errors['personal.rem_sleep_goal_min']))}
+                  <NumericStepper
                     value={draft.personal.rem_sleep_goal_min}
-                    onChange={(e) =>
-                      updatePersonal('rem_sleep_goal_min', sanitizeIntInput(e.target.value))
-                    }
+                    onChange={(val) => updatePersonal('rem_sleep_goal_min', val)}
+                    min={10}
+                    max={300}
+                    fallback={90}
+                    hasError={Boolean(errors['personal.rem_sleep_goal_min'])}
+                    ariaLabel="REM sleep goal"
                   />
                 </Field>
               </div>

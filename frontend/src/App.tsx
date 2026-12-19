@@ -751,14 +751,16 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setSummaryEditing((v) => !v)}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition ${
+                title={summaryEditing ? t('sumDoneBtn') : t('sumCustomizeBtn')}
+                aria-label={summaryEditing ? t('sumDoneBtn') : t('sumCustomizeBtn')}
+                aria-pressed={summaryEditing}
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${
                   summaryEditing
                     ? 'border-orange-500 bg-orange-500 text-black'
                     : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:border-zinc-700 hover:text-white'
                 }`}
               >
                 <Pencil className="h-3.5 w-3.5" />
-                <span>{summaryEditing ? t('sumDoneBtn') : t('sumCustomizeBtn')}</span>
               </button>
             )}
 

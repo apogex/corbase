@@ -54,6 +54,8 @@ def _build_system_prompt(lang: str, response_style: str = "concise") -> str:
 
     raw_goal = personal.get("marathon_goal")
     goal = str(raw_goal).strip() if raw_goal else None
+    age = personal.get("age")
+    gender = str(personal.get("gender") or "").strip().lower() or None
     max_hr = personal.get("max_hr", 185)
     hrv_base_days = personal.get("hrv_baseline_days", 60)
     rhr_base_days = personal.get("resting_hr_baseline_days", 30)
@@ -87,10 +89,17 @@ def _build_system_prompt(lang: str, response_style: str = "concise") -> str:
         else ""
     )
 
+    demo_bits: list[str] = []
+    if age is not None:
+        demo_bits.append(f"age {age}")
+    if gender:
+        demo_bits.append(f"sex {gender}")
+    demo_prefix = f"Athlete: {', '.join(demo_bits)}, " if demo_bits else ""
+
     goal_line = (
-        f"Goal: {goal} marathon{ref_note}, max HR {max_hr} bpm."
+        f"{demo_prefix}Goal: {goal} marathon{ref_note}, max HR {max_hr} bpm."
         if goal
-        else f"Profile: general health & fitness (no marathon goal set), max HR {max_hr} bpm. Do not mention marathon targets unless the user explicitly asks about racing."
+        else f"{demo_prefix}Profile: general health & fitness (no marathon goal set), max HR {max_hr} bpm. Do not mention marathon targets unless the user explicitly asks about racing."
     )
 
     if response_style == "detailed":

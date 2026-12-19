@@ -122,11 +122,67 @@ def build_compact_snapshot(context: Optional[dict[str, Any]] = None) -> str:
             f"rec={_fmt_num(fc.get('recommended_budget'), 0)}, safe={_fmt_num(fc.get('safe_budget_min'), 0)}-{_fmt_num(fc.get('safe_budget_max'), 0)}, "
             f"left={_fmt_num(fc.get('remaining_recommended'), 0)}"
         )
+        widgets = summary.get("widgets") or {}
         if mar.get("goal"):
             lines.append(
                 f"Marathon(goal={mar.get('goal')}): VDOT={mar.get('run_vdot_pred_str') or '-'} (vdot={_fmt_num(mar.get('run_vdot'))}, runs={mar.get('run_vdot_runs', 0)}), "
                 f"VO2Max={mar.get('vo2max_pred_str') or '-'} (vo2={_fmt_num(mar.get('vo2max'))} on {mar.get('vo2max_day', '-')})"
             )
+        elif mar.get("vo2max") is not None:
+            lines.append(
+                f"VO2Max={_fmt_num(mar.get('vo2max'))} ml/kg/min (on {mar.get('vo2max_day') or '-'})"
+            )
+        elif isinstance(widgets.get("vo2max"), dict) and widgets["vo2max"].get("value") is not None:
+            lines.append(f"VO2Max={_fmt_num(widgets['vo2max'].get('value'))} ml/kg/min")
+
+        body_parts: list[str] = []
+        bw = widgets.get("body_weight") or {}
+        bp = widgets.get("blood_pressure") or {}
+        sr = widgets.get("sleep_rhythm") or {}
+        weight_val = bw.get("value") if isinstance(bw, dict) else None
+        if weight_val is not None:
+            body_parts.append(f"Weight={_fmt_num(weight_val)}kg")
+        height_cm: Optional[float] = None
+        body_fat_pct: Optional[float] = None
+        try:
+            with get_ro_pool().connection() as conn:
+                h_row = conn.execute(
+                    """
+                    SELECT value_num FROM health_samples
+                    WHERE metric_code = 'HKQuantityTypeIdentifierHeight' AND value_num IS NOT NULL
+                    ORDER BY start_at DESC LIMIT 1
+                    """
+                ).fetchone()
+                if h_row and h_row[0] is not None:
+                    height_cm = float(h_row[0])
+                bf_row = conn.execute(
+                    """
+                    SELECT value_num FROM health_samples
+                    WHERE metric_code = 'HKQuantityTypeIdentifierBodyFatPercentage' AND value_num IS NOT NULL
+                    ORDER BY start_at DESC LIMIT 1
+                    """
+                ).fetchone()
+                if bf_row and bf_row[0] is not None:
+                    body_fat_pct = float(bf_row[0])
+        except Exception:
+            pass
+        if height_cm is not None:
+            body_parts.append(f"Height={_fmt_num(height_cm, 0)}cm")
+        if weight_val is not None and height_cm is not None and height_cm > 0:
+            bmi = float(weight_val) / ((height_cm / 100.0) ** 2)
+            body_parts.append(f"BMI={_fmt_num(bmi)}")
+        if body_fat_pct is not None:
+            body_parts.append(f"BodyFat={_fmt_num(body_fat_pct)}%")
+        if isinstance(bp, dict) and bp.get("sys") is not None and bp.get("dia") is not None:
+            body_parts.append(f"BP={_fmt_num(bp.get('sys'), 0)}/{_fmt_num(bp.get('dia'), 0)}mmHg")
+        if isinstance(sr, dict) and sr.get("avg_duration_min") is not None:
+            body_parts.append(
+                f"SleepRhythm14d(avg={_fmt_num(sr.get('avg_duration_min'), 0)}m, "
+                f"bedSD={_fmt_num(sr.get('bedtime_sd_min'), 0)}m, "
+                f"debt={_fmt_num(sr.get('debt_min'), 0)}m)"
+            )
+        if body_parts:
+            lines.append("Body/Extra: " + ", ".join(body_parts))
 
     try:
         pool = get_ro_pool()
