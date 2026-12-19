@@ -1235,6 +1235,8 @@ export function SummaryPage({
               data-widget-group={group}
               onPointerDown={(e) => handleCardPointerDown(e, group, id)}
               className={`@container/card flex min-w-0 flex-col justify-between overflow-hidden rounded-card border bg-surface-card p-4 text-left ${
+                group !== 'hero' ? 'min-h-[140px]' : ''
+              } ${
                 editing
                   ? 'select-none touch-none border-dashed border-orange-500/45 cursor-grab hover:border-orange-500/70'
                   : `border-zinc-800/90 transition ${hoverCls}`
@@ -1262,7 +1264,7 @@ export function SummaryPage({
             ref={(el) => {
               endSlotRefs.current[group] = el
             }}
-            className={`flex min-h-[120px] flex-col items-center justify-center gap-1.5 rounded-card border-2 border-dashed px-4 py-6 text-center text-[11px] font-medium transition ${
+            className={`flex min-h-[140px] flex-col items-center justify-center gap-1.5 rounded-card border-2 border-dashed px-4 py-6 text-center text-[11px] font-medium transition ${
               hoverEndGroup === group
                 ? 'border-orange-500 bg-orange-500/10 text-orange-300'
                 : 'border-zinc-700/90 bg-zinc-900/35 text-zinc-400'

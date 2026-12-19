@@ -124,8 +124,6 @@ export function TimeHMSInput({
         </select>
         <ChevronDown className="pointer-events-none absolute right-1 h-3 w-3 text-zinc-500" />
       </div>
-
-      <span className="ml-1 shrink-0 pr-1.5 select-none text-[10px] text-zinc-500">H:MM:SS</span>
     </div>
   )
 }

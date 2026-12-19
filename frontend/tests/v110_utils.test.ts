@@ -10,6 +10,7 @@ import {
   sanitizeDecimalInput,
   sanitizeIntInput,
   sanitizeTimeInput,
+  stepNumericString,
   tanakaMaxHr,
   validateAthleteDraft,
   validateTimeHMS,
@@ -85,6 +86,17 @@ test('input sanitizers strip invalid characters cleanly', () => {
   assert.equal(sanitizeDecimalInput('1,25.5x'), '1.255')
   assert.equal(sanitizeDecimalInput('-0.5', true), '-0.5')
   assert.equal(sanitizeDecimalInput('-0.5', false), '0.5')
+  assert.equal(sanitizeDecimalInput('2.256', false, 2), '2.25')
+  assert.equal(stepNumericString('2.25', 1, { allowDecimal: true }), '2.26')
+  assert.equal(stepNumericString('2.25', -1, { allowDecimal: true }), '2.24')
+  assert.equal(stepNumericString('2.2', 1, { allowDecimal: true }), '2.3')
+  assert.equal(stepNumericString('2.2', -1, { allowDecimal: true }), '2.1')
+  assert.equal(stepNumericString('3', 1, { allowDecimal: true }), '4')
+  assert.equal(stepNumericString('3', -1, { allowDecimal: true }), '2')
+  assert.equal(stepNumericString('-0.5', 1, { allowDecimal: true, allowNegative: true }), '-0.4')
+  assert.equal(stepNumericString('-0.5', -1, { allowDecimal: true, allowNegative: true }), '-0.6')
+  assert.equal(stepNumericString('10', -1, { min: 10, max: 110 }), '10')
+  assert.equal(stepNumericString('110', 1, { min: 10, max: 110 }), '110')
   assert.equal(sanitizeTimeInput('3a:30:00xyz'), '3:30:00')
   assert.equal(sanitizeTimeInput('31231231'), '31:23:12')
   assert.equal(sanitizeTimeInput('3:99:88'), '3:59:59')

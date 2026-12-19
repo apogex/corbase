@@ -4,22 +4,19 @@ import {
   CheckCircle2,
   ChevronDown,
   Info,
-  Minus,
-  Plus,
   RefreshCw,
   RotateCcw,
   Save,
   SlidersHorizontal,
 } from 'lucide-react'
 import { api, type AthleteConfig } from '../api/client'
-import { DateInput, SegmentedControl, TimeHMSInput } from '../components/ui'
+import { DateInput, NumericStepper, SegmentedControl, TimeHMSInput } from '../components/ui'
 import { useI18n } from '../i18n/context'
 import {
   configToDraft,
   countTabErrors,
   draftToConfig,
   formatBackendValidationError,
-  sanitizeDecimalInput,
   sanitizeIntInput,
   tanakaMaxHr,
   validateAthleteDraft,
@@ -444,46 +441,15 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
               </h2>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label={t('age')} hint={t('years')} error={errors['personal.age']}>
-                  <div
-                    className={`flex h-9 w-full items-center overflow-hidden rounded-control border bg-zinc-900/80 ${
-                      errors['personal.age']
-                        ? 'border-rose-500/70 focus-within:border-rose-400'
-                        : 'border-zinc-800 focus-within:border-sky-500/60'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      aria-label="Decrease age"
-                      disabled={Number.isInteger(ageNum) && ageNum <= 10}
-                      onClick={() => {
-                        const base = Number.isInteger(ageNum) && ageNum >= 10 && ageNum <= 110 ? ageNum : 35
-                        updatePersonal('age', String(Math.max(10, Math.min(110, base - 1))))
-                      }}
-                      className="flex h-full w-8 shrink-0 items-center justify-center border-r border-zinc-800 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35"
-                    >
-                      <Minus className="h-3.5 w-3.5" />
-                    </button>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      aria-label={t('age')}
-                      className="min-w-0 flex-1 bg-transparent px-1 text-center text-xs tabular-nums text-zinc-100 focus:outline-none"
-                      value={draft.personal.age}
-                      onChange={(e) => updatePersonal('age', sanitizeIntInput(e.target.value))}
-                    />
-                    <button
-                      type="button"
-                      aria-label="Increase age"
-                      disabled={Number.isInteger(ageNum) && ageNum >= 110}
-                      onClick={() => {
-                        const base = Number.isInteger(ageNum) && ageNum >= 10 && ageNum <= 110 ? ageNum : 35
-                        updatePersonal('age', String(Math.max(10, Math.min(110, base + 1))))
-                      }}
-                      className="flex h-full w-8 shrink-0 items-center justify-center border-l border-zinc-800 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  <NumericStepper
+                    value={draft.personal.age}
+                    onChange={(val) => updatePersonal('age', val)}
+                    min={10}
+                    max={110}
+                    fallback={35}
+                    hasError={Boolean(errors['personal.age'])}
+                    ariaLabel={t('age')}
+                  />
                 </Field>
                 <Field label={t('sex')} hint={t('sexHint')}>
                   <div className="relative">
@@ -528,12 +494,14 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
               </div>
             </section>
 
-            {/* Optional Running / Marathon Goal */}
+            {/* Optional Marathon Goal */}
             <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-300">
-                    <span>{t('secRunningGoal')}</span>
+                    <span>
+                      {t('secRunningGoal')} ({t('timeFormatHMS')})
+                    </span>
                     <InfoTooltip text={t('tipMarathonGoal')} />
                   </h2>
                   <p className="mt-1 text-[11.5px] text-zinc-400">{t('runnerModeHint')}</p>
@@ -566,18 +534,18 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
               </div>
 
               {draft.personal.runner_enabled ? (
-                <div className="max-w-xs">
-                  <Field
-                    label={t('marathonGoal')}
-                    error={errors['personal.marathon_goal']}
-                  >
-                    <TimeHMSInput
-                      value={draft.personal.marathon_goal}
-                      onChange={(val) => updatePersonal('marathon_goal', val)}
-                      hasError={Boolean(errors['personal.marathon_goal'])}
-                      ariaLabel={t('marathonGoal')}
-                    />
-                  </Field>
+                <div className="max-w-xs space-y-1">
+                  <TimeHMSInput
+                    value={draft.personal.marathon_goal}
+                    onChange={(val) => updatePersonal('marathon_goal', val)}
+                    hasError={Boolean(errors['personal.marathon_goal'])}
+                    ariaLabel={t('marathonGoal')}
+                  />
+                  {errors['personal.marathon_goal'] && (
+                    <p className="text-[10.5px] leading-snug text-rose-400">
+                      {errors['personal.marathon_goal']}
+                    </p>
+                  )}
                 </div>
               ) : (
                 <p className="rounded-panel border border-zinc-800 bg-surface-canvas px-3.5 py-2.5 text-[11.5px] text-zinc-400">
@@ -697,6 +665,7 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                 </Field>
                 <Field
                   label={t('finishTime')}
+                  hint={t('timeFormatHMS')}
                   error={errors['reference_race.time']}
                 >
                   <TimeHMSInput
@@ -712,12 +681,15 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   hint={formatUnit('km', lang)}
                   error={errors['reference_race.distance_km']}
                 >
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    className={inputClass(Boolean(errors['reference_race.distance_km']))}
+                  <NumericStepper
                     value={draft.reference_race.distance_km}
-                    onChange={(e) => updateRace('distance_km', sanitizeDecimalInput(e.target.value))}
+                    onChange={(val) => updateRace('distance_km', val)}
+                    allowDecimal
+                    maxDecimals={3}
+                    min={1}
+                    max={300}
+                    hasError={Boolean(errors['reference_race.distance_km'])}
+                    ariaLabel={t('raceDistance')}
                   />
                 </Field>
                 <Field
@@ -726,14 +698,15 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   tooltip={t('tipFallbackVo2Factor')}
                   error={errors['personal.calibration_factor']}
                 >
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    className={inputClass(Boolean(errors['personal.calibration_factor']))}
+                  <NumericStepper
                     value={draft.personal.calibration_factor}
-                    onChange={(e) =>
-                      updatePersonal('calibration_factor', sanitizeDecimalInput(e.target.value))
-                    }
+                    onChange={(val) => updatePersonal('calibration_factor', val)}
+                    allowDecimal
+                    min={0.5}
+                    max={2}
+                    fallback={1}
+                    hasError={Boolean(errors['personal.calibration_factor'])}
+                    ariaLabel={t('fallbackVo2Factor')}
                   />
                 </Field>
               </div>
@@ -751,14 +724,14 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   hint={t('daysUnit')}
                   error={errors['personal.hrv_baseline_days']}
                 >
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    className={inputClass(Boolean(errors['personal.hrv_baseline_days']))}
+                  <NumericStepper
                     value={draft.personal.hrv_baseline_days}
-                    onChange={(e) =>
-                      updatePersonal('hrv_baseline_days', sanitizeIntInput(e.target.value))
-                    }
+                    onChange={(val) => updatePersonal('hrv_baseline_days', val)}
+                    min={7}
+                    max={365}
+                    fallback={60}
+                    hasError={Boolean(errors['personal.hrv_baseline_days'])}
+                    ariaLabel={t('hrvBaselineWin')}
                   />
                 </Field>
                 <Field
@@ -768,23 +741,25 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   error={errors['personal.hrv_night_start'] || errors['personal.hrv_night_end']}
                 >
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      className={inputClass(Boolean(errors['personal.hrv_night_start']))}
+                    <NumericStepper
+                      compact
                       value={draft.personal.hrv_night_start}
-                      onChange={(e) =>
-                        updatePersonal('hrv_night_start', sanitizeIntInput(e.target.value))
-                      }
+                      onChange={(val) => updatePersonal('hrv_night_start', val)}
+                      min={0}
+                      max={23}
+                      fallback={22}
+                      hasError={Boolean(errors['personal.hrv_night_start'])}
+                      ariaLabel={`${t('overnightHrvWin')} start`}
                     />
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      className={inputClass(Boolean(errors['personal.hrv_night_end']))}
+                    <NumericStepper
+                      compact
                       value={draft.personal.hrv_night_end}
-                      onChange={(e) =>
-                        updatePersonal('hrv_night_end', sanitizeIntInput(e.target.value))
-                      }
+                      onChange={(val) => updatePersonal('hrv_night_end', val)}
+                      min={0}
+                      max={23}
+                      fallback={9}
+                      hasError={Boolean(errors['personal.hrv_night_end'])}
+                      ariaLabel={`${t('overnightHrvWin')} end`}
                     />
                   </div>
                 </Field>
@@ -793,14 +768,14 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   hint={t('daysUnit')}
                   error={errors['personal.resting_hr_baseline_days']}
                 >
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    className={inputClass(Boolean(errors['personal.resting_hr_baseline_days']))}
+                  <NumericStepper
                     value={draft.personal.resting_hr_baseline_days}
-                    onChange={(e) =>
-                      updatePersonal('resting_hr_baseline_days', sanitizeIntInput(e.target.value))
-                    }
+                    onChange={(val) => updatePersonal('resting_hr_baseline_days', val)}
+                    min={7}
+                    max={365}
+                    fallback={30}
+                    hasError={Boolean(errors['personal.resting_hr_baseline_days'])}
+                    ariaLabel={t('rhrBaseline')}
                   />
                 </Field>
                 <Field
@@ -809,16 +784,16 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   tooltip={t('tipGapLookback')}
                   error={errors['gap_lookback_days']}
                 >
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    className={inputClass(Boolean(errors['gap_lookback_days']))}
+                  <NumericStepper
                     value={draft.gap_lookback_days}
-                    onChange={(e) =>
-                      setDraft((prev) =>
-                        prev ? { ...prev, gap_lookback_days: sanitizeIntInput(e.target.value) } : prev,
-                      )
+                    onChange={(val) =>
+                      setDraft((prev) => (prev ? { ...prev, gap_lookback_days: val } : prev))
                     }
+                    min={7}
+                    max={365}
+                    fallback={90}
+                    hasError={Boolean(errors['gap_lookback_days'])}
+                    ariaLabel={t('gapLookback')}
                   />
                 </Field>
                 <Field
@@ -827,23 +802,26 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   error={errors['personal.rr_baseline_days'] || errors['personal.rr_spike_threshold']}
                 >
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      className={inputClass(Boolean(errors['personal.rr_baseline_days']))}
+                    <NumericStepper
+                      compact
                       value={draft.personal.rr_baseline_days}
-                      onChange={(e) =>
-                        updatePersonal('rr_baseline_days', sanitizeIntInput(e.target.value))
-                      }
+                      onChange={(val) => updatePersonal('rr_baseline_days', val)}
+                      min={3}
+                      max={180}
+                      fallback={14}
+                      hasError={Boolean(errors['personal.rr_baseline_days'])}
+                      ariaLabel={`${t('rrBaselineSpike')} days`}
                     />
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      className={inputClass(Boolean(errors['personal.rr_spike_threshold']))}
+                    <NumericStepper
+                      compact
+                      allowDecimal
                       value={draft.personal.rr_spike_threshold}
-                      onChange={(e) =>
-                        updatePersonal('rr_spike_threshold', sanitizeDecimalInput(e.target.value))
-                      }
+                      onChange={(val) => updatePersonal('rr_spike_threshold', val)}
+                      min={0.1}
+                      max={10}
+                      fallback={1.5}
+                      hasError={Boolean(errors['personal.rr_spike_threshold'])}
+                      ariaLabel={`${t('rrBaselineSpike')} threshold`}
                     />
                   </div>
                 </Field>
@@ -856,26 +834,26 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   }
                 >
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      className={inputClass(Boolean(errors['personal.wrist_temp_baseline_days']))}
+                    <NumericStepper
+                      compact
                       value={draft.personal.wrist_temp_baseline_days}
-                      onChange={(e) =>
-                        updatePersonal('wrist_temp_baseline_days', sanitizeIntInput(e.target.value))
-                      }
+                      onChange={(val) => updatePersonal('wrist_temp_baseline_days', val)}
+                      min={7}
+                      max={180}
+                      fallback={30}
+                      hasError={Boolean(errors['personal.wrist_temp_baseline_days'])}
+                      ariaLabel={`${t('wristBaselineSpike')} days`}
                     />
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      className={inputClass(Boolean(errors['personal.wrist_temp_spike_threshold']))}
+                    <NumericStepper
+                      compact
+                      allowDecimal
                       value={draft.personal.wrist_temp_spike_threshold}
-                      onChange={(e) =>
-                        updatePersonal(
-                          'wrist_temp_spike_threshold',
-                          sanitizeDecimalInput(e.target.value),
-                        )
-                      }
+                      onChange={(val) => updatePersonal('wrist_temp_spike_threshold', val)}
+                      min={0.05}
+                      max={5}
+                      fallback={0.5}
+                      hasError={Boolean(errors['personal.wrist_temp_spike_threshold'])}
+                      ariaLabel={`${t('wristBaselineSpike')} threshold`}
                     />
                   </div>
                 </Field>
@@ -885,14 +863,15 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   tooltip={t('tipAsymmetry')}
                   error={errors['personal.max_safe_asymmetry']}
                 >
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    className={inputClass(Boolean(errors['personal.max_safe_asymmetry']))}
+                  <NumericStepper
+                    allowDecimal
                     value={draft.personal.max_safe_asymmetry}
-                    onChange={(e) =>
-                      updatePersonal('max_safe_asymmetry', sanitizeDecimalInput(e.target.value))
-                    }
+                    onChange={(val) => updatePersonal('max_safe_asymmetry', val)}
+                    min={0.1}
+                    max={50}
+                    fallback={3}
+                    hasError={Boolean(errors['personal.max_safe_asymmetry'])}
+                    ariaLabel={t('asymCaution')}
                   />
                 </Field>
                 <Field
@@ -900,14 +879,15 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   hint="%"
                   error={errors['personal.max_hard_asymmetry']}
                 >
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    className={inputClass(Boolean(errors['personal.max_hard_asymmetry']))}
+                  <NumericStepper
+                    allowDecimal
                     value={draft.personal.max_hard_asymmetry}
-                    onChange={(e) =>
-                      updatePersonal('max_hard_asymmetry', sanitizeDecimalInput(e.target.value))
-                    }
+                    onChange={(val) => updatePersonal('max_hard_asymmetry', val)}
+                    min={0.1}
+                    max={50}
+                    fallback={5}
+                    hasError={Boolean(errors['personal.max_hard_asymmetry'])}
+                    ariaLabel={t('asymNogo')}
                   />
                 </Field>
               </div>
@@ -929,23 +909,27 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   }
                 >
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      className={inputClass(Boolean(errors['readiness_gate.go_recovery_min']))}
+                    <NumericStepper
+                      compact
+                      allowDecimal
                       value={draft.readiness_gate.go_recovery_min}
-                      onChange={(e) =>
-                        updateGate('go_recovery_min', sanitizeDecimalInput(e.target.value))
-                      }
+                      onChange={(val) => updateGate('go_recovery_min', val)}
+                      min={0}
+                      max={100}
+                      fallback={45}
+                      hasError={Boolean(errors['readiness_gate.go_recovery_min'])}
+                      ariaLabel={`${t('goCautionMin')} GO`}
                     />
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      className={inputClass(Boolean(errors['readiness_gate.caution_recovery_min']))}
+                    <NumericStepper
+                      compact
+                      allowDecimal
                       value={draft.readiness_gate.caution_recovery_min}
-                      onChange={(e) =>
-                        updateGate('caution_recovery_min', sanitizeDecimalInput(e.target.value))
-                      }
+                      onChange={(val) => updateGate('caution_recovery_min', val)}
+                      min={0}
+                      max={100}
+                      fallback={35}
+                      hasError={Boolean(errors['readiness_gate.caution_recovery_min'])}
+                      ariaLabel={`${t('goCautionMin')} CAUTION`}
                     />
                   </div>
                 </Field>
@@ -958,23 +942,25 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   }
                 >
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      className={inputClass(Boolean(errors['readiness_gate.low_days_nogo']))}
+                    <NumericStepper
+                      compact
                       value={draft.readiness_gate.low_days_nogo}
-                      onChange={(e) =>
-                        updateGate('low_days_nogo', sanitizeIntInput(e.target.value))
-                      }
+                      onChange={(val) => updateGate('low_days_nogo', val)}
+                      min={1}
+                      max={30}
+                      fallback={3}
+                      hasError={Boolean(errors['readiness_gate.low_days_nogo'])}
+                      ariaLabel={`${t('nogoWindow')} N`}
                     />
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      className={inputClass(Boolean(errors['readiness_gate.trend_window_days']))}
+                    <NumericStepper
+                      compact
                       value={draft.readiness_gate.trend_window_days}
-                      onChange={(e) =>
-                        updateGate('trend_window_days', sanitizeIntInput(e.target.value))
-                      }
+                      onChange={(val) => updateGate('trend_window_days', val)}
+                      min={1}
+                      max={30}
+                      fallback={4}
+                      hasError={Boolean(errors['readiness_gate.trend_window_days'])}
+                      ariaLabel={`${t('nogoWindow')} M`}
                     />
                   </div>
                 </Field>
@@ -982,14 +968,16 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   label={t('hrv7dCautionZ')}
                   error={errors['readiness_gate.hrv_z_caution']}
                 >
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    className={inputClass(Boolean(errors['readiness_gate.hrv_z_caution']))}
+                  <NumericStepper
+                    allowDecimal
+                    allowNegative
                     value={draft.readiness_gate.hrv_z_caution}
-                    onChange={(e) =>
-                      updateGate('hrv_z_caution', sanitizeDecimalInput(e.target.value, true))
-                    }
+                    onChange={(val) => updateGate('hrv_z_caution', val)}
+                    min={-5}
+                    max={5}
+                    fallback={-0.5}
+                    hasError={Boolean(errors['readiness_gate.hrv_z_caution'])}
+                    ariaLabel={t('hrv7dCautionZ')}
                   />
                 </Field>
                 <Field
@@ -998,19 +986,25 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   error={errors['run_vdot.window_days'] || errors['run_vdot.min_runs']}
                 >
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      className={inputClass(Boolean(errors['run_vdot.window_days']))}
+                    <NumericStepper
+                      compact
                       value={draft.run_vdot.window_days}
-                      onChange={(e) => updateVdot('window_days', sanitizeIntInput(e.target.value))}
+                      onChange={(val) => updateVdot('window_days', val)}
+                      min={7}
+                      max={365}
+                      fallback={42}
+                      hasError={Boolean(errors['run_vdot.window_days'])}
+                      ariaLabel={`${t('vdotWindowRuns')} window`}
                     />
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      className={inputClass(Boolean(errors['run_vdot.min_runs']))}
+                    <NumericStepper
+                      compact
                       value={draft.run_vdot.min_runs}
-                      onChange={(e) => updateVdot('min_runs', sanitizeIntInput(e.target.value))}
+                      onChange={(val) => updateVdot('min_runs', val)}
+                      min={1}
+                      max={100}
+                      fallback={3}
+                      hasError={Boolean(errors['run_vdot.min_runs'])}
+                      ariaLabel={`${t('vdotWindowRuns')} min`}
                     />
                   </div>
                 </Field>
@@ -1020,23 +1014,27 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   error={errors['run_vdot.min_distance_km'] || errors['run_vdot.min_duration_min']}
                 >
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      className={inputClass(Boolean(errors['run_vdot.min_distance_km']))}
+                    <NumericStepper
+                      compact
+                      allowDecimal
                       value={draft.run_vdot.min_distance_km}
-                      onChange={(e) =>
-                        updateVdot('min_distance_km', sanitizeDecimalInput(e.target.value))
-                      }
+                      onChange={(val) => updateVdot('min_distance_km', val)}
+                      min={0.1}
+                      max={300}
+                      fallback={3}
+                      hasError={Boolean(errors['run_vdot.min_distance_km'])}
+                      ariaLabel={`${t('vdotDistDur')} km`}
                     />
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      className={inputClass(Boolean(errors['run_vdot.min_duration_min']))}
+                    <NumericStepper
+                      compact
+                      allowDecimal
                       value={draft.run_vdot.min_duration_min}
-                      onChange={(e) =>
-                        updateVdot('min_duration_min', sanitizeDecimalInput(e.target.value))
-                      }
+                      onChange={(val) => updateVdot('min_duration_min', val)}
+                      min={1}
+                      max={300}
+                      fallback={15}
+                      hasError={Boolean(errors['run_vdot.min_duration_min'])}
+                      ariaLabel={`${t('vdotDistDur')} min`}
                     />
                   </div>
                 </Field>
@@ -1045,14 +1043,15 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   tooltip={t('tipVdotFallback')}
                   error={errors['run_vdot.calibration_factor']}
                 >
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    className={inputClass(Boolean(errors['run_vdot.calibration_factor']))}
+                  <NumericStepper
+                    allowDecimal
                     value={draft.run_vdot.calibration_factor}
-                    onChange={(e) =>
-                      updateVdot('calibration_factor', sanitizeDecimalInput(e.target.value))
-                    }
+                    onChange={(val) => updateVdot('calibration_factor', val)}
+                    min={0.5}
+                    max={2}
+                    fallback={1}
+                    hasError={Boolean(errors['run_vdot.calibration_factor'])}
+                    ariaLabel={t('vdotFallback')}
                   />
                 </Field>
               </div>
@@ -1081,39 +1080,47 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
               )}
               <div className="grid grid-cols-2 gap-3">
                 <Field label={t('hrvWeight')} error={errors['recovery_weights.hrv']}>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    className={inputClass(Boolean(errors['recovery_weights.hrv']))}
+                  <NumericStepper
+                    allowDecimal
                     value={draft.recovery_weights.hrv}
-                    onChange={(e) => updateWeights('hrv', sanitizeDecimalInput(e.target.value))}
+                    onChange={(val) => updateWeights('hrv', val)}
+                    min={0}
+                    max={1}
+                    hasError={Boolean(errors['recovery_weights.hrv'])}
+                    ariaLabel={t('hrvWeight')}
                   />
                 </Field>
                 <Field label={t('sleepWeight')} error={errors['recovery_weights.sleep']}>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    className={inputClass(Boolean(errors['recovery_weights.sleep']))}
+                  <NumericStepper
+                    allowDecimal
                     value={draft.recovery_weights.sleep}
-                    onChange={(e) => updateWeights('sleep', sanitizeDecimalInput(e.target.value))}
+                    onChange={(val) => updateWeights('sleep', val)}
+                    min={0}
+                    max={1}
+                    hasError={Boolean(errors['recovery_weights.sleep'])}
+                    ariaLabel={t('sleepWeight')}
                   />
                 </Field>
                 <Field label={t('rhrWeight')} error={errors['recovery_weights.rhr']}>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    className={inputClass(Boolean(errors['recovery_weights.rhr']))}
+                  <NumericStepper
+                    allowDecimal
                     value={draft.recovery_weights.rhr}
-                    onChange={(e) => updateWeights('rhr', sanitizeDecimalInput(e.target.value))}
+                    onChange={(val) => updateWeights('rhr', val)}
+                    min={0}
+                    max={1}
+                    hasError={Boolean(errors['recovery_weights.rhr'])}
+                    ariaLabel={t('rhrWeight')}
                   />
                 </Field>
                 <Field label={t('tsbWeight')} error={errors['recovery_weights.stress']}>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    className={inputClass(Boolean(errors['recovery_weights.stress']))}
+                  <NumericStepper
+                    allowDecimal
                     value={draft.recovery_weights.stress}
-                    onChange={(e) => updateWeights('stress', sanitizeDecimalInput(e.target.value))}
+                    onChange={(val) => updateWeights('stress', val)}
+                    min={0}
+                    max={1}
+                    hasError={Boolean(errors['recovery_weights.stress'])}
+                    ariaLabel={t('tsbWeight')}
                   />
                 </Field>
               </div>
@@ -1126,35 +1133,46 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                 <InfoTooltip text={t('tipLoad')} />
               </h2>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field
-                  label={t('acuteChronicSeed')}
-                  hint={t('daysUnit')}
-                  error={errors['acwr.acute_days'] || errors['acwr.chronic_days'] || errors['acwr.seed_days']}
-                >
-                  <div className="grid grid-cols-3 gap-2">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      className={inputClass(Boolean(errors['acwr.acute_days']))}
-                      value={draft.acwr.acute_days}
-                      onChange={(e) => updateAcwr('acute_days', sanitizeIntInput(e.target.value))}
-                    />
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      className={inputClass(Boolean(errors['acwr.chronic_days']))}
-                      value={draft.acwr.chronic_days}
-                      onChange={(e) => updateAcwr('chronic_days', sanitizeIntInput(e.target.value))}
-                    />
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      className={inputClass(Boolean(errors['acwr.seed_days']))}
-                      value={draft.acwr.seed_days}
-                      onChange={(e) => updateAcwr('seed_days', sanitizeIntInput(e.target.value))}
-                    />
-                  </div>
-                </Field>
+                <div className="sm:col-span-2">
+                  <Field
+                    label={t('acuteChronicSeed')}
+                    hint={t('daysUnit')}
+                    error={errors['acwr.acute_days'] || errors['acwr.chronic_days'] || errors['acwr.seed_days']}
+                  >
+                    <div className="grid grid-cols-3 gap-2">
+                      <NumericStepper
+                        compact
+                        value={draft.acwr.acute_days}
+                        onChange={(val) => updateAcwr('acute_days', val)}
+                        min={2}
+                        max={30}
+                        fallback={7}
+                        hasError={Boolean(errors['acwr.acute_days'])}
+                        ariaLabel="Acute days"
+                      />
+                      <NumericStepper
+                        compact
+                        value={draft.acwr.chronic_days}
+                        onChange={(val) => updateAcwr('chronic_days', val)}
+                        min={14}
+                        max={120}
+                        fallback={42}
+                        hasError={Boolean(errors['acwr.chronic_days'])}
+                        ariaLabel="Chronic days"
+                      />
+                      <NumericStepper
+                        compact
+                        value={draft.acwr.seed_days}
+                        onChange={(val) => updateAcwr('seed_days', val)}
+                        min={7}
+                        max={90}
+                        fallback={28}
+                        hasError={Boolean(errors['acwr.seed_days'])}
+                        ariaLabel="Seed days"
+                      />
+                    </div>
+                  </Field>
+                </div>
                 <Field
                   label={t('sweetSpotBand')}
                   hint={t('lowHighHint')}
@@ -1162,23 +1180,27 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   error={errors['acwr.sweet_spot_low'] || errors['acwr.sweet_spot_high']}
                 >
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      className={inputClass(Boolean(errors['acwr.sweet_spot_low']))}
+                    <NumericStepper
+                      compact
+                      allowDecimal
                       value={draft.acwr.sweet_spot_low}
-                      onChange={(e) =>
-                        updateAcwr('sweet_spot_low', sanitizeDecimalInput(e.target.value))
-                      }
+                      onChange={(val) => updateAcwr('sweet_spot_low', val)}
+                      min={0.1}
+                      max={2}
+                      fallback={0.8}
+                      hasError={Boolean(errors['acwr.sweet_spot_low'])}
+                      ariaLabel={`${t('sweetSpotBand')} low`}
                     />
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      className={inputClass(Boolean(errors['acwr.sweet_spot_high']))}
+                    <NumericStepper
+                      compact
+                      allowDecimal
                       value={draft.acwr.sweet_spot_high}
-                      onChange={(e) =>
-                        updateAcwr('sweet_spot_high', sanitizeDecimalInput(e.target.value))
-                      }
+                      onChange={(val) => updateAcwr('sweet_spot_high', val)}
+                      min={0.5}
+                      max={3}
+                      fallback={1.3}
+                      hasError={Boolean(errors['acwr.sweet_spot_high'])}
+                      ariaLabel={`${t('sweetSpotBand')} high`}
                     />
                   </div>
                 </Field>
@@ -1188,23 +1210,27 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   error={errors['acwr.danger_threshold'] || errors['acwr.detraining_below']}
                 >
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      className={inputClass(Boolean(errors['acwr.danger_threshold']))}
+                    <NumericStepper
+                      compact
+                      allowDecimal
                       value={draft.acwr.danger_threshold}
-                      onChange={(e) =>
-                        updateAcwr('danger_threshold', sanitizeDecimalInput(e.target.value))
-                      }
+                      onChange={(val) => updateAcwr('danger_threshold', val)}
+                      min={0.8}
+                      max={4}
+                      fallback={1.5}
+                      hasError={Boolean(errors['acwr.danger_threshold'])}
+                      ariaLabel={`${t('dangerDetraining')} danger`}
                     />
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      className={inputClass(Boolean(errors['acwr.detraining_below']))}
+                    <NumericStepper
+                      compact
+                      allowDecimal
                       value={draft.acwr.detraining_below}
-                      onChange={(e) =>
-                        updateAcwr('detraining_below', sanitizeDecimalInput(e.target.value))
-                      }
+                      onChange={(val) => updateAcwr('detraining_below', val)}
+                      min={0}
+                      max={1.5}
+                      fallback={0.5}
+                      hasError={Boolean(errors['acwr.detraining_below'])}
+                      ariaLabel={`${t('dangerDetraining')} detraining`}
                     />
                   </div>
                 </Field>
@@ -1215,23 +1241,27 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   error={errors['acwr.target_acwr'] || errors['acwr.max_weekly_increase']}
                 >
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      className={inputClass(Boolean(errors['acwr.target_acwr']))}
+                    <NumericStepper
+                      compact
+                      allowDecimal
                       value={draft.acwr.target_acwr}
-                      onChange={(e) =>
-                        updateAcwr('target_acwr', sanitizeDecimalInput(e.target.value))
-                      }
+                      onChange={(val) => updateAcwr('target_acwr', val)}
+                      min={0.5}
+                      max={2}
+                      fallback={1.1}
+                      hasError={Boolean(errors['acwr.target_acwr'])}
+                      ariaLabel={`${t('targetAcwrRamp')} target`}
                     />
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      className={inputClass(Boolean(errors['acwr.max_weekly_increase']))}
+                    <NumericStepper
+                      compact
+                      allowDecimal
                       value={draft.acwr.max_weekly_increase}
-                      onChange={(e) =>
-                        updateAcwr('max_weekly_increase', sanitizeDecimalInput(e.target.value))
-                      }
+                      onChange={(val) => updateAcwr('max_weekly_increase', val)}
+                      min={0.01}
+                      max={1}
+                      fallback={0.15}
+                      hasError={Boolean(errors['acwr.max_weekly_increase'])}
+                      ariaLabel={`${t('targetAcwrRamp')} ramp`}
                     />
                   </div>
                 </Field>
@@ -1240,14 +1270,14 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                   hint={t('daysUnit')}
                   error={errors['acwr.max_gap_fill_days']}
                 >
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    className={inputClass(Boolean(errors['acwr.max_gap_fill_days']))}
+                  <NumericStepper
                     value={draft.acwr.max_gap_fill_days}
-                    onChange={(e) =>
-                      updateAcwr('max_gap_fill_days', sanitizeIntInput(e.target.value))
-                    }
+                    onChange={(val) => updateAcwr('max_gap_fill_days', val)}
+                    min={0}
+                    max={60}
+                    fallback={14}
+                    hasError={Boolean(errors['acwr.max_gap_fill_days'])}
+                    ariaLabel={t('maxGapImpute')}
                   />
                 </Field>
               </div>
@@ -1266,24 +1296,27 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
                     label={k.replace('HKWorkoutActivityType', '')}
                     error={errors[`workout_intensity.${k}`]}
                   >
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      className={inputClass(Boolean(errors[`workout_intensity.${k}`]))}
+                    <NumericStepper
+                      allowDecimal
                       value={v}
-                      onChange={(e) =>
+                      onChange={(val) =>
                         setDraft((prev) =>
                           prev
                             ? {
                                 ...prev,
                                 workout_intensity: {
                                   ...prev.workout_intensity,
-                                  [k]: sanitizeDecimalInput(e.target.value),
+                                  [k]: val,
                                 },
                               }
                             : prev,
                         )
                       }
+                      min={0.1}
+                      max={5}
+                      fallback={1}
+                      hasError={Boolean(errors[`workout_intensity.${k}`])}
+                      ariaLabel={k.replace('HKWorkoutActivityType', '')}
                     />
                   </Field>
                 ))}

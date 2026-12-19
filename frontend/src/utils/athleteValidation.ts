@@ -70,7 +70,11 @@ export function sanitizeIntInput(raw: string): string {
 }
 
 /** Allow decimal numbers (converting comma to dot, single decimal separator). */
-export function sanitizeDecimalInput(raw: string, allowNegative = false): string {
+export function sanitizeDecimalInput(
+  raw: string,
+  allowNegative = false,
+  maxDecimals?: number,
+): string {
   let cleaned = raw.replace(/,/g, '.')
   cleaned = cleaned.replace(allowNegative ? /[^0-9.-]/g : /[^0-9.]/g, '')
   if (allowNegative) {
@@ -80,9 +84,65 @@ export function sanitizeDecimalInput(raw: string, allowNegative = false): string
   }
   const firstDot = cleaned.indexOf('.')
   if (firstDot !== -1) {
-    cleaned = cleaned.slice(0, firstDot + 1) + cleaned.slice(firstDot + 1).replace(/\./g, '')
+    let frac = cleaned.slice(firstDot + 1).replace(/\./g, '')
+    if (maxDecimals !== undefined) {
+      frac = frac.slice(0, Math.max(0, maxDecimals))
+    }
+    cleaned = `${cleaned.slice(0, firstDot + 1)}${frac}`
   }
   return cleaned
+}
+
+export interface StepNumericOptions {
+  allowDecimal?: boolean
+  allowNegative?: boolean
+  min?: number
+  max?: number
+  maxDecimals?: number
+  fallback?: number
+}
+
+/**
+ * Increment or decrement a numeric string using an adaptive step derived from its precision:
+ * - "2.25" -> step 0.01 ("2.26" / "2.24")
+ * - "2.2"  -> step 0.1  ("2.3" / "2.1")
+ * - "3"    -> step 1    ("4" / "2")
+ */
+export function stepNumericString(
+  raw: string,
+  delta: -1 | 1,
+  options: StepNumericOptions = {},
+): string {
+  const {
+    allowDecimal = false,
+    allowNegative = false,
+    min,
+    max,
+    maxDecimals = 2,
+    fallback = 0,
+  } = options
+
+  const normalized = (raw || '').trim().replace(/,/g, '.')
+  let decimals = 0
+  if (allowDecimal) {
+    const dotIdx = normalized.indexOf('.')
+    if (dotIdx !== -1) {
+      decimals = Math.min(maxDecimals, normalized.length - dotIdx - 1)
+    }
+  }
+  const factor = 10 ** decimals
+  const step = 1 / factor
+
+  const parsed = Number(normalized)
+  const base = normalized !== '' && Number.isFinite(parsed) ? parsed : fallback
+  let next = base + delta * step
+  if (!allowNegative && next < 0) next = 0
+  if (min !== undefined && next < min) next = min
+  if (max !== undefined && next > max) next = max
+
+  const rounded = Math.round(next * factor) / factor
+  const clean = Object.is(rounded, -0) ? 0 : rounded
+  return decimals > 0 ? clean.toFixed(decimals) : String(Math.round(clean))
 }
 
 /** Parse H:MM:SS or MM:SS into string segments for TimeHMSInput. */

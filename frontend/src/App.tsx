@@ -936,7 +936,7 @@ export default function App() {
       >
         <h3 className="text-sm font-semibold text-white">{t('unsavedSettingsTitle')}</h3>
         <p className="mt-2 text-xs leading-relaxed text-zinc-400">{t('unsavedSettingsBody')}</p>
-        <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
           <button
             type="button"
             disabled={savingPendingNav}

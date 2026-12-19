@@ -604,7 +604,9 @@ export function OnboardingWizardModal({
               {runnerMode && (
                 <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
                   <div className="space-y-1 text-xs sm:col-start-2">
-                    <span className="block font-medium text-zinc-400">{t('marathonGoal')}</span>
+                    <span className="block font-medium text-zinc-400">
+                      {t('marathonGoal')} ({t('timeFormatHMS')})
+                    </span>
                     <TimeHMSInput
                       value={marathonGoal}
                       onChange={setMarathonGoal}
