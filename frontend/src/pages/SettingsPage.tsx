@@ -23,11 +23,16 @@ import {
   type AthleteFormDraft,
 } from '../utils/athleteValidation'
 import { formatDurationHM, formatUnit } from '../utils/format'
+import {
+  evaluateMarathonGoalCelebration,
+  type MarathonCelebrationKind,
+} from '../utils/marathonCelebration'
 
 interface SettingsPageProps {
   onConfigSaved: () => void
   onDirtyChange?: (dirty: boolean) => void
   saveHandlerRef?: MutableRefObject<((recompute: boolean) => Promise<boolean>) | null>
+  onCelebrateMarathonGoal?: (kind: MarathonCelebrationKind) => void
 }
 
 type SettingsTab = 'basic' | 'advanced'
@@ -121,7 +126,12 @@ function inputClass(hasError?: boolean): string {
   }`
 }
 
-export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: SettingsPageProps) {
+export function SettingsPage({
+  onConfigSaved,
+  onDirtyChange,
+  saveHandlerRef,
+  onCelebrateMarathonGoal,
+}: SettingsPageProps) {
   const { lang, t } = useI18n()
   const [activeTab, setActiveTab] = useState<SettingsTab>('basic')
   const [original, setOriginal] = useState<AthleteFormDraft | null>(null)
@@ -206,15 +216,25 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
       setSavingMode(recompute ? 'recompute' : 'save')
       setStatus(null)
       try {
+        const prevGoal = original?.personal.runner_enabled
+          ? original.personal.marathon_goal
+          : null
         const payload: AthleteConfig = draftToConfig(draft)
         const res = await api.updateAthleteConfig(payload, recompute)
         const savedDraft = configToDraft(res.config)
+        const nextGoal = savedDraft.personal.runner_enabled
+          ? savedDraft.personal.marathon_goal
+          : null
         setOriginal(structuredClone(savedDraft))
         setDraft(structuredClone(savedDraft))
         setStatus({
           kind: 'ok',
           text: recompute ? t('savedAndRecomputed') : t('savedOnly'),
         })
+        const celebrationKind = evaluateMarathonGoalCelebration(prevGoal, nextGoal)
+        if (celebrationKind) {
+          onCelebrateMarathonGoal?.(celebrationKind)
+        }
         onConfigSaved()
         return true
       } catch (err) {
@@ -227,7 +247,18 @@ export function SettingsPage({ onConfigSaved, onDirtyChange, saveHandlerRef }: S
         setSavingMode(null)
       }
     },
-    [draft, hasErrors, t, tabErrorCounts.basic, tabErrorCounts.advanced, activeTab, onConfigSaved, lang],
+    [
+      draft,
+      original,
+      hasErrors,
+      t,
+      tabErrorCounts.basic,
+      tabErrorCounts.advanced,
+      activeTab,
+      onConfigSaved,
+      onCelebrateMarathonGoal,
+      lang,
+    ],
   )
 
   useEffect(() => {

@@ -27,11 +27,16 @@ import {
 } from '../utils/athleteValidation'
 import { formatDurationHM, formatUnit } from '../utils/format'
 import {
+  fitWizardHeight,
   isTauri,
   openExternalUrl,
   selectDirectory,
   subscribeFileDrop,
 } from '../utils/platform'
+import {
+  evaluateMarathonGoalCelebration,
+  type MarathonCelebrationKind,
+} from '../utils/marathonCelebration'
 import { Modal, TimeHMSInput } from './ui'
 
 interface OnboardingWizardModalProps {
@@ -39,6 +44,7 @@ interface OnboardingWizardModalProps {
   onClose: () => void
   onCompleted: () => void
   standalone?: boolean
+  onCelebrateMarathonGoal?: (kind: MarathonCelebrationKind) => void
 }
 
 type StorageChoice = 'local' | 'sync_root' | 'custom_root'
@@ -48,6 +54,7 @@ export function OnboardingWizardModal({
   onClose,
   onCompleted,
   standalone = false,
+  onCelebrateMarathonGoal,
 }: OnboardingWizardModalProps) {
   const { lang, setLang, t } = useI18n()
   const [step, setStep] = useState(0)
@@ -78,6 +85,12 @@ export function OnboardingWizardModal({
 
   const [saving, setSaving] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const headerRef = useRef<HTMLDivElement | null>(null)
+  const stepperRef = useRef<HTMLDivElement | null>(null)
+  const bodyInnerRef = useRef<HTMLDivElement | null>(null)
+  const footerRef = useRef<HTMLDivElement | null>(null)
+  const lastFittedHeightRef = useRef<number>(0)
+  const didInitialCenterRef = useRef<boolean>(false)
 
   useEffect(() => {
     if (!open) return
@@ -279,7 +292,11 @@ export function OnboardingWizardModal({
 
     setSaving(true)
     try {
+      let celebrationKind: MarathonCelebrationKind | null = null
       if (baseConfig) {
+        const prevGoal = baseConfig.personal.marathon_goal ?? null
+        const nextGoal = runnerMode ? marathonGoal.trim() : null
+        celebrationKind = evaluateMarathonGoalCelebration(prevGoal, nextGoal)
         const nextCfg: AthleteConfig = {
           ...baseConfig,
           personal: {
@@ -288,7 +305,7 @@ export function OnboardingWizardModal({
             gender,
             max_hr: effectiveMaxHr,
             total_sleep_goal_min: sleepGoalMin,
-            marathon_goal: runnerMode ? marathonGoal.trim() : null,
+            marathon_goal: nextGoal,
           },
         }
         await api.updateAthleteConfig(nextCfg, false)
@@ -321,6 +338,9 @@ export function OnboardingWizardModal({
       }
 
       await api.updateDashboardConfig({ onboarding_completed: true })
+      if (celebrationKind) {
+        onCelebrateMarathonGoal?.(celebrationKind)
+      }
       onCompleted()
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to save setup')
@@ -342,10 +362,47 @@ export function OnboardingWizardModal({
   const inTauri = isTauri()
   const isFullBleed = standalone && inTauri
 
+  useEffect(() => {
+    if (!open) {
+      lastFittedHeightRef.current = 0
+      didInitialCenterRef.current = false
+      return
+    }
+    if (!isFullBleed) return
+    let cancelled = false
+    let raf1 = 0
+    let raf2 = 0
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        if (cancelled) return
+        const headerH = headerRef.current?.getBoundingClientRect().height ?? 0
+        const stepperH = stepperRef.current?.getBoundingClientRect().height ?? 0
+        const bodyInnerH = bodyInnerRef.current?.getBoundingClientRect().height ?? 0
+        const footerH = footerRef.current?.getBoundingClientRect().height ?? 0
+        if (headerH <= 0 || bodyInnerH <= 0) return
+        const desired = Math.ceil(headerH + stepperH + bodyInnerH + 32 + footerH)
+        if (Math.abs(desired - lastFittedHeightRef.current) >= 4) {
+          lastFittedHeightRef.current = desired
+          const shouldCenter = !didInitialCenterRef.current
+          didInitialCenterRef.current = true
+          void fitWizardHeight(desired, shouldCenter)
+        }
+      })
+    })
+    return () => {
+      cancelled = true
+      window.cancelAnimationFrame(raf1)
+      window.cancelAnimationFrame(raf2)
+    }
+  }, [open, isFullBleed, step, runnerMode, lang, storageChoice, uploadMsg, errorMsg, baseConfig])
+
   const wizardContent = (
     <>
       {/* Header */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-3">
+      <div
+        ref={headerRef}
+        className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-3"
+      >
         <div className="flex min-w-0 items-center gap-3">
           <img
             src={brandIcon}
@@ -370,7 +427,10 @@ export function OnboardingWizardModal({
       </div>
 
       {/* Stepper */}
-      <div className="grid shrink-0 grid-cols-4 gap-2 border-b border-zinc-800/80 bg-surface-rail px-5 py-2.5">
+      <div
+        ref={stepperRef}
+        className="grid shrink-0 grid-cols-4 gap-2 border-b border-zinc-800/80 bg-surface-rail px-5 py-2.5"
+      >
         {steps.map((label, idx) => {
           const active = idx === step
           const done = idx < step
@@ -404,10 +464,11 @@ export function OnboardingWizardModal({
       <div
         className={
           isFullBleed
-            ? 'flex-1 space-y-3 overflow-y-auto px-5 py-3.5'
-            : 'max-h-[calc(100vh-11rem)] space-y-3 overflow-y-auto px-5 py-3.5'
+            ? 'flex-1 overflow-y-auto px-5 py-3.5'
+            : 'max-h-[calc(100vh-11rem)] overflow-y-auto px-5 py-3.5'
         }
       >
+        <div ref={bodyInnerRef} className="space-y-3">
         {errorMsg && (
           <div className="flex items-start gap-2 rounded-panel border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -870,10 +931,14 @@ export function OnboardingWizardModal({
             </div>
           </div>
         )}
+        </div>
       </div>
 
       {/* Footer */}
-      <div className="flex shrink-0 items-center justify-between gap-3 border-t border-zinc-800/80 bg-surface-rail px-5 py-3">
+      <div
+        ref={footerRef}
+        className="flex shrink-0 items-center justify-between gap-3 border-t border-zinc-800/80 bg-surface-rail px-5 py-3"
+      >
         <button
           type="button"
           onClick={() => setStep((s) => Math.max(0, s - 1))}

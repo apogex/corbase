@@ -10,6 +10,7 @@ import {
 } from './api/client'
 import { AiDrawer } from './components/AiDrawer'
 import { AppSettingsModal, type AppSettingsTab } from './components/AppSettingsModal'
+import { MarathonCelebrationOverlay } from './components/MarathonCelebrationOverlay'
 import { OnboardingWizardModal } from './components/OnboardingWizardModal'
 import { Sidebar, RAIL_WIDTH } from './components/Sidebar'
 import { Modal } from './components/ui'
@@ -23,6 +24,7 @@ import { SummaryPage } from './pages/SummaryPage'
 import { SyncPage } from './pages/SyncPage'
 import { TrainingPlanPage } from './pages/TrainingPlanPage'
 import { hasOpenModal, isEditableTarget } from './utils/hotkeys'
+import type { MarathonCelebrationKind } from './utils/marathonCelebration'
 import {
   IS_APPLE_OS,
   MOD_KEY,
@@ -104,6 +106,13 @@ export default function App() {
   const [onboardingOpen, setOnboardingOpen] = useState(false)
   const [onboardingStandalone, setOnboardingStandalone] = useState(false)
   const [initialBootResolved, setInitialBootResolved] = useState(false)
+  const [marathonCelebration, setMarathonCelebration] = useState<{
+    id: number
+    kind: MarathonCelebrationKind
+  } | null>(null)
+  const triggerMarathonCelebration = useCallback((kind: MarathonCelebrationKind) => {
+    setMarathonCelebration({ id: Date.now(), kind })
+  }, [])
   const onboardingCheckedRef = useRef(false)
   const initialWindowShownRef = useRef(false)
   const [ingestStatus, setIngestStatus] = useState<IngestStatusResponse | null>(null)
@@ -713,6 +722,7 @@ export default function App() {
         standalone
         onClose={handleOnboardingClose}
         onCompleted={handleOnboardingCompleted}
+        onCelebrateMarathonGoal={triggerMarathonCelebration}
       />
     )
   }
@@ -911,6 +921,7 @@ export default function App() {
               onConfigSaved={() => void loadGlobalData()}
               onDirtyChange={setSettingsDirty}
               saveHandlerRef={settingsSaveRef}
+              onCelebrateMarathonGoal={triggerMarathonCelebration}
             />
           ) : activeView.type === 'sync' ? (
             <SyncPage
@@ -977,6 +988,12 @@ export default function App() {
         open={onboardingOpen}
         onClose={handleOnboardingClose}
         onCompleted={handleOnboardingCompleted}
+        onCelebrateMarathonGoal={triggerMarathonCelebration}
+      />
+
+      <MarathonCelebrationOverlay
+        celebration={marathonCelebration}
+        onDone={() => setMarathonCelebration(null)}
       />
 
       <Modal

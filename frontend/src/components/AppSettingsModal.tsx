@@ -276,14 +276,6 @@ export function AppSettingsModal({
           openLabel: t('aboutOpenFolder'),
           accent: 'text-orange-400',
         },
-        {
-          key: 'backups',
-          label: t('aboutBackupsFolder'),
-          path: info.backupsDir,
-          openLabel: t('aboutOpenBackups'),
-          subfolder: 'backups',
-          accent: 'text-emerald-400',
-        },
         ...(info.configDir
           ? [
               {
@@ -296,6 +288,14 @@ export function AppSettingsModal({
               },
             ]
           : []),
+        {
+          key: 'backups',
+          label: t('aboutBackupsFolder'),
+          path: info.backupsDir,
+          openLabel: t('aboutOpenBackups'),
+          subfolder: 'backups',
+          accent: 'text-emerald-400',
+        },
       ]
     : []
 

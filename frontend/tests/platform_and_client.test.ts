@@ -10,6 +10,7 @@ import {
 } from '../src/api/client'
 import {
   DEFAULT_GITHUB_URL,
+  fitWizardHeight,
   getDesktopAppInfo,
   getUiZoom,
   isTauri,
@@ -415,14 +416,17 @@ test('setWindowMode no-ops in browser mode and invokes Tauri IPC in desktop mode
 
     env.enableTauriMode((cmd, args) => {
       if (cmd === 'set_window_mode') return args.mode
+      if (cmd === 'fit_wizard_height') return undefined
       throw new Error(`Unexpected command: ${cmd}`)
     })
 
     await setWindowMode('wizard')
     await setWindowMode('main-maximized')
+    await fitWizardHeight(880, true)
     assert.deepEqual(env.ipcCalls, [
       { cmd: 'set_window_mode', args: { mode: 'wizard' } },
       { cmd: 'set_window_mode', args: { mode: 'main-maximized' } },
+      { cmd: 'fit_wizard_height', args: { height: 880, recenter: true } },
     ])
   } finally {
     env.restore()

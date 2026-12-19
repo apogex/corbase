@@ -25,6 +25,10 @@ import {
   reorderWidgets,
   sanitizeSummaryLayout,
 } from '../src/utils/summaryLayout'
+import {
+  evaluateMarathonGoalCelebration,
+  parseDurationToSeconds,
+} from '../src/utils/marathonCelebration'
 
 function makeBaseConfig(overrides?: Partial<AthleteConfig['personal']>): AthleteConfig {
   return {
@@ -207,4 +211,25 @@ test('summary layout reorder, move, hide, add, and sanitize work cleanly', () =>
   const movedEndFullHero = moveWidgetToGroupEnd(base, 'kpi', 'sleep', 'hero')
   assert.equal(movedEndFullHero.hero.length, 3)
   assert.equal(movedEndFullHero.kpi[0], 'sleep')
+})
+
+test('parseDurationToSeconds and evaluateMarathonGoalCelebration handle ambitious and sub-2h goals', () => {
+  assert.equal(parseDurationToSeconds('3:30:00'), 12600)
+  assert.equal(parseDurationToSeconds('1:59:59'), 7199)
+  assert.equal(parseDurationToSeconds('45:10'), 2710)
+  assert.equal(parseDurationToSeconds('0:00:00'), null)
+  assert.equal(parseDurationToSeconds('3:60:00'), null)
+  assert.equal(parseDurationToSeconds(''), null)
+  assert.equal(parseDurationToSeconds(null), null)
+
+  assert.equal(evaluateMarathonGoalCelebration('3:30:00', '3:15:00'), 'ambitious')
+  assert.equal(evaluateMarathonGoalCelebration('3:30:00', '3:30:00'), null)
+  assert.equal(evaluateMarathonGoalCelebration('3:30:00', '3:45:00'), null)
+  assert.equal(evaluateMarathonGoalCelebration('3:30:00', null), null)
+  assert.equal(evaluateMarathonGoalCelebration(null, '3:30:00'), null)
+  assert.equal(evaluateMarathonGoalCelebration('3:30:00', '1:59:59'), 'joker')
+  assert.equal(evaluateMarathonGoalCelebration(null, '1:45:00'), 'joker')
+  assert.equal(evaluateMarathonGoalCelebration('1:55:00', '1:55:00'), null)
+  assert.equal(evaluateMarathonGoalCelebration('2:00:00', '2:00:00'), null)
+  assert.equal(evaluateMarathonGoalCelebration('2:30:00', '2:00:00'), 'ambitious')
 })

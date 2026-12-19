@@ -409,13 +409,6 @@ export function SummaryPage({
             </span>
           )}
           <p className="max-w-md text-xs leading-relaxed text-zinc-400">{desc}</p>
-          <button
-            type="button"
-            onClick={onOpenUpload}
-            className="rounded-control border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
-          >
-            {t('summaryOpenImportStatus')}
-          </button>
         </div>
       )
     }

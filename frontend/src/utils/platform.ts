@@ -210,6 +210,16 @@ export async function setWindowMode(mode: DesktopWindowMode): Promise<void> {
   }
 }
 
+/** Resize the standalone onboarding wizard window to fit its measured content height. */
+export async function fitWizardHeight(height: number, recenter = false): Promise<void> {
+  if (!isTauri()) return
+  try {
+    await invoke('fit_wizard_height', { height, recenter })
+  } catch {
+    // ignore native resize errors outside desktop shell
+  }
+}
+
 export type NativeDragDropEvent =
   | { type: 'enter'; paths: string[] }
   | { type: 'over' }

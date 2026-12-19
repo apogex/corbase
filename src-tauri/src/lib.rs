@@ -21,8 +21,8 @@ use zoom::{ZoomState, ZOOM_STEP};
 
 const SIDECAR_READY_TIMEOUT: Duration = Duration::from_secs(30);
 const GITHUB_URL: &str = "https://github.com/apogex/corbase";
-const WIZARD_TARGET_WIDTH: f64 = 740.0;
-const WIZARD_TARGET_HEIGHT: f64 = 770.0;
+const WIZARD_TARGET_WIDTH: f64 = 760.0;
+const WIZARD_TARGET_HEIGHT: f64 = 860.0;
 const WIZARD_MIN_WIDTH: f64 = 660.0;
 const WIZARD_MIN_HEIGHT: f64 = 600.0;
 const WIZARD_MARGIN: f64 = 48.0;
@@ -43,6 +43,26 @@ fn compute_wizard_window_size(work_area_logical: Option<(f64, f64)>) -> (f64, f6
     } else {
         (avail_h - WIZARD_MARGIN).clamp(WIZARD_MIN_HEIGHT, WIZARD_TARGET_HEIGHT)
     };
+    (w, h)
+}
+
+fn compute_fitted_wizard_size(
+    requested_height: f64,
+    work_area_logical: Option<(f64, f64)>,
+) -> (f64, f64) {
+    let (w, _) = compute_wizard_window_size(work_area_logical);
+    let max_h = match work_area_logical {
+        Some((_, avail_h)) => {
+            if avail_h < WIZARD_MIN_HEIGHT {
+                avail_h
+            } else {
+                avail_h - WIZARD_MARGIN
+            }
+        }
+        None => 960.0,
+    };
+    let min_h = WIZARD_MIN_HEIGHT.min(max_h);
+    let h = requested_height.clamp(min_h, max_h);
     (w, h)
 }
 
@@ -199,6 +219,29 @@ fn set_window_mode(app: AppHandle, mode: String) -> Result<String, String> {
     Ok(normalized.to_string())
 }
 
+#[tauri::command]
+fn fit_wizard_height(app: AppHandle, height: f64, recenter: Option<bool>) -> Result<(), String> {
+    if !height.is_finite() || height <= 0.0 {
+        return Ok(());
+    }
+    let Some(window) = app.get_webview_window("main") else {
+        return Ok(());
+    };
+    let work_area = window.current_monitor().ok().flatten().map(|monitor| {
+        let size = monitor
+            .work_area()
+            .size
+            .to_logical::<f64>(monitor.scale_factor());
+        (size.width, size.height)
+    });
+    let (w, h) = compute_fitted_wizard_size(height, work_area);
+    let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize::new(w, h)));
+    if recenter.unwrap_or(false) {
+        let _ = window.center();
+    }
+    Ok(())
+}
+
 #[cfg(unix)]
 fn install_signal_handlers(app_handle: AppHandle, sidecar: Arc<SidecarManager>) {
     use signal_hook::consts::{SIGINT, SIGTERM};
@@ -259,7 +302,8 @@ pub fn run() {
             zoom_out,
             zoom_reset,
             set_window_theme,
-            set_window_mode
+            set_window_mode,
+            fit_wizard_height
         ])
         .setup(move |app| {
             let initial_zoom = app.state::<AppState>().zoom.current();
@@ -385,6 +429,22 @@ mod tests {
         assert_eq!(
             compute_wizard_window_size(Some((600.0, 560.0))),
             (600.0, 560.0)
+        );
+        assert_eq!(
+            compute_fitted_wizard_size(890.0, Some((1920.0, 1080.0))),
+            (WIZARD_TARGET_WIDTH, 890.0)
+        );
+        assert_eq!(
+            compute_fitted_wizard_size(890.0, Some((1280.0, 720.0))),
+            (WIZARD_TARGET_WIDTH, 672.0)
+        );
+        assert_eq!(
+            compute_fitted_wizard_size(500.0, None),
+            (WIZARD_TARGET_WIDTH, WIZARD_MIN_HEIGHT)
+        );
+        assert_eq!(
+            compute_fitted_wizard_size(1200.0, None),
+            (WIZARD_TARGET_WIDTH, 960.0)
         );
     }
 }
