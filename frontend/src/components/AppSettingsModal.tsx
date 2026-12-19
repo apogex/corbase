@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Check,
   Copy,
+  Database,
   ExternalLink,
   FolderOpen,
   Globe,
@@ -9,6 +10,7 @@ import {
   Heart,
   Info,
   Keyboard,
+  Loader2,
   Minus,
   Moon,
   Palette,
@@ -16,9 +18,11 @@ import {
   RotateCcw,
   Settings,
   Sun,
+  Trash2,
   X,
   ZoomIn,
 } from 'lucide-react'
+import { api, type BackupsListResponse } from '../api/client'
 import brandIcon from '../assets/brand-icon.png'
 import { SUPPORTED_LANGUAGES, useI18n } from '../i18n/context'
 import type { Lang } from '../i18n/translations'
@@ -48,10 +52,17 @@ interface AppSettingsModalProps {
   onTabChange: (tab: AppSettingsTab) => void
   isAppleOs: boolean
   onClose: () => void
+  onDataRestored?: () => void
 }
 
 const MIN_ZOOM = 0.7
 const MAX_ZOOM = 1.6
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB'
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
 
 export function AppSettingsModal({
   open,
@@ -59,6 +70,7 @@ export function AppSettingsModal({
   onTabChange,
   isAppleOs,
   onClose,
+  onDataRestored,
 }: AppSettingsModalProps) {
   const { lang, setLang, t } = useI18n()
   const { theme, setTheme } = useTheme()
@@ -66,6 +78,14 @@ export function AppSettingsModal({
   const [zoom, setZoom] = useState<number>(1)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [copiedKey, setCopiedKey] = useState<'data' | 'backups' | 'config' | null>(null)
+  const [backupsData, setBackupsData] = useState<BackupsListResponse | null>(null)
+  const [backupsLoading, setBackupsLoading] = useState(false)
+  const [creatingBackup, setCreatingBackup] = useState(false)
+  const [restoringFilename, setRestoringFilename] = useState<string | null>(null)
+  const [confirmRestoreFilename, setConfirmRestoreFilename] = useState<string | null>(null)
+  const [deletingFilename, setDeletingFilename] = useState<string | null>(null)
+  const [backupStatusMsg, setBackupStatusMsg] = useState<string | null>(null)
+  const [backupErrorMsg, setBackupErrorMsg] = useState<string | null>(null)
   const copyTimerRef = useRef<number | null>(null)
   const inTauri = isTauri()
 
@@ -117,6 +137,81 @@ export function AppSettingsModal({
       }
     }
   }, [])
+
+  const loadBackups = async () => {
+    setBackupsLoading(true)
+    setBackupErrorMsg(null)
+    try {
+      const res = await api.getBackups()
+      setBackupsData(res)
+    } catch (err) {
+      setBackupErrorMsg(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBackupsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!open || activeTab !== 'folders') return
+    setBackupStatusMsg(null)
+    setBackupErrorMsg(null)
+    setConfirmRestoreFilename(null)
+    void loadBackups()
+  }, [open, activeTab])
+
+  const handleCreateBackup = async () => {
+    setCreatingBackup(true)
+    setBackupStatusMsg(null)
+    setBackupErrorMsg(null)
+    setConfirmRestoreFilename(null)
+    try {
+      const res = await api.createBackup()
+      setBackupsData((prev) =>
+        prev ? { ...prev, backups: res.backups } : prev,
+      )
+      setBackupStatusMsg(`${t('backupsCreatedMsg')}: ${res.backup.filename}`)
+      await loadBackups()
+    } catch (err) {
+      setBackupErrorMsg(err instanceof Error ? err.message : String(err))
+    } finally {
+      setCreatingBackup(false)
+    }
+  }
+
+  const handleRestoreBackup = async (filename: string) => {
+    setRestoringFilename(filename)
+    setBackupStatusMsg(null)
+    setBackupErrorMsg(null)
+    try {
+      const res = await api.restoreBackup(filename)
+      setConfirmRestoreFilename(null)
+      const safetyNote = res.safety_backup ? ` (${res.safety_backup})` : ''
+      setBackupStatusMsg(`${t('backupsRestoredMsg')}: ${filename}${safetyNote}`)
+      await loadBackups()
+      onDataRestored?.()
+    } catch (err) {
+      setBackupErrorMsg(err instanceof Error ? err.message : String(err))
+    } finally {
+      setRestoringFilename(null)
+    }
+  }
+
+  const handleDeleteBackup = async (filename: string) => {
+    setDeletingFilename(filename)
+    setBackupStatusMsg(null)
+    setBackupErrorMsg(null)
+    if (confirmRestoreFilename === filename) {
+      setConfirmRestoreFilename(null)
+    }
+    try {
+      await api.deleteBackup(filename)
+      await loadBackups()
+    } catch (err) {
+      setBackupErrorMsg(err instanceof Error ? err.message : String(err))
+    } finally {
+      setDeletingFilename(null)
+    }
+  }
 
   const modKey = isAppleOs ? '⌘' : 'Ctrl+'
   const themeShortcut = isAppleOs ? '⌘⇧L' : 'Ctrl+Shift+L'
@@ -492,6 +587,161 @@ export function AppSettingsModal({
                 {t('foldersWebModeHint')}
               </div>
             )}
+
+            {/* Manual Database Backups */}
+            <div className="rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Database className="h-3.5 w-3.5 shrink-0 text-orange-400" />
+                    <span className="text-[11.5px] font-semibold text-zinc-200">
+                      {t('backupsSectionTitle')}
+                    </span>
+                    {backupsData && (
+                      <span className="rounded bg-zinc-800/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                        {t('backupsCurrentDbSize')}: {formatBytes(backupsData.db_size_bytes)}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-[11px] text-zinc-400">
+                    {t('backupsSectionSubtitle')}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={creatingBackup || restoringFilename !== null}
+                  onClick={() => void handleCreateBackup()}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-control bg-orange-500 px-3 py-1.5 text-xs font-semibold text-black transition hover:bg-orange-400 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {creatingBackup ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Plus className="h-3.5 w-3.5" />
+                  )}
+                  <span>{creatingBackup ? t('backupsCreatingBtn') : t('backupsCreateBtn')}</span>
+                </button>
+              </div>
+
+              {backupStatusMsg && (
+                <div className="mt-2.5 flex items-center gap-1.5 rounded-control-sm border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-300">
+                  <Check className="h-3.5 w-3.5 shrink-0" />
+                  <span className="min-w-0 truncate">{backupStatusMsg}</span>
+                </div>
+              )}
+
+              {backupErrorMsg && (
+                <div className="mt-2.5 rounded-control-sm border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-300">
+                  {backupErrorMsg}
+                </div>
+              )}
+
+              <div className="mt-2.5">
+                {backupsLoading && !backupsData ? (
+                  <div className="flex items-center justify-center py-4 text-[11px] text-zinc-400">
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  </div>
+                ) : !backupsData || backupsData.backups.length === 0 ? (
+                  <div className="rounded-control-sm border border-dashed border-zinc-800 bg-zinc-900/40 px-3 py-3 text-center text-[11px] text-zinc-400">
+                    {t('backupsEmpty')}
+                  </div>
+                ) : (
+                  <div className="max-h-[200px] space-y-1.5 overflow-y-auto pr-0.5">
+                    {backupsData.backups.map((item) => {
+                      const isConfirming = confirmRestoreFilename === item.filename
+                      const isRestoring = restoringFilename === item.filename
+                      const isDeleting = deletingFilename === item.filename
+                      const busy = creatingBackup || restoringFilename !== null || deletingFilename !== null
+                      const dt = new Date(item.created_at)
+                      const dateStr = Number.isNaN(dt.getTime())
+                        ? item.created_at
+                        : dt.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                      return (
+                        <div
+                          key={item.filename}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-control-sm border border-zinc-800/70 bg-zinc-900/60 px-2.5 py-2"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div
+                              className="truncate font-mono text-[11px] text-zinc-200"
+                              title={item.filename}
+                            >
+                              {item.filename}
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-2 text-[10.5px] text-zinc-400">
+                              <span>{dateStr}</span>
+                              <span>·</span>
+                              <span className="font-mono">{formatBytes(item.size_bytes)}</span>
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {isConfirming ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isRestoring}
+                                  onClick={() => void handleRestoreBackup(item.filename)}
+                                  className="inline-flex items-center gap-1 rounded-control-sm bg-amber-500 px-2 py-1 text-[11px] font-semibold text-black transition hover:bg-amber-400 disabled:opacity-50"
+                                >
+                                  {isRestoring ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <RotateCcw className="h-3 w-3" />
+                                  )}
+                                  <span>
+                                    {isRestoring ? t('backupsRestoringBtn') : t('backupsConfirmRestore')}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isRestoring}
+                                  onClick={() => setConfirmRestoreFilename(null)}
+                                  className="rounded-control-sm border border-zinc-700 bg-zinc-800 px-2 py-1 text-[11px] font-medium text-zinc-200 transition hover:bg-zinc-700 disabled:opacity-50"
+                                >
+                                  {t('backupsCancelBtn')}
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => setConfirmRestoreFilename(item.filename)}
+                                  className="inline-flex items-center gap-1 rounded-control-sm border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-orange-500/50 hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                  <RotateCcw className="h-3 w-3 text-orange-400" />
+                                  <span>{t('backupsRestoreBtn')}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => void handleDeleteBackup(item.filename)}
+                                  title={t('backupsDeleteTitle')}
+                                  aria-label={t('backupsDeleteTitle')}
+                                  className="inline-flex items-center justify-center rounded-control-sm border border-transparent p-1 text-zinc-400 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                  {isDeleting ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  )}
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
           </>
         )}
 

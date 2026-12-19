@@ -955,7 +955,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
                 show: true,
                 position: 'insideLeft',
                 distance: 8,
-                formatter: 'CAUTION',
+                formatter: t('readinessCaution'),
                 color: pal.cautionBandText,
                 fontSize: 10,
               },
@@ -978,7 +978,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
             label: {
               position: 'insideEndTop',
               distance: 4,
-              formatter: `≥${recoveryGoMin}% (GO)`,
+              formatter: `≥${recoveryGoMin}% (${t('readinessGo')})`,
               color: pal.goalLabel,
               fontSize: 10.5,
             },
@@ -989,7 +989,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
             label: {
               position: 'insideEndBottom',
               distance: 4,
-              formatter: `<${recoveryCautionMin}% (NO-GO)`,
+              formatter: `<${recoveryCautionMin}% (${t('readinessNoGo')})`,
               color: pal.dangerLabel,
               fontSize: 10.5,
             },

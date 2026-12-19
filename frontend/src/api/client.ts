@@ -761,6 +761,32 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>
 }
 
+export interface BackupFileInfo {
+  filename: string
+  size_bytes: number
+  created_at: string
+}
+
+export interface BackupsListResponse {
+  backups_dir: string
+  db_path: string
+  db_size_bytes: number
+  backups: BackupFileInfo[]
+}
+
+export interface CreateBackupResponse {
+  backup: BackupFileInfo & { path: string; pruned: string[] }
+  backups: BackupFileInfo[]
+}
+
+export interface RestoreBackupResponse {
+  restored: boolean
+  filename: string
+  safety_backup: string | null
+  sample_rows: number
+  workout_rows: number
+}
+
 export const api = {
   getCategories: (lang: Lang = 'en') =>
     fetchJson<{ categories: CategoryGroup[] }>(`/api/categories?lang=${lang}`),
@@ -1162,4 +1188,22 @@ export const api = {
       method: 'DELETE',
     })
   },
+  getBackups: () => fetchJson<BackupsListResponse>('/api/backups'),
+  createBackup: () =>
+    fetchJson<CreateBackupResponse>('/api/backups', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    }),
+  restoreBackup: (filename: string) =>
+    fetchJson<RestoreBackupResponse>('/api/backups/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename, create_safety_backup: true }),
+    }),
+  deleteBackup: (filename: string) =>
+    fetchJson<{ deleted: boolean; filename: string }>(
+      `/api/backups/${encodeURIComponent(filename)}`,
+      { method: 'DELETE' },
+    ),
 }

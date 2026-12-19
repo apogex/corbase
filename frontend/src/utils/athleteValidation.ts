@@ -471,7 +471,7 @@ export function validateAthleteDraft(draft: AthleteFormDraft, lang: Lang): Recor
   const asymHard = parseFinite(draft.personal.max_hard_asymmetry)
   if (asymSafe !== null && asymHard !== null && asymSafe >= asymHard) {
     errors['personal.max_safe_asymmetry'] = ru
-      ? 'Порог внимания должен быть ниже порога NO-GO'
+      ? 'Порог внимания должен быть ниже порога «Стоп»'
       : 'Caution threshold must be lower than NO-GO threshold'
   }
 
@@ -502,7 +502,7 @@ export function validateAthleteDraft(draft: AthleteFormDraft, lang: Lang): Recor
   const cautMin = parseFinite(draft.readiness_gate.caution_recovery_min)
   if (goMin !== null && cautMin !== null && cautMin >= goMin) {
     errors['readiness_gate.caution_recovery_min'] = ru
-      ? 'Порог CAUTION должен быть ниже порога GO'
+      ? 'Порог «Осторожно» должен быть ниже порога «Готов»'
       : 'CAUTION threshold must be lower than GO'
   }
   checkInt('readiness_gate.low_days_nogo', draft.readiness_gate.low_days_nogo, 1, 14)

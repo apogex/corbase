@@ -1327,7 +1327,13 @@ export function SummaryPage({
             {t('readinessGate')}
           </span>
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${gateStyles.badge}`}>
-            {readiness.status}
+            {readiness.status === 'GO'
+              ? t('readinessGo')
+              : readiness.status === 'CAUTION'
+                ? t('readinessCaution')
+                : readiness.status === 'NO-GO'
+                  ? t('readinessNoGo')
+                  : readiness.status}
           </span>
         </div>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-zinc-200">
