@@ -317,7 +317,7 @@ def list_custom_storage_folders() -> list[str]:
 def _sanitize_custom_subfolder(raw: str) -> str:
     s = raw.strip()
     label = get_custom_storage_label()
-    for prefix in (label, "Custom Folder", "Syncthing"):
+    for prefix in (label, "Custom Folder"):
         pattern = rf"^{re.escape(prefix)}\s*[/\\]+"
         if re.match(pattern, s, flags=re.IGNORECASE):
             s = re.sub(pattern, "", s, count=1, flags=re.IGNORECASE)

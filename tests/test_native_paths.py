@@ -45,8 +45,8 @@ def test_resolve_os_paths_linux_xdg_defaults_and_custom_xdg(tmp_path: Path):
     assert default_paths.backups_dir == home / ".local" / "share" / "corbase" / "backups"
     assert default_paths.inbox_dir == home / ".local" / "share" / "corbase" / "inbox"
     assert default_paths.downloads_dir == home / "Downloads"
-    assert default_paths.icloud_root_dir == home / "Sync"
-    assert default_paths.sync_root_label == "Syncthing"
+    assert default_paths.icloud_root_dir == default_paths.data_dir / "icloud"
+    assert default_paths.sync_root_label == "iCloud Drive"
     assert default_paths.custom_storage_dir == home
     assert default_paths.custom_storage_enabled == "true"
 

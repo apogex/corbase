@@ -325,7 +325,7 @@ export function OnboardingWizardModal({
   const syncMounted = Boolean(storageStatus?.sync_root_mounted)
 
   const cardCls = (active: boolean) =>
-    `flex flex-col gap-1 rounded-panel border p-3 text-left transition ${
+    `flex flex-col gap-1 rounded-panel border p-2.5 text-left transition ${
       active
         ? 'border-orange-500/60 bg-orange-500/10 text-zinc-100'
         : 'border-zinc-800 bg-surface-canvas text-zinc-300 hover:border-zinc-700'
@@ -342,7 +342,7 @@ export function OnboardingWizardModal({
       className="overflow-hidden p-0"
     >
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-3">
         <div className="flex min-w-0 items-center gap-3">
           <img
             src={brandIcon}
@@ -367,7 +367,7 @@ export function OnboardingWizardModal({
       </div>
 
       {/* Stepper */}
-      <div className="grid grid-cols-4 gap-2 border-b border-zinc-800/80 bg-surface-rail px-5 py-3">
+      <div className="grid grid-cols-4 gap-2 border-b border-zinc-800/80 bg-surface-rail px-5 py-2.5">
         {steps.map((label, idx) => {
           const active = idx === step
           const done = idx < step
@@ -398,7 +398,7 @@ export function OnboardingWizardModal({
       </div>
 
       {/* Body */}
-      <div className="max-h-[65vh] space-y-4 overflow-y-auto px-5 py-5">
+      <div className="max-h-[calc(100vh-11rem)] space-y-3 overflow-y-auto px-5 py-3.5">
         {errorMsg && (
           <div className="flex items-start gap-2 rounded-panel border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -407,7 +407,7 @@ export function OnboardingWizardModal({
         )}
 
         {step === 0 && (
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <label className="block space-y-1 text-xs">
                 <span className="block font-medium text-zinc-400">{t('interfaceLanguage')}</span>
@@ -460,16 +460,19 @@ export function OnboardingWizardModal({
 
             {/* Auto Max HR (Tanaka) - unified editable field with bpm unit inside */}
             <div className="rounded-panel border border-zinc-800 bg-surface-canvas p-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-medium text-zinc-200">{t('onbMaxHrAutoLabel')}</div>
-                  <div className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
                     {t('onbMaxHrFormulaHint')}
-                  </div>
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
+                    {t('onbMaxHrFormulaHint2')}
+                  </p>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex w-44 shrink-0 flex-col gap-1.5">
                   <div
-                    className={`flex h-9 items-center gap-1.5 rounded-control border bg-zinc-900 px-3 transition focus-within:outline-none ${
+                    className={`flex h-9 w-full items-center justify-between gap-1.5 rounded-control border bg-zinc-900 px-3 transition focus-within:outline-none ${
                       maxHrValid
                         ? 'border-zinc-700 focus-within:border-orange-500/60'
                         : 'border-rose-500/70 focus-within:border-rose-400'
@@ -486,9 +489,9 @@ export function OnboardingWizardModal({
                         setMaxHrManual(true)
                         setMaxHrStr(clean)
                       }}
-                      className="w-10 bg-transparent text-right text-xs font-bold tabular-nums text-white focus:outline-none"
+                      className="min-w-0 flex-1 bg-transparent text-right text-xs font-bold tabular-nums text-white focus:outline-none"
                     />
-                    <span className="select-none text-[11px] text-zinc-400">
+                    <span className="shrink-0 select-none text-[11px] text-zinc-400">
                       {formatUnit('bpm', lang)}
                     </span>
                   </div>
@@ -499,7 +502,7 @@ export function OnboardingWizardModal({
                         setMaxHrManual(false)
                         setMaxHrStr(String(autoMaxHr))
                       }}
-                      className="h-9 rounded-control border border-zinc-700 bg-zinc-900 px-2.5 text-[11px] font-medium text-zinc-300 hover:bg-zinc-800"
+                      className="h-8 w-full whitespace-nowrap rounded-control border border-zinc-700 bg-zinc-900 px-2 text-[11px] font-medium text-zinc-300 hover:bg-zinc-800"
                     >
                       {t('onbMaxHrResetAuto')} ({autoMaxHr})
                     </button>
@@ -592,7 +595,7 @@ export function OnboardingWizardModal({
                 >
                   <span className="text-xs font-semibold text-white">{t('aiStyleConcise')}</span>
                   <span className="text-[11px] leading-relaxed text-zinc-400">
-                    {t('aiResponseStyleHint')}
+                    {t('aiStyleConciseDesc')}
                   </span>
                 </button>
                 <button
@@ -602,7 +605,7 @@ export function OnboardingWizardModal({
                 >
                   <span className="text-xs font-semibold text-white">{t('aiStyleDetailed')}</span>
                   <span className="text-[11px] leading-relaxed text-zinc-400">
-                    {t('aiResponseStyleHint')}
+                    {t('aiStyleDetailedDesc')}
                   </span>
                 </button>
               </div>
@@ -674,10 +677,10 @@ export function OnboardingWizardModal({
             </div>
 
             {/* Highlighted local DB privacy callout */}
-            <div className="flex items-start gap-2.5 rounded-panel border border-orange-500/45 bg-orange-500/10 p-3.5 text-xs">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-orange-400" />
+            <div className="flex items-start gap-2.5 rounded-panel border border-teal-500/45 bg-teal-500/10 p-3.5 text-xs">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-teal-400" />
               <div>
-                <div className="font-semibold text-orange-200">{t('onbStoragePrivacyTitle')}</div>
+                <div className="font-semibold text-teal-200">{t('onbStoragePrivacyTitle')}</div>
                 <p className="mt-0.5 text-[11.5px] leading-relaxed text-zinc-200">
                   {t('onbStoragePrivacyBody')}
                 </p>
@@ -812,10 +815,10 @@ export function OnboardingWizardModal({
             </label>
 
             {/* Highlighted reopen guide callout */}
-            <div className="flex items-start gap-2.5 rounded-panel border border-amber-500/45 bg-amber-500/10 p-3.5 text-xs">
-              <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+            <div className="flex items-start gap-2.5 rounded-panel border border-teal-500/45 bg-teal-500/10 p-3.5 text-xs">
+              <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-teal-400" />
               <div>
-                <div className="font-semibold text-amber-200">{t('onbReopenTitle')}</div>
+                <div className="font-semibold text-teal-200">{t('onbReopenTitle')}</div>
                 <p className="mt-0.5 text-[11.5px] leading-relaxed text-zinc-200">
                   {t('onbReopenBody')}
                 </p>
@@ -826,7 +829,7 @@ export function OnboardingWizardModal({
       </div>
 
       {/* Footer */}
-      <div className="flex items-center justify-between gap-3 border-t border-zinc-800/80 bg-surface-rail px-5 py-3.5">
+      <div className="flex items-center justify-between gap-3 border-t border-zinc-800/80 bg-surface-rail px-5 py-3">
         <button
           type="button"
           onClick={() => setStep((s) => Math.max(0, s - 1))}

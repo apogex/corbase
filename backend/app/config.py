@@ -155,8 +155,8 @@ def resolve_os_paths(
         data_dir = data_base / "Corbase"
         config_dir = Path(raw_config_dir).expanduser() if raw_config_dir else (data_dir / "config")
         downloads_dir = home / "Downloads"
-        icloud_root_dir = home / "Sync"
-        sync_root_label = "Sync Folder"
+        icloud_root_dir = data_dir / "icloud"
+        sync_root_label = "iCloud Drive"
         custom_storage_dir = home
         custom_storage_enabled = "true"
         custom_storage_label = str(home)
@@ -168,8 +168,8 @@ def resolve_os_paths(
         data_dir = data_base / "corbase"
         config_dir = Path(raw_config_dir).expanduser() if raw_config_dir else (config_base / "corbase")
         downloads_dir = home / "Downloads"
-        icloud_root_dir = home / "Sync"
-        sync_root_label = "Syncthing"
+        icloud_root_dir = data_dir / "icloud"
+        sync_root_label = "iCloud Drive"
         custom_storage_dir = home
         custom_storage_enabled = "true"
         custom_storage_label = str(home)

@@ -25,7 +25,7 @@ If you wear an Apple Watch for running, cycling, or endurance training, Apple He
 
 **Corbase puts everything on your own desktop in a single local DuckDB database:**
 - No Docker, no external database servers, no accounts, and no telemetry leaving your machine.
-- Your data stays in plain local files under your OS user folder - and you can optionally sync your athlete profile, training plan, and daily journal through your own **iCloud Drive** or **Syncthing** folder without touching external servers.
+- Your data stays in plain local files under your OS user folder - and you can optionally sync your athlete profile, training plan, and daily journal through **iCloud Drive** or any custom synced folder without touching external servers.
 - Built-in **Gemini AI Analyst** is completely optional: bring your own API key, decide which journal tags stay private (locked), and ask questions grounded directly in your local numbers.
 
 ## What You Get
@@ -137,14 +137,14 @@ xattr -cr "/Applications/Corbase.app"
 | Method | Best for | Price | Pros / Cons |
 | :--- | :--- | :--- | :--- |
 | **Apple Health `export.zip`** *(built-in Health app)* | One-time full historical import (all years & workouts) | Free | **Pros:** complete raw archive, zero third-party apps.<br>**Cons:** manual export, large `.zip` file over multiple years. |
-| **[HealthSave: Export Health Data](https://healthsave.app)** | Fast daily or weekly incremental sync | Free up to 7 days *(optional one-time Pro)* | **Pros:** lightweight CSV/ZIP exports via AirDrop, LocalSend, Taildrop, iCloud Drive, or Syncthing; no subscription.<br>**Cons:** free tier exports up to 7 days at a time. |
-| **Corbase iOS Companion** *(planned)* | Native one-tap & automated sync directly to iCloud Drive / Syncthing | - | **Pros:** tailored directly for Corbase sync folders without manual file routing.<br>**Cons:** in roadmap (pending Apple Developer Program milestone). |
+| **[HealthSave: Export Health Data](https://healthsave.app)** | Fast daily or weekly incremental sync | Free up to 7 days *(optional one-time Pro)* | **Pros:** lightweight CSV/ZIP exports via AirDrop, LocalSend, Taildrop, iCloud Drive, or any custom folder; no subscription.<br>**Cons:** free tier exports up to 7 days at a time. |
+| **Corbase iOS Companion** *(planned)* | Native one-tap & automated sync directly to iCloud Drive or a custom folder | - | **Pros:** tailored directly for Corbase sync folders without manual file routing.<br>**Cons:** in roadmap (pending Apple Developer Program milestone). |
 
 - **Initial full history:** On iPhone, go to **Health app → Profile → Export All Health Data** (`export.zip`) and drop the archive right into Corbase.
 - **Ongoing automatic sync:** Corbase works seamlessly with **HealthSave: Export Health Data** (iOS):
   - **Downloads watcher:** Drop `healthsave*.csv` / `.zip` files into `~/Downloads` via AirDrop, LocalSend, or Taildrop - Corbase imports and cleans them up automatically.
-  - **Cloud folder watcher:** Drop exports into `<Sync Root>/Corbase/Sync Data` (**iCloud Drive** on macOS, `~/Sync` / **Syncthing** on Linux, or any custom folder configured in Settings).
-- **Syncing settings & journal across machines:** In **Import & Sync → User Configs & Backup Location**, keep `athlete.yaml`, `training_plan.json`, `journal.json`, and `journal_tags.json` in `Corbase/Configs` inside iCloud Drive / Syncthing while keeping `ai.json` (your Gemini key), `sync.json`, and `storage.json` strictly local.
+  - **Cloud folder watcher:** Drop exports into `<Sync Root>/Corbase/Sync Data` (**iCloud Drive** on macOS, or any custom folder configured in Settings).
+- **Syncing settings & journal across machines:** In **Import & Sync → User Configs & Backup Location**, keep `athlete.yaml`, `training_plan.json`, `journal.json`, and `journal_tags.json` in `Corbase/Configs` inside iCloud Drive or any custom folder you choose while keeping `ai.json` (your Gemini key), `sync.json`, and `storage.json` strictly local.
 
 ### Where Your Data Lives
 

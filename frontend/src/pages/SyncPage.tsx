@@ -707,7 +707,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
       </div>
 
       {/* Main 2-Column Layout */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
         {/* Left Column: Auto-Sync Channels + Status */}
         <div className="space-y-4">
           {/* Channel 1: Universal ~/Downloads Auto-Sync */}
@@ -900,8 +900,8 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
         </div>
 
         {/* Right Column: Manual Upload Dropzone + XML Overwrite Options */}
-        <div className="flex flex-col justify-between rounded-2xl border border-zinc-800/90 bg-surface-card p-5">
-          <div>
+        <div className="space-y-4 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
+          <div className="space-y-4">
             <div
               onDragOver={(e) => {
                 e.preventDefault()
@@ -909,7 +909,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
               }}
               onDragLeave={() => setDragging(false)}
               onDrop={handleDrop}
-              className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-5 py-9 text-center transition ${
+              className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-5 py-6 text-center transition ${
                 dragging
                   ? 'border-orange-500 bg-orange-500/10'
                   : 'border-zinc-700 bg-zinc-950/40 hover:border-zinc-600'
@@ -939,7 +939,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
             </div>
 
             {/* Apple Health XML overwrite options */}
-            <div className="mt-4 border-t border-zinc-800/80 pt-4">
+            <div className="border-t border-zinc-800/80 pt-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950/60 px-2.5 py-1.5 text-[11px] text-zinc-200">
                   <input
@@ -1001,7 +1001,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
 
           {message && (
             <div
-              className={`mt-4 flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${
+              className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${
                 message.kind === 'ok'
                   ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                   : 'border-red-500/30 bg-red-500/10 text-red-300'

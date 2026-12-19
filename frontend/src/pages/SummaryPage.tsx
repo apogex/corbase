@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import {
   Activity,
   Award,
@@ -128,8 +128,196 @@ export function SummaryPage({
   const isLight = theme === 'light'
   const [editing, setEditing] = useState(false)
   const [addModalOpen, setAddModalOpen] = useState(false)
-  const [dragSrc, setDragSrc] = useState<{ group: SummaryWidgetGroup; id: SummaryWidgetId } | null>(null)
-  const [dragOverId, setDragOverId] = useState<SummaryWidgetId | null>(null)
+  const [draftLayout, setDraftLayout] = useState<SummaryLayoutConfig>(layout)
+  const latestDraftRef = useRef<SummaryLayoutConfig>(layout)
+  const cardRefs = useRef<Record<string, HTMLDivElement | null>>({})
+  const prevRectsRef = useRef<Map<string, DOMRect>>(new Map())
+  const lastHoverSwapRef = useRef<{ id: SummaryWidgetId; at: number } | null>(null)
+  const [pointerDrag, setPointerDrag] = useState<{
+    id: SummaryWidgetId
+    group: SummaryWidgetGroup
+    startX: number
+    startY: number
+    offsetX: number
+    offsetY: number
+    width: number
+    height: number
+    x: number
+    y: number
+    active: boolean
+  } | null>(null)
+  const pointerDragRef = useRef(pointerDrag)
+  pointerDragRef.current = pointerDrag
+  const onSaveLayoutRef = useRef(onSaveLayout)
+  onSaveLayoutRef.current = onSaveLayout
+  const layoutPropRef = useRef(layout)
+  layoutPropRef.current = layout
+
+  const captureCardRects = useCallback(() => {
+    const map = new Map<string, DOMRect>()
+    for (const [wid, el] of Object.entries(cardRefs.current)) {
+      if (el) map.set(wid, el.getBoundingClientRect())
+    }
+    prevRectsRef.current = map
+  }, [])
+
+  useEffect(() => {
+    if (!pointerDragRef.current) {
+      setDraftLayout(layout)
+      latestDraftRef.current = layout
+    }
+  }, [layout])
+
+  useLayoutEffect(() => {
+    const prevMap = prevRectsRef.current
+    if (prevMap.size === 0) return
+    prevRectsRef.current = new Map()
+    const draggedId = pointerDragRef.current?.active ? pointerDragRef.current.id : null
+    for (const [wid, prev] of prevMap.entries()) {
+      if (wid === draggedId) continue
+      const el = cardRefs.current[wid]
+      if (!el) continue
+      const curr = el.getBoundingClientRect()
+      const dx = prev.left - curr.left
+      const dy = prev.top - curr.top
+      if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+        el.style.transition = 'none'
+        el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`
+        void el.getBoundingClientRect()
+        requestAnimationFrame(() => {
+          el.style.transition = 'transform 220ms cubic-bezier(0.2, 0.85, 0.25, 1)'
+          el.style.transform = ''
+          window.setTimeout(() => {
+            if (el.style.transform === '') {
+              el.style.transition = ''
+            }
+          }, 240)
+        })
+      }
+    }
+  }, [draftLayout])
+
+  const isDraggingAny = pointerDrag !== null
+
+  useEffect(() => {
+    if (!isDraggingAny) return
+
+    const handleMove = (e: PointerEvent) => {
+      const cur = pointerDragRef.current
+      if (!cur) return
+
+      const dist = Math.hypot(e.clientX - cur.startX, e.clientY - cur.startY)
+      const nowActive = cur.active || dist > 4
+      if (nowActive && !cur.active) {
+        document.body.style.userSelect = 'none'
+        document.body.style.cursor = 'grabbing'
+      }
+
+      const nextX = e.clientX - cur.offsetX
+      const nextY = e.clientY - cur.offsetY
+      let nextGroup = cur.group
+
+      if (nowActive) {
+        const now = Date.now()
+        let hit: { id: SummaryWidgetId; group: SummaryWidgetGroup } | null = null
+        for (const [wid, el] of Object.entries(cardRefs.current)) {
+          if (!el || wid === cur.id) continue
+          const rect = el.getBoundingClientRect()
+          if (
+            e.clientX >= rect.left &&
+            e.clientX <= rect.right &&
+            e.clientY >= rect.top &&
+            e.clientY <= rect.bottom
+          ) {
+            const targetGroup = el.dataset.widgetGroup as SummaryWidgetGroup | undefined
+            if (targetGroup) {
+              hit = { id: wid as SummaryWidgetId, group: targetGroup }
+            }
+            break
+          }
+        }
+
+        if (hit) {
+          const prevSwap = lastHoverSwapRef.current
+          const cooledDown = !prevSwap || prevSwap.id !== hit.id || now - prevSwap.at > 90
+          if (cooledDown) {
+            const updated = reorderWidgets(
+              latestDraftRef.current,
+              cur.group,
+              cur.id,
+              hit.group,
+              hit.id,
+            )
+            if (updated !== latestDraftRef.current) {
+              captureCardRects()
+              latestDraftRef.current = updated
+              setDraftLayout(updated)
+              nextGroup = hit.group
+              lastHoverSwapRef.current = { id: hit.id, at: now }
+            }
+          }
+        }
+      }
+
+      setPointerDrag((prev) =>
+        prev
+          ? {
+              ...prev,
+              group: nextGroup,
+              x: nextX,
+              y: nextY,
+              active: nowActive,
+            }
+          : null,
+      )
+    }
+
+    const handleUp = () => {
+      const cur = pointerDragRef.current
+      document.body.style.userSelect = ''
+      document.body.style.cursor = ''
+      lastHoverSwapRef.current = null
+      setPointerDrag(null)
+      if (cur?.active && latestDraftRef.current !== layoutPropRef.current) {
+        onSaveLayoutRef.current(latestDraftRef.current)
+      }
+    }
+
+    window.addEventListener('pointermove', handleMove)
+    window.addEventListener('pointerup', handleUp)
+    window.addEventListener('pointercancel', handleUp)
+    return () => {
+      window.removeEventListener('pointermove', handleMove)
+      window.removeEventListener('pointerup', handleUp)
+      window.removeEventListener('pointercancel', handleUp)
+      document.body.style.userSelect = ''
+      document.body.style.cursor = ''
+    }
+  }, [isDraggingAny, captureCardRects])
+
+  const handleCardPointerDown = (
+    e: ReactPointerEvent<HTMLDivElement>,
+    group: SummaryWidgetGroup,
+    id: SummaryWidgetId,
+  ) => {
+    if (!editing || e.button !== 0) return
+    if ((e.target as HTMLElement | null)?.closest('button')) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    lastHoverSwapRef.current = null
+    setPointerDrag({
+      id,
+      group,
+      startX: e.clientX,
+      startY: e.clientY,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+      width: rect.width,
+      height: rect.height,
+      x: rect.left,
+      y: rect.top,
+      active: false,
+    })
+  }
 
   if (loading) {
     return (
@@ -854,8 +1042,65 @@ export function SummaryPage({
     }
   }
 
+  const activeLayout = draftLayout
+
+  const renderEditHeader = (group: SummaryWidgetGroup, id: SummaryWidgetId, idx: number, total: number) => (
+    <div className="mb-2.5 flex items-center justify-between gap-2 rounded-control border border-zinc-800 bg-surface-canvas px-2 py-1 text-[10.5px] text-zinc-400">
+      <span className="inline-flex items-center gap-1 font-medium">
+        <GripVertical className="h-3.5 w-3.5 text-zinc-500" />
+        <span>{t('sumDragLabel')}</span>
+      </span>
+      <div className="flex items-center gap-0.5">
+        <button
+          type="button"
+          disabled={idx === 0}
+          title={t('sumMoveLeft')}
+          onClick={() => {
+            captureCardRects()
+            const next = moveWidgetInGroup(activeLayout, group, id, -1)
+            latestDraftRef.current = next
+            setDraftLayout(next)
+            onSaveLayout(next)
+          }}
+          className="rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-white disabled:opacity-30"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          disabled={idx === total - 1}
+          title={t('sumMoveRight')}
+          onClick={() => {
+            captureCardRects()
+            const next = moveWidgetInGroup(activeLayout, group, id, 1)
+            latestDraftRef.current = next
+            setDraftLayout(next)
+            onSaveLayout(next)
+          }}
+          className="rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-white disabled:opacity-30"
+        >
+          <ChevronRight className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          title={t('sumHideBtn')}
+          onClick={() => {
+            captureCardRects()
+            const next = hideWidget(activeLayout, id)
+            latestDraftRef.current = next
+            setDraftLayout(next)
+            onSaveLayout(next)
+          }}
+          className="ml-0.5 rounded p-0.5 text-zinc-400 hover:bg-rose-500/15 hover:text-rose-300"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  )
+
   const renderGroup = (group: SummaryWidgetGroup) => {
-    const ids = layout[group]
+    const ids = activeLayout[group]
     if (ids.length === 0) return null
     const gridCls =
       group === 'hero'
@@ -865,79 +1110,39 @@ export function SummaryPage({
     return (
       <div className={gridCls}>
         {ids.map((id, idx) => {
+          const isPlaceholder = Boolean(pointerDrag?.active && pointerDrag.id === id)
+          if (isPlaceholder && pointerDrag) {
+            return (
+              <div
+                key={id}
+                ref={(el) => {
+                  cardRefs.current[id] = el
+                }}
+                data-widget-id={id}
+                data-widget-group={group}
+                style={{ minHeight: pointerDrag.height }}
+                className="rounded-card border-2 border-dashed border-orange-500/70 bg-orange-500/5 opacity-60 transition"
+              />
+            )
+          }
+
           const { onClick, hoverCls, body } = renderWidgetBody(id)
-          const isOver = dragOverId === id
           return (
             <div
               key={id}
-              draggable={editing}
-              onDragStart={() => {
-                if (!editing) return
-                setDragSrc({ group, id })
+              ref={(el) => {
+                cardRefs.current[id] = el
               }}
-              onDragEnd={() => {
-                setDragSrc(null)
-                setDragOverId(null)
-              }}
-              onDragOver={(e) => {
-                if (!editing || !dragSrc) return
-                e.preventDefault()
-                if (dragOverId !== id) setDragOverId(id)
-              }}
-              onDragLeave={() => {
-                if (dragOverId === id) setDragOverId(null)
-              }}
-              onDrop={(e) => {
-                e.preventDefault()
-                setDragOverId(null)
-                if (!editing || !dragSrc) return
-                onSaveLayout(reorderWidgets(layout, dragSrc.group, dragSrc.id, group, id))
-                setDragSrc(null)
-              }}
-              className={`@container/card flex min-w-0 flex-col justify-between overflow-hidden rounded-card border bg-surface-card p-4 text-left transition ${
+              data-widget-id={id}
+              data-widget-group={group}
+              onPointerDown={(e) => handleCardPointerDown(e, group, id)}
+              className={`@container/card flex min-w-0 flex-col justify-between overflow-hidden rounded-card border bg-surface-card p-4 text-left ${
                 editing
-                  ? isOver
-                    ? 'border-orange-500 ring-2 ring-orange-500/25 cursor-grabbing'
-                    : 'border-dashed border-orange-500/45 cursor-grab'
-                  : `border-zinc-800/90 ${hoverCls}`
+                  ? 'select-none touch-none border-dashed border-orange-500/45 cursor-grab hover:border-orange-500/70'
+                  : `border-zinc-800/90 transition ${hoverCls}`
               }`}
             >
-              {editing && (
-                <div className="mb-2.5 flex items-center justify-between gap-2 rounded-control border border-zinc-800 bg-surface-canvas px-2 py-1 text-[10.5px] text-zinc-400">
-                  <span className="inline-flex items-center gap-1 font-medium">
-                    <GripVertical className="h-3.5 w-3.5 text-zinc-500" />
-                    <span>{t('sumDragLabel')}</span>
-                  </span>
-                  <div className="flex items-center gap-0.5">
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      title={t('sumMoveLeft')}
-                      onClick={() => onSaveLayout(moveWidgetInGroup(layout, group, id, -1))}
-                      className="rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-white disabled:opacity-30"
-                    >
-                      <ChevronLeft className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === ids.length - 1}
-                      title={t('sumMoveRight')}
-                      onClick={() => onSaveLayout(moveWidgetInGroup(layout, group, id, 1))}
-                      className="rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-white disabled:opacity-30"
-                    >
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      title={t('sumHideBtn')}
-                      onClick={() => onSaveLayout(hideWidget(layout, id))}
-                      className="ml-0.5 rounded p-0.5 text-zinc-400 hover:bg-rose-500/15 hover:text-rose-300"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              )}
+              {editing && renderEditHeader(group, id, idx, ids.length)}
 
               {editing ? (
                 <div className="flex flex-1 flex-col justify-between">{body}</div>
@@ -957,7 +1162,9 @@ export function SummaryPage({
     )
   }
 
-  const visibleIds = listVisibleWidgetIds(layout)
+  const visibleIds = listVisibleWidgetIds(activeLayout)
+  const floatingPreview =
+    pointerDrag?.active ? renderWidgetBody(pointerDrag.id) : null
 
   return (
     <div className="@container/page space-y-5 p-6">
@@ -1034,10 +1241,10 @@ export function SummaryPage({
       </div>
 
       {/* Hero Row */}
-      {layout.hero.length > 0 && renderGroup('hero')}
+      {activeLayout.hero.length > 0 && renderGroup('hero')}
 
       {/* Key Physiological Metrics Grid */}
-      {layout.kpi.length > 0 && (
+      {activeLayout.kpi.length > 0 && (
         <div>
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
             {t('keyTelemetryHeading')}
@@ -1047,7 +1254,7 @@ export function SummaryPage({
       )}
 
       {/* Extra Added Widgets */}
-      {layout.extra.length > 0 && (
+      {activeLayout.extra.length > 0 && (
         <div>
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
             {t('sumExtraHeading')}
@@ -1057,7 +1264,7 @@ export function SummaryPage({
       )}
 
       {/* Recent Workouts Table */}
-      {layout.show_workouts && (
+      {activeLayout.show_workouts && (
         <div className={`rounded-card border bg-surface-card p-4 ${editing ? 'border-dashed border-orange-500/45' : 'border-zinc-800/90'}`}>
           <div className="mb-3 flex items-center justify-between gap-2">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
@@ -1156,6 +1363,27 @@ export function SummaryPage({
           <Plus className="h-4 w-4" />
           <span>{t('sumAddWidgetTile')}</span>
         </button>
+      )}
+
+      {/* Floating Card Preview during pointer drag */}
+      {pointerDrag?.active && floatingPreview && (
+        <div
+          style={{
+            left: pointerDrag.x,
+            top: pointerDrag.y,
+            width: pointerDrag.width,
+            minHeight: pointerDrag.height,
+          }}
+          className="@container/card pointer-events-none fixed z-50 flex flex-col justify-between overflow-hidden rounded-card border border-orange-500 bg-surface-card p-4 text-left shadow-[0_24px_60px_rgba(0,0,0,0.65)] ring-2 ring-orange-500/35 scale-[1.03]"
+        >
+          <div className="mb-2.5 flex items-center justify-between gap-2 rounded-control border border-orange-500/35 bg-surface-canvas px-2 py-1 text-[10.5px] text-orange-300">
+            <span className="inline-flex items-center gap-1 font-medium">
+              <GripVertical className="h-3.5 w-3.5 text-orange-400" />
+              <span>{t('sumDragLabel')}</span>
+            </span>
+          </div>
+          <div className="flex flex-1 flex-col justify-between">{floatingPreview.body}</div>
+        </div>
       )}
 
       {/* Add Widget Modal */}

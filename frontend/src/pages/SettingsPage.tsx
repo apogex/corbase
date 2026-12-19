@@ -384,7 +384,7 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
       )}
 
       {activeTab === 'basic' ? (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
           {/* Basic Profile */}
           <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
@@ -513,7 +513,7 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
           </section>
 
           {/* Optional Running / Marathon Goal */}
-          <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5 xl:col-span-2">
+          <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-300">
@@ -571,8 +571,7 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
           </section>
         </div>
       ) : (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
             {/* Reference Race Calibration */}
             <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5">
               <div className="flex items-center justify-between gap-2">
@@ -1024,12 +1023,12 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
             </section>
 
             {/* Readiness Gate & Run-VDOT */}
-            <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5 xl:col-span-2">
+            <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5">
               <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-300">
                 <span>{t('secGateVdot')}</span>
                 <InfoTooltip text={t('tipGateVdot')} />
               </h2>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field
                   label={t('goCautionMin')}
                   hint="%"
@@ -1167,15 +1166,13 @@ export function SettingsPage({ onConfigSaved }: SettingsPageProps) {
                 </Field>
               </div>
             </section>
-          </div>
-
           {/* Workout Intensity Fallbacks */}
           <section className="space-y-3 rounded-card border border-zinc-800/90 bg-surface-card p-5">
             <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-300">
               <span>{t('secIntensity')}</span>
               <InfoTooltip text={t('tipIntensity')} />
             </h2>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {Object.entries(draft.workout_intensity).map(([k, v]) => (
                 <Field
                   key={k}
