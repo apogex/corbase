@@ -7,6 +7,8 @@ use tauri::{
 #[cfg(target_os = "macos")]
 pub const MENU_ABOUT_ID: &str = "app_about";
 #[cfg(target_os = "macos")]
+pub const MENU_CHECK_UPDATES_ID: &str = "app_check_updates";
+#[cfg(target_os = "macos")]
 pub const MENU_SETTINGS_ID: &str = "app_settings";
 #[cfg(target_os = "macos")]
 pub const MENU_OPEN_DATA_DIR_ID: &str = "app_open_data_dir";
@@ -20,6 +22,8 @@ pub const MENU_ZOOM_OUT_ID: &str = "view_zoom_out";
 #[cfg(target_os = "macos")]
 pub fn build_macos_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let about_item = MenuItemBuilder::with_id(MENU_ABOUT_ID, "About Corbase").build(app)?;
+    let check_updates_item =
+        MenuItemBuilder::with_id(MENU_CHECK_UPDATES_ID, "Check for Updates...").build(app)?;
     let settings_item = MenuItemBuilder::with_id(MENU_SETTINGS_ID, "Settings...")
         .accelerator("CmdOrCtrl+,")
         .build(app)?;
@@ -28,6 +32,7 @@ pub fn build_macos_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>
 
     let app_submenu = SubmenuBuilder::new(app, "Corbase")
         .item(&about_item)
+        .item(&check_updates_item)
         .separator()
         .item(&settings_item)
         .item(&open_data_item)
@@ -94,6 +99,14 @@ pub fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, id: &str) {
                 let _ = win.set_focus();
             }
             let _ = app.emit("open-about", ());
+        }
+        MENU_CHECK_UPDATES_ID => {
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.unminimize();
+                let _ = win.show();
+                let _ = win.set_focus();
+            }
+            let _ = app.emit("check-updates", ());
         }
         MENU_SETTINGS_ID => {
             if let Some(win) = app.get_webview_window("main") {

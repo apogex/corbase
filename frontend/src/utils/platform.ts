@@ -246,3 +246,60 @@ export async function subscribeFileDrop(
     }
   })
 }
+
+export interface UpdateCheckResult {
+  status: 'up_to_date' | 'available'
+  currentVersion: string
+  latestVersion: string | null
+  releaseNotes: string | null
+  publishedAt: string | null
+  releaseUrl: string
+  canAutoInstall: boolean
+  manualReason: 'readonly_bundle' | 'linux_package' | string | null
+}
+
+export interface UpdateProgressEvent {
+  phase: 'downloading' | 'installing' | 'relaunching'
+  downloaded: number
+  total: number | null
+}
+
+/** Check GitHub Releases for a signed Corbase update (no-op returning null in web mode). */
+export async function checkForUpdate(): Promise<UpdateCheckResult | null> {
+  if (!isTauri()) {
+    return null
+  }
+  return invoke<UpdateCheckResult>('check_for_update')
+}
+
+/** Download, verify signature, install the pending update, stop sidecar, and relaunch (no-op in web mode). */
+export async function installUpdate(): Promise<void> {
+  if (!isTauri()) {
+    return
+  }
+  await invoke('install_update')
+}
+
+/** Subscribe to updater download/install progress events (no-op in web mode). */
+export async function subscribeUpdateProgress(
+  onProgress: (ev: UpdateProgressEvent) => void,
+): Promise<() => void> {
+  if (!isTauri()) {
+    return () => {}
+  }
+  return listen<UpdateProgressEvent>('update-download-progress', (event) => {
+    if (event.payload) {
+      onProgress(event.payload)
+    }
+  })
+}
+
+/** Subscribe to the native macOS "Check for Updates..." menu event when running in Tauri. */
+export async function subscribeCheckUpdatesMenu(onCheck: () => void): Promise<() => void> {
+  if (!isTauri()) {
+    return () => {}
+  }
+  return listen('check-updates', () => {
+    onCheck()
+  })
+}

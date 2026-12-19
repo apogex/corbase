@@ -2,6 +2,7 @@ mod menu;
 mod paths;
 mod sidecar;
 mod ui_prefs;
+mod updater;
 mod zoom;
 
 use std::fs;
@@ -17,6 +18,7 @@ use paths::{
     resolve_config_dir, resolve_data_dir, resolve_data_subfolder, resolve_sidecar_command,
 };
 use sidecar::{BackendConfig, SidecarManager};
+use updater::UpdaterState;
 use zoom::{ZoomState, ZOOM_STEP};
 
 const SIDECAR_READY_TIMEOUT: Duration = Duration::from_secs(30);
@@ -74,6 +76,7 @@ fn compute_fitted_wizard_size(
 pub struct AppState {
     pub sidecar: Arc<SidecarManager>,
     pub zoom: Arc<ZoomState>,
+    pub updater: Arc<UpdaterState>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -310,9 +313,11 @@ pub fn run() {
     paths::migrate_legacy_dirs_if_needed();
     let sidecar_mgr = Arc::new(SidecarManager::new());
     let zoom_state = Arc::new(ZoomState::load_initial());
+    let updater_state = Arc::new(UpdaterState::new());
     let state = AppState {
         sidecar: Arc::clone(&sidecar_mgr),
         zoom: Arc::clone(&zoom_state),
+        updater: Arc::clone(&updater_state),
     };
 
     let sidecar_for_setup = Arc::clone(&sidecar_mgr);
@@ -330,6 +335,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             get_backend_config,
             open_data_folder,
@@ -341,7 +347,9 @@ pub fn run() {
             zoom_reset,
             set_window_theme,
             set_window_mode,
-            fit_wizard_height
+            fit_wizard_height,
+            updater::check_for_update,
+            updater::install_update
         ])
         .setup(move |app| {
             let initial_zoom = app.state::<AppState>().zoom.current();

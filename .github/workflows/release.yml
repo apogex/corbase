@@ -76,16 +76,28 @@ jobs:
       - name: Build macOS Tauri app and DMG
         env:
           CI: 'true'
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          PATH="$PWD/frontend/node_modules/.bin:$PATH" ./frontend/node_modules/.bin/tauri build --bundles app,dmg
+          EXTRA_ARGS=()
+          if [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
+            EXTRA_ARGS=(--config '{"bundle":{"createUpdaterArtifacts":true}}')
+          fi
+          PATH="$PWD/frontend/node_modules/.bin:$PATH" ./frontend/node_modules/.bin/tauri build --bundles app,dmg "${EXTRA_ARGS[@]}"
 
       - name: Stage macOS release asset
         shell: bash
         run: |
           mkdir -p release-assets
+          VER="${{ steps.meta.outputs.version }}"
           DMG_SRC="$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)"
           test -n "$DMG_SRC"
-          cp "$DMG_SRC" "release-assets/Corbase_${{ steps.meta.outputs.version }}_aarch64.dmg"
+          cp "$DMG_SRC" "release-assets/Corbase_${VER}_aarch64.dmg"
+          UPDATER_TAR="$(find src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app.tar.gz' | head -n 1 || true)"
+          if [[ -n "$UPDATER_TAR" && -f "${UPDATER_TAR}.sig" ]]; then
+            cp "$UPDATER_TAR" "release-assets/Corbase_${VER}_aarch64.app.tar.gz"
+            cp "${UPDATER_TAR}.sig" "release-assets/Corbase_${VER}_aarch64.app.tar.gz.sig"
+          fi
           ls -lh release-assets/
 
       - uses: actions/upload-artifact@v7
@@ -169,8 +181,14 @@ jobs:
         env:
           CI: 'true'
           APPIMAGE_EXTRACT_AND_RUN: '1'
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          PATH="$PWD/frontend/node_modules/.bin:$PATH" ./frontend/node_modules/.bin/tauri build --bundles deb,appimage
+          EXTRA_ARGS=()
+          if [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
+            EXTRA_ARGS=(--config '{"bundle":{"createUpdaterArtifacts":true}}')
+          fi
+          PATH="$PWD/frontend/node_modules/.bin:$PATH" ./frontend/node_modules/.bin/tauri build --bundles deb,appimage "${EXTRA_ARGS[@]}"
 
       - name: Stage Linux release assets (.tar.gz, .deb, .AppImage)
         shell: bash
@@ -202,6 +220,9 @@ jobs:
           APP_SRC="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' | head -n 1)"
           if [[ -n "$APP_SRC" ]]; then
             cp "$APP_SRC" "release-assets/Corbase_${VER}_amd64.AppImage"
+            if [[ -f "${APP_SRC}.sig" ]]; then
+              cp "${APP_SRC}.sig" "release-assets/Corbase_${VER}_amd64.AppImage.sig"
+            fi
           fi
           ls -lh release-assets/
 
@@ -220,11 +241,44 @@ jobs:
         with:
           path: artifacts
 
-      - name: Collect assets and generate SHA256SUMS.txt
+      - name: Resolve release version
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          else
+            VER="$(python3 -c "import json; print(json.load(open('src-tauri/tauri.conf.json'))['version'])")"
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Extract release notes from CHANGELOG.md
+        id: notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          VER="${{ steps.meta.outputs.version }}"
+          if python3 scripts/extract_changelog.py --version "$VER" --changelog CHANGELOG.md --output release-notes.md; then
+            echo "has_notes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_notes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Collect assets, updater manifest, and SHA256SUMS.txt
         shell: bash
         run: |
           mkdir -p release-assets
           find artifacts -type f -exec mv {} release-assets/ \;
+          NOTES_ARGS=()
+          if [[ -f release-notes.md ]]; then
+            NOTES_ARGS=(--notes-file release-notes.md)
+          fi
+          python3 scripts/generate_updater_manifest.py \
+            --version "${{ steps.meta.outputs.version }}" \
+            --assets-dir release-assets \
+            "${NOTES_ARGS[@]}" \
+            --output release-assets/latest.json \
+            --optional
           cd release-assets
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
@@ -233,18 +287,6 @@ jobs:
         with:
           name: corbase-release-bundle
           path: release-assets/*
-
-      - name: Extract release notes from CHANGELOG.md
-        id: notes
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        run: |
-          VER="${GITHUB_REF_NAME#v}"
-          if python3 scripts/extract_changelog.py --version "$VER" --changelog CHANGELOG.md --output release-notes.md; then
-            echo "has_notes=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_notes=false" >> "$GITHUB_OUTPUT"
-          fi
 
       - name: Publish GitHub Release (CHANGELOG notes)
         if: startsWith(github.ref, 'refs/tags/v') && steps.notes.outputs.has_notes == 'true'

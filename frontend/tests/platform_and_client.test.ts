@@ -10,9 +10,11 @@ import {
 } from '../src/api/client'
 import {
   DEFAULT_GITHUB_URL,
+  checkForUpdate,
   fitWizardHeight,
   getDesktopAppInfo,
   getUiZoom,
+  installUpdate,
   isTauri,
   openDataFolder,
   openExternalUrl,
@@ -427,6 +429,42 @@ test('setWindowMode no-ops in browser mode and invokes Tauri IPC in desktop mode
       { cmd: 'set_window_mode', args: { mode: 'wizard' } },
       { cmd: 'set_window_mode', args: { mode: 'main-maximized' } },
       { cmd: 'fit_wizard_height', args: { height: 880, recenter: true } },
+    ])
+  } finally {
+    env.restore()
+  }
+})
+
+test('checkForUpdate and installUpdate no-op in browser mode and invoke Tauri IPC in desktop mode', async () => {
+  const env = setupMockEnv()
+  try {
+    env.enableBrowserMode()
+    assert.equal(await checkForUpdate(), null)
+    await installUpdate()
+    assert.equal(env.ipcCalls.length, 0)
+
+    const fakeResult = {
+      status: 'available',
+      currentVersion: '1.1.0',
+      latestVersion: '1.2.0',
+      releaseNotes: 'Fixes',
+      publishedAt: '2026-12-20T10:00:00Z',
+      releaseUrl: `${DEFAULT_GITHUB_URL}/releases/tag/v1.2.0`,
+      canAutoInstall: true,
+      manualReason: null,
+    }
+    env.enableTauriMode((cmd) => {
+      if (cmd === 'check_for_update') return fakeResult
+      if (cmd === 'install_update') return undefined
+      throw new Error(`Unexpected command: ${cmd}`)
+    })
+
+    const res = await checkForUpdate()
+    assert.deepEqual(res, fakeResult)
+    await installUpdate()
+    assert.deepEqual(env.ipcCalls, [
+      { cmd: 'check_for_update', args: {} },
+      { cmd: 'install_update', args: {} },
     ])
   } finally {
     env.restore()

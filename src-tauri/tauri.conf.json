@@ -31,6 +31,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": false,
     "license": "AGPL-3.0-only",
     "icon": [
       "icons/32x32.png",
@@ -54,6 +55,14 @@
       "appimage": {
         "bundleMediaFramework": false
       }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDYwNDAzRjcyRjNEMEEyMzQKUldRMG90RHpjajlBWUNTamlLdVlYL2FuZXRKTXVxRmRJbkE5Vk9XbU1tM252N2gzcUhSeURyTkoK",
+      "endpoints": [
+        "https://github.com/apogex/corbase/releases/latest/download/latest.json"
+      ]
     }
   }
 }

@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Check,
+  CheckCircle2,
   Copy,
   Database,
+  Download,
   ExternalLink,
   FolderOpen,
   Globe,
@@ -17,6 +19,7 @@ import {
   Moon,
   Palette,
   Plus,
+  RefreshCw,
   RotateCcw,
   Settings,
   Sun,
@@ -33,21 +36,36 @@ import {
   DEFAULT_GITHUB_URL,
   DEFAULT_SUPPORT_URL,
   DEFAULT_WEBSITE_URL,
+  checkForUpdate,
   getDesktopAppInfo,
   getUiZoom,
+  installUpdate,
   isTauri,
   openDataFolder,
   openExternalUrl,
   setWindowTheme,
+  subscribeUpdateProgress,
   subscribeZoomChanged,
   zoomIn,
   zoomOut,
   zoomReset,
   type DesktopAppInfo,
+  type UpdateCheckResult,
+  type UpdateProgressEvent,
 } from '../utils/platform'
-import { Modal, SegmentedControl } from './ui'
+import { Modal, SafeMarkdown, SegmentedControl } from './ui'
 
 export type AppSettingsTab = 'interface' | 'folders' | 'shortcuts' | 'about'
+
+type UpdatePhase =
+  | 'idle'
+  | 'checking'
+  | 'up_to_date'
+  | 'available'
+  | 'downloading'
+  | 'installing'
+  | 'relaunching'
+  | 'error'
 
 interface AppSettingsModalProps {
   open: boolean
@@ -56,6 +74,7 @@ interface AppSettingsModalProps {
   isAppleOs: boolean
   onClose: () => void
   onDataRestored?: () => void
+  updateCheckTrigger?: number
 }
 
 const MIN_ZOOM = 0.7
@@ -74,6 +93,7 @@ export function AppSettingsModal({
   isAppleOs,
   onClose,
   onDataRestored,
+  updateCheckTrigger = 0,
 }: AppSettingsModalProps) {
   const { lang, setLang, t } = useI18n()
   const { theme, setTheme } = useTheme()
@@ -101,8 +121,77 @@ export function AppSettingsModal({
   const [includeBackups, setIncludeBackups] = useState(false)
   const [resettingData, setResettingData] = useState(false)
   const [resetErrorMsg, setResetErrorMsg] = useState<string | null>(null)
+  const [updatePhase, setUpdatePhase] = useState<UpdatePhase>('idle')
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null)
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgressEvent | null>(null)
+  const [updateError, setUpdateError] = useState<string | null>(null)
+  const handledUpdateTriggerRef = useRef(0)
   const copyTimerRef = useRef<number | null>(null)
   const inTauri = isTauri()
+  const updateBusy =
+    updatePhase === 'downloading' || updatePhase === 'installing' || updatePhase === 'relaunching'
+
+  const handleCheckUpdates = async () => {
+    if (!inTauri || updatePhase === 'checking' || updateBusy) return
+    setUpdatePhase('checking')
+    setUpdateError(null)
+    setUpdateProgress(null)
+    try {
+      const res = await checkForUpdate()
+      if (!res) {
+        setUpdatePhase('idle')
+        return
+      }
+      setUpdateResult(res)
+      setUpdatePhase(res.status === 'available' ? 'available' : 'up_to_date')
+    } catch (err) {
+      setUpdateError(err instanceof Error ? err.message : String(err))
+      setUpdatePhase('error')
+    }
+  }
+
+  const handleInstallUpdate = async () => {
+    if (!inTauri || updateBusy) return
+    setUpdateError(null)
+    setUpdateProgress({ phase: 'downloading', downloaded: 0, total: null })
+    setUpdatePhase('downloading')
+    try {
+      await installUpdate()
+    } catch (err) {
+      setUpdateError(err instanceof Error ? err.message : String(err))
+      setUpdatePhase('error')
+    }
+  }
+
+  useEffect(() => {
+    if (!open || !inTauri) return
+    let active = true
+    let cleanup: (() => void) | null = null
+    void subscribeUpdateProgress((ev) => {
+      if (!active) return
+      setUpdateProgress(ev)
+      setUpdatePhase(ev.phase)
+    }).then((unlisten) => {
+      if (active) cleanup = unlisten
+      else unlisten()
+    })
+    return () => {
+      active = false
+      cleanup?.()
+    }
+  }, [open, inTauri])
+
+  useEffect(() => {
+    if (
+      open &&
+      activeTab === 'about' &&
+      inTauri &&
+      updateCheckTrigger > handledUpdateTriggerRef.current
+    ) {
+      handledUpdateTriggerRef.current = updateCheckTrigger
+      void handleCheckUpdates()
+    }
+  }, [open, activeTab, inTauri, updateCheckTrigger])
 
   useEffect(() => {
     if (!open) return
@@ -415,10 +504,13 @@ export function AppSettingsModal({
     <>
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => {
+        if (!updateBusy) onClose()
+      }}
       ariaLabel={t('appSettings')}
       maxWidthClass="max-w-[680px]"
-      closeOnEscape={!confirmResetOpen}
+      closeOnBackdrop={!updateBusy}
+      closeOnEscape={!confirmResetOpen && !updateBusy}
       className="p-5"
     >
       {/* Header */}
@@ -436,9 +528,10 @@ export function AppSettingsModal({
         </div>
         <button
           type="button"
+          disabled={updateBusy}
           onClick={onClose}
           aria-label={t('aboutClose')}
-          className="rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
+          className="rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
         >
           <X className="h-4 w-4" />
         </button>
@@ -1008,6 +1101,164 @@ export function AppSettingsModal({
                 <span>{t('aboutSupport')}</span>
               </button>
             </div>
+
+            {inTauri && (
+              <div className="mt-4 rounded-panel border border-zinc-800/80 bg-zinc-900/40 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2 text-xs font-medium text-zinc-200">
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 text-orange-400 ${
+                        updatePhase === 'checking' ? 'animate-spin' : ''
+                      }`}
+                    />
+                    <span>{t('updatesTitle')}</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={updatePhase === 'checking' || updateBusy}
+                    onClick={() => void handleCheckUpdates()}
+                    className="inline-flex items-center gap-1.5 rounded-control border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {updatePhase === 'checking' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-400" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5 text-zinc-400" />
+                    )}
+                    <span>
+                      {updatePhase === 'checking' ? t('updatesChecking') : t('updatesCheckBtn')}
+                    </span>
+                  </button>
+                </div>
+
+                {updatePhase === 'up_to_date' && (
+                  <div className="mt-2.5 flex items-center gap-1.5 rounded-control-sm border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-300">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      {t('updatesUpToDate')} (v{version})
+                    </span>
+                  </div>
+                )}
+
+                {updatePhase === 'available' && updateResult && (
+                  <div className="mt-2.5 rounded-control border border-amber-500/35 bg-amber-500/10 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs font-medium text-amber-200">
+                        <span>{t('updatesAvailable')}:</span>
+                        <span className="rounded-pill border border-amber-500/40 bg-amber-500/20 px-2 py-0.5 font-mono text-[10.5px] text-amber-100">
+                          v{updateResult.latestVersion}
+                        </span>
+                      </div>
+                      {updateResult.canAutoInstall ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleInstallUpdate()}
+                          className="inline-flex items-center gap-1.5 rounded-control bg-orange-500 px-3 py-1.5 text-xs font-semibold text-black transition hover:bg-orange-400"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>{t('updatesDownloadBtn')}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void openExternalUrl(updateResult.releaseUrl)}
+                          className="inline-flex items-center gap-1.5 rounded-control border border-amber-400/40 bg-amber-500/20 px-3 py-1.5 text-xs font-medium text-amber-100 transition hover:bg-amber-500/30"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          <span>{t('updatesOpenReleaseBtn')}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {!updateResult.canAutoInstall && (
+                      <p className="mt-2 text-[11px] leading-relaxed text-amber-200/80">
+                        {updateResult.manualReason === 'linux_package'
+                          ? t('updatesManualLinuxHint')
+                          : t('updatesManualReadonlyHint')}
+                      </p>
+                    )}
+
+                    {updateResult.releaseNotes && (
+                      <div className="mt-2.5 border-t border-amber-500/20 pt-2">
+                        <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-wider text-amber-200/80">
+                          {t('updatesReleaseNotes')}
+                        </div>
+                        <div className="max-h-32 overflow-y-auto rounded-control-sm border border-zinc-800/80 bg-zinc-950/70 px-2.5 py-2 text-[11px] leading-relaxed text-zinc-300 [&_a]:text-orange-400 [&_a]:underline [&_code]:rounded [&_code]:bg-zinc-800 [&_code]:px-1 [&_h1]:mb-1 [&_h1]:text-xs [&_h1]:font-semibold [&_h1]:text-zinc-100 [&_h2]:mb-1 [&_h2]:text-xs [&_h2]:font-semibold [&_h2]:text-zinc-100 [&_h3]:mb-0.5 [&_h3]:text-[11px] [&_h3]:font-semibold [&_h3]:text-zinc-200 [&_li]:mb-0.5 [&_ol]:list-decimal [&_ol]:pl-4 [&_p]:mb-1 [&_p:last-child]:mb-0 [&_strong]:font-semibold [&_strong]:text-zinc-100 [&_ul]:list-disc [&_ul]:pl-4">
+                          <SafeMarkdown>{updateResult.releaseNotes}</SafeMarkdown>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {updateBusy && (
+                  <div className="mt-2.5 space-y-2 rounded-control border border-orange-500/30 bg-orange-500/10 p-3">
+                    <div className="flex items-center justify-between gap-2 text-xs text-orange-200">
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-orange-400" />
+                        <span>
+                          {updatePhase === 'downloading'
+                            ? t('updatesDownloading')
+                            : updatePhase === 'installing'
+                              ? t('updatesInstalling')
+                              : t('updatesRelaunching')}
+                        </span>
+                      </span>
+                      {updateProgress && updatePhase === 'downloading' && (
+                        <span className="font-mono text-[11px] text-orange-200/90">
+                          {updateProgress.total && updateProgress.total > 0
+                            ? `${Math.min(100, Math.round((updateProgress.downloaded / updateProgress.total) * 100))}% · ${formatBytes(updateProgress.downloaded)} / ${formatBytes(updateProgress.total)}`
+                            : formatBytes(updateProgress.downloaded)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-900/90">
+                      <div
+                        className="h-full rounded-full bg-orange-500 transition-[width] duration-150"
+                        style={{
+                          width:
+                            updatePhase !== 'downloading'
+                              ? '100%'
+                              : updateProgress?.total && updateProgress.total > 0
+                                ? `${Math.min(100, Math.round((updateProgress.downloaded / updateProgress.total) * 100))}%`
+                                : '20%',
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {updatePhase === 'error' && updateError && (
+                  <div className="mt-2.5 flex flex-col gap-2 rounded-control border border-rose-500/35 bg-rose-500/10 p-2.5 text-[11px] text-rose-200">
+                    <div className="flex items-start gap-1.5">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
+                      <span>{updateError}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleCheckUpdates()}
+                        className="inline-flex items-center gap-1 rounded-control-sm border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-[11px] font-medium text-rose-100 transition hover:bg-rose-500/25"
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                        <span>{t('updatesRetryBtn')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void openExternalUrl(
+                            updateResult?.releaseUrl ?? `${githubUrl}/releases/latest`,
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded-control-sm border border-zinc-700 bg-zinc-900/80 px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:bg-zinc-800"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        <span>{t('updatesOpenReleasesFallback')}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -1022,8 +1273,9 @@ export function AppSettingsModal({
       <div className="mt-4 flex items-center justify-end border-t border-zinc-800/80 pt-3">
         <button
           type="button"
+          disabled={updateBusy}
           onClick={onClose}
-          className="rounded-control bg-zinc-800 px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-700"
+          className="rounded-control bg-zinc-800 px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {t('aboutClose')}
         </button>

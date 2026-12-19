@@ -31,6 +31,7 @@ import {
   isTauri,
   setWindowMode,
   subscribeAboutMenu,
+  subscribeCheckUpdatesMenu,
   subscribeSettingsMenu,
   subscribeZoomChanged,
   zoomIn,
@@ -121,6 +122,7 @@ export default function App() {
   const [aiOpen, setAiOpen] = useState(false)
   const [appSettingsOpen, setAppSettingsOpen] = useState(false)
   const [appSettingsTab, setAppSettingsTab] = useState<AppSettingsTab>('interface')
+  const [updateCheckTrigger, setUpdateCheckTrigger] = useState(0)
   const openAppSettings = useCallback((tab: AppSettingsTab = 'interface') => {
     setAppSettingsTab(tab)
     setAppSettingsOpen(true)
@@ -291,6 +293,22 @@ export default function App() {
     let cleanup: (() => void) | null = null
     let mounted = true
     void subscribeSettingsMenu(() => openAppSettings('interface')).then((unlisten) => {
+      if (mounted) cleanup = unlisten
+      else unlisten()
+    })
+    return () => {
+      mounted = false
+      cleanup?.()
+    }
+  }, [openAppSettings])
+
+  useEffect(() => {
+    let cleanup: (() => void) | null = null
+    let mounted = true
+    void subscribeCheckUpdatesMenu(() => {
+      openAppSettings('about')
+      setUpdateCheckTrigger((n) => n + 1)
+    }).then((unlisten) => {
       if (mounted) cleanup = unlisten
       else unlisten()
     })
@@ -986,6 +1004,7 @@ export default function App() {
         isAppleOs={IS_APPLE_OS}
         onClose={() => setAppSettingsOpen(false)}
         onDataRestored={() => void loadGlobalData()}
+        updateCheckTrigger={updateCheckTrigger}
       />
 
       <OnboardingWizardModal
