@@ -198,6 +198,18 @@ export async function setWindowTheme(theme: 'dark' | 'light'): Promise<void> {
   }
 }
 
+export type DesktopWindowMode = 'wizard' | 'main' | 'main-maximized'
+
+/** Switch native desktop window presentation (standalone wizard, main, or maximized main). */
+export async function setWindowMode(mode: DesktopWindowMode): Promise<void> {
+  if (!isTauri()) return
+  try {
+    await invoke('set_window_mode', { mode })
+  } catch {
+    // ignore native window mode errors outside desktop shell
+  }
+}
+
 export type NativeDragDropEvent =
   | { type: 'enter'; paths: string[] }
   | { type: 'over' }

@@ -27,6 +27,7 @@ import {
   IS_APPLE_OS,
   MOD_KEY,
   isTauri,
+  setWindowMode,
   subscribeAboutMenu,
   subscribeSettingsMenu,
   subscribeZoomChanged,
@@ -101,7 +102,10 @@ export default function App() {
   const [savingPendingNav, setSavingPendingNav] = useState(false)
   const [dashboardCfg, setDashboardCfg] = useState<DashboardConfigResponse | null>(null)
   const [onboardingOpen, setOnboardingOpen] = useState(false)
+  const [onboardingStandalone, setOnboardingStandalone] = useState(false)
+  const [initialBootResolved, setInitialBootResolved] = useState(false)
   const onboardingCheckedRef = useRef(false)
+  const initialWindowShownRef = useRef(false)
   const [ingestStatus, setIngestStatus] = useState<IngestStatusResponse | null>(null)
   const [activeView, setActiveView] = useState<ActiveView>({ type: 'summary' })
   const [range, setRange] = useState<TimeRange>('1W')
@@ -164,16 +168,22 @@ export default function App() {
       setIngestStatus(ingRes)
       if (dashRes) {
         setDashboardCfg(dashRes)
-        if (!onboardingCheckedRef.current) {
-          onboardingCheckedRef.current = true
-          if (!dashRes.onboarding_completed && sumRes.has_data === false) {
-            setOnboardingOpen(true)
-          }
+      }
+      if (!onboardingCheckedRef.current) {
+        onboardingCheckedRef.current = true
+        if (dashRes && !dashRes.onboarding_completed && sumRes.has_data === false) {
+          setOnboardingStandalone(true)
+          setOnboardingOpen(true)
         }
+        setInitialBootResolved(true)
       }
       setPlanRefreshKey((prev) => prev + 1)
     } catch (err) {
       console.error('Failed to load dashboard data:', err)
+      if (!onboardingCheckedRef.current) {
+        onboardingCheckedRef.current = true
+        setInitialBootResolved(true)
+      }
     } finally {
       setSummaryLoading(false)
     }
@@ -208,6 +218,40 @@ export default function App() {
   useEffect(() => {
     void loadGlobalData()
   }, [loadGlobalData])
+
+  useEffect(() => {
+    if (!initialBootResolved || initialWindowShownRef.current) return
+    initialWindowShownRef.current = true
+    const mode = onboardingStandalone ? 'wizard' : 'main'
+    const rafId = window.requestAnimationFrame(() => {
+      void setWindowMode(mode)
+    })
+    return () => window.cancelAnimationFrame(rafId)
+  }, [initialBootResolved, onboardingStandalone])
+
+  const handleOnboardingClose = useCallback(() => {
+    const wasStandalone = onboardingStandalone
+    setOnboardingOpen(false)
+    setOnboardingStandalone(false)
+    setDashboardCfg((prev) => ({
+      summary_layout: prev?.summary_layout ?? null,
+      customized: prev?.customized ?? false,
+      onboarding_completed: true,
+    }))
+    if (wasStandalone) {
+      void setWindowMode('main-maximized')
+    }
+  }, [onboardingStandalone])
+
+  const handleOnboardingCompleted = useCallback(() => {
+    const wasStandalone = onboardingStandalone
+    setOnboardingOpen(false)
+    setOnboardingStandalone(false)
+    if (wasStandalone) {
+      void setWindowMode('main-maximized')
+    }
+    void loadGlobalData()
+  }, [onboardingStandalone, loadGlobalData])
 
   useEffect(() => {
     if (activeView.type !== 'summary') {
@@ -658,6 +702,21 @@ export default function App() {
     }
   }
 
+  if (!initialBootResolved) {
+    return <div className="min-h-screen w-screen bg-surface-canvas" />
+  }
+
+  if (onboardingStandalone && onboardingOpen) {
+    return (
+      <OnboardingWizardModal
+        open
+        standalone
+        onClose={handleOnboardingClose}
+        onCompleted={handleOnboardingCompleted}
+      />
+    )
+  }
+
   return (
     <div
       className={`flex h-screen w-screen overflow-hidden bg-surface-canvas text-zinc-100 ${
@@ -916,18 +975,8 @@ export default function App() {
 
       <OnboardingWizardModal
         open={onboardingOpen}
-        onClose={() => {
-          setOnboardingOpen(false)
-          setDashboardCfg((prev) => ({
-            summary_layout: prev?.summary_layout ?? null,
-            customized: prev?.customized ?? false,
-            onboarding_completed: true,
-          }))
-        }}
-        onCompleted={() => {
-          setOnboardingOpen(false)
-          void loadGlobalData()
-        }}
+        onClose={handleOnboardingClose}
+        onCompleted={handleOnboardingCompleted}
       />
 
       <Modal

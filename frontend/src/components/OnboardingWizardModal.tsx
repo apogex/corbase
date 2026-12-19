@@ -38,6 +38,7 @@ interface OnboardingWizardModalProps {
   open: boolean
   onClose: () => void
   onCompleted: () => void
+  standalone?: boolean
 }
 
 type StorageChoice = 'local' | 'sync_root' | 'custom_root'
@@ -46,6 +47,7 @@ export function OnboardingWizardModal({
   open,
   onClose,
   onCompleted,
+  standalone = false,
 }: OnboardingWizardModalProps) {
   const { lang, setLang, t } = useI18n()
   const [step, setStep] = useState(0)
@@ -337,18 +339,13 @@ export function OnboardingWizardModal({
         : 'border-zinc-800 bg-surface-canvas text-zinc-300 hover:border-zinc-700'
     }`
 
-  return (
-    <Modal
-      open={open}
-      onClose={() => void handleSkip()}
-      maxWidthClass="max-w-2xl"
-      ariaLabel={t('onbTitle')}
-      closeOnBackdrop={false}
-      closeOnEscape={false}
-      className="overflow-hidden p-0"
-    >
+  const inTauri = isTauri()
+  const isFullBleed = standalone && inTauri
+
+  const wizardContent = (
+    <>
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-3">
         <div className="flex min-w-0 items-center gap-3">
           <img
             src={brandIcon}
@@ -373,7 +370,7 @@ export function OnboardingWizardModal({
       </div>
 
       {/* Stepper */}
-      <div className="grid grid-cols-4 gap-2 border-b border-zinc-800/80 bg-surface-rail px-5 py-2.5">
+      <div className="grid shrink-0 grid-cols-4 gap-2 border-b border-zinc-800/80 bg-surface-rail px-5 py-2.5">
         {steps.map((label, idx) => {
           const active = idx === step
           const done = idx < step
@@ -404,7 +401,13 @@ export function OnboardingWizardModal({
       </div>
 
       {/* Body */}
-      <div className="max-h-[calc(100vh-11rem)] space-y-3 overflow-y-auto px-5 py-3.5">
+      <div
+        className={
+          isFullBleed
+            ? 'flex-1 space-y-3 overflow-y-auto px-5 py-3.5'
+            : 'max-h-[calc(100vh-11rem)] space-y-3 overflow-y-auto px-5 py-3.5'
+        }
+      >
         {errorMsg && (
           <div className="flex items-start gap-2 rounded-panel border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -870,7 +873,7 @@ export function OnboardingWizardModal({
       </div>
 
       {/* Footer */}
-      <div className="flex items-center justify-between gap-3 border-t border-zinc-800/80 bg-surface-rail px-5 py-3">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-t border-zinc-800/80 bg-surface-rail px-5 py-3">
         <button
           type="button"
           onClick={() => setStep((s) => Math.max(0, s - 1))}
@@ -900,6 +903,48 @@ export function OnboardingWizardModal({
           </button>
         )}
       </div>
+    </>
+  )
+
+  if (standalone) {
+    if (!open) return null
+    if (isFullBleed) {
+      return (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('onbTitle')}
+          className="flex h-screen w-screen flex-col overflow-hidden bg-surface-card text-zinc-100"
+        >
+          {wizardContent}
+        </div>
+      )
+    }
+    return (
+      <div className="flex min-h-screen w-screen items-center justify-center bg-surface-canvas p-4 text-zinc-100">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('onbTitle')}
+          className="flex w-full max-w-2xl flex-col overflow-hidden rounded-modal border border-zinc-800 bg-surface-card shadow-2xl"
+        >
+          {wizardContent}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={() => void handleSkip()}
+      maxWidthClass="max-w-2xl"
+      ariaLabel={t('onbTitle')}
+      closeOnBackdrop={false}
+      closeOnEscape={false}
+      className="overflow-hidden p-0"
+    >
+      {wizardContent}
     </Modal>
   )
 }

@@ -18,6 +18,7 @@ import {
   pickNativeDirectory,
   selectDirectory,
   setUiZoom,
+  setWindowMode,
   setWindowTheme,
   zoomIn,
   zoomOut,
@@ -399,6 +400,29 @@ test('getUiZoom and setUiZoom no-op in browser mode and invoke Tauri IPC in desk
     assert.deepEqual(env.ipcCalls, [
       { cmd: 'get_ui_zoom', args: {} },
       { cmd: 'set_ui_zoom', args: { zoom: 1.2 } },
+    ])
+  } finally {
+    env.restore()
+  }
+})
+
+test('setWindowMode no-ops in browser mode and invokes Tauri IPC in desktop mode', async () => {
+  const env = setupMockEnv()
+  try {
+    env.enableBrowserMode()
+    await setWindowMode('wizard')
+    assert.equal(env.ipcCalls.length, 0)
+
+    env.enableTauriMode((cmd, args) => {
+      if (cmd === 'set_window_mode') return args.mode
+      throw new Error(`Unexpected command: ${cmd}`)
+    })
+
+    await setWindowMode('wizard')
+    await setWindowMode('main-maximized')
+    assert.deepEqual(env.ipcCalls, [
+      { cmd: 'set_window_mode', args: { mode: 'wizard' } },
+      { cmd: 'set_window_mode', args: { mode: 'main-maximized' } },
     ])
   } finally {
     env.restore()

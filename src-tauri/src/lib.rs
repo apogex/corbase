@@ -21,6 +21,30 @@ use zoom::{ZoomState, ZOOM_STEP};
 
 const SIDECAR_READY_TIMEOUT: Duration = Duration::from_secs(30);
 const GITHUB_URL: &str = "https://github.com/apogex/corbase";
+const WIZARD_TARGET_WIDTH: f64 = 740.0;
+const WIZARD_TARGET_HEIGHT: f64 = 770.0;
+const WIZARD_MIN_WIDTH: f64 = 660.0;
+const WIZARD_MIN_HEIGHT: f64 = 600.0;
+const WIZARD_MARGIN: f64 = 48.0;
+const MAIN_MIN_WIDTH: f64 = 1024.0;
+const MAIN_MIN_HEIGHT: f64 = 680.0;
+
+fn compute_wizard_window_size(work_area_logical: Option<(f64, f64)>) -> (f64, f64) {
+    let Some((avail_w, avail_h)) = work_area_logical else {
+        return (WIZARD_TARGET_WIDTH, WIZARD_TARGET_HEIGHT);
+    };
+    let w = if avail_w < WIZARD_MIN_WIDTH {
+        avail_w.min(WIZARD_TARGET_WIDTH)
+    } else {
+        (avail_w - WIZARD_MARGIN).clamp(WIZARD_MIN_WIDTH, WIZARD_TARGET_WIDTH)
+    };
+    let h = if avail_h < WIZARD_MIN_HEIGHT {
+        avail_h.min(WIZARD_TARGET_HEIGHT)
+    } else {
+        (avail_h - WIZARD_MARGIN).clamp(WIZARD_MIN_HEIGHT, WIZARD_TARGET_HEIGHT)
+    };
+    (w, h)
+}
 
 pub struct AppState {
     pub sidecar: Arc<SidecarManager>,
@@ -117,6 +141,64 @@ fn set_window_theme(app: AppHandle, theme: String) -> Result<String, String> {
     ui_prefs::apply_window_theme(&app, &theme)
 }
 
+#[tauri::command]
+fn set_window_mode(app: AppHandle, mode: String) -> Result<String, String> {
+    let normalized = mode.trim();
+    if !matches!(normalized, "wizard" | "main" | "main-maximized") {
+        return Err(format!("Unsupported window mode: {mode}"));
+    }
+
+    let Some(window) = app.get_webview_window("main") else {
+        return Ok(normalized.to_string());
+    };
+
+    match normalized {
+        "wizard" => {
+            if window.is_maximized().unwrap_or(false) {
+                let _ = window.unmaximize();
+            }
+            let work_area = window.current_monitor().ok().flatten().map(|monitor| {
+                let size = monitor
+                    .work_area()
+                    .size
+                    .to_logical::<f64>(monitor.scale_factor());
+                (size.width, size.height)
+            });
+            let (w, h) = compute_wizard_window_size(work_area);
+            let _ = window.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(
+                WIZARD_MIN_WIDTH,
+                WIZARD_MIN_HEIGHT,
+            ))));
+            let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize::new(w, h)));
+            let _ = window.center();
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+        "main" => {
+            let _ = window.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(
+                MAIN_MIN_WIDTH,
+                MAIN_MIN_HEIGHT,
+            ))));
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+        "main-maximized" => {
+            let _ = window.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(
+                MAIN_MIN_WIDTH,
+                MAIN_MIN_HEIGHT,
+            ))));
+            let _ = window.show();
+            let _ = window.set_focus();
+            if !window.is_maximized().unwrap_or(false) {
+                let _ = window.maximize();
+            }
+        }
+        _ => unreachable!(),
+    }
+
+    Ok(normalized.to_string())
+}
+
 #[cfg(unix)]
 fn install_signal_handlers(app_handle: AppHandle, sidecar: Arc<SidecarManager>) {
     use signal_hook::consts::{SIGINT, SIGTERM};
@@ -176,7 +258,8 @@ pub fn run() {
             zoom_in,
             zoom_out,
             zoom_reset,
-            set_window_theme
+            set_window_theme,
+            set_window_mode
         ])
         .setup(move |app| {
             let initial_zoom = app.state::<AppState>().zoom.current();
@@ -244,6 +327,24 @@ pub fn run() {
                 })
                 .ok();
 
+            // Safety watchdog: never leave the main window stuck hidden if the frontend fails to boot.
+            let app_handle_visible = app.handle().clone();
+            std::thread::Builder::new()
+                .name("corbase-window-visibility-watchdog".into())
+                .spawn(move || {
+                    std::thread::sleep(Duration::from_secs(5));
+                    if let Some(window) = app_handle_visible.get_webview_window("main") {
+                        if matches!(window.is_visible(), Ok(false)) {
+                            eprintln!(
+                                "[tauri] warning: main window still hidden after 5s; forcing show"
+                            );
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                        }
+                    }
+                })
+                .ok();
+
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -261,4 +362,29 @@ pub fn run() {
             sidecar_for_exit.shutdown();
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn computes_wizard_size_for_desktop_compact_and_unknown_monitors() {
+        assert_eq!(
+            compute_wizard_window_size(None),
+            (WIZARD_TARGET_WIDTH, WIZARD_TARGET_HEIGHT)
+        );
+        assert_eq!(
+            compute_wizard_window_size(Some((1920.0, 1080.0))),
+            (WIZARD_TARGET_WIDTH, WIZARD_TARGET_HEIGHT)
+        );
+        assert_eq!(
+            compute_wizard_window_size(Some((1280.0, 720.0))),
+            (WIZARD_TARGET_WIDTH, 672.0)
+        );
+        assert_eq!(
+            compute_wizard_window_size(Some((600.0, 560.0))),
+            (600.0, 560.0)
+        );
+    }
 }
