@@ -36,6 +36,7 @@ import {
   formatWeekRange,
   normalizeHMS,
 } from '../utils/format'
+import { formatNightsCount } from '../utils/sleepRhythm'
 import {
   ALL_SUMMARY_WIDGET_IDS,
   MAX_HERO_WIDGETS,
@@ -911,7 +912,9 @@ export function SummaryPage({
                 <>
                   <div className="my-2 grid grid-cols-1 gap-2.5 @[280px]/card:grid-cols-2">
                     <div className="min-w-0 rounded-xl border border-zinc-800 bg-surface-canvas p-3">
-                      <div className="text-[10.5px] text-zinc-400">{t('wAvgLabel')} (14d)</div>
+                      <div className="text-[10.5px] text-zinc-400">
+                        {t('wAvgLabel')} ({lang === 'ru' ? '14 дней' : '14d'})
+                      </div>
                       <div className="mt-1 text-[clamp(1.05rem,5.5cqi,1.25rem)] font-bold tabular-nums text-white">
                         {formatDurationHM(sr.avg_duration_min, lang)}
                       </div>
@@ -920,12 +923,12 @@ export function SummaryPage({
                       </div>
                     </div>
                     <div className="min-w-0 rounded-xl border border-zinc-800 bg-surface-canvas p-3">
-                      <div className="text-[10.5px] text-zinc-400">Bedtime SD</div>
+                      <div className="text-[10.5px] text-zinc-400">{t('wBedtimeSdLabel')}</div>
                       <div className="mt-1 text-[clamp(1.05rem,5.5cqi,1.25rem)] font-bold tabular-nums text-indigo-300">
                         {sr.bedtime_sd_min !== null ? `±${sr.bedtime_sd_min.toFixed(0)}${mUnit}` : '-'}
                       </div>
                       <div className="mt-0.5 text-[10.5px] text-zinc-500">
-                        {sr.nights} {lang === 'ru' ? 'ночей' : 'nights'}
+                        {formatNightsCount(sr.nights, lang)}
                       </div>
                     </div>
                   </div>

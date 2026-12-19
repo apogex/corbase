@@ -258,7 +258,11 @@ export function OnboardingWizardModal({
     }
     if (!Number.isInteger(effectiveMaxHr) || effectiveMaxHr < 120 || effectiveMaxHr > 230) {
       setStep(0)
-      setErrorMsg(lang === 'ru' ? 'Макс. пульс должен быть от 120 до 230.' : 'Max HR must be between 120 and 230.')
+      setErrorMsg(
+        lang === 'ru'
+          ? 'Максимальный пульс должен быть от 120 до 230.'
+          : 'Maximum heart rate must be between 120 and 230.',
+      )
       return
     }
     if (runnerMode && !validateTimeHMS(marathonGoal)) {

@@ -139,8 +139,8 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
     )
   }, [nights, selectedDay])
 
-  const sliderMin = Math.min(390, configGoalMin)
-  const sliderMax = Math.max(540, configGoalMin)
+  const sliderMin = Math.min(360, configGoalMin)
+  const sliderMax = Math.max(600, configGoalMin)
   const isGoalModified = goalMin !== configGoalMin
 
   const handleSaveGoal = async () => {
