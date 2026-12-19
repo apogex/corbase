@@ -9,7 +9,7 @@
     <a href="https://github.com/apogex/corbase/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/apogex/corbase/ci.yml?branch=main&label=CI" alt="CI" height="20" /></a>&nbsp;<a href="https://github.com/apogex/corbase/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-AGPLv3-orange.svg" alt="GNU AGPLv3 License" height="20" /></a>&nbsp;<a href="https://github.com/apogex/corbase/releases"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-52525b.svg" alt="macOS and Linux" height="20" /></a>
   </p>
   <p>
-    <a href="https://corbase.app"><strong>corbase.app</strong></a> · <strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="#installation">Install</a> · <a href="#screenshots">Screenshots</a> · <a href="CHANGELOG.md">Changelog</a>
+    <a href="https://corbase.app"><strong>corbase.app</strong></a> · <a href="https://corbase.app/docs/"><strong>Docs</strong></a> · <strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="#installation">Install</a> · <a href="#screenshots">Screenshots</a> · <a href="CHANGELOG.md">Changelog</a>
   </p>
 </div>
 
@@ -38,6 +38,8 @@ If you wear an Apple Watch to track sleep, recovery, running, or endurance train
 - **Daily Journal & Unified Encrypted Backups**: Plain JSON logs and custom tag catalog stored outside DuckDB with per-tag privacy locks (`private`), per-day AI sharing toggles, Markdown notes with month/year picker, and unified full `.zip` snapshots (DuckDB + all configs, optional **AES-256-GCM** encryption) alongside `.hmjournal` exports.
 - **Optional Gemini AI Analyst (`⌘K` / `Ctrl+K`)**: Compact physiological snapshot + read-only DuckDB query tools (`ROLLBACK`-sandboxed), configurable concise or detailed reply style, streaming answers, and one-click Obsidian `.md` export.
 - **First-Run Onboarding & Signed Updates**: Guided setup wizard on first launch (profile, runner / non-runner mode, storage folder, `export.zip` & HealthSave guides) plus manual signed in-app update checks in **App Settings → About**.
+
+> Full setup guides, sports-science formulas, and privacy details live at [**corbase.app/docs**](https://corbase.app/docs/) ([Methodology](https://corbase.app/docs/methodology/), [Import & Sync](https://corbase.app/docs/import-and-sync/), [AI & Privacy](https://corbase.app/docs/ai-and-privacy/)).
 
 ## Screenshots
 

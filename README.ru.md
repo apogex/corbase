@@ -9,7 +9,7 @@
     <a href="https://github.com/apogex/corbase/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/apogex/corbase/ci.yml?branch=main&label=CI" alt="CI" height="20" /></a>&nbsp;<a href="https://github.com/apogex/corbase/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-AGPLv3-orange.svg" alt="GNU AGPLv3 License" height="20" /></a>&nbsp;<a href="https://github.com/apogex/corbase/releases"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-52525b.svg" alt="macOS and Linux" height="20" /></a>
   </p>
   <p>
-    <a href="https://corbase.app/ru/"><strong>corbase.app</strong></a> · <a href="README.md">English</a> · <strong>Русский</strong> · <a href="#установка">Установка</a> · <a href="#скриншоты">Скриншоты</a> · <a href="CHANGELOG.md">Changelog</a>
+    <a href="https://corbase.app/ru/"><strong>corbase.app</strong></a> · <a href="https://corbase.app/ru/docs/"><strong>Документация</strong></a> · <a href="README.md">English</a> · <strong>Русский</strong> · <a href="#установка">Установка</a> · <a href="#скриншоты">Скриншоты</a> · <a href="CHANGELOG.md">Changelog</a>
   </p>
 </div>
 
@@ -36,6 +36,8 @@ Apple Watch отлично собирают физиологию - ночной 
 - **Дневник и единые шифрованные бэкапы**: записи в обычных JSON-файлах (вне БД), замки приватности на отдельные теги, заметки в Markdown с выбором месяца/года и единые полные `.zip`-снимки (`health.duckdb` + все конфиги, опциональное шифрование **AES-256-GCM**) с поддержкой `.hmjournal`.
 - **ИИ-аналитик на Gemini (`⌘K` / `Ctrl+K`)**: компактный срез телеметрии + read-only SQL-инструменты к DuckDB (`ROLLBACK`-песочница), настраиваемый стиль ответов (кратко или подробно), стриминг и экспорт разборов в Markdown (Obsidian `.md`).
 - **Онбординг и подписанные обновления**: пошаговый мастер при первом запуске (профиль, режим бегун / не бегун, папка конфигов, гайды по `export.zip` и HealthSave) и ручная проверка/установка подписанных обновлений во вкладке **Настройки приложения → О Corbase**.
+
+> Подробные гайды по установке, формулы спортивной науки и детали приватности собраны на [**corbase.app/ru/docs**](https://corbase.app/ru/docs/) ([Методология и формулы](https://corbase.app/ru/docs/methodology/), [Импорт и синхронизация](https://corbase.app/ru/docs/import-and-sync/), [ИИ и приватность](https://corbase.app/ru/docs/ai-and-privacy/)).
 
 ## Скриншоты
 
