@@ -21,11 +21,15 @@ use zoom::{ZoomState, ZOOM_STEP};
 
 const SIDECAR_READY_TIMEOUT: Duration = Duration::from_secs(30);
 const GITHUB_URL: &str = "https://github.com/apogex/corbase";
-const WIZARD_TARGET_WIDTH: f64 = 760.0;
-const WIZARD_TARGET_HEIGHT: f64 = 860.0;
+const WIZARD_TARGET_WIDTH: f64 = 780.0;
+const WIZARD_TARGET_HEIGHT: f64 = 840.0;
 const WIZARD_MIN_WIDTH: f64 = 660.0;
 const WIZARD_MIN_HEIGHT: f64 = 600.0;
-const WIZARD_MARGIN: f64 = 48.0;
+const WIZARD_MARGIN: f64 = 16.0;
+#[cfg(target_os = "macos")]
+const WIZARD_TITLEBAR_RESERVE: f64 = 28.0;
+#[cfg(not(target_os = "macos"))]
+const WIZARD_TITLEBAR_RESERVE: f64 = 0.0;
 const MAIN_MIN_WIDTH: f64 = 1024.0;
 const MAIN_MIN_HEIGHT: f64 = 680.0;
 
@@ -38,10 +42,11 @@ fn compute_wizard_window_size(work_area_logical: Option<(f64, f64)>) -> (f64, f6
     } else {
         (avail_w - WIZARD_MARGIN).clamp(WIZARD_MIN_WIDTH, WIZARD_TARGET_WIDTH)
     };
+    let max_h = (avail_h - WIZARD_MARGIN - WIZARD_TITLEBAR_RESERVE).max(0.0);
     let h = if avail_h < WIZARD_MIN_HEIGHT {
         avail_h.min(WIZARD_TARGET_HEIGHT)
     } else {
-        (avail_h - WIZARD_MARGIN).clamp(WIZARD_MIN_HEIGHT, WIZARD_TARGET_HEIGHT)
+        max_h.clamp(WIZARD_MIN_HEIGHT.min(max_h), WIZARD_TARGET_HEIGHT)
     };
     (w, h)
 }
@@ -56,7 +61,7 @@ fn compute_fitted_wizard_size(
             if avail_h < WIZARD_MIN_HEIGHT {
                 avail_h
             } else {
-                avail_h - WIZARD_MARGIN
+                (avail_h - WIZARD_MARGIN - WIZARD_TITLEBAR_RESERVE).max(0.0)
             }
         }
         None => 960.0,
@@ -166,21 +171,8 @@ fn apply_wizard_inner_size<R: Runtime>(
     target_inner_h: f64,
     work_area: Option<(f64, f64)>,
 ) {
-    let scale = window.scale_factor().unwrap_or(1.0);
     let (w, clamped_h) = compute_fitted_wizard_size(target_inner_h, work_area);
     let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize::new(w, clamped_h)));
-    if let Ok(actual_phys) = window.inner_size() {
-        let actual_inner_h = actual_phys.to_logical::<f64>(scale).height;
-        let deficit = target_inner_h - actual_inner_h;
-        if deficit > 1.0 {
-            let (_, compensated_h) =
-                compute_fitted_wizard_size(clamped_h + deficit.ceil(), work_area);
-            let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize::new(
-                w,
-                compensated_h,
-            )));
-        }
-    }
 }
 
 #[tauri::command]
@@ -448,7 +440,7 @@ mod tests {
         );
         assert_eq!(
             compute_wizard_window_size(Some((1280.0, 720.0))),
-            (WIZARD_TARGET_WIDTH, 672.0)
+            (WIZARD_TARGET_WIDTH, 720.0 - WIZARD_MARGIN - WIZARD_TITLEBAR_RESERVE)
         );
         assert_eq!(
             compute_wizard_window_size(Some((600.0, 560.0))),
@@ -460,7 +452,7 @@ mod tests {
         );
         assert_eq!(
             compute_fitted_wizard_size(890.0, Some((1280.0, 720.0))),
-            (WIZARD_TARGET_WIDTH, 672.0)
+            (WIZARD_TARGET_WIDTH, 720.0 - WIZARD_MARGIN - WIZARD_TITLEBAR_RESERVE)
         );
         assert_eq!(
             compute_fitted_wizard_size(500.0, None),

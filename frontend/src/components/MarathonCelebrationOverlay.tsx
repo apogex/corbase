@@ -35,8 +35,10 @@ const CONFETTI_COLORS = [
   '#f8fafc',
 ]
 
-const DURATION_MS = 4800
-const FADE_START_MS = 3900
+const CONFETTI_DURATION_MS = 4800
+const CONFETTI_FADE_START_MS = 3900
+const JOKER_DURATION_MS = 3600
+const JOKER_FADE_START_MS = 2900
 const PIECE_COUNT = 320
 
 export function MarathonCelebrationOverlay({
@@ -56,14 +58,18 @@ export function MarathonCelebrationOverlay({
     }
     setFading(false)
 
-    const fadeTimer = window.setTimeout(() => setFading(true), FADE_START_MS)
+    const showConfetti = celebration.kind === 'ambitious'
+    const durationMs = showConfetti ? CONFETTI_DURATION_MS : JOKER_DURATION_MS
+    const fadeStartMs = showConfetti ? CONFETTI_FADE_START_MS : JOKER_FADE_START_MS
+
+    const fadeTimer = window.setTimeout(() => setFading(true), fadeStartMs)
 
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
-    if (prefersReduced) {
-      const timer = window.setTimeout(() => onDoneRef.current(), DURATION_MS)
+    if (!showConfetti || prefersReduced) {
+      const timer = window.setTimeout(() => onDoneRef.current(), durationMs)
       return () => {
         window.clearTimeout(fadeTimer)
         window.clearTimeout(timer)
@@ -72,7 +78,7 @@ export function MarathonCelebrationOverlay({
 
     const canvas = canvasRef.current
     if (!canvas) {
-      const timer = window.setTimeout(() => onDoneRef.current(), DURATION_MS)
+      const timer = window.setTimeout(() => onDoneRef.current(), durationMs)
       return () => {
         window.clearTimeout(fadeTimer)
         window.clearTimeout(timer)
@@ -80,7 +86,7 @@ export function MarathonCelebrationOverlay({
     }
     const ctx = canvas.getContext('2d')
     if (!ctx) {
-      const timer = window.setTimeout(() => onDoneRef.current(), DURATION_MS)
+      const timer = window.setTimeout(() => onDoneRef.current(), durationMs)
       return () => {
         window.clearTimeout(fadeTimer)
         window.clearTimeout(timer)
@@ -129,15 +135,15 @@ export function MarathonCelebrationOverlay({
       const dt = Math.min((now - prevTime) / 1000, 0.05)
       prevTime = now
 
-      if (elapsed >= DURATION_MS) {
+      if (elapsed >= durationMs) {
         ctx.clearRect(0, 0, width, height)
         onDoneRef.current()
         return
       }
 
       const globalAlpha =
-        elapsed > FADE_START_MS
-          ? Math.max(0, 1 - (elapsed - FADE_START_MS) / (DURATION_MS - FADE_START_MS))
+        elapsed > fadeStartMs
+          ? Math.max(0, 1 - (elapsed - fadeStartMs) / (durationMs - fadeStartMs))
           : 1
 
       ctx.clearRect(0, 0, width, height)
@@ -179,6 +185,7 @@ export function MarathonCelebrationOverlay({
   if (!celebration) return null
 
   const isJoker = celebration.kind === 'joker'
+  const showConfetti = celebration.kind === 'ambitious'
   const message = isJoker ? t('marathonJokerGoodLuck') : t('marathonWishGoodLuck')
 
   return (
@@ -186,7 +193,7 @@ export function MarathonCelebrationOverlay({
       aria-live="polite"
       className="pointer-events-none fixed inset-0 z-[100] overflow-hidden"
     >
-      <canvas ref={canvasRef} className="block h-full w-full" />
+      {showConfetti && <canvas ref={canvasRef} className="block h-full w-full" />}
       <div
         className={`fixed inset-0 flex items-center justify-center p-6 transition-opacity duration-700 ${
           fading ? 'opacity-0' : 'opacity-100'

@@ -370,42 +370,74 @@ export function OnboardingWizardModal({
       return
     }
     if (!isFullBleed) return
+
     let cancelled = false
     let raf1 = 0
     let raf2 = 0
+    let verifyTimer = 0
+    let lastViewportH = 0
 
-    const measureAndFit = () => {
+    const scheduleVerify = (attempt: number) => {
+      window.clearTimeout(verifyTimer)
+      if (attempt >= 3) return
+      verifyTimer = window.setTimeout(() => {
+        if (cancelled) return
+        const scrollEl = bodyScrollRef.current
+        if (!scrollEl) return
+        const overflow = scrollEl.scrollHeight - scrollEl.clientHeight
+        if (overflow <= 1) return
+
+        const currentViewportH = window.innerHeight
+        if (attempt > 0 && Math.abs(currentViewportH - lastViewportH) < 2) {
+          // Reached OS/work-area height ceiling; stop retrying.
+          return
+        }
+        lastViewportH = currentViewportH
+        const nextHeight = Math.ceil(
+          (lastFittedHeightRef.current || currentViewportH) + overflow + 8,
+        )
+        lastFittedHeightRef.current = nextHeight
+        void fitWizardHeight(nextHeight, false)
+        scheduleVerify(attempt + 1)
+      }, 90)
+    }
+
+    const runInitialFit = () => {
       if (cancelled) return
+      const scrollEl = bodyScrollRef.current
       const headerH = headerRef.current?.getBoundingClientRect().height ?? 0
       const stepperH = stepperRef.current?.getBoundingClientRect().height ?? 0
       const bodyInnerH = bodyInnerRef.current?.getBoundingClientRect().height ?? 0
       const footerH = footerRef.current?.getBoundingClientRect().height ?? 0
-      if (headerH <= 0 || bodyInnerH <= 0) return
+      if (headerH <= 0 || bodyInnerH <= 0 || !scrollEl) return
 
       let padY = 28
-      if (bodyScrollRef.current) {
-        const st = window.getComputedStyle(bodyScrollRef.current)
-        const parsed = parseFloat(st.paddingTop) + parseFloat(st.paddingBottom)
-        if (Number.isFinite(parsed) && parsed >= 0) padY = parsed
-      }
+      const st = window.getComputedStyle(scrollEl)
+      const parsed = parseFloat(st.paddingTop) + parseFloat(st.paddingBottom)
+      if (Number.isFinite(parsed) && parsed >= 0) padY = parsed
 
-      const desired = Math.ceil(headerH + stepperH + bodyInnerH + padY + footerH + 10)
-      if (Math.abs(desired - lastFittedHeightRef.current) >= 2) {
+      const neededBodyH = Math.max(scrollEl.scrollHeight, Math.ceil(bodyInnerH + padY))
+      const desired = Math.ceil(headerH + stepperH + neededBodyH + footerH + 12)
+      const hasOverflow = scrollEl.scrollHeight - scrollEl.clientHeight > 1
+
+      if (Math.abs(desired - lastFittedHeightRef.current) >= 2 || hasOverflow) {
+        lastViewportH = window.innerHeight
         lastFittedHeightRef.current = desired
         const shouldCenter = !didInitialCenterRef.current
         didInitialCenterRef.current = true
         void fitWizardHeight(desired, shouldCenter)
+        scheduleVerify(0)
       }
     }
 
     raf1 = window.requestAnimationFrame(() => {
-      raf2 = window.requestAnimationFrame(measureAndFit)
+      raf2 = window.requestAnimationFrame(runInitialFit)
     })
 
     const observer =
       typeof ResizeObserver !== 'undefined' && bodyInnerRef.current
         ? new ResizeObserver(() => {
-            window.requestAnimationFrame(measureAndFit)
+            window.requestAnimationFrame(runInitialFit)
           })
         : null
     if (observer && bodyInnerRef.current) {
@@ -416,6 +448,7 @@ export function OnboardingWizardModal({
       cancelled = true
       window.cancelAnimationFrame(raf1)
       window.cancelAnimationFrame(raf2)
+      window.clearTimeout(verifyTimer)
       observer?.disconnect()
     }
   }, [open, isFullBleed, step, runnerMode, lang, storageChoice, uploadMsg, errorMsg, baseConfig])
