@@ -304,3 +304,16 @@ jobs:
           files: release-assets/*
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
+
+      - name: Trigger corbase.app site rebuild
+        if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+        continue-on-error: true
+        env:
+          DEPLOY_HOOK: ${{ secrets.CORBASE_SITE_DEPLOY_HOOK }}
+        shell: bash
+        run: |
+          if [[ -n "$DEPLOY_HOOK" ]]; then
+            curl -fsS -X POST "$DEPLOY_HOOK" > /dev/null && echo "Triggered corbase.app site rebuild"
+          else
+            echo "CORBASE_SITE_DEPLOY_HOOK secret is not configured; skipping site rebuild"
+          fi
