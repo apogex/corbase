@@ -1,15 +1,25 @@
-"""Safe native DuckDB backup, rotation, validation, and restore utilities."""
+"""Full Corbase backup (DuckDB + all configs), optional AES-256-GCM encryption, rotation, and restore."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import logging
+import os
 import re
+import shutil
+import struct
+import tempfile
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
 import duckdb
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
 from app.catalog.seed import seed_catalog
 from app.config import get_settings
@@ -26,22 +36,182 @@ from app.storage import (
     get_active_config_dir,
     get_local_config_dir,
     get_storage_status,
+    safe_chmod,
 )
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_BACKUP_KEEP_COUNT = 14
-_BACKUP_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,112}\.duckdb$")
+BACKUP_SUFFIXES: tuple[str, ...] = (".corbase", ".zip", ".duckdb")
+_BACKUP_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,112}\.(?:corbase|zip|duckdb)$")
 _REQUIRED_TABLES = frozenset({"metric_catalog", "health_samples", "workouts", "schema_migrations"})
+
+LOCAL_BACKUP_CONFIG_FILES: tuple[str, ...] = (
+    *LOCAL_ONLY_CONFIG_FILES,
+    "dashboard.json",
+    "desktop.json",
+)
+_ALLOWED_LOCAL_SET = frozenset(LOCAL_BACKUP_CONFIG_FILES)
+_ALLOWED_MANAGED_SET = frozenset(MANAGED_CONFIG_FILES)
+
+_ENC_MAGIC = b"CBKP"
+_ENC_VERSION = 1
+_ENC_ITERATIONS = 250_000
+_ENC_CHUNK_BYTES = 4 * 1024 * 1024
+_ENC_HEADER_FMT = ">4sBI16s12s"
+_ENC_HEADER_SIZE = struct.calcsize(_ENC_HEADER_FMT)
+_ENC_CHUNK_HDR_FMT = ">BI"
+_ENC_CHUNK_HDR_SIZE = struct.calcsize(_ENC_CHUNK_HDR_FMT)
+
+
+def _derive_key(password: str, salt: bytes, iterations: int) -> bytes:
+    kdf = PBKDF2HMAC(
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=salt,
+        iterations=iterations,
+    )
+    return kdf.derive(password.encode("utf-8"))
+
+
+def _chunk_nonce(base_nonce: bytes, chunk_idx: int) -> bytes:
+    return base_nonce[:8] + struct.pack(">I", chunk_idx)
+
+
+def _encrypt_file_streaming(src_path: Path, dst_path: Path, password: str) -> None:
+    if len(password) < 4:
+        raise ValueError("Password must be at least 4 characters.")
+
+    salt = os.urandom(16)
+    base_nonce = os.urandom(12)
+    key = _derive_key(password, salt, _ENC_ITERATIONS)
+    cipher = AESGCM(key)
+
+    dst_path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{dst_path.stem}_",
+        suffix=f"{dst_path.suffix}.tmp",
+        dir=str(dst_path.parent),
+    )
+    try:
+        with src_path.open("rb") as src_fh, os.fdopen(fd, "wb") as dst_fh:
+            dst_fh.write(
+                struct.pack(_ENC_HEADER_FMT, _ENC_MAGIC, _ENC_VERSION, _ENC_ITERATIONS, salt, base_nonce)
+            )
+            chunk_idx = 0
+            pending = src_fh.read(_ENC_CHUNK_BYTES)
+            while True:
+                nxt = src_fh.read(_ENC_CHUNK_BYTES)
+                is_final = 1 if not nxt else 0
+                aad = b"corbase-backup-v1:" + struct.pack(">I", chunk_idx) + bytes([is_final])
+                ct = cipher.encrypt(_chunk_nonce(base_nonce, chunk_idx), pending, aad)
+                dst_fh.write(struct.pack(_ENC_CHUNK_HDR_FMT, is_final, len(ct)))
+                dst_fh.write(ct)
+                if is_final:
+                    break
+                pending = nxt
+                chunk_idx += 1
+            dst_fh.flush()
+            os.fsync(dst_fh.fileno())
+        safe_chmod(tmp_name, 0o600)
+        os.replace(tmp_name, dst_path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def _decrypt_file_streaming(src_path: Path, dst_path: Path, password: Optional[str]) -> None:
+    clean_password = (password or "").strip()
+    if not clean_password:
+        raise ValueError("Password is required for encrypted backup.")
+
+    with src_path.open("rb") as src_fh:
+        header = src_fh.read(_ENC_HEADER_SIZE)
+        if len(header) != _ENC_HEADER_SIZE:
+            raise ValueError("Invalid encrypted backup format.")
+        magic, version, iterations, salt, base_nonce = struct.unpack(_ENC_HEADER_FMT, header)
+        if magic != _ENC_MAGIC or version != _ENC_VERSION:
+            raise ValueError("Invalid encrypted backup format.")
+        if not (10_000 <= iterations <= 2_000_000):
+            raise ValueError("Invalid KDF iterations in backup file.")
+
+        key = _derive_key(clean_password, salt, iterations)
+        cipher = AESGCM(key)
+
+        dst_path.parent.mkdir(parents=True, exist_ok=True)
+        with dst_path.open("wb") as dst_fh:
+            chunk_idx = 0
+            saw_final = False
+            while True:
+                chdr = src_fh.read(_ENC_CHUNK_HDR_SIZE)
+                if not chdr:
+                    break
+                if len(chdr) != _ENC_CHUNK_HDR_SIZE:
+                    raise ValueError("Invalid password or corrupted backup file.")
+                is_final, ct_len = struct.unpack(_ENC_CHUNK_HDR_FMT, chdr)
+                if is_final not in (0, 1) or ct_len < 16 or ct_len > _ENC_CHUNK_BYTES + 1024:
+                    raise ValueError("Invalid password or corrupted backup file.")
+                ct = src_fh.read(ct_len)
+                if len(ct) != ct_len:
+                    raise ValueError("Invalid password or corrupted backup file.")
+                aad = b"corbase-backup-v1:" + struct.pack(">I", chunk_idx) + bytes([is_final])
+                try:
+                    pt = cipher.decrypt(_chunk_nonce(base_nonce, chunk_idx), ct, aad)
+                except InvalidTag as exc:
+                    raise ValueError("Invalid password or corrupted backup file.") from exc
+                dst_fh.write(pt)
+                chunk_idx += 1
+                if is_final == 1:
+                    saw_final = True
+                    if src_fh.read(1):
+                        raise ValueError("Invalid password or corrupted backup file.")
+                    break
+            if not saw_final:
+                raise ValueError("Invalid password or corrupted backup file.")
+            dst_fh.flush()
+            os.fsync(dst_fh.fileno())
+    safe_chmod(dst_path, 0o600)
+
+
+def _atomic_write_bytes(dest: Path, data: bytes) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{dest.stem}_",
+        suffix=f"{dest.suffix}.tmp",
+        dir=str(dest.parent),
+    )
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        safe_chmod(tmp_name, 0o600)
+        os.replace(tmp_name, dest)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def _is_backup_file(path: Path) -> bool:
+    return (
+        not path.name.startswith(".")
+        and path.suffix.lower() in BACKUP_SUFFIXES
+    )
 
 
 def get_backups_dir(backup_dir: Optional[Path] = None) -> Path:
-    """Return the configured directory for DuckDB backups."""
+    """Return the configured directory for Corbase backups."""
     return Path(backup_dir) if backup_dir is not None else Path(get_settings().backups_dir)
 
 
 def sanitize_backup_filename(filename: str) -> str:
-    """Validate a backup filename strictly as a single non-hidden .duckdb file."""
+    """Validate a backup filename strictly as a single non-hidden .corbase/.zip/.duckdb file."""
     clean = (filename or "").strip()
     if (
         not clean
@@ -67,22 +237,25 @@ def resolve_backup_path(filename: str, backup_dir: Optional[Path] = None) -> Pat
 
 def _backup_metadata(path: Path) -> dict[str, Any]:
     st = path.stat()
+    suffix = path.suffix.lower()
     created_at = datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).isoformat()
     return {
         "filename": path.name,
         "size_bytes": int(st.st_size),
         "created_at": created_at,
+        "encrypted": suffix == ".corbase",
+        "kind": "database" if suffix == ".duckdb" else "full",
     }
 
 
 def list_backups(backup_dir: Optional[Path] = None) -> list[dict[str, Any]]:
-    """List available .duckdb backup files ordered newest-first."""
+    """List available .corbase, .zip, and legacy .duckdb backup files ordered newest-first."""
     target_dir = get_backups_dir(backup_dir)
     if not target_dir.is_dir():
         return []
     entries: list[tuple[int, str, Path]] = []
     for entry in target_dir.iterdir():
-        if entry.name.startswith(".") or entry.suffix.lower() != ".duckdb":
+        if not _is_backup_file(entry):
             continue
         try:
             if not entry.is_file():
@@ -105,7 +278,7 @@ def _rotate_backups(
         return []
     entries: list[tuple[int, str, Path]] = []
     for entry in backup_dir.iterdir():
-        if entry.name.startswith(".") or entry.suffix.lower() != ".duckdb":
+        if not _is_backup_file(entry):
             continue
         try:
             if not entry.is_file():
@@ -132,15 +305,16 @@ def _rotate_backups(
     return pruned
 
 
-def _next_backup_path(backup_dir: Path, tag: str = "") -> Path:
+def _next_backup_path(backup_dir: Path, tag: str = "", *, encrypted: bool = False) -> Path:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     clean_tag = re.sub(r"[^A-Za-z0-9_-]+", "_", tag.strip()).strip("_")
-    base = f"health_{stamp}_{clean_tag}" if clean_tag else f"health_{stamp}"
-    candidate = backup_dir / f"{base}.duckdb"
+    ext = ".corbase" if encrypted else ".zip"
+    base = f"corbase_{stamp}_{clean_tag}" if clean_tag else f"corbase_{stamp}"
+    candidate = backup_dir / f"{base}{ext}"
     if not candidate.exists():
         return candidate
     for idx in range(1, 1000):
-        numbered = backup_dir / f"{base}_{idx:03d}.duckdb"
+        numbered = backup_dir / f"{base}_{idx:03d}{ext}"
         if not numbered.exists():
             return numbered
     raise RuntimeError("Unable to allocate unique backup filename.")
@@ -151,15 +325,85 @@ def create_backup(
     backup_dir: Optional[Path] = None,
     keep_count: int = DEFAULT_BACKUP_KEEP_COUNT,
     tag: str = "",
+    password: Optional[str] = None,
 ) -> dict[str, Any]:
-    """Checkpoint DuckDB and atomically copy health.duckdb into backups_dir with rotation."""
+    """Create a full Corbase snapshot (DuckDB + all configs), optionally AES-256-GCM encrypted."""
+    clean_password = password.strip() if isinstance(password, str) else ""
+    if clean_password and len(clean_password) < 4:
+        raise ValueError("Password must be at least 4 characters.")
+    encrypted = bool(clean_password)
+
     target_dir = get_backups_dir(backup_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
-    dest = _next_backup_path(target_dir, tag=tag)
-    checkpoint_and_copy(dest)
+    dest = _next_backup_path(target_dir, tag=tag, encrypted=encrypted)
+
+    local_cfg_dir = get_local_config_dir()
+    active_cfg_dir = get_active_config_dir()
+    managed_included: list[str] = []
+    local_included: list[str] = []
+
+    with tempfile.TemporaryDirectory(prefix="corbase_bkp_") as tmp_dir_str:
+        tmp_dir = Path(tmp_dir_str)
+        tmp_db = tmp_dir / "health.duckdb"
+        tmp_zip = tmp_dir / "snapshot.zip"
+
+        checkpoint_and_copy(tmp_db)
+
+        with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+            zf.write(tmp_db, arcname="health.duckdb")
+
+            for name in MANAGED_CONFIG_FILES:
+                src = active_cfg_dir / name
+                if src.is_file():
+                    zf.write(src, arcname=f"configs/managed/{name}")
+                    managed_included.append(name)
+
+            for name in LOCAL_BACKUP_CONFIG_FILES:
+                src = local_cfg_dir / name
+                if src.is_file():
+                    zf.write(src, arcname=f"configs/local/{name}")
+                    local_included.append(name)
+
+            manifest = {
+                "format": "corbase-backup",
+                "version": 1,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "managed_configs": managed_included,
+                "local_configs": local_included,
+            }
+            zf.writestr("manifest.json", json.dumps(manifest, indent=2) + "\n")
+
+        if encrypted:
+            _encrypt_file_streaming(tmp_zip, dest, clean_password)
+        else:
+            fd, tmp_name = tempfile.mkstemp(
+                prefix=f".{dest.stem}_",
+                suffix=f"{dest.suffix}.tmp",
+                dir=str(dest.parent),
+            )
+            try:
+                with tmp_zip.open("rb") as src_fh, os.fdopen(fd, "wb") as dst_fh:
+                    shutil.copyfileobj(src_fh, dst_fh, length=1024 * 1024)
+                    dst_fh.flush()
+                    os.fsync(dst_fh.fileno())
+                safe_chmod(tmp_name, 0o600)
+                os.replace(tmp_name, dest)
+            except Exception:
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+                raise
+
     pruned = _rotate_backups(target_dir, keep_count, preserve=dest)
     meta = _backup_metadata(dest)
-    logger.info("Created DuckDB backup %s (%d bytes)", dest.name, meta["size_bytes"])
+    logger.info(
+        "Created Corbase backup %s (%d bytes, encrypted=%s, configs=%d)",
+        dest.name,
+        meta["size_bytes"],
+        encrypted,
+        len(managed_included) + len(local_included),
+    )
     return {
         **meta,
         "path": str(dest),
@@ -210,14 +454,13 @@ def validate_duckdb_backup(source_path: Path) -> dict[str, int]:
             conn.close()
 
 
-def restore_backup_from_file(
+def _restore_duckdb_only(
     source_path: Path,
     *,
     backup_dir: Optional[Path] = None,
     create_safety_backup: bool = True,
     keep_count: int = DEFAULT_BACKUP_KEEP_COUNT,
 ) -> dict[str, Any]:
-    """Validate source_path, optionally save a pre-restore safety backup, and replace health.duckdb."""
     validate_duckdb_backup(source_path)
 
     safety_filename: Optional[str] = None
@@ -244,13 +487,129 @@ def restore_backup_from_file(
             """
         ).fetchone()
 
-    logger.info("Restored DuckDB database from %s", source_path.name)
+    logger.info("Restored legacy DuckDB backup from %s", source_path.name)
     return {
         "restored": True,
         "filename": source_path.name,
         "safety_backup": safety_filename,
         "sample_rows": int(counts["sample_rows"]),
         "workout_rows": int(counts["workout_rows"]),
+        "restored_configs": [],
+        "encrypted": False,
+    }
+
+
+def restore_backup_from_file(
+    source_path: Path,
+    *,
+    backup_dir: Optional[Path] = None,
+    create_safety_backup: bool = True,
+    keep_count: int = DEFAULT_BACKUP_KEEP_COUNT,
+    password: Optional[str] = None,
+) -> dict[str, Any]:
+    """Validate and restore a .corbase (encrypted), .zip (full), or legacy .duckdb backup."""
+    if not source_path.is_file():
+        raise FileNotFoundError(f"Backup file not found: {source_path}")
+    if source_path.stat().st_size == 0:
+        raise ValueError("Backup file is empty.")
+
+    suffix = source_path.suffix.lower()
+    if suffix == ".duckdb":
+        return _restore_duckdb_only(
+            source_path,
+            backup_dir=backup_dir,
+            create_safety_backup=create_safety_backup,
+            keep_count=keep_count,
+        )
+    if suffix not in (".corbase", ".zip"):
+        raise ValueError("Unsupported backup format. Expected .corbase, .zip, or .duckdb.")
+
+    is_encrypted = suffix == ".corbase"
+    with tempfile.TemporaryDirectory(prefix="corbase_restore_") as tmp_dir_str:
+        tmp_dir = Path(tmp_dir_str)
+        zip_path = source_path
+        if is_encrypted:
+            zip_path = tmp_dir / "decrypted.zip"
+            _decrypt_file_streaming(source_path, zip_path, password)
+
+        tmp_db = tmp_dir / "health.duckdb"
+        local_payloads: dict[str, bytes] = {}
+        managed_payloads: dict[str, bytes] = {}
+
+        try:
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                names = set(zf.namelist())
+                if "health.duckdb" not in names:
+                    raise ValueError("Backup archive is missing health.duckdb.")
+                with zf.open("health.duckdb", "r") as src_db, tmp_db.open("wb") as dst_db:
+                    shutil.copyfileobj(src_db, dst_db, length=1024 * 1024)
+
+                for member in zf.namelist():
+                    if ".." in member or member.startswith("/"):
+                        continue
+                    if member.startswith("configs/local/"):
+                        fname = member[len("configs/local/") :]
+                        if fname in _ALLOWED_LOCAL_SET:
+                            local_payloads[fname] = zf.read(member)
+                    elif member.startswith("configs/managed/"):
+                        fname = member[len("configs/managed/") :]
+                        if fname in _ALLOWED_MANAGED_SET:
+                            managed_payloads[fname] = zf.read(member)
+        except zipfile.BadZipFile as exc:
+            raise ValueError("Invalid or corrupted backup archive.") from exc
+
+        validate_duckdb_backup(tmp_db)
+
+        safety_filename: Optional[str] = None
+        active_db = Path(get_settings().duckdb_path)
+        if create_safety_backup and active_db.is_file():
+            safety = create_backup(
+                backup_dir=backup_dir,
+                keep_count=max(keep_count, 2),
+                tag="pre_restore",
+            )
+            safety_filename = safety["filename"]
+
+        replace_database_file(tmp_db)
+        with open_writer_connection() as wconn:
+            seed_catalog(wconn)
+            wconn.commit()
+
+        restored_configs: list[str] = []
+        local_cfg_dir = get_local_config_dir()
+        # Restore local configs first so storage.json points to the right managed dir.
+        for fname, data in local_payloads.items():
+            _atomic_write_bytes(local_cfg_dir / fname, data)
+            restored_configs.append(fname)
+
+        target_managed_dir = get_active_config_dir()
+        for fname, data in managed_payloads.items():
+            _atomic_write_bytes(target_managed_dir / fname, data)
+            restored_configs.append(fname)
+
+        with open_ro_connection(dict_rows=True) as rconn:
+            counts = rconn.execute(
+                """
+                SELECT
+                    (SELECT COUNT(*) FROM health_samples) AS sample_rows,
+                    (SELECT COUNT(*) FROM workouts) AS workout_rows
+                """
+            ).fetchone()
+
+    logger.info(
+        "Restored full Corbase backup %s (encrypted=%s, configs=%d)",
+        source_path.name,
+        is_encrypted,
+        len(restored_configs),
+    )
+    return {
+        "restored": True,
+        "filename": source_path.name,
+        "safety_backup": safety_filename,
+        "sample_rows": int(counts["sample_rows"]),
+        "workout_rows": int(counts["workout_rows"]),
+        "restored_configs": restored_configs,
+        "encrypted": is_encrypted,
     }
 
 
@@ -259,8 +618,9 @@ def restore_backup_by_filename(
     *,
     backup_dir: Optional[Path] = None,
     create_safety_backup: bool = True,
+    password: Optional[str] = None,
 ) -> dict[str, Any]:
-    """Restore health.duckdb from a named backup strictly inside backups_dir."""
+    """Restore Corbase from a named backup strictly inside backups_dir."""
     source_path = resolve_backup_path(filename, backup_dir=backup_dir)
     if not source_path.is_file():
         raise FileNotFoundError(f"Backup not found: {filename}")
@@ -268,6 +628,7 @@ def restore_backup_by_filename(
         source_path,
         backup_dir=backup_dir,
         create_safety_backup=create_safety_backup,
+        password=password,
     )
 
 
@@ -328,7 +689,7 @@ def reset_all_data(*, include_synced_configs: bool = False) -> dict[str, Any]:
     backups_dir = get_backups_dir()
     if backups_dir.is_dir():
         for entry in backups_dir.iterdir():
-            if entry.is_file() and entry.suffix.lower() == ".duckdb":
+            if entry.is_file() and _is_backup_file(entry):
                 try:
                     entry.unlink()
                     deleted_backups += 1
@@ -375,21 +736,23 @@ def main() -> None:
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
-    parser = argparse.ArgumentParser(description="Native DuckDB backup and restore utility")
+    parser = argparse.ArgumentParser(description="Corbase full backup and restore utility")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_create = sub.add_parser("create", help="Create a checkpointed health.duckdb backup")
+    p_create = sub.add_parser("create", help="Create a full Corbase snapshot (DB + configs)")
     p_create.add_argument("--keep", type=int, default=DEFAULT_BACKUP_KEEP_COUNT)
+    p_create.add_argument("--password", default=None)
 
-    sub.add_parser("list", help="List available DuckDB backups")
+    sub.add_parser("list", help="List available Corbase backups")
 
-    p_restore = sub.add_parser("restore", help="Restore health.duckdb from a backup file")
-    p_restore.add_argument("backup_path", help="Path to a .duckdb backup file")
+    p_restore = sub.add_parser("restore", help="Restore Corbase from a backup file")
+    p_restore.add_argument("backup_path", help="Path to a .corbase, .zip, or .duckdb backup file")
+    p_restore.add_argument("--password", default=None)
     p_restore.add_argument("--no-safety-backup", action="store_true")
 
     args = parser.parse_args()
     if args.command == "create":
-        res = create_backup(keep_count=args.keep)
+        res = create_backup(keep_count=args.keep, password=args.password)
         print(f"Backup written to {res['path']} ({res['size_bytes']} bytes)")
     elif args.command == "list":
         for item in list_backups():
@@ -398,11 +761,12 @@ def main() -> None:
         res = restore_backup_from_file(
             Path(args.backup_path).expanduser(),
             create_safety_backup=not args.no_safety_backup,
+            password=args.password,
         )
         print(
             f"Restored from {res['filename']} "
             f"(samples={res['sample_rows']}, workouts={res['workout_rows']}, "
-            f"safety_backup={res['safety_backup']})"
+            f"configs={len(res['restored_configs'])}, safety_backup={res['safety_backup']})"
         )
 
 

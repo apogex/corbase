@@ -427,3 +427,123 @@ def test_reset_all_data_preserves_or_deletes_synced_configs(tmp_path: Path):
             assert not (sync_dir / "athlete.yaml").exists()
             assert not (sync_dir / "journal.json").exists()
             assert (sync_dir / "notes.txt").exists()
+
+
+def test_full_backup_and_encrypted_backup_restore_with_configs(tmp_path: Path):
+    cfg = get_settings()
+    data_dir = tmp_path / "full_data"
+    local_cfg_dir = data_dir / "config"
+    backups_dir = data_dir / "backups"
+    for d in (local_cfg_dir, backups_dir):
+        d.mkdir(parents=True, exist_ok=True)
+
+    db_path = data_dir / "health.duckdb"
+    secret_key = "SUPER-SECRET-GEMINI-KEY-999"
+    (local_cfg_dir / "ai.json").write_text(
+        json.dumps({"api_key": secret_key, "model": "gemini-2.5-flash"}),
+        encoding="utf-8",
+    )
+    (local_cfg_dir / "dashboard.json").write_text(
+        json.dumps({"onboarding_completed": True, "summary_layout": None}),
+        encoding="utf-8",
+    )
+    (local_cfg_dir / "athlete.yaml").write_text("personal:\n  age: 33\n", encoding="utf-8")
+    (local_cfg_dir / "journal.json").write_text('[{"date":"2026-12-01","note":"great"}]', encoding="utf-8")
+
+    with (
+        patch.object(cfg, "duckdb_path", db_path),
+        patch.object(cfg, "backups_dir", backups_dir),
+        patch.object(cfg, "storage_config_path", local_cfg_dir / "storage.json"),
+        patch("app.backup.get_local_config_dir", return_value=local_cfg_dir),
+        patch("app.backup.get_active_config_dir", return_value=local_cfg_dir),
+    ):
+        with TestClient(app) as client:
+            # 1. Seed one marker row in DB
+            with open_writer_connection() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO ingest_log (filename, sha256, source_kind, status)
+                    VALUES ('orig.csv', 'sha_orig', 'healthsave', 'success')
+                    """
+                )
+                conn.commit()
+
+            # 2. Create unencrypted full .zip backup
+            r_zip = client.post("/api/backups", json={})
+            assert r_zip.status_code == 200
+            zip_meta = r_zip.json()["backup"]
+            assert zip_meta["filename"].endswith(".zip")
+            assert zip_meta["encrypted"] is False
+            assert zip_meta["kind"] == "full"
+
+            # 3. Short password rejected
+            r_short = client.post("/api/backups", json={"password": "123"})
+            assert r_short.status_code == 400
+
+            # 4. Create encrypted full .corbase backup
+            r_enc = client.post("/api/backups", json={"password": "my-secret-pass"})
+            assert r_enc.status_code == 200
+            enc_meta = r_enc.json()["backup"]
+            assert enc_meta["filename"].endswith(".corbase")
+            assert enc_meta["encrypted"] is True
+            assert enc_meta["kind"] == "full"
+
+            enc_bytes = (backups_dir / enc_meta["filename"]).read_bytes()
+            assert enc_bytes.startswith(b"CBKP")
+            assert secret_key.encode("utf-8") not in enc_bytes
+
+            # 5. Mutate DB and configs
+            (local_cfg_dir / "ai.json").write_text('{"api_key":"CHANGED"}', encoding="utf-8")
+            (local_cfg_dir / "athlete.yaml").write_text("personal:\n  age: 99\n", encoding="utf-8")
+            (local_cfg_dir / "journal.json").write_text("[]", encoding="utf-8")
+            (local_cfg_dir / "dashboard.json").unlink()
+            with open_writer_connection() as conn:
+                conn.execute("DELETE FROM ingest_log")
+                conn.commit()
+
+            # 6. Restore unencrypted .zip -> restores DB + all configs
+            r_restore_zip = client.post(
+                "/api/backups/restore",
+                json={"filename": zip_meta["filename"], "create_safety_backup": False},
+            )
+            assert r_restore_zip.status_code == 200
+            assert "ai.json" in r_restore_zip.json()["restored_configs"]
+            assert json.loads((local_cfg_dir / "ai.json").read_text())["api_key"] == secret_key
+            assert "age: 33" in (local_cfg_dir / "athlete.yaml").read_text()
+            assert (local_cfg_dir / "dashboard.json").is_file()
+            with open_ro_connection() as conn:
+                assert conn.execute("SELECT COUNT(*) FROM ingest_log WHERE filename='orig.csv'").fetchone()[0] == 1
+
+            # 7. Mutate again and test encrypted restore password checks
+            (local_cfg_dir / "ai.json").write_text('{"api_key":"WIPED"}', encoding="utf-8")
+            assert (
+                client.post(
+                    "/api/backups/restore",
+                    json={"filename": enc_meta["filename"], "create_safety_backup": False},
+                ).status_code
+                == 400
+            )
+            assert (
+                client.post(
+                    "/api/backups/restore",
+                    json={
+                        "filename": enc_meta["filename"],
+                        "create_safety_backup": False,
+                        "password": "wrong-password",
+                    },
+                ).status_code
+                == 400
+            )
+
+            r_restore_enc = client.post(
+                "/api/backups/restore",
+                json={
+                    "filename": enc_meta["filename"],
+                    "create_safety_backup": False,
+                    "password": "my-secret-pass",
+                },
+            )
+            assert r_restore_enc.status_code == 200
+            assert r_restore_enc.json()["encrypted"] is True
+            assert json.loads((local_cfg_dir / "ai.json").read_text())["api_key"] == secret_key
+            assert "great" in (local_cfg_dir / "journal.json").read_text()

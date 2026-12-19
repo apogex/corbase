@@ -6,9 +6,9 @@ import os
 import shutil
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -33,11 +33,13 @@ _MAX_BACKUP_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB
 
 class CreateBackupRequest(BaseModel):
     keep_count: int = Field(default=DEFAULT_BACKUP_KEEP_COUNT, ge=1, le=200)
+    password: Optional[str] = None
 
 
 class RestoreBackupRequest(BaseModel):
     filename: str
     create_safety_backup: bool = True
+    password: Optional[str] = None
 
 
 class ResetAllDataRequest(BaseModel):
@@ -61,10 +63,13 @@ def get_backups_list() -> dict[str, Any]:
 
 @router.post("")
 def create_db_backup(req: CreateBackupRequest | None = None) -> dict[str, Any]:
-    """Run DuckDB CHECKPOINT and create an atomic backup in backups_dir."""
+    """Create a full Corbase snapshot (DuckDB + all configs), optionally encrypted with a password."""
     keep_count = req.keep_count if req is not None else DEFAULT_BACKUP_KEEP_COUNT
+    password = req.password if req is not None else None
     try:
-        created = create_backup(keep_count=keep_count)
+        created = create_backup(keep_count=keep_count, password=password)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"Failed to create backup: {exc}") from exc
     return {
@@ -75,11 +80,12 @@ def create_db_backup(req: CreateBackupRequest | None = None) -> dict[str, Any]:
 
 @router.post("/restore")
 def restore_db_backup(req: RestoreBackupRequest) -> dict[str, Any]:
-    """Restore health.duckdb from a named backup in backups_dir."""
+    """Restore Corbase database and configs from a named backup in backups_dir."""
     try:
         return restore_backup_by_filename(
             req.filename,
             create_safety_backup=req.create_safety_backup,
+            password=req.password,
         )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -93,15 +99,20 @@ def restore_db_backup(req: RestoreBackupRequest) -> dict[str, Any]:
 async def upload_and_restore_db_backup(
     file: UploadFile = File(...),
     create_safety_backup: bool = True,
+    password: Optional[str] = Form(default=None),
 ) -> dict[str, Any]:
-    """Upload a .duckdb backup file, validate it, and restore health.duckdb safely."""
+    """Upload a .corbase, .zip, or legacy .duckdb backup file, validate it, and restore safely."""
     raw_name = Path(file.filename or "").name
-    if not raw_name.lower().endswith(".duckdb"):
+    suffix = Path(raw_name).suffix.lower()
+    if suffix not in (".corbase", ".zip", ".duckdb"):
         await file.close()
-        raise HTTPException(status_code=400, detail="Please upload a valid .duckdb backup file.")
+        raise HTTPException(
+            status_code=400,
+            detail="Please upload a valid .corbase, .zip, or .duckdb backup file.",
+        )
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="corbase_restore_"))
-    tmp_path = tmp_dir / "candidate.duckdb"
+    tmp_path = tmp_dir / f"candidate{suffix}"
     try:
         total_bytes = 0
         with tmp_path.open("wb") as dst:
@@ -124,6 +135,7 @@ async def upload_and_restore_db_backup(
         return restore_backup_from_file(
             tmp_path,
             create_safety_backup=create_safety_backup,
+            password=password,
         )
     except HTTPException:
         raise

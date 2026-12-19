@@ -765,6 +765,8 @@ export interface BackupFileInfo {
   filename: string
   size_bytes: number
   created_at: string
+  encrypted?: boolean
+  kind?: 'full' | 'database'
 }
 
 export interface BackupsListResponse {
@@ -785,6 +787,8 @@ export interface RestoreBackupResponse {
   safety_backup: string | null
   sample_rows: number
   workout_rows: number
+  restored_configs?: string[]
+  encrypted?: boolean
 }
 
 export interface ResetAllDataResponse {
@@ -1197,17 +1201,21 @@ export const api = {
     })
   },
   getBackups: () => fetchJson<BackupsListResponse>('/api/backups'),
-  createBackup: () =>
+  createBackup: (password?: string) =>
     fetchJson<CreateBackupResponse>('/api/backups', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
+      body: JSON.stringify(password ? { password } : {}),
     }),
-  restoreBackup: (filename: string) =>
+  restoreBackup: (filename: string, password?: string) =>
     fetchJson<RestoreBackupResponse>('/api/backups/restore', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ filename, create_safety_backup: true }),
+      body: JSON.stringify({
+        filename,
+        create_safety_backup: true,
+        ...(password ? { password } : {}),
+      }),
     }),
   deleteBackup: (filename: string) =>
     fetchJson<{ deleted: boolean; filename: string }>(
