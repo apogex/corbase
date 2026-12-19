@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=Corbase
-Comment=Local-first Apple Health and endurance training analytics
+Comment=Local-first Apple Health recovery, sleep, and endurance analytics
 Exec=corbase %U
 Icon=corbase
 Terminal=false

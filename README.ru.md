@@ -2,7 +2,7 @@
   <img src="frontend/src/assets/brand-icon.png" alt="Corbase icon" width="84" height="84" />
   <h1>Corbase</h1>
   <p>
-    <strong>Локальная аналитика восстановления, готовности и выносливости для Apple Health.</strong><br />
+    <strong>Локальная аналитика восстановления, сна, готовности и выносливости для Apple Health.</strong><br />
     <em>От лат. <strong>cor</strong> (сердце) + <strong>base</strong> (локальная база DuckDB и скользящие физиологические базы).</em>
   </p>
   <p>
@@ -150,14 +150,14 @@ xattr -cr "/Applications/Corbase.app"
 - **Ежедневная автосинхронизация:** протестировано с iOS-приложением **HealthSave: Export Health Data**:
   - **Через Загрузки:** отправляйте `healthsave*.csv` / `.zip` с телефона через AirDrop, LocalSend или Taildrop в `~/Downloads` - Corbase подхватит файл и удалит его после импорта.
   - **Через облачную папку:** сохраняйте выгрузки в `<Sync Root>/Corbase/Sync Data` (**iCloud Drive** на macOS или любую выбранную папку).
-- **Синхронизация настроек между компьютерами:** в разделе **Хранилище настроек и бэкапов** перенесите `athlete.yaml`, `training_plan.json`, `journal.json` и `journal_tags.json` в `Corbase/Configs` внутри iCloud Drive или любой своей папки. Ключ Gemini (`ai.json`), `sync.json` и `storage.json` при этом всегда остаются только локально на каждом устройстве.
+- **Синхронизация настроек между компьютерами:** в разделе **Хранилище настроек и бэкапов** перенесите `athlete.yaml`, `training_plan.json`, `journal.json` и `journal_tags.json` в `Corbase/Configs` внутри iCloud Drive или любой своей папки. Ключ Gemini (`ai.json`), `sync.json`, `storage.json`, `ui.json` и `dashboard.json` при этом всегда остаются только локально на каждом устройстве.
 
 ### Где хранятся данные
 
 | Данные | macOS | Linux |
 | :--- | :--- | :--- |
 | База DuckDB, inbox, бэкапы | `~/Library/Application Support/Corbase/` | `~/.local/share/corbase/` (`$XDG_DATA_HOME`) |
-| Локальные конфиги (`ai.json`, `sync.json`, `storage.json`, `ui.json`, дневник) | `~/Library/Application Support/Corbase/config/` | `~/.config/corbase/` (`$XDG_CONFIG_HOME`) |
+| Локальные конфиги (`ai.json`, `sync.json`, `storage.json`, `ui.json`, `dashboard.json`, дневник) | `~/Library/Application Support/Corbase/config/` | `~/.config/corbase/` (`$XDG_CONFIG_HOME`) |
 
 > Если вы пользовались более ранней сборкой под названием **Health Monitor**, при первом запуске Corbase автоматически перенесёт прежние папки (`~/Library/Application Support/Health Monitor` на macOS и `~/.local/share/health-monitor` + `~/.config/health-monitor` на Linux), если новая папка ещё не создана или пуста. Для переносной папки можно задать `CORBASE_DATA_DIR=/путь` (старые переменные `HEALTH_MONITOR_*` тоже поддерживаются).
 
@@ -167,12 +167,12 @@ xattr -cr "/Applications/Corbase.app"
 | :--- | :--- |
 | `⌘K` / `Ctrl+K` | Открыть / скрыть панель ИИ-аналитика |
 | `⌘B` / `Ctrl+B` | Перейти к метрикам / скрыть панель каталога метрик |
-| `⌘,` / `Ctrl+,` | Открыть **Настройки приложения** (Интерфейс, Папки и данные, Горячие клавиши) |
+| `⌘,` / `Ctrl+,` | Открыть **Настройки приложения** (Интерфейс, Папки и данные, Горячие клавиши, О Corbase и обновления) |
 | `?` | Открыть шпаргалку **Горячие клавиши** |
 | `⌘T` / `Ctrl+T` | Мгновенно переключить язык (**EN ↔ RU**) *(или выбрать в **Настройках приложения**)* |
 | `⌘⇧L` / `Ctrl+Shift+L` | Переключить тему (**Тёмная ↔ Светлая**) |
-| `⌘+` / `⌘−` / `⌘0` *(на Linux через `Ctrl`)* | Масштаб интерфейса (увеличить / уменьшить / 100%) |
-| `1` – `7` | Переключение между разделами (Сводка, Метрики, План, Дневник, Ритм сна, Настройки атлета, Импорт) |
+| `⌘+` / `⌘-` / `⌘0` *(на Linux через `Ctrl`)* | Масштаб интерфейса (увеличить / уменьшить / 100%) |
+| `1`-`7` | Переключение между разделами (Сводка, Метрики, План, Дневник, Ритм сна, Настройки атлета, Импорт) |
 | `↑` `↓` `←` `→` `Enter` *(в разделе Метрики)* | Навигация по дереву категорий и метрик с клавиатуры |
 | `/` *(в разделе Метрики)* | Фокус в поиск по дереву метрик |
 | `D` `W` `M` `Y` `A` / `[` `]` *(в Метриках)* | Срез периода (`1Д`, `1Н`, `1М`, `1Г`, `Все`) или шаг короче / длиннее |

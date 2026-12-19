@@ -2,7 +2,7 @@
   <img src="frontend/src/assets/brand-icon.png" alt="Corbase icon" width="84" height="84" />
   <h1>Corbase</h1>
   <p>
-    <strong>Local-first recovery, readiness & endurance analytics for Apple Health.</strong><br />
+    <strong>Local-first recovery, sleep, readiness & endurance analytics for Apple Health.</strong><br />
     <em>From Latin <strong>cor</strong> (heart) + <strong>base</strong> (your local DuckDB database and rolling physiological baselines).</em>
   </p>
   <p>
@@ -21,7 +21,7 @@
 
 ## Why Corbase?
 
-If you wear an Apple Watch for running, cycling, or endurance training, Apple Health already records years of rich physiology - overnight HRV, resting heart rate, sleep stages, wrist temperature, respiratory rate, workouts, and VO2Max. Yet inspecting that history means squinting at isolated phone charts, or paying monthly subscriptions to upload your personal biometric history to third-party clouds.
+If you wear an Apple Watch to track sleep, recovery, running, or endurance training, Apple Health already records years of rich physiology - overnight HRV, resting heart rate, sleep stages, wrist temperature, respiratory rate, workouts, and VO2Max. Yet inspecting that history means squinting at isolated phone charts, or paying monthly subscriptions to upload your personal biometric history to third-party clouds.
 
 **Corbase puts everything on your own desktop in a single local DuckDB database:**
 - No Docker, no external database servers, no accounts, and no telemetry leaving your machine.
@@ -152,14 +152,14 @@ xattr -cr "/Applications/Corbase.app"
 - **Ongoing automatic sync:** Corbase works seamlessly with **HealthSave: Export Health Data** (iOS):
   - **Downloads watcher:** Drop `healthsave*.csv` / `.zip` files into `~/Downloads` via AirDrop, LocalSend, or Taildrop - Corbase imports and cleans them up automatically.
   - **Cloud folder watcher:** Drop exports into `<Sync Root>/Corbase/Sync Data` (**iCloud Drive** on macOS, or any custom folder configured in Settings).
-- **Syncing settings & journal across machines:** In **Import & Sync → User Configs & Backup Location**, keep `athlete.yaml`, `training_plan.json`, `journal.json`, and `journal_tags.json` in `Corbase/Configs` inside iCloud Drive or any custom folder you choose while keeping `ai.json` (your Gemini key), `sync.json`, and `storage.json` strictly local.
+- **Syncing settings & journal across machines:** In **Import & Sync → User Configs & Backup Location**, keep `athlete.yaml`, `training_plan.json`, `journal.json`, and `journal_tags.json` in `Corbase/Configs` inside iCloud Drive or any custom folder you choose while keeping `ai.json` (your Gemini key), `sync.json`, `storage.json`, `ui.json`, and `dashboard.json` strictly local.
 
 ### Where Your Data Lives
 
 | Data | macOS | Linux |
 | :--- | :--- | :--- |
 | DuckDB database, inbox, backups | `~/Library/Application Support/Corbase/` | `~/.local/share/corbase/` (`$XDG_DATA_HOME`) |
-| Local configs (`ai.json`, `sync.json`, `storage.json`, `ui.json`, notes) | `~/Library/Application Support/Corbase/config/` | `~/.config/corbase/` (`$XDG_CONFIG_HOME`) |
+| Local configs (`ai.json`, `sync.json`, `storage.json`, `ui.json`, `dashboard.json`, journal) | `~/Library/Application Support/Corbase/config/` | `~/.config/corbase/` (`$XDG_CONFIG_HOME`) |
 
 > Upgrading from an earlier **Health Monitor** build? Corbase automatically migrates `~/Library/Application Support/Health Monitor` (macOS) and `~/.local/share/health-monitor` + `~/.config/health-monitor` (Linux) on first launch when the new `Corbase` / `corbase` folder is empty or does not exist yet. Set `CORBASE_DATA_DIR=/custom/path` to use a portable folder instead (legacy `HEALTH_MONITOR_*` env vars remain supported as fallbacks).
 
@@ -169,12 +169,12 @@ xattr -cr "/Applications/Corbase.app"
 | :--- | :--- |
 | `⌘K` / `Ctrl+K` | Open or close the AI Analyst drawer |
 | `⌘B` / `Ctrl+B` | Jump to Metrics or toggle the Metrics catalog drawer |
-| `⌘,` / `Ctrl+,` | Open **App Settings** (Interface, Folders & Data, Keyboard Shortcuts) |
+| `⌘,` / `Ctrl+,` | Open **App Settings** (Interface, Folders & Data, Keyboard Shortcuts, About & Updates) |
 | `?` | Open the **Keyboard Shortcuts** cheat sheet |
 | `⌘T` / `Ctrl+T` | Switch language instantaneously (**EN ↔ RU**) *(or choose in **App Settings → Interface**)* |
 | `⌘⇧L` / `Ctrl+Shift+L` | Switch theme (**Dark ↔ Light**) |
-| `⌘+` / `⌘−` / `⌘0` *(or `Ctrl+` on Linux)* | Zoom UI in / out / reset to 100% |
-| `1` – `7` | Switch between Summary, Metrics, Training Plan, Journal, Sleep Rhythm, Athlete Settings, Sync |
+| `⌘+` / `⌘-` / `⌘0` *(or `Ctrl+` on Linux)* | Zoom UI in / out / reset to 100% |
+| `1`-`7` | Switch between Summary, Metrics, Training Plan, Journal, Sleep Rhythm, Athlete Settings, Sync |
 | `↑` `↓` `←` `→` `Enter` *(in Metrics)* | Navigate categories and metrics from the keyboard |
 | `/` *(in Metrics)* | Focus the Metrics search box |
 | `D` `W` `M` `Y` `A` / `[` `]` *(in Metrics)* | Switch chart timeframe (`1D`, `1W`, `1M`, `1Y`, `ALL`) or step shorter / longer |

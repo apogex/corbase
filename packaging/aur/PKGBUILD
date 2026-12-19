@@ -2,7 +2,7 @@
 pkgname=corbase-bin
 pkgver=1.1.0
 pkgrel=1
-pkgdesc="Local-first Apple Health and endurance training analytics desktop app (DuckDB + FastAPI + Tauri)"
+pkgdesc="Local-first Apple Health recovery, sleep, and endurance analytics"
 arch=('x86_64')
 url="https://corbase.app"
 license=('AGPL-3.0-only')
