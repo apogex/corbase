@@ -4,6 +4,28 @@ All notable changes to **Corbase** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-19
+
+### Added
+
+- **Sleep Rhythm & Sleep Debt tab (`5`):** dedicated sleep analytics screen with Stages/Window Gantt timeline, live sleep goal slider (`6h-10h`) with steppers, cumulative sleep debt curve, bedtime consistency (`SD`), weekday vs weekend social jetlag comparison, and side-by-side selected night inspector.
+- **Customizable Summary Dashboard:** edit mode in the top bar to hide/show cards, reorder widgets via smooth pointer drag-and-drop (FLIP animation), add widgets, reset to default layout, and persist layout locally in `dashboard.json`.
+- **First-Run Onboarding Wizard:** standalone guided setup window on fresh launches covering language, athlete basics (with runner / non-runner mode), AI reply style, config storage folder, and step-by-step Apple Health `export.zip` and HealthSave import guides.
+- **Unified Full Backups (`.zip` with optional AES-256-GCM encryption) & Delete All Data:** manual backup/restore panel for portable snapshots bundling `health.duckdb` and all config files (`athlete.yaml`, `training_plan.json`, `journal.json`, `journal_tags.json`, `ui.json`, `dashboard.json`, optional `ai.json`), plus a **Delete All Data** action that preserves backups by default with optional synced config cleanup.
+- **Manual Signed In-App Updates (Tauri v2 Updater):** dedicated Software Updates card in **App Settings → About** to check for and install cryptographically signed desktop releases (macOS & Linux AppImage) via CI-generated `latest.json` manifests.
+
+### Changed
+
+- **Refreshed Brand Icon (`#ff9f0a`):** updated desktop app bundle icons and UI brand mark to match Corbase's primary `#ff9f0a` accent color, and added the `corbase.app` website link to **App Settings → About**.
+- **Athlete Settings Split & Input Validation:** separated **Athlete Settings** into **Basic** and **Advanced** sections with `ⓘ` parameter tooltips, made `marathon_goal` optional for non-runners, added dropdown `H:MM:SS` time input, localized date input, adaptive numeric steppers, and an unsaved-changes navigation guard.
+- **Journal, Localization & Layout Polish:** added month/year picker and Markdown rendering in Daily Journal, full Russian Apple Health workout names and readiness statuses, expanded abbreviations, responsive Settings modal height, and clean alignment across Summary, Sync, and Settings grids.
+
+### Fixed
+
+- **Desktop Drag-and-Drop Import (`.zip` / `.csv`):** fixed file drag-and-drop into **Import & Sync** in the Tauri desktop app using native Tauri `drag-drop` events with live import status feedback.
+- **Multi-Month AI Analyst Reports & Non-Runner Context:** fixed AI Analyst failures on 3-month (`90d`) health report queries, removed hardcoded marathon goal prompts for non-runners, added configurable AI reply style (concise vs detailed), enriched athlete snapshot context, and added RMSSD / full RU workout mapping.
+- **Security & Stability Hardening:** sanitized Markdown links against unsafe protocols, bounded config file restoration from backup archives, and tracked background ingest tasks cleanly.
+
 ## [1.0.5] - 2026-12-18
 
 ### Added
@@ -95,6 +117,7 @@ First public standalone desktop release of **Corbase** — local-first recovery,
 - **macOS (unsigned / non-notarized build):** drag `Corbase.app` to `/Applications`, then clear the Gatekeeper quarantine flag with `xattr -cr "/Applications/Corbase.app"` (or allow via **System Settings → Privacy & Security → Open Anyway**). Homebrew users can run `brew install --cask --no-quarantine apogex/tap/corbase`.
 - **Linux (`x86_64`):** install via AUR (`corbase-bin`), `.deb`, `.AppImage`, or `.tar.gz`.
 
+[1.1.0]: https://github.com/apogex/corbase/compare/v1.0.5...v1.1.0
 [1.0.5]: https://github.com/apogex/corbase/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/apogex/corbase/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/apogex/corbase/compare/v1.0.2...v1.0.3

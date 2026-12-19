@@ -30,17 +30,27 @@ If you wear an Apple Watch for running, cycling, or endurance training, Apple He
 
 ## What You Get
 
-- **Recovery Score & Readiness Gate**: Transparent physiological weighting (`HRV 45%`, `Resting HR 30%`, `Sleep 25%`, `baseline 50%`) paired with a daily `GO` / `CAUTION` / `NO-GO` gate watching HRV z-score, elevated RHR, wrist temperature spikes, respiratory rate, and walking asymmetry.
-- **Training Load & Marathon Predictions**: Banister TRIMP, `CTL` / `ATL` / `TSB`, EWMA `ACWR`, Monotony & Strain, weekly Mon–Sun safe TRIMP budget, and marathon finish predictions from both Apple VO2Max and Run-VDOT calibrated against an optional reference race.
+- **Customizable Summary, Recovery Score & Readiness Gate**: Transparent physiological weighting (`HRV 45%`, `Resting HR 30%`, `Sleep 25%`, `baseline 50%`) paired with a daily `GO` / `CAUTION` / `NO-GO` gate watching HRV z-score, elevated RHR, wrist temperature spikes, respiratory rate, and walking asymmetry. Customize the Summary dashboard layout (hide, reorder via drag-and-drop, add widgets, or reset to defaults).
+- **Sleep Rhythm & Sleep Debt**: Dedicated Gantt timeline for sleep stages (`Deep`, `Core`, `REM`, `Awake`) or sleep windows, live sleep goal slider (`6h-10h`), cumulative sleep debt curve, bedtime consistency (`SD`), weekday vs weekend social jetlag, and side-by-side night inspector.
+- **Training Load & Marathon Predictions**: Banister TRIMP, `CTL` / `ATL` / `TSB`, EWMA `ACWR`, Monotony & Strain, weekly Mon-Sun safe TRIMP budget, and marathon finish predictions from both Apple VO2Max and Run-VDOT calibrated against an optional reference race (optional for non-runners).
 - **Deep Telemetry Explorer**: Full Apple Health catalog across `1D`..`1Y` + `ALL` with rolling personal baselines, deduplicated steps/sleep, unified Blood Pressure charts, and full keyboard tree navigation (`↑` `↓` `←` `→` `Enter`).
 - **Multi-Sport Training Plan**: Drag-and-drop weekly workout calendar with automatic Apple Health workout matching (`Done`, `Partial / Over`, `Missed`, `Bonus`).
-- **Daily Journal & AES-256-GCM Backups**: Plain JSON logs and custom tag catalog stored outside DuckDB with per-tag privacy locks (`private`), per-day AI sharing toggles, and password-encrypted `.hmjournal` exports.
-- **Optional Gemini AI Analyst (`⌘K` / `Ctrl+K`)**: Compact physiological snapshot + read-only DuckDB query tools (`ROLLBACK`-sandboxed) with streaming answers and one-click Obsidian `.md` export.
+- **Daily Journal & Unified Encrypted Backups**: Plain JSON logs and custom tag catalog stored outside DuckDB with per-tag privacy locks (`private`), per-day AI sharing toggles, Markdown notes with month/year picker, and unified full `.zip` snapshots (DuckDB + all configs, optional **AES-256-GCM** encryption) alongside `.hmjournal` exports.
+- **Optional Gemini AI Analyst (`⌘K` / `Ctrl+K`)**: Compact physiological snapshot + read-only DuckDB query tools (`ROLLBACK`-sandboxed), configurable concise or detailed reply style, streaming answers, and one-click Obsidian `.md` export.
+- **First-Run Onboarding & Signed Updates**: Guided setup wizard on first launch (profile, runner / non-runner mode, storage folder, `export.zip` & HealthSave guides) plus manual signed in-app update checks in **App Settings → About**.
 
 ## Screenshots
 
 <table>
   <tr>
+    <td width="50%">
+      <strong>Sleep Rhythm & Sleep Debt</strong><br />
+      Inspect overnight sleep stages on a Gantt timeline, adjust your live sleep goal, and track sleep debt, bedtime consistency, and social jetlag.
+      <br /><br />
+      <p align="center">
+        <img src="docs/screenshots/sleep-rhythm.png" alt="Corbase Sleep Rhythm and Sleep Debt" width="420" />
+      </p>
+    </td>
     <td width="50%">
       <strong>Metrics Catalog & Rolling Baselines</strong><br />
       Inspect any metric across <code>1D</code> to <code>ALL</code> against your personal rolling baseline, with full keyboard tree navigation.
@@ -49,6 +59,8 @@ If you wear an Apple Watch for running, cycling, or endurance training, Apple He
         <img src="docs/screenshots/metrics.png" alt="Corbase Metrics and Rolling Baseline" width="420" />
       </p>
     </td>
+  </tr>
+  <tr>
     <td width="50%">
       <strong>Multi-Sport Training Plan</strong><br />
       Schedule workouts, monitor weekly TRIMP budget and ACWR, and match planned sessions against real Apple Health workouts.
@@ -57,8 +69,6 @@ If you wear an Apple Watch for running, cycling, or endurance training, Apple He
         <img src="docs/screenshots/plan.png" alt="Corbase Weekly Training Plan" width="420" />
       </p>
     </td>
-  </tr>
-  <tr>
     <td width="50%">
       <strong>Daily Journal & Calendar</strong><br />
       Log daily habits, symptoms, and Markdown notes with per-tag privacy locks and a color-coded monthly calendar.
@@ -67,13 +77,11 @@ If you wear an Apple Watch for running, cycling, or endurance training, Apple He
         <img src="docs/screenshots/journal.png" alt="Corbase Daily Journal and Calendar" width="420" />
       </p>
     </td>
-    <td width="50%">
-      <strong>Gemini AI Analyst Side Panel</strong><br />
-      Ask questions grounded in your live readiness, HRV trends, sleep architecture, and non-private journal context.
-      <br /><br />
-      <p align="center">
-        <img src="docs/screenshots/ai-analyst.png" alt="Corbase AI Analyst Drawer" width="420" />
-      </p>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <strong>Gemini AI Analyst Side Panel</strong> - Ask questions grounded in your live readiness, HRV trends, sleep architecture, and non-private journal context:<br /><br />
+      <img src="docs/screenshots/ai-analyst.png" alt="Corbase AI Analyst Drawer" width="680" />
     </td>
   </tr>
 </table>
@@ -129,8 +137,8 @@ xattr -cr "/Applications/Corbase.app"
 
 ## Getting Started & Importing Apple Health Data
 
-1. Open **App Settings** (`⌘,` / `Ctrl+,` or the gear icon) to pick your language, theme, and UI zoom, then open **Athlete Settings** (`5`) to fill in your age, max heart rate (`HRmax`), sleep targets, marathon goal, and optional reference race.
-2. Open **Import & Sync** (`6`) to load your history from iPhone:
+1. On first launch, the **Onboarding Wizard** walks you through language, athlete basics (including runner / non-runner mode), AI reply style, config storage, and importing your first Apple Health export. You can adjust preferences later in **App Settings** (`⌘,` / `Ctrl+,` or the gear icon) and **Athlete Settings** (`6`, split into Basic and Advanced sections).
+2. Open **Import & Sync** (`7`) to load your history from iPhone:
 
 ### iPhone Export Options
 
@@ -166,7 +174,7 @@ xattr -cr "/Applications/Corbase.app"
 | `⌘T` / `Ctrl+T` | Switch language instantaneously (**EN ↔ RU**) *(or choose in **App Settings → Interface**)* |
 | `⌘⇧L` / `Ctrl+Shift+L` | Switch theme (**Dark ↔ Light**) |
 | `⌘+` / `⌘−` / `⌘0` *(or `Ctrl+` on Linux)* | Zoom UI in / out / reset to 100% |
-| `1` – `6` | Switch between Summary, Metrics, Training Plan, Journal, Athlete Settings, Sync |
+| `1` – `7` | Switch between Summary, Metrics, Training Plan, Journal, Sleep Rhythm, Athlete Settings, Sync |
 | `↑` `↓` `←` `→` `Enter` *(in Metrics)* | Navigate categories and metrics from the keyboard |
 | `/` *(in Metrics)* | Focus the Metrics search box |
 | `D` `W` `M` `Y` `A` / `[` `]` *(in Metrics)* | Switch chart timeframe (`1D`, `1W`, `1M`, `1Y`, `ALL`) or step shorter / longer |

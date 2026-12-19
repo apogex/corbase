@@ -374,7 +374,7 @@ export function AppSettingsModal({
   const modKey = isAppleOs ? '⌘' : 'Ctrl+'
   const themeShortcut = isAppleOs ? '⌘⇧L' : 'Ctrl+Shift+L'
   const zoomPct = Math.round(zoom * 100)
-  const version = info?.version ?? '1.0.5'
+  const version = info?.version ?? '1.1.0'
   const githubUrl = info?.githubUrl ?? DEFAULT_GITHUB_URL
 
   const handleOpenFolder = async (subfolder?: 'backups' | 'config') => {
