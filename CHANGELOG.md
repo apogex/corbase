@@ -4,6 +4,25 @@ All notable changes to **Corbase** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-20
+
+### Added
+
+- **Effort Cost (`sRPE / TRIMP`) Summary widget:** optional `extra` widget comparing your 14-day average effort-to-TRIMP ratio against your 60-day personal baseline (`elevated` / `normal` / `easy` status, delta %, recent workout sparkline, and a clean empty state when watchOS 11+ effort ratings are unavailable).
+- **Interactive Daily Quick Check-in (`Recent Journal` widget):** upgraded the optional `Recent Journal` Summary widget into a two-layer quick check-in showing today's selected tags at the top and up to 6 non-private suggestions below (combining day-level telemetry hints, frequent 30-day tags, and starter tags) with one-click tag toggles and a `+ note` shortcut.
+- **Contributor License Agreement & Contributing Guide:** added `CLA.md`, `CONTRIBUTING.md`, and an automated GitHub Actions CLA check storing signatures on a dedicated `cla-signatures` branch while verifying commit and co-author attribution.
+
+### Changed
+
+- **Auto-Maximized Desktop Startup:** the main desktop window now maximizes to the available workspace automatically on normal launch (without entering native macOS fullscreen space) while preserving the compact centered Onboarding Wizard window on first run.
+- **App Settings & Backup UX Polish:** added a confirmation warning when creating an unencrypted backup archive (explaining that plain `.zip` snapshots include `ai.json` and recommending a password for cloud storage or transfers), replaced the duplicate `Software Updates` label in **About** with a direct **Check for Updates** button, and aligned card edges and segmented controls across all four Settings tabs.
+- **Summary & Sync Visual Polish:** switched the top-bar Summary edit button icon to a Save icon while editing is active, and improved contrast on the **Apply storage location** button in **Import & Sync** across both dark and light themes.
+- **Frontend Architecture Refactor:** decomposed `SettingsPage.tsx` and `SummaryPage.tsx` into modular subcomponents and hooks (`frontend/src/pages/settings/`, `frontend/src/pages/summary/`).
+
+### Fixed
+
+- **Effort Cost & Quick Check-in Hardening:** guarded `sRPE / TRIMP` aggregation against malformed or non-finite values (`NaN`/`Inf`/invalid dates), ensured live local-date resolution in the Quick Check-in widget across midnight rollovers, and hardened Tauri window/sidecar startup edge cases.
+
 ## [1.1.0] - 2026-12-19
 
 ### Added
@@ -117,6 +136,7 @@ First public standalone desktop release of **Corbase** — local-first recovery,
 - **macOS (unsigned / non-notarized build):** drag `Corbase.app` to `/Applications`, then clear the Gatekeeper quarantine flag with `xattr -cr "/Applications/Corbase.app"` (or allow via **System Settings → Privacy & Security → Open Anyway**). Homebrew users can run `brew install --cask --no-quarantine apogex/tap/corbase`.
 - **Linux (`x86_64`):** install via AUR (`corbase-bin`), `.deb`, `.AppImage`, or `.tar.gz`.
 
+[1.1.1]: https://github.com/apogex/corbase/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/apogex/corbase/compare/v1.0.5...v1.1.0
 [1.0.5]: https://github.com/apogex/corbase/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/apogex/corbase/compare/v1.0.3...v1.0.4
