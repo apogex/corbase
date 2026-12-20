@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "test": "rm -rf ../build/frontend-tests && esbuild tests/platform_and_client.test.ts tests/metrics_tree_nav.test.ts tests/ui_prefs.test.ts tests/v105_utils.test.ts tests/sleep_rhythm.test.ts tests/v110_utils.test.ts --bundle --platform=node --format=esm --outdir=../build/frontend-tests --out-extension:.js=.mjs && node --test ../build/frontend-tests/*.mjs",
+    "test": "rm -rf ../build/frontend-tests && esbuild tests/platform_and_client.test.ts tests/metrics_tree_nav.test.ts tests/ui_prefs.test.ts tests/v105_utils.test.ts tests/sleep_rhythm.test.ts tests/v110_utils.test.ts tests/v111_utils.test.ts --bundle --platform=node --format=esm --outdir=../build/frontend-tests --out-extension:.js=.mjs && node --test ../build/frontend-tests/*.mjs",
     "preview": "vite preview",
     "tauri": "cd .. && ./frontend/node_modules/.bin/tauri"
   },

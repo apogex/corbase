@@ -152,7 +152,7 @@ def test_dashboard_config_and_summary_widgets(tmp_path):
         custom_layout = {
             "hero": ["recovery", "budget", "sleep_rhythm"],
             "kpi": ["sleep", "hrv", "rhr"],
-            "extra": ["blood_pressure", "recent_journal", "unknown_widget_ignored"],
+            "extra": ["blood_pressure", "recent_journal", "effort_cost", "unknown_widget_ignored"],
             "show_workouts": False,
         }
         r1 = client.put(
@@ -166,7 +166,7 @@ def test_dashboard_config_and_summary_widgets(tmp_path):
         assert body["summary_layout"] == {
             "hero": ["recovery", "budget", "sleep_rhythm"],
             "kpi": ["sleep", "hrv", "rhr"],
-            "extra": ["blood_pressure", "recent_journal"],
+            "extra": ["blood_pressure", "recent_journal", "effort_cost"],
             "show_workouts": False,
         }
 
@@ -188,5 +188,89 @@ def test_dashboard_config_and_summary_widgets(tmp_path):
                 "body_weight",
                 "recent_journal",
                 "training_plan",
+                "effort_cost",
             ):
                 assert key in sbody["widgets"]
+
+
+def test_compute_effort_cost_widget_statuses():
+    """Verify all 6 status classifications of _compute_effort_cost_widget."""
+    from datetime import date, timedelta
+    from app.routers.summary import _compute_effort_cost_widget
+
+    ref = date(2026, 12, 20)
+    assert _compute_effort_cost_widget([], ref) is None
+
+    # Elevated (>= +15% vs 60d baseline)
+    elevated_rows = [
+        {"day": ref - timedelta(days=45), "srpe_per_trimp": 2.0, "effort": 4.0},
+        {"day": ref - timedelta(days=30), "srpe_per_trimp": 2.0, "effort": 4.0},
+        {"day": ref - timedelta(days=2), "srpe_per_trimp": 4.0, "effort": 8.0},
+    ]
+    res_elev = _compute_effort_cost_widget(elevated_rows, ref)
+    assert res_elev is not None
+    assert res_elev["status"] == "elevated"
+    assert res_elev["workouts_14d"] == 1
+    assert res_elev["workouts_60d"] == 3
+    assert res_elev["avg_effort_14d"] == 8.0
+    assert res_elev["delta_pct"] is not None and res_elev["delta_pct"] >= 15.0
+
+    # Easy (<= -15% vs 60d baseline)
+    easy_rows = [
+        {"day": ref - timedelta(days=45), "srpe_per_trimp": 4.0, "effort": 7.0},
+        {"day": ref - timedelta(days=30), "srpe_per_trimp": 4.0, "effort": 7.0},
+        {"day": ref - timedelta(days=1), "srpe_per_trimp": 2.0, "effort": 3.0},
+    ]
+    res_easy = _compute_effort_cost_widget(easy_rows, ref)
+    assert res_easy is not None
+    assert res_easy["status"] == "easy"
+    assert res_easy["delta_pct"] is not None and res_easy["delta_pct"] <= -15.0
+
+    # Normal (within +/- 15%)
+    normal_rows = [
+        {"day": ref - timedelta(days=40), "srpe_per_trimp": 3.0, "effort": 5.0},
+        {"day": ref - timedelta(days=25), "srpe_per_trimp": 3.1, "effort": 5.0},
+        {"day": ref - timedelta(days=3), "srpe_per_trimp": 3.2, "effort": 5.5},
+    ]
+    res_norm = _compute_effort_cost_widget(normal_rows, ref)
+    assert res_norm is not None
+    assert res_norm["status"] == "normal"
+
+    # Insufficient baseline (< 3 workouts in 60d)
+    few_rows = [
+        {"day": ref - timedelta(days=3), "srpe_per_trimp": 3.0, "effort": 5.0},
+        {"day": ref - timedelta(days=1), "srpe_per_trimp": 3.5, "effort": 6.0},
+    ]
+    res_few = _compute_effort_cost_widget(few_rows, ref)
+    assert res_few is not None
+    assert res_few["status"] == "insufficient_baseline"
+    assert res_few["delta_pct"] is None
+
+    # No recent (workouts in 60d but none in 14d)
+    old_rows = [
+        {"day": ref - timedelta(days=45), "srpe_per_trimp": 3.0, "effort": 5.0},
+        {"day": ref - timedelta(days=30), "srpe_per_trimp": 3.2, "effort": 5.5},
+        {"day": ref - timedelta(days=20), "srpe_per_trimp": 3.1, "effort": 5.0},
+    ]
+    res_old = _compute_effort_cost_widget(old_rows, ref)
+    assert res_old is not None
+    assert res_old["status"] == "no_recent"
+    assert res_old["recent_avg"] is None
+    assert res_old["workouts_14d"] == 0
+    assert res_old["workouts_60d"] == 3
+
+    # Corrupt rows (NaN, Inf, missing/invalid day) are safely skipped
+    noisy_rows = [
+        {"day": ref - timedelta(days=3), "srpe_per_trimp": float("nan"), "effort": 5.0},
+        {"day": ref - timedelta(days=2), "srpe_per_trimp": float("inf"), "effort": 5.0},
+        {"day": None, "srpe_per_trimp": 3.0, "effort": 5.0},
+        {"day": "not-a-date", "srpe_per_trimp": 3.0, "effort": 5.0},
+        {"day": ref - timedelta(days=1), "srpe_per_trimp": 3.0, "effort": float("nan")},
+    ]
+    res_noisy = _compute_effort_cost_widget(noisy_rows, ref)
+    assert res_noisy is not None
+    assert res_noisy["workouts_60d"] == 1
+    assert res_noisy["workouts_14d"] == 1
+    assert res_noisy["recent_avg"] == 3.0
+    assert res_noisy["avg_effort_14d"] is None
+    assert _compute_effort_cost_widget(noisy_rows[:-1], ref) is None

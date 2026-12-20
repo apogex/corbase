@@ -150,6 +150,7 @@ _VALID_SUMMARY_WIDGET_IDS = {
     "body_weight",
     "recent_journal",
     "training_plan",
+    "effort_cost",
 }
 
 

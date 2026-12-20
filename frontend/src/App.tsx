@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Loader2, Moon, PanelLeftOpen, Pencil, Sparkles, Sun } from 'lucide-react'
+import { Loader2, Moon, PanelLeftOpen, Pencil, Save, Sparkles, Sun } from 'lucide-react'
 import {
   api,
   type CategoryGroup,
@@ -106,6 +106,7 @@ export default function App() {
   const [dashboardCfg, setDashboardCfg] = useState<DashboardConfigResponse | null>(null)
   const [onboardingOpen, setOnboardingOpen] = useState(false)
   const [onboardingStandalone, setOnboardingStandalone] = useState(false)
+  const [wizardWindowReady, setWizardWindowReady] = useState(false)
   const [initialBootResolved, setInitialBootResolved] = useState(false)
   const [marathonCelebration, setMarathonCelebration] = useState<{
     id: number
@@ -233,9 +234,12 @@ export default function App() {
   useEffect(() => {
     if (!initialBootResolved || initialWindowShownRef.current) return
     initialWindowShownRef.current = true
-    const mode = onboardingStandalone ? 'wizard' : 'main'
+    if (onboardingStandalone) {
+      void setWindowMode('wizard-prepare').finally(() => setWizardWindowReady(true))
+      return
+    }
     const rafId = window.requestAnimationFrame(() => {
-      void setWindowMode(mode)
+      void setWindowMode('main-maximized')
     })
     return () => window.cancelAnimationFrame(rafId)
   }, [initialBootResolved, onboardingStandalone])
@@ -742,6 +746,7 @@ export default function App() {
       <OnboardingWizardModal
         open
         standalone
+        windowReady={wizardWindowReady}
         onClose={handleOnboardingClose}
         onCompleted={handleOnboardingCompleted}
         onCelebrateMarathonGoal={triggerMarathonCelebration}
@@ -851,7 +856,11 @@ export default function App() {
                     : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:border-zinc-700 hover:text-white'
                 }`}
               >
-                <Pencil className="h-3.5 w-3.5" />
+                {summaryEditing ? (
+                  <Save className="h-3.5 w-3.5" />
+                ) : (
+                  <Pencil className="h-3.5 w-3.5" />
+                )}
               </button>
             )}
 

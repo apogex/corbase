@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+import math
 from typing import Any, Literal, Optional
 
 import pandas as pd
@@ -25,6 +26,93 @@ def _fmt_hms(minutes: Optional[float]) -> Optional[str]:
     m = (total_sec % 3600) // 60
     s = total_sec % 60
     return f"{h}:{m:02d}:{s:02d}"
+
+
+def _compute_effort_cost_widget(
+    rows_60d: list[dict[str, Any]],
+    ref_day: date,
+) -> Optional[dict[str, Any]]:
+    """Aggregate sRPE/TRIMP (watchOS 11+ Effort Score) over 14d vs personal 60d baseline."""
+    if not rows_60d:
+        return None
+
+    cutoff_14 = ref_day - timedelta(days=13)
+    parsed: list[tuple[date, float, Optional[float]]] = []
+    for r in rows_60d:
+        raw_ratio = r.get("srpe_per_trimp")
+        if raw_ratio is None:
+            continue
+        try:
+            ratio = float(raw_ratio)
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(ratio) or ratio <= 0:
+            continue
+        raw_day = r.get("day")
+        if raw_day is None:
+            continue
+        if isinstance(raw_day, datetime):
+            day_val = raw_day.date()
+        elif isinstance(raw_day, date):
+            day_val = raw_day
+        else:
+            try:
+                day_val = date.fromisoformat(str(raw_day)[:10])
+            except ValueError:
+                continue
+        raw_eff = r.get("effort")
+        eff_val: Optional[float] = None
+        if raw_eff is not None:
+            try:
+                parsed_eff = float(raw_eff)
+                if math.isfinite(parsed_eff):
+                    eff_val = parsed_eff
+            except (TypeError, ValueError):
+                eff_val = None
+        parsed.append((day_val, ratio, eff_val))
+
+    if not parsed:
+        return None
+
+    all_vals = [p[1] for p in parsed]
+    recent = [p for p in parsed if p[0] >= cutoff_14]
+    recent_vals = [p[1] for p in recent]
+    recent_efforts = [p[2] for p in recent if p[2] is not None]
+
+    baseline_60d = round(sum(all_vals) / len(all_vals), 2)
+    recent_avg = round(sum(recent_vals) / len(recent_vals), 2) if recent_vals else None
+    avg_effort_14d = round(sum(recent_efforts) / len(recent_efforts), 1) if recent_efforts else None
+
+    delta_pct: Optional[float] = None
+    if recent_avg is not None and len(all_vals) >= 3 and baseline_60d > 0:
+        delta_pct = round(((recent_avg - baseline_60d) / baseline_60d) * 100.0, 1)
+
+    if recent_avg is None:
+        status = "no_recent"
+    elif delta_pct is None:
+        status = "insufficient_baseline"
+    elif delta_pct >= 15.0:
+        status = "elevated"
+    elif delta_pct <= -15.0:
+        status = "easy"
+    else:
+        status = "normal"
+
+    sparkline = [
+        {"day": d.isoformat(), "value": round(val, 2)}
+        for d, val, _ in parsed[-14:]
+    ]
+
+    return {
+        "recent_avg": recent_avg,
+        "baseline_60d": baseline_60d,
+        "delta_pct": delta_pct,
+        "status": status,
+        "workouts_14d": len(recent_vals),
+        "workouts_60d": len(all_vals),
+        "avg_effort_14d": avg_effort_14d,
+        "sparkline": sparkline,
+    }
 
 
 def _compute_current_week_budget(
@@ -360,6 +448,25 @@ def get_summary(
         except Exception:
             weight_widget = None
 
+        effort_cost_widget: Optional[dict[str, Any]] = None
+        try:
+            start_60 = ref_day - timedelta(days=59)
+            ec_rows = conn.execute(
+                """
+                SELECT w.start_at::date AS day, wa.srpe_per_trimp, wa.effort
+                FROM workouts w
+                JOIN workout_analytics wa ON wa.workout_id = w.id
+                WHERE w.start_at >= ?::date AND w.start_at < (?::date + INTERVAL '1 day')
+                  AND wa.srpe_per_trimp IS NOT NULL
+                  AND wa.srpe_per_trimp > 0
+                ORDER BY w.start_at ASC
+                """,
+                (start_60, ref_day),
+            ).fetchall()
+            effort_cost_widget = _compute_effort_cost_widget(ec_rows, ref_day)
+        except Exception:
+            effort_cost_widget = None
+
     recent_journal_widget: Optional[dict[str, Any]] = None
     try:
         from app.journal.store import load_entries, load_tags
@@ -544,5 +651,6 @@ def get_summary(
             "body_weight": weight_widget,
             "recent_journal": recent_journal_widget,
             "training_plan": training_plan_widget,
+            "effort_cost": effort_cost_widget,
         },
     }

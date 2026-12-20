@@ -15,6 +15,7 @@ import {
   Keyboard,
   Loader2,
   Lock,
+  LockOpen,
   Minus,
   Moon,
   Palette,
@@ -43,6 +44,7 @@ import {
   isTauri,
   openDataFolder,
   openExternalUrl,
+  setWindowMode,
   setWindowTheme,
   subscribeUpdateProgress,
   subscribeZoomChanged,
@@ -111,12 +113,14 @@ export function AppSettingsModal({
     kind: 'created' | 'restored'
     filename: string
     safety?: string | null
+    encrypted?: boolean
   } | null>(null)
   const [backupErrorMsg, setBackupErrorMsg] = useState<string | null>(null)
   const [backupPassword, setBackupPassword] = useState('')
   const [restorePassword, setRestorePassword] = useState('')
   const [storageStatus, setStorageStatus] = useState<StorageStatusResponse | null>(null)
   const [confirmResetOpen, setConfirmResetOpen] = useState(false)
+  const [confirmUnencryptedBackupOpen, setConfirmUnencryptedBackupOpen] = useState(false)
   const [includeSyncedConfigs, setIncludeSyncedConfigs] = useState(false)
   const [includeBackups, setIncludeBackups] = useState(false)
   const [resettingData, setResettingData] = useState(false)
@@ -127,6 +131,7 @@ export function AppSettingsModal({
   const [updateError, setUpdateError] = useState<string | null>(null)
   const handledUpdateTriggerRef = useRef(0)
   const copyTimerRef = useRef<number | null>(null)
+  const backupPasswordInputRef = useRef<HTMLInputElement | null>(null)
   const inTauri = isTauri()
   const updateBusy =
     updatePhase === 'downloading' || updatePhase === 'installing' || updatePhase === 'relaunching'
@@ -260,6 +265,7 @@ export function AppSettingsModal({
     setBackupStatus(null)
     setBackupErrorMsg(null)
     setConfirmRestoreFilename(null)
+    setConfirmUnencryptedBackupOpen(false)
     setBackupPassword('')
     setRestorePassword('')
     void loadBackups()
@@ -289,11 +295,38 @@ export function AppSettingsModal({
       if (inTauri) {
         await zoomReset().catch(() => {})
         await setWindowTheme('dark').catch(() => {})
+        await setWindowMode('hidden').catch(() => {})
+        await new Promise((resolve) => window.setTimeout(resolve, 120))
       }
       window.location.reload()
     } catch (err) {
       setResetErrorMsg(err instanceof Error ? err.message : String(err))
       setResettingData(false)
+    }
+  }
+
+  const executeCreateBackup = async (password?: string) => {
+    setCreatingBackup(true)
+    setBackupStatus(null)
+    setBackupErrorMsg(null)
+    setConfirmRestoreFilename(null)
+    setRestorePassword('')
+    try {
+      const res = await api.createBackup(password)
+      setBackupPassword('')
+      setBackupsData((prev) =>
+        prev ? { ...prev, backups: res.backups } : prev,
+      )
+      setBackupStatus({
+        kind: 'created',
+        filename: res.backup.filename,
+        encrypted: Boolean(res.backup.encrypted),
+      })
+      await loadBackups()
+    } catch (err) {
+      setBackupErrorMsg(err instanceof Error ? err.message : String(err))
+    } finally {
+      setCreatingBackup(false)
     }
   }
 
@@ -303,24 +336,12 @@ export function AppSettingsModal({
       setBackupErrorMsg(t('backupsPasswordTooShort'))
       return
     }
-    setCreatingBackup(true)
-    setBackupStatus(null)
-    setBackupErrorMsg(null)
-    setConfirmRestoreFilename(null)
-    setRestorePassword('')
-    try {
-      const res = await api.createBackup(trimmed || undefined)
-      setBackupPassword('')
-      setBackupsData((prev) =>
-        prev ? { ...prev, backups: res.backups } : prev,
-      )
-      setBackupStatus({ kind: 'created', filename: res.backup.filename })
-      await loadBackups()
-    } catch (err) {
-      setBackupErrorMsg(err instanceof Error ? err.message : String(err))
-    } finally {
-      setCreatingBackup(false)
+    if (trimmed.length === 0) {
+      setBackupErrorMsg(null)
+      setConfirmUnencryptedBackupOpen(true)
+      return
     }
+    await executeCreateBackup(trimmed)
   }
 
   const handleRestoreBackup = async (filename: string, encrypted = false) => {
@@ -509,8 +530,8 @@ export function AppSettingsModal({
       }}
       ariaLabel={t('appSettings')}
       maxWidthClass="max-w-[680px]"
-      closeOnBackdrop={!updateBusy}
-      closeOnEscape={!confirmResetOpen && !updateBusy}
+      closeOnBackdrop={!confirmResetOpen && !confirmUnencryptedBackupOpen && !updateBusy}
+      closeOnEscape={!confirmResetOpen && !confirmUnencryptedBackupOpen && !updateBusy}
       className="p-5"
     >
       {/* Header */}
@@ -572,7 +593,7 @@ export function AppSettingsModal({
       </div>
 
       {/* Tab Body */}
-      <div className="mt-4 flex max-h-[calc(100vh-12rem)] flex-col gap-3 overflow-x-hidden overflow-y-auto pr-1 [scrollbar-gutter:stable]">
+      <div className="mt-4 flex max-h-[calc(100vh-12rem)] flex-col gap-3 overflow-x-hidden overflow-y-auto">
         {activeTab === 'interface' && (
           <>
             {/* Language */}
@@ -705,17 +726,19 @@ export function AppSettingsModal({
         {activeTab === 'folders' && (
           <>
             {inTauri && info ? (
-              <div className="w-full min-w-0 space-y-2.5">
+              <div className="w-full min-w-0 space-y-3">
                 {folderRows.map((row) => {
                   const isCopied = copiedKey === row.key
                   return (
                     <div
                       key={row.key}
-                      className="rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-3"
+                      className="rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-3.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-300">
                           {row.key === 'data' && <HardDrive className="h-3.5 w-3.5 text-orange-400" />}
+                          {row.key === 'config' && <Settings className="h-3.5 w-3.5 text-sky-400" />}
+                          {row.key === 'backups' && <FolderOpen className="h-3.5 w-3.5 text-emerald-400" />}
                           <span>{row.label}</span>
                         </div>
                         <button
@@ -753,13 +776,13 @@ export function AppSettingsModal({
                 })}
               </div>
             ) : (
-              <div className="rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-4 text-xs leading-relaxed text-zinc-400">
+              <div className="rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-3.5 text-xs leading-relaxed text-zinc-400">
                 {t('foldersWebModeHint')}
               </div>
             )}
 
             {/* Manual Full Backups (DB + All Configs) */}
-            <div className="w-full min-w-0 rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-3">
+            <div className="w-full min-w-0 rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-3.5">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <Database className="h-3.5 w-3.5 shrink-0 text-orange-400" />
@@ -781,6 +804,7 @@ export function AppSettingsModal({
                 <div className="relative min-w-0 flex-1">
                   <Lock className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
                   <input
+                    ref={backupPasswordInputRef}
                     type="password"
                     value={backupPassword}
                     autoComplete="new-password"
@@ -811,12 +835,25 @@ export function AppSettingsModal({
                 </button>
               </div>
 
+              {backupPassword.trim().length > 0 &&
+                (backupPassword.trim().length < 4 ? (
+                  <div className="mt-2 flex items-center gap-1.5 px-0.5 text-[11px] text-amber-300">
+                    <AlertTriangle className="h-3 w-3 shrink-0" />
+                    <span>{t('backupsPasswordTooShort')}</span>
+                  </div>
+                ) : (
+                  <div className="mt-2 flex items-center gap-1.5 px-0.5 text-[11px] text-emerald-300">
+                    <Lock className="h-3 w-3 shrink-0" />
+                    <span>{t('backupsEncryptedReadyHint')}</span>
+                  </div>
+                ))}
+
               {backupStatus && (
                 <div className="mt-2.5 flex items-center gap-1.5 rounded-control-sm border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-300">
                   <Check className="h-3.5 w-3.5 shrink-0" />
                   <span className="min-w-0 truncate">
                     {backupStatus.kind === 'created'
-                      ? `${t('backupsCreatedMsg')}: ${backupStatus.filename}`
+                      ? `${t('backupsCreatedMsg')} (${backupStatus.encrypted ? t('backupsCreatedEncryptedSuffix') : t('backupsCreatedUnencryptedSuffix')}): ${backupStatus.filename}`
                       : `${t('backupsRestoredMsg')}: ${backupStatus.filename}${backupStatus.safety ? ` (${backupStatus.safety})` : ''}`}
                   </span>
                 </div>
@@ -838,7 +875,7 @@ export function AppSettingsModal({
                     {t('backupsEmpty')}
                   </div>
                 ) : (
-                  <div className="max-h-[200px] space-y-1.5 overflow-y-auto pr-0.5">
+                  <div className="max-h-[200px] space-y-1.5 overflow-y-auto">
                     {backupsData.backups.map((item) => {
                       const isConfirming = confirmRestoreFilename === item.filename
                       const isRestoring = restoringFilename === item.filename
@@ -870,17 +907,6 @@ export function AppSettingsModal({
                                 >
                                   {item.filename}
                                 </span>
-                                {isEncrypted && (
-                                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-orange-500/15 px-1.5 py-0.5 text-[9.5px] font-medium text-orange-300">
-                                    <Lock className="h-2.5 w-2.5" />
-                                    <span>{t('backupsEncryptedBadge')}</span>
-                                  </span>
-                                )}
-                                {isLegacyDb && (
-                                  <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-0.5 text-[9.5px] font-medium text-zinc-400">
-                                    {t('backupsLegacyDbBadge')}
-                                  </span>
-                                )}
                               </div>
                               <div className="mt-0.5 flex items-center gap-2 text-[10.5px] text-zinc-400">
                                 <span>{dateStr}</span>
@@ -890,6 +916,27 @@ export function AppSettingsModal({
                             </div>
 
                             <div className="flex shrink-0 items-center gap-1.5">
+                              {!isConfirming && (
+                                <div className="mr-1.5 flex shrink-0 items-center">
+                                  {isEncrypted && (
+                                    <span className="inline-flex shrink-0 items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[9.5px] font-medium leading-none text-emerald-300">
+                                      <Lock className="h-2.5 w-2.5 shrink-0" />
+                                      <span>{t('backupsEncryptedBadge')}</span>
+                                    </span>
+                                  )}
+                                  {!isEncrypted && !isLegacyDb && (
+                                    <span className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[9.5px] font-medium leading-none text-amber-300">
+                                      <LockOpen className="h-2.5 w-2.5 shrink-0" />
+                                      <span>{t('backupsUnencryptedBadge')}</span>
+                                    </span>
+                                  )}
+                                  {isLegacyDb && (
+                                    <span className="inline-flex shrink-0 items-center gap-1 rounded border border-zinc-700/70 bg-zinc-800/80 px-1.5 py-0.5 text-[9.5px] font-medium leading-none text-zinc-400">
+                                      {t('backupsLegacyDbBadge')}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                               {isConfirming ? (
                                 <>
                                   <button
@@ -983,7 +1030,7 @@ export function AppSettingsModal({
             </div>
 
             {/* Danger Zone: Delete All Data */}
-            <div className="w-full min-w-0 rounded-panel border border-rose-500/30 bg-rose-500/5 p-3">
+            <div className="w-full min-w-0 rounded-panel border border-rose-500/30 bg-rose-500/5 p-3.5">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-rose-300">
@@ -1015,7 +1062,7 @@ export function AppSettingsModal({
             {shortcutGroups.map((group) => (
               <div
                 key={group.title}
-                className="rounded-panel border border-zinc-800/80 bg-zinc-950/50 p-3"
+                className="rounded-panel border border-zinc-800/80 bg-zinc-950/50 p-3.5"
               >
                 <div className="mb-2 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400">
                   {group.title}
@@ -1037,84 +1084,76 @@ export function AppSettingsModal({
 
         {activeTab === 'about' && (
           <>
-            <div className="rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-4">
-            <div className="flex items-center gap-3">
-              <img
-                src={brandIcon}
-                alt=""
-                aria-hidden="true"
-                draggable={false}
-                className="h-11 w-11 shrink-0 select-none drop-shadow-[0_4px_10px_rgba(255,159,10,0.32)]"
-              />
-              <div className="flex flex-wrap items-center gap-1.5">
-                <h3 className="text-sm font-semibold text-white">Corbase</h3>
-                <span className="rounded-pill border border-orange-500/30 bg-orange-500/15 px-2 py-0.5 font-mono text-[10.5px] font-medium text-orange-300">
-                  v{version}
-                </span>
-                <span className="rounded-pill border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[10.5px] text-zinc-300">
-                  AGPLv3
-                </span>
-                {info?.platform && info.platform !== 'web' && (
-                  <span className="rounded-pill border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[10.5px] text-zinc-400">
-                    {info.platform}
+            <div className="rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-3.5">
+              <div className="flex items-center gap-3">
+                <img
+                  src={brandIcon}
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  className="h-11 w-11 shrink-0 select-none drop-shadow-[0_4px_10px_rgba(255,159,10,0.32)]"
+                />
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <h3 className="text-sm font-semibold text-white">Corbase</h3>
+                  <span className="rounded-pill border border-orange-500/30 bg-orange-500/15 px-2 py-0.5 font-mono text-[10.5px] font-medium text-orange-300">
+                    v{version}
                   </span>
-                )}
+                  <span className="rounded-pill border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[10.5px] text-zinc-300">
+                    AGPLv3
+                  </span>
+                  {info?.platform && info.platform !== 'web' && (
+                    <span className="rounded-pill border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[10.5px] text-zinc-400">
+                      {info.platform}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <p className="mt-3.5 whitespace-pre-line text-xs leading-relaxed text-zinc-400">
+                {t('aboutDesc')
+                  .split(/\b(cor|base)\b/g)
+                  .map((part, idx) =>
+                    part === 'cor' || part === 'base' ? (
+                      <span key={idx} className="font-semibold text-orange-400">
+                        {part}
+                      </span>
+                    ) : (
+                      part
+                    ),
+                  )}
+              </p>
+
+              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-800/80 pt-3.5">
+                <button
+                  type="button"
+                  onClick={() => void openExternalUrl(DEFAULT_WEBSITE_URL)}
+                  className="inline-flex items-center gap-1.5 rounded-control border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-800"
+                >
+                  <Globe className="h-3.5 w-3.5 text-zinc-400" />
+                  <span>{t('aboutWebsite')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void openExternalUrl(githubUrl)}
+                  className="inline-flex items-center gap-1.5 rounded-control border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-800"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
+                  <span>{t('aboutGitHub')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void openExternalUrl(DEFAULT_SUPPORT_URL)}
+                  className="inline-flex items-center gap-1.5 rounded-control border border-orange-500/30 bg-orange-500/10 px-3 py-1.5 text-xs font-medium text-orange-200 transition hover:border-orange-500/50 hover:bg-orange-500/20"
+                >
+                  <Heart className="h-3.5 w-3.5 text-orange-400" />
+                  <span>{t('aboutSupport')}</span>
+                </button>
               </div>
             </div>
 
-            <p className="mt-3.5 whitespace-pre-line text-xs leading-relaxed text-zinc-400">
-              {t('aboutDesc')
-                .split(/\b(cor|base)\b/g)
-                .map((part, idx) =>
-                  part === 'cor' || part === 'base' ? (
-                    <span key={idx} className="font-semibold text-orange-400">
-                      {part}
-                    </span>
-                  ) : (
-                    part
-                  ),
-                )}
-            </p>
-
-            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-800/80 pt-3.5">
-              <button
-                type="button"
-                onClick={() => void openExternalUrl(DEFAULT_WEBSITE_URL)}
-                className="inline-flex items-center gap-1.5 rounded-control border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-800"
-              >
-                <Globe className="h-3.5 w-3.5 text-zinc-400" />
-                <span>{t('aboutWebsite')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void openExternalUrl(githubUrl)}
-                className="inline-flex items-center gap-1.5 rounded-control border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-800"
-              >
-                <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
-                <span>{t('aboutGitHub')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void openExternalUrl(DEFAULT_SUPPORT_URL)}
-                className="inline-flex items-center gap-1.5 rounded-control border border-orange-500/30 bg-orange-500/10 px-3 py-1.5 text-xs font-medium text-orange-200 transition hover:border-orange-500/50 hover:bg-orange-500/20"
-              >
-                <Heart className="h-3.5 w-3.5 text-orange-400" />
-                <span>{t('aboutSupport')}</span>
-              </button>
-            </div>
-            </div>
-
             {inTauri && (
-              <div className="rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2 text-xs font-medium text-zinc-200">
-                    <RefreshCw
-                      className={`h-3.5 w-3.5 text-orange-400 ${
-                        updatePhase === 'checking' ? 'animate-spin' : ''
-                      }`}
-                    />
-                    <span>{t('updatesTitle')}</span>
-                  </div>
+              <div className="rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-3.5">
+                <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
                     disabled={updatePhase === 'checking' || updateBusy}
@@ -1122,9 +1161,9 @@ export function AppSettingsModal({
                     className="inline-flex items-center gap-1.5 rounded-control border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {updatePhase === 'checking' ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-400" />
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-orange-400" />
                     ) : (
-                      <RefreshCw className="h-3.5 w-3.5 text-zinc-400" />
+                      <RefreshCw className="h-3.5 w-3.5 text-orange-400" />
                     )}
                     <span>
                       {updatePhase === 'checking' ? t('updatesChecking') : t('updatesCheckBtn')}
@@ -1280,6 +1319,58 @@ export function AppSettingsModal({
           className="rounded-control bg-zinc-800 px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {t('aboutClose')}
+        </button>
+      </div>
+    </Modal>
+
+    <Modal
+      open={confirmUnencryptedBackupOpen}
+      onClose={() => {
+        if (!creatingBackup) setConfirmUnencryptedBackupOpen(false)
+      }}
+      maxWidthClass="max-w-sm"
+      ariaLabel={t('backupsUnencryptedModalTitle')}
+      closeOnBackdrop={!creatingBackup}
+      closeOnEscape={!creatingBackup}
+      className="p-5"
+    >
+      <div className="flex items-center gap-2.5">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-panel bg-amber-500/15 text-amber-400">
+          <AlertTriangle className="h-4 w-4" />
+        </div>
+        <h3 className="text-sm font-semibold text-white">
+          {t('backupsUnencryptedModalTitle')}
+        </h3>
+      </div>
+
+      <p className="mt-3 text-xs leading-relaxed text-zinc-300">
+        {t('backupsUnencryptedModalBody')}
+      </p>
+
+      <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+        <button
+          type="button"
+          disabled={creatingBackup}
+          onClick={() => {
+            setConfirmUnencryptedBackupOpen(false)
+            window.requestAnimationFrame(() => {
+              backupPasswordInputRef.current?.focus()
+            })
+          }}
+          className="rounded-control border border-zinc-700 bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800 disabled:opacity-50"
+        >
+          {t('backupsUnencryptedModalNo')}
+        </button>
+        <button
+          type="button"
+          disabled={creatingBackup}
+          onClick={() => {
+            setConfirmUnencryptedBackupOpen(false)
+            void executeCreateBackup(undefined)
+          }}
+          className="inline-flex items-center gap-1.5 rounded-control bg-amber-500 px-3.5 py-1.5 text-xs font-semibold text-black transition hover:bg-amber-400 disabled:opacity-50"
+        >
+          <span>{t('backupsUnencryptedModalYes')}</span>
         </button>
       </div>
     </Modal>

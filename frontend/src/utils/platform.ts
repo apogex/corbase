@@ -198,7 +198,12 @@ export async function setWindowTheme(theme: 'dark' | 'light'): Promise<void> {
   }
 }
 
-export type DesktopWindowMode = 'wizard' | 'main' | 'main-maximized'
+export type DesktopWindowMode =
+  | 'hidden'
+  | 'wizard-prepare'
+  | 'wizard'
+  | 'main'
+  | 'main-maximized'
 
 /** Switch native desktop window presentation (standalone wizard, main, or maximized main). */
 export async function setWindowMode(mode: DesktopWindowMode): Promise<void> {
@@ -211,10 +216,14 @@ export async function setWindowMode(mode: DesktopWindowMode): Promise<void> {
 }
 
 /** Resize the standalone onboarding wizard window to fit its measured content height. */
-export async function fitWizardHeight(height: number, recenter = false): Promise<void> {
+export async function fitWizardHeight(
+  height: number,
+  recenter = false,
+  reveal = false,
+): Promise<void> {
   if (!isTauri()) return
   try {
-    await invoke('fit_wizard_height', { height, recenter })
+    await invoke('fit_wizard_height', { height, recenter, reveal })
   } catch {
     // ignore native resize errors outside desktop shell
   }

@@ -6,6 +6,7 @@ mod updater;
 mod zoom;
 
 use std::fs;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -77,6 +78,7 @@ pub struct AppState {
     pub sidecar: Arc<SidecarManager>,
     pub zoom: Arc<ZoomState>,
     pub updater: Arc<UpdaterState>,
+    pub main_maximized_on_setup: AtomicBool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -184,7 +186,7 @@ fn should_show_main_immediately(config_dir: &std::path::Path, data_dir: &std::pa
     }
     let db_path = data_dir.join("db").join("health.duckdb");
     if let Ok(meta) = fs::metadata(&db_path) {
-        if meta.len() > 512 * 1024 {
+        if meta.len() > 4 * 1024 * 1024 {
             return true;
         }
     }
@@ -200,10 +202,47 @@ fn apply_wizard_inner_size<R: Runtime>(
     let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize::new(w, clamped_h)));
 }
 
+fn show_and_maximize_main<R: Runtime>(window: &tauri::WebviewWindow<R>) {
+    let _ = window.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(
+        MAIN_MIN_WIDTH,
+        MAIN_MIN_HEIGHT,
+    ))));
+    let _ = window.show();
+    let _ = window.set_focus();
+    if !window.is_maximized().unwrap_or(false) {
+        let _ = window.maximize();
+    }
+}
+
+fn prepare_wizard_window<R: Runtime>(window: &tauri::WebviewWindow<R>, state: &AppState) {
+    state.main_maximized_on_setup.store(false, Ordering::SeqCst);
+    if window.is_maximized().unwrap_or(false) {
+        let _ = window.unmaximize();
+    }
+    let work_area = window.current_monitor().ok().flatten().map(|monitor| {
+        let size = monitor
+            .work_area()
+            .size
+            .to_logical::<f64>(monitor.scale_factor());
+        (size.width, size.height)
+    });
+    let zoom = state.zoom.current();
+    let target_inner_h = (WIZARD_TARGET_HEIGHT * zoom).ceil();
+    let _ = window.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(
+        WIZARD_MIN_WIDTH,
+        WIZARD_MIN_HEIGHT,
+    ))));
+    apply_wizard_inner_size(window, target_inner_h, work_area);
+    let _ = window.center();
+}
+
 #[tauri::command]
-fn set_window_mode(app: AppHandle, mode: String) -> Result<String, String> {
+fn set_window_mode(app: AppHandle, state: State<'_, AppState>, mode: String) -> Result<String, String> {
     let normalized = mode.trim();
-    if !matches!(normalized, "wizard" | "main" | "main-maximized") {
+    if !matches!(
+        normalized,
+        "hidden" | "wizard-prepare" | "wizard" | "main" | "main-maximized"
+    ) {
         return Err(format!("Unsupported window mode: {mode}"));
     }
 
@@ -212,25 +251,19 @@ fn set_window_mode(app: AppHandle, mode: String) -> Result<String, String> {
     };
 
     match normalized {
-        "wizard" => {
+        "hidden" => {
+            state.main_maximized_on_setup.store(false, Ordering::SeqCst);
+            let _ = window.hide();
             if window.is_maximized().unwrap_or(false) {
                 let _ = window.unmaximize();
             }
-            let work_area = window.current_monitor().ok().flatten().map(|monitor| {
-                let size = monitor
-                    .work_area()
-                    .size
-                    .to_logical::<f64>(monitor.scale_factor());
-                (size.width, size.height)
-            });
-            let zoom = app.state::<AppState>().zoom.current();
-            let target_inner_h = (WIZARD_TARGET_HEIGHT * zoom).ceil();
-            let _ = window.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(
-                WIZARD_MIN_WIDTH,
-                WIZARD_MIN_HEIGHT,
-            ))));
-            apply_wizard_inner_size(&window, target_inner_h, work_area);
-            let _ = window.center();
+        }
+        "wizard-prepare" => {
+            let _ = window.hide();
+            prepare_wizard_window(&window, &state);
+        }
+        "wizard" => {
+            prepare_wizard_window(&window, &state);
             let _ = window.show();
             let _ = window.set_focus();
         }
@@ -243,14 +276,15 @@ fn set_window_mode(app: AppHandle, mode: String) -> Result<String, String> {
             let _ = window.set_focus();
         }
         "main-maximized" => {
-            let _ = window.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(
-                MAIN_MIN_WIDTH,
-                MAIN_MIN_HEIGHT,
-            ))));
-            let _ = window.show();
-            let _ = window.set_focus();
-            if !window.is_maximized().unwrap_or(false) {
-                let _ = window.maximize();
+            if state.main_maximized_on_setup.swap(false, Ordering::SeqCst) {
+                let _ = window.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(
+                    MAIN_MIN_WIDTH,
+                    MAIN_MIN_HEIGHT,
+                ))));
+                let _ = window.show();
+                let _ = window.set_focus();
+            } else {
+                show_and_maximize_main(&window);
             }
         }
         _ => unreachable!(),
@@ -260,7 +294,12 @@ fn set_window_mode(app: AppHandle, mode: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn fit_wizard_height(app: AppHandle, height: f64, recenter: Option<bool>) -> Result<(), String> {
+fn fit_wizard_height(
+    app: AppHandle,
+    height: f64,
+    recenter: Option<bool>,
+    reveal: Option<bool>,
+) -> Result<(), String> {
     if !height.is_finite() || height <= 0.0 {
         return Ok(());
     }
@@ -279,6 +318,10 @@ fn fit_wizard_height(app: AppHandle, height: f64, recenter: Option<bool>) -> Res
     apply_wizard_inner_size(&window, target_inner_h, work_area);
     if recenter.unwrap_or(false) {
         let _ = window.center();
+    }
+    if reveal.unwrap_or(false) {
+        let _ = window.show();
+        let _ = window.set_focus();
     }
     Ok(())
 }
@@ -318,6 +361,7 @@ pub fn run() {
         sidecar: Arc::clone(&sidecar_mgr),
         zoom: Arc::clone(&zoom_state),
         updater: Arc::clone(&updater_state),
+        main_maximized_on_setup: AtomicBool::new(false),
     };
 
     let sidecar_for_setup = Arc::clone(&sidecar_mgr);
@@ -366,8 +410,10 @@ pub fn run() {
                     eprintln!("[tauri] warning: failed to restore background color: {err}");
                 }
                 if should_show_main_immediately(&resolve_config_dir(), &resolve_data_dir()) {
-                    let _ = window.show();
-                    let _ = window.set_focus();
+                    app.state::<AppState>()
+                        .main_maximized_on_setup
+                        .store(true, Ordering::SeqCst);
+                    show_and_maximize_main(&window);
                 }
             }
 
@@ -426,14 +472,13 @@ pub fn run() {
             std::thread::Builder::new()
                 .name("corbase-window-visibility-watchdog".into())
                 .spawn(move || {
-                    std::thread::sleep(Duration::from_secs(5));
+                    std::thread::sleep(Duration::from_secs(15));
                     if let Some(window) = app_handle_visible.get_webview_window("main") {
                         if matches!(window.is_visible(), Ok(false)) {
                             eprintln!(
-                                "[tauri] warning: main window still hidden after 5s; forcing show"
+                                "[tauri] warning: main window still hidden after 15s; forcing show"
                             );
-                            let _ = window.show();
-                            let _ = window.set_focus();
+                            show_and_maximize_main(&window);
                         }
                     }
                 })
@@ -523,7 +568,10 @@ mod tests {
         assert!(!should_show_main_immediately(&cfg_dir, &data_dir));
 
         let db_file = fs::File::create(data_dir.join("db").join("health.duckdb")).unwrap();
-        db_file.set_len(600 * 1024).unwrap();
+        db_file.set_len(1600 * 1024).unwrap();
+        assert!(!should_show_main_immediately(&cfg_dir, &data_dir));
+
+        db_file.set_len(5 * 1024 * 1024).unwrap();
         assert!(should_show_main_immediately(&cfg_dir, &data_dir));
 
         let _ = fs::remove_dir_all(&base);

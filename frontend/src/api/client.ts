@@ -141,6 +141,16 @@ export interface SummaryResponse {
       planned_count: number
       upcoming: { day: string; title: string; sport: string; duration_min: number | null }[]
     } | null
+    effort_cost?: {
+      recent_avg: number | null
+      baseline_60d: number
+      delta_pct: number | null
+      status: 'normal' | 'elevated' | 'easy' | 'insufficient_baseline' | 'no_recent'
+      workouts_14d: number
+      workouts_60d: number
+      avg_effort_14d: number | null
+      sparkline: { day: string; value: number }[]
+    } | null
   }
 }
 

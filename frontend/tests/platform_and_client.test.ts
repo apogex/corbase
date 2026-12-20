@@ -425,10 +425,12 @@ test('setWindowMode no-ops in browser mode and invokes Tauri IPC in desktop mode
     await setWindowMode('wizard')
     await setWindowMode('main-maximized')
     await fitWizardHeight(880, true)
+    await fitWizardHeight(900, true, true)
     assert.deepEqual(env.ipcCalls, [
       { cmd: 'set_window_mode', args: { mode: 'wizard' } },
       { cmd: 'set_window_mode', args: { mode: 'main-maximized' } },
-      { cmd: 'fit_wizard_height', args: { height: 880, recenter: true } },
+      { cmd: 'fit_wizard_height', args: { height: 880, recenter: true, reveal: false } },
+      { cmd: 'fit_wizard_height', args: { height: 900, recenter: true, reveal: true } },
     ])
   } finally {
     env.restore()

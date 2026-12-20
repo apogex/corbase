@@ -427,7 +427,7 @@ mod tests {
             });
         }
         let mut child = cmd.spawn().unwrap();
-        let pgid = Some(child.id() as libc::pid_t);
+        let pgid = child.id() as libc::pid_t;
         let mut ready_line = String::new();
         BufReader::new(child.stdout.take().unwrap())
             .read_line(&mut ready_line)
@@ -435,14 +435,14 @@ mod tests {
         assert_eq!(ready_line.trim(), "READY");
 
         let started = Instant::now();
-        terminate_process(&mut child, pgid, Duration::from_millis(150));
+        terminate_process(&mut child, Some(pgid), Duration::from_millis(150));
         assert!(started.elapsed() < Duration::from_secs(2));
         // try_wait after wait() should confirm the process is already reaped (or returns status without blocking)
         assert!(matches!(child.try_wait(), Ok(Some(_))));
 
         let mut group_gone = false;
         for _ in 0..20 {
-            if unsafe { libc::kill(-pgid.unwrap(), 0) } == -1 {
+            if unsafe { libc::kill(-pgid, 0) } == -1 {
                 group_gone = true;
                 break;
             }

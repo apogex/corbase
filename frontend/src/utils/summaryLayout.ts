@@ -16,6 +16,7 @@ export type SummaryWidgetId =
   | 'body_weight'
   | 'recent_journal'
   | 'training_plan'
+  | 'effort_cost'
 
 export interface SummaryLayoutConfig {
   hero: SummaryWidgetId[]
@@ -40,6 +41,7 @@ export const ALL_SUMMARY_WIDGET_IDS: SummaryWidgetId[] = [
   'body_weight',
   'recent_journal',
   'training_plan',
+  'effort_cost',
 ]
 
 const VALID_ID_SET = new Set<string>(ALL_SUMMARY_WIDGET_IDS)
@@ -60,6 +62,7 @@ export const WIDGET_DEFAULT_GROUP: Record<SummaryWidgetId, SummaryWidgetGroup> =
   body_weight: 'extra',
   recent_journal: 'extra',
   training_plan: 'extra',
+  effort_cost: 'extra',
 }
 
 /**

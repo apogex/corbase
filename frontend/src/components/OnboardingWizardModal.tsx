@@ -31,6 +31,7 @@ import {
   isTauri,
   openExternalUrl,
   selectDirectory,
+  setWindowMode,
   subscribeFileDrop,
 } from '../utils/platform'
 import {
@@ -44,6 +45,7 @@ interface OnboardingWizardModalProps {
   onClose: () => void
   onCompleted: () => void
   standalone?: boolean
+  windowReady?: boolean
   onCelebrateMarathonGoal?: (kind: MarathonCelebrationKind) => void
 }
 
@@ -54,6 +56,7 @@ export function OnboardingWizardModal({
   onClose,
   onCompleted,
   standalone = false,
+  windowReady = true,
   onCelebrateMarathonGoal,
 }: OnboardingWizardModalProps) {
   const { lang, setLang, t } = useI18n()
@@ -369,12 +372,13 @@ export function OnboardingWizardModal({
       didInitialCenterRef.current = false
       return
     }
-    if (!isFullBleed) return
+    if (!isFullBleed || !windowReady) return
 
     let cancelled = false
     let raf1 = 0
     let raf2 = 0
     let verifyTimer = 0
+    let revealFallbackTimer = 0
     let lastViewportH = 0
 
     const scheduleVerify = (attempt: number) => {
@@ -425,10 +429,17 @@ export function OnboardingWizardModal({
         lastFittedHeightRef.current = desired
         const shouldCenter = !didInitialCenterRef.current
         didInitialCenterRef.current = true
-        void fitWizardHeight(desired, shouldCenter)
+        window.clearTimeout(revealFallbackTimer)
+        void fitWizardHeight(desired, shouldCenter, shouldCenter)
         scheduleVerify(0)
       }
     }
+
+    revealFallbackTimer = window.setTimeout(() => {
+      if (cancelled || didInitialCenterRef.current) return
+      didInitialCenterRef.current = true
+      void setWindowMode('wizard')
+    }, 400)
 
     raf1 = window.requestAnimationFrame(() => {
       raf2 = window.requestAnimationFrame(runInitialFit)
@@ -449,9 +460,10 @@ export function OnboardingWizardModal({
       window.cancelAnimationFrame(raf1)
       window.cancelAnimationFrame(raf2)
       window.clearTimeout(verifyTimer)
+      window.clearTimeout(revealFallbackTimer)
       observer?.disconnect()
     }
-  }, [open, isFullBleed, step, runnerMode, lang, storageChoice, uploadMsg, errorMsg, baseConfig])
+  }, [open, isFullBleed, windowReady, step, runnerMode, lang, storageChoice, uploadMsg, errorMsg, baseConfig])
 
   const wizardContent = (
     <>

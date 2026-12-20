@@ -1378,7 +1378,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
               type="button"
               disabled={applyStorageDisabled}
               onClick={() => void handleApplyStorage()}
-              className="rounded-lg bg-violet-500 px-3.5 py-1.5 text-xs font-semibold text-black transition hover:bg-violet-400 disabled:cursor-not-allowed disabled:opacity-45"
+              className="rounded-lg bg-violet-600 px-3.5 py-1.5 text-xs font-semibold text-[#ffffff] transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:bg-violet-600"
             >
               {savingStorage ? t('storageApplyingBtn') : t('storageApplyBtn')}
             </button>
