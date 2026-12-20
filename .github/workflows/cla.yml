@@ -25,29 +25,46 @@ jobs:
       (github.event_name == 'issue_comment' &&
         github.event.issue.pull_request != null &&
         (contains(github.event.comment.body, 'I have read the CLA Document and I hereby sign the CLA') ||
-          github.event.comment.body == 'recheck'))
+          github.event.comment.body == 'recheck' ||
+          startsWith(github.event.comment.body, 'recheck')))
     steps:
       - name: Check and record CLA signature
         uses: actions/github-script@v9
         with:
           script: |
             const { owner, repo } = context.repo;
-            const SIGNATURES_PATH = '.github/cla-signatures.json';
+            const SIGNATURES_BRANCH = 'cla-signatures';
+            const SIGNATURES_PATH = 'cla-signatures.json';
+            const CLA_VERSION = '1.0';
             const DEFAULT_BRANCH = context.payload.repository?.default_branch || 'main';
             const BOT_MARKER = '<!-- corbase-cla-check -->';
             const SIGN_PHRASE = 'I have read the CLA Document and I hereby sign the CLA';
+            const STATUS_CONTEXT = 'Corbase CLA';
             const ALLOWLIST = new Set([
               'apogex',
               'dependabot[bot]',
               'renovate[bot]',
               'github-actions[bot]',
             ]);
-            const STATUS_CONTEXT = 'Corbase CLA';
+            const isExempt = (login) =>
+              !login || ALLOWLIST.has(login.toLowerCase()) || login.toLowerCase().endsWith('[bot]');
 
             const prNumber = context.payload.pull_request?.number || context.payload.issue?.number;
             if (!prNumber) {
               core.info('No pull request number found; skipping.');
               return;
+            }
+
+            if (context.eventName === 'issue_comment') {
+              const trimmedBody = (context.payload.comment?.body || '').trim();
+              const lowerBody = trimmedBody.toLowerCase();
+              if (
+                !lowerBody.includes(SIGN_PHRASE.toLowerCase()) &&
+                lowerBody !== 'recheck'
+              ) {
+                core.info('Comment does not contain the CLA signing phrase or exact "recheck"; skipping.');
+                return;
+              }
             }
 
             const { data: pr } = await github.rest.pulls.get({
@@ -56,38 +73,97 @@ jobs:
               pull_number: prNumber,
             });
 
-            // Load signature ledger from the default branch (trusted state only).
-            let ledger = { signedContributors: [] };
-            let ledgerSha = undefined;
-            try {
-              const { data: fileData } = await github.rest.repos.getContent({
-                owner,
-                repo,
-                path: SIGNATURES_PATH,
-                ref: DEFAULT_BRANCH,
-              });
-              if (!Array.isArray(fileData) && fileData.content) {
-                ledgerSha = fileData.sha;
-                const decoded = Buffer.from(fileData.content, 'base64').toString('utf8');
-                const parsed = JSON.parse(decoded);
-                if (parsed && Array.isArray(parsed.signedContributors)) {
-                  ledger = parsed;
+            const ensureSignaturesBranch = async () => {
+              try {
+                await github.rest.git.getRef({
+                  owner,
+                  repo,
+                  ref: `heads/${SIGNATURES_BRANCH}`,
+                });
+              } catch (err) {
+                if (err.status !== 404) {
+                  throw err;
+                }
+                const initialContent = `${JSON.stringify({ signedContributors: [] }, null, 2)}\n`;
+                const { data: blob } = await github.rest.git.createBlob({
+                  owner,
+                  repo,
+                  content: initialContent,
+                  encoding: 'utf-8',
+                });
+                const { data: tree } = await github.rest.git.createTree({
+                  owner,
+                  repo,
+                  tree: [
+                    {
+                      path: SIGNATURES_PATH,
+                      mode: '100644',
+                      type: 'blob',
+                      sha: blob.sha,
+                    },
+                  ],
+                });
+                const { data: commit } = await github.rest.git.createCommit({
+                  owner,
+                  repo,
+                  message: 'chore(cla): initialize CLA signatures ledger [skip ci]',
+                  tree: tree.sha,
+                  parents: [],
+                });
+                try {
+                  await github.rest.git.createRef({
+                    owner,
+                    repo,
+                    ref: `refs/heads/${SIGNATURES_BRANCH}`,
+                    sha: commit.sha,
+                  });
+                  core.info(`Created orphan branch ${SIGNATURES_BRANCH} with ${SIGNATURES_PATH}.`);
+                } catch (createErr) {
+                  if (createErr.status !== 422) {
+                    throw createErr;
+                  }
+                  core.info(`Branch ${SIGNATURES_BRANCH} already created concurrently.`);
                 }
               }
-            } catch (err) {
-              if (err.status !== 404) {
-                throw err;
-              }
-              core.info(`${SIGNATURES_PATH} not found on ${DEFAULT_BRANCH}; initializing.`);
-            }
+            };
 
-            const isExempt = (login) => !login || ALLOWLIST.has(login) || login.endsWith('[bot]');
-            const hasSigned = (login) =>
+            const loadLedger = async () => {
+              let ledger = { signedContributors: [] };
+              let ledgerSha = undefined;
+              try {
+                const { data: fileData } = await github.rest.repos.getContent({
+                  owner,
+                  repo,
+                  path: SIGNATURES_PATH,
+                  ref: SIGNATURES_BRANCH,
+                });
+                if (!Array.isArray(fileData) && fileData.content) {
+                  ledgerSha = fileData.sha;
+                  const decoded = Buffer.from(fileData.content, 'base64').toString('utf8');
+                  const parsed = JSON.parse(decoded);
+                  if (parsed && Array.isArray(parsed.signedContributors)) {
+                    ledger = parsed;
+                  }
+                }
+              } catch (err) {
+                if (err.status !== 404) {
+                  throw err;
+                }
+                core.info(`${SIGNATURES_PATH} not found on ${SIGNATURES_BRANCH}; initializing.`);
+              }
+              return { ledger, ledgerSha };
+            };
+
+            const hasSigned = (ledger, login) =>
               ledger.signedContributors.some(
-                (entry) => typeof entry?.name === 'string' && entry.name.toLowerCase() === login.toLowerCase(),
+                (entry) =>
+                  typeof entry?.name === 'string' &&
+                  entry.name.toLowerCase() === login.toLowerCase(),
               );
 
-            // Handle PR comment signature.
+            let { ledger, ledgerSha } = await loadLedger();
+
+            // Handle PR comment signature on dedicated cla-signatures branch.
             if (context.eventName === 'issue_comment') {
               const comment = context.payload.comment;
               const commenter = comment?.user?.login;
@@ -100,39 +176,80 @@ jobs:
                 commenterType !== 'Bot' &&
                 !isExempt(commenter) &&
                 body.toLowerCase().includes(SIGN_PHRASE.toLowerCase()) &&
-                !hasSigned(commenter)
+                !hasSigned(ledger, commenter)
               ) {
-                ledger.signedContributors.push({
-                  name: commenter,
-                  id: commenterId,
-                  comment_id: comment.id,
-                  created_at: comment.created_at || new Date().toISOString(),
-                  repoId: context.payload.repository?.id,
-                  pullRequestNo: prNumber,
-                });
+                await ensureSignaturesBranch();
 
-                const content = Buffer.from(`${JSON.stringify(ledger, null, 2)}\n`, 'utf8').toString('base64');
-                const putParams = {
-                  owner,
-                  repo,
-                  path: SIGNATURES_PATH,
-                  branch: DEFAULT_BRANCH,
-                  message: `chore(cla): record CLA signature for @${commenter} [skip ci]`,
-                  content,
-                };
-                if (ledgerSha) {
-                  putParams.sha = ledgerSha;
+                for (let attempt = 1; attempt <= 3; attempt++) {
+                  const fresh = await loadLedger();
+                  ledger = fresh.ledger;
+                  ledgerSha = fresh.ledgerSha;
+
+                  if (hasSigned(ledger, commenter)) {
+                    core.info(`CLA signature for @${commenter} already recorded.`);
+                    break;
+                  }
+
+                  ledger.signedContributors.push({
+                    name: commenter,
+                    id: commenterId,
+                    claVersion: CLA_VERSION,
+                    comment_id: comment.id,
+                    created_at: comment.created_at || new Date().toISOString(),
+                    repoId: context.payload.repository?.id,
+                    pullRequestNo: prNumber,
+                  });
+
+                  const content = Buffer.from(`${JSON.stringify(ledger, null, 2)}\n`, 'utf8').toString('base64');
+                  const putParams = {
+                    owner,
+                    repo,
+                    path: SIGNATURES_PATH,
+                    branch: SIGNATURES_BRANCH,
+                    message: `chore(cla): record CLA signature for @${commenter} [skip ci]`,
+                    content,
+                  };
+                  if (ledgerSha) {
+                    putParams.sha = ledgerSha;
+                  }
+
+                  try {
+                    await github.rest.repos.createOrUpdateFileContents(putParams);
+                    core.info(`Recorded CLA signature for @${commenter} on ${SIGNATURES_BRANCH}.`);
+                    break;
+                  } catch (putErr) {
+                    if ((putErr.status === 409 || putErr.status === 422) && attempt < 3) {
+                      core.info(`Conflict updating ${SIGNATURES_PATH} (attempt ${attempt}); retrying...`);
+                      continue;
+                    }
+                    throw putErr;
+                  }
                 }
-                await github.rest.repos.createOrUpdateFileContents(putParams);
-                core.info(`Recorded CLA signature for @${commenter}.`);
               }
             }
 
-            // Collect all unique PR authors (opener + commit authors).
-            const authors = new Set();
+            // Collect all unique PR authors (opener + commit authors + verified co-authors).
+            const authorLogins = new Map();
+            const addAuthorLogin = (login) => {
+              if (!login) return;
+              const key = login.toLowerCase();
+              if (!authorLogins.has(key)) {
+                authorLogins.set(key, login);
+              }
+            };
+
             if (pr.user?.login && pr.user.type !== 'Bot') {
-              authors.add(pr.user.login);
+              addAuthorLogin(pr.user.login);
             }
+
+            const unlinkedCommits = [];
+            const seenUnlinkedShas = new Set();
+            const unlinkedCoAuthors = [];
+            const seenCoAuthorKeys = new Set();
+            const emailLoginCache = new Map();
+
+            const NOREPLY_RE = /^(?:\d+\+)?([a-z0-9-]+(?:\[bot\])?)@users\.noreply\.github\.com$/i;
+            const COAUTHOR_RE = /^Co-authored-by:\s*(.+?)\s*<([^>]+)>\s*$/gim;
 
             const commits = await github.paginate(github.rest.pulls.listCommits, {
               owner,
@@ -140,14 +257,86 @@ jobs:
               pull_number: prNumber,
               per_page: 100,
             });
+
             for (const c of commits) {
-              const login = c.author?.login;
-              if (login && c.author?.type !== 'Bot') {
-                authors.add(login);
+              const shortSha = (c.sha || '').slice(0, 7) || 'unknown';
+              if (c.author?.type === 'Bot') {
+                // Skip bot commits for author check, still inspect co-authors below.
+              } else if (c.author?.login) {
+                addAuthorLogin(c.author.login);
+              } else if (!seenUnlinkedShas.has(c.sha)) {
+                seenUnlinkedShas.add(c.sha);
+                unlinkedCommits.push({
+                  sha: shortSha,
+                  name: c.commit?.author?.name || 'unknown',
+                  email: c.commit?.author?.email || 'unknown',
+                });
+              }
+
+              const message = c.commit?.message || '';
+              COAUTHOR_RE.lastIndex = 0;
+              let match;
+              while ((match = COAUTHOR_RE.exec(message)) !== null) {
+                const name = match[1].trim();
+                const email = match[2].trim();
+                const lowerName = name.toLowerCase();
+                const lowerEmail = email.toLowerCase();
+
+                if (lowerName.endsWith('[bot]') || lowerEmail.includes('[bot]@')) {
+                  continue;
+                }
+
+                const noreplyMatch = email.match(NOREPLY_RE);
+                if (noreplyMatch) {
+                  const login = noreplyMatch[1];
+                  if (!login.toLowerCase().endsWith('[bot]')) {
+                    addAuthorLogin(login);
+                  }
+                  continue;
+                }
+
+                let resolvedLogin;
+                if (emailLoginCache.has(lowerEmail)) {
+                  resolvedLogin = emailLoginCache.get(lowerEmail);
+                } else {
+                  resolvedLogin = null;
+                  try {
+                    const res = await github.rest.search.users({
+                      q: `${email} in:email`,
+                      per_page: 2,
+                    });
+                    if (
+                      res.data?.items?.length === 1 &&
+                      res.data.items[0].login
+                    ) {
+                      resolvedLogin = res.data.items[0].login;
+                    }
+                  } catch (searchErr) {
+                    core.info(`Email lookup failed for co-author ${email}: ${searchErr.message}`);
+                    resolvedLogin = null;
+                  }
+                  emailLoginCache.set(lowerEmail, resolvedLogin);
+                }
+
+                if (resolvedLogin) {
+                  addAuthorLogin(resolvedLogin);
+                } else {
+                  const key = `${c.sha}:${lowerEmail}`;
+                  if (!seenCoAuthorKeys.has(key)) {
+                    seenCoAuthorKeys.add(key);
+                    unlinkedCoAuthors.push({
+                      sha: shortSha,
+                      name,
+                      email,
+                    });
+                  }
+                }
               }
             }
 
-            const unsigned = [...authors].filter((login) => !isExempt(login) && !hasSigned(login));
+            const unsigned = [...authorLogins.values()].filter(
+              (login) => !isExempt(login) && !hasSigned(ledger, login),
+            );
 
             // Find an existing bot comment on this PR to avoid spamming.
             const comments = await github.paginate(github.rest.issues.listComments, {
@@ -156,26 +345,32 @@ jobs:
               issue_number: prNumber,
               per_page: 100,
             });
-            const existingComment = comments.find((c) => typeof c.body === 'string' && c.body.includes(BOT_MARKER));
+            const existingComment = comments.find(
+              (c) => typeof c.body === 'string' && c.body.includes(BOT_MARKER),
+            );
 
             const clamp = (msg) => (msg.length > 140 ? `${msg.slice(0, 137)}...` : msg);
             const claUrl = `https://github.com/${owner}/${repo}/blob/${DEFAULT_BRANCH}/CLA.md`;
 
-            if (unsigned.length === 0) {
+            if (
+              unsigned.length === 0 &&
+              unlinkedCommits.length === 0 &&
+              unlinkedCoAuthors.length === 0
+            ) {
               await github.rest.repos.createCommitStatus({
                 owner,
                 repo,
                 sha: pr.head.sha,
                 context: STATUS_CONTEXT,
                 state: 'success',
-                description: clamp('All contributors have signed the CLA.'),
+                description: clamp('All contributors and commits have passed the CLA check.'),
                 target_url: claUrl,
               });
 
               if (existingComment) {
                 const body = [
                   BOT_MARKER,
-                  'Thanks! All contributors on this pull request have signed the [Corbase CLA](' + claUrl + ').',
+                  'Thanks! All contributors and commit authors on this pull request have passed the [Corbase CLA](' + claUrl + ') check.',
                 ].join('\n\n');
                 await github.rest.issues.updateComment({
                   owner,
@@ -187,15 +382,50 @@ jobs:
               return;
             }
 
-            const mentions = unsigned.map((u) => `@${u}`).join(', ');
-            const commentBody = [
+            const sections = [
               BOT_MARKER,
-              `Hi ${mentions}! Thanks for contributing to Corbase.`,
-              `Before we can merge this PR, please read our [Contributor License Agreement](${claUrl}) and confirm it by posting the following comment on this PR:`,
-              '```text\n' + SIGN_PHRASE + '\n```',
-              '*You only need to sign once. You keep your copyright — this lets Corbase stay free and open source under GNU AGPLv3 while allowing official signed builds in the Apple App Store and Microsoft Store.*',
-            ].join('\n\n');
+              'Thanks for contributing to Corbase! Before we can merge this PR, the following CLA checks need attention:',
+            ];
 
+            if (unsigned.length > 0) {
+              const mentions = unsigned.map((u) => `@${u}`).join(', ');
+              sections.push(
+                [
+                  `### Unsigned contributors: ${mentions}`,
+                  `Please read our [Contributor License Agreement](${claUrl}) and confirm it by posting this exact comment on this PR:`,
+                  '```text\n' + SIGN_PHRASE + '\n```',
+                  '*You only need to sign once. You keep your copyright - this lets Corbase stay free and open source under GNU AGPLv3 while allowing official signed builds in the Apple App Store and Microsoft Store.*',
+                ].join('\n\n'),
+              );
+            }
+
+            if (unlinkedCommits.length > 0) {
+              const list = unlinkedCommits
+                .map((item) => `- \`${item.sha}\` (\`${item.name} <${item.email}>\`)`)
+                .join('\n');
+              sections.push(
+                [
+                  '### Commits not linked to a GitHub account',
+                  list,
+                  'Please link that email address in your GitHub **Settings -> Emails**, or amend/rebase these commits with a GitHub-linked email address, push, and comment `recheck`.',
+                ].join('\n\n'),
+              );
+            }
+
+            if (unlinkedCoAuthors.length > 0) {
+              const list = unlinkedCoAuthors
+                .map((item) => `- \`${item.sha}\` (\`${item.name} <${item.email}>\`)`)
+                .join('\n');
+              sections.push(
+                [
+                  '### Unverified `Co-authored-by` trailers',
+                  list,
+                  'Please use a GitHub-linked email or a `@users.noreply.github.com` address for each co-author (or remove any invalid trailer), push, and comment `recheck`.',
+                ].join('\n\n'),
+              );
+            }
+
+            const commentBody = sections.join('\n\n');
             if (existingComment) {
               await github.rest.issues.updateComment({
                 owner,
@@ -212,7 +442,18 @@ jobs:
               });
             }
 
-            const failureDesc = clamp(`CLA signature missing for: ${mentions}`);
+            const failureParts = [];
+            if (unsigned.length > 0) {
+              failureParts.push(`unsigned: ${unsigned.map((u) => `@${u}`).join(', ')}`);
+            }
+            if (unlinkedCommits.length > 0) {
+              failureParts.push(`${unlinkedCommits.length} unlinked commit(s)`);
+            }
+            if (unlinkedCoAuthors.length > 0) {
+              failureParts.push(`${unlinkedCoAuthors.length} unverified co-author(s)`);
+            }
+            const failureDesc = clamp(`CLA check failed (${failureParts.join('; ')})`);
+
             await github.rest.repos.createCommitStatus({
               owner,
               repo,

@@ -1,13 +1,13 @@
 # Corbase Contributor License Agreement (CLA)
 
-Version 1.0 — Based on the [Harmony Individual Contributor License Agreement](https://harmonyagreements.org/)
+Version 1.0 - Based on the [Harmony Individual Contributor License Agreement](https://harmonyagreements.org/)
 
 Thank you for your interest in contributing to **Corbase** (the "Project"). This Contributor License Agreement ("Agreement") documents the rights granted by contributors to the Project maintainer (**apogex**, the "Maintainer").
 
 ## Plain-English Summary
 
 - **You keep your copyright** in your contributions.
-- You grant the Maintainer a perpetual, worldwide, royalty-free license to use, modify, and distribute your contribution — both under the **GNU AGPLv3** open-source license and under alternative/commercial licenses.
+- You grant the Maintainer a perpetual, worldwide, royalty-free license to use, modify, and distribute your contribution - both under the **GNU AGPLv3** open-source license and under alternative/commercial licenses.
 - **Why this is needed:** the desktop version of Corbase remains free and open source under **GNU AGPLv3**. However, Apple App Store and Microsoft Store distribution terms are legally incompatible with pure GPLv3/AGPLv3. This agreement lets the Maintainer ship official signed store builds and future optional editions (such as Corbase Coach) without license conflicts.
 
 This summary is provided for convenience only and does not modify the legally binding terms below.
@@ -54,4 +54,4 @@ You only need to sign once. When you open your first pull request, post the foll
 I have read the CLA Document and I hereby sign the CLA
 ```
 
-The automated CLA check will record your GitHub username and signature timestamp in [`.github/cla-signatures.json`](.github/cla-signatures.json) and mark the check as passed. No external website, account, or personal details are required.
+The automated CLA check will record your GitHub username and signature timestamp in [`cla-signatures.json` on the `cla-signatures` branch](https://github.com/apogex/corbase/blob/cla-signatures/cla-signatures.json) and mark the check as passed. No external website, account, or personal details are required.
