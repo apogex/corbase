@@ -1,0 +1,225 @@
+name: CLA Check
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  statuses: write
+
+concurrency:
+  group: cla-check-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  cla-check:
+    name: Corbase CLA
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'pull_request_target' ||
+      (github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request != null &&
+        (contains(github.event.comment.body, 'I have read the CLA Document and I hereby sign the CLA') ||
+          github.event.comment.body == 'recheck'))
+    steps:
+      - name: Check and record CLA signature
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const SIGNATURES_PATH = '.github/cla-signatures.json';
+            const DEFAULT_BRANCH = context.payload.repository?.default_branch || 'main';
+            const BOT_MARKER = '<!-- corbase-cla-check -->';
+            const SIGN_PHRASE = 'I have read the CLA Document and I hereby sign the CLA';
+            const ALLOWLIST = new Set([
+              'apogex',
+              'dependabot[bot]',
+              'renovate[bot]',
+              'github-actions[bot]',
+            ]);
+            const STATUS_CONTEXT = 'Corbase CLA';
+
+            const prNumber = context.payload.pull_request?.number || context.payload.issue?.number;
+            if (!prNumber) {
+              core.info('No pull request number found; skipping.');
+              return;
+            }
+
+            const { data: pr } = await github.rest.pulls.get({
+              owner,
+              repo,
+              pull_number: prNumber,
+            });
+
+            // Load signature ledger from the default branch (trusted state only).
+            let ledger = { signedContributors: [] };
+            let ledgerSha = undefined;
+            try {
+              const { data: fileData } = await github.rest.repos.getContent({
+                owner,
+                repo,
+                path: SIGNATURES_PATH,
+                ref: DEFAULT_BRANCH,
+              });
+              if (!Array.isArray(fileData) && fileData.content) {
+                ledgerSha = fileData.sha;
+                const decoded = Buffer.from(fileData.content, 'base64').toString('utf8');
+                const parsed = JSON.parse(decoded);
+                if (parsed && Array.isArray(parsed.signedContributors)) {
+                  ledger = parsed;
+                }
+              }
+            } catch (err) {
+              if (err.status !== 404) {
+                throw err;
+              }
+              core.info(`${SIGNATURES_PATH} not found on ${DEFAULT_BRANCH}; initializing.`);
+            }
+
+            const isExempt = (login) => !login || ALLOWLIST.has(login) || login.endsWith('[bot]');
+            const hasSigned = (login) =>
+              ledger.signedContributors.some(
+                (entry) => typeof entry?.name === 'string' && entry.name.toLowerCase() === login.toLowerCase(),
+              );
+
+            // Handle PR comment signature.
+            if (context.eventName === 'issue_comment') {
+              const comment = context.payload.comment;
+              const commenter = comment?.user?.login;
+              const commenterId = comment?.user?.id;
+              const commenterType = comment?.user?.type;
+              const body = (comment?.body || '').trim();
+
+              if (
+                commenter &&
+                commenterType !== 'Bot' &&
+                !isExempt(commenter) &&
+                body.toLowerCase().includes(SIGN_PHRASE.toLowerCase()) &&
+                !hasSigned(commenter)
+              ) {
+                ledger.signedContributors.push({
+                  name: commenter,
+                  id: commenterId,
+                  comment_id: comment.id,
+                  created_at: comment.created_at || new Date().toISOString(),
+                  repoId: context.payload.repository?.id,
+                  pullRequestNo: prNumber,
+                });
+
+                const content = Buffer.from(`${JSON.stringify(ledger, null, 2)}\n`, 'utf8').toString('base64');
+                const putParams = {
+                  owner,
+                  repo,
+                  path: SIGNATURES_PATH,
+                  branch: DEFAULT_BRANCH,
+                  message: `chore(cla): record CLA signature for @${commenter} [skip ci]`,
+                  content,
+                };
+                if (ledgerSha) {
+                  putParams.sha = ledgerSha;
+                }
+                await github.rest.repos.createOrUpdateFileContents(putParams);
+                core.info(`Recorded CLA signature for @${commenter}.`);
+              }
+            }
+
+            // Collect all unique PR authors (opener + commit authors).
+            const authors = new Set();
+            if (pr.user?.login && pr.user.type !== 'Bot') {
+              authors.add(pr.user.login);
+            }
+
+            const commits = await github.paginate(github.rest.pulls.listCommits, {
+              owner,
+              repo,
+              pull_number: prNumber,
+              per_page: 100,
+            });
+            for (const c of commits) {
+              const login = c.author?.login;
+              if (login && c.author?.type !== 'Bot') {
+                authors.add(login);
+              }
+            }
+
+            const unsigned = [...authors].filter((login) => !isExempt(login) && !hasSigned(login));
+
+            // Find an existing bot comment on this PR to avoid spamming.
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number: prNumber,
+              per_page: 100,
+            });
+            const existingComment = comments.find((c) => typeof c.body === 'string' && c.body.includes(BOT_MARKER));
+
+            const clamp = (msg) => (msg.length > 140 ? `${msg.slice(0, 137)}...` : msg);
+            const claUrl = `https://github.com/${owner}/${repo}/blob/${DEFAULT_BRANCH}/CLA.md`;
+
+            if (unsigned.length === 0) {
+              await github.rest.repos.createCommitStatus({
+                owner,
+                repo,
+                sha: pr.head.sha,
+                context: STATUS_CONTEXT,
+                state: 'success',
+                description: clamp('All contributors have signed the CLA.'),
+                target_url: claUrl,
+              });
+
+              if (existingComment) {
+                const body = [
+                  BOT_MARKER,
+                  'Thanks! All contributors on this pull request have signed the [Corbase CLA](' + claUrl + ').',
+                ].join('\n\n');
+                await github.rest.issues.updateComment({
+                  owner,
+                  repo,
+                  comment_id: existingComment.id,
+                  body,
+                });
+              }
+              return;
+            }
+
+            const mentions = unsigned.map((u) => `@${u}`).join(', ');
+            const commentBody = [
+              BOT_MARKER,
+              `Hi ${mentions}! Thanks for contributing to Corbase.`,
+              `Before we can merge this PR, please read our [Contributor License Agreement](${claUrl}) and confirm it by posting the following comment on this PR:`,
+              '```text\n' + SIGN_PHRASE + '\n```',
+              '*You only need to sign once. You keep your copyright — this lets Corbase stay free and open source under GNU AGPLv3 while allowing official signed builds in the Apple App Store and Microsoft Store.*',
+            ].join('\n\n');
+
+            if (existingComment) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existingComment.id,
+                body: commentBody,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: prNumber,
+                body: commentBody,
+              });
+            }
+
+            const failureDesc = clamp(`CLA signature missing for: ${mentions}`);
+            await github.rest.repos.createCommitStatus({
+              owner,
+              repo,
+              sha: pr.head.sha,
+              context: STATUS_CONTEXT,
+              state: 'failure',
+              description: failureDesc,
+              target_url: claUrl,
+            });
+            core.setFailed(failureDesc);
