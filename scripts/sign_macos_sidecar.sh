@@ -11,9 +11,9 @@ usage() {
   cat <<'EOF'
 Usage: scripts/sign_macos_sidecar.sh [options]
 
-Recursively code-sign all Mach-O binaries, dylibs, and Python extension
-modules inside a PyInstaller --onedir macOS sidecar bundle with Hardened
-Runtime and secure timestamps (inside-out order).
+Recursively code-sign all Mach-O binaries, dylibs, Python extension modules,
+and .framework bundles inside a PyInstaller --onedir macOS sidecar bundle
+with Hardened Runtime and secure timestamps (inside-out order).
 
 Options:
   --dir <path>           Sidecar directory (default: dist/sidecar/corbase-backend)
@@ -75,10 +75,25 @@ if [[ ! -f "${MAIN_PATH}" ]]; then
   exit 1
 fi
 
+is_framework_main_binary() {
+  local path="$1"
+  local base fw_dir fw_name
+  base="$(basename "${path}")"
+  if [[ "${path}" == *".framework/Versions/"*"/${base}" ]]; then
+    fw_dir="${path%%.framework/Versions/*}.framework"
+    fw_name="$(basename "${fw_dir}" .framework)"
+    if [[ "${base}" == "${fw_name}" ]]; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
 MAIN_REAL="$(cd "$(dirname "${MAIN_PATH}")" && pwd)/$(basename "${MAIN_PATH}")"
 SIGNED_COUNT=0
+FRAMEWORK_COUNT=0
 
-echo "==> Signing Mach-O files inside ${SIDECAR_DIR} (inside-out)..."
+echo "==> Pass 1: Signing inner Mach-O files inside ${SIDECAR_DIR} (inside-out)..."
 
 # Sort deepest paths first so nested Mach-O files are signed before outer ones.
 while IFS= read -r target; do
@@ -86,6 +101,10 @@ while IFS= read -r target; do
 
   target_real="$(cd "$(dirname "${target}")" && pwd)/$(basename "${target}")"
   if [[ "${target_real}" == "${MAIN_REAL}" ]]; then
+    continue
+  fi
+
+  if is_framework_main_binary "${target}"; then
     continue
   fi
 
@@ -102,11 +121,20 @@ while IFS= read -r target; do
   SIGNED_COUNT=$((SIGNED_COUNT + 1))
 done < <(find "${SIDECAR_DIR}" -type f | awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2-)
 
-echo "==> Signing main sidecar binary: ${MAIN_PATH}"
+echo "==> Pass 2: Signing .framework bundles inside ${SIDECAR_DIR}..."
+while IFS= read -r fw; do
+  [[ -z "${fw}" ]] && continue
+  echo "    Signing framework bundle: ${fw}"
+  codesign --force --options runtime --timestamp --sign "${IDENTITY}" "${fw}"
+  codesign --verify --strict --verbose=2 "${fw}"
+  FRAMEWORK_COUNT=$((FRAMEWORK_COUNT + 1))
+done < <(find "${SIDECAR_DIR}" -type d -name '*.framework' | awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2-)
+
+echo "==> Pass 3: Signing main sidecar binary: ${MAIN_PATH}"
 codesign --force --options runtime --timestamp --entitlements "${ENTITLEMENTS}" --sign "${IDENTITY}" "${MAIN_PATH}"
 SIGNED_COUNT=$((SIGNED_COUNT + 1))
 
 echo "==> Verifying main sidecar signature..."
 codesign --verify --strict --verbose=2 "${MAIN_PATH}"
 
-echo "==> Signed ${SIGNED_COUNT} Mach-O files in ${SIDECAR_DIR}"
+echo "==> Signed ${SIGNED_COUNT} Mach-O files and ${FRAMEWORK_COUNT} framework bundle(s) in ${SIDECAR_DIR}"

@@ -142,68 +142,104 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           SIGNING_ENABLED: ${{ steps.apple_sign.outputs.enabled }}
-          SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          NOTARY_API_KEY: ${{ secrets.APPLE_API_KEY }}
-          NOTARY_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          NOTARY_API_KEY_PATH: ${{ steps.apple_sign.outputs.api_key_path }}
         run: |
           if [[ "$SIGNING_ENABLED" == "true" ]]; then
-            export APPLE_SIGNING_IDENTITY="$SIGNING_IDENTITY"
-            export APPLE_API_KEY="$NOTARY_API_KEY"
-            export APPLE_API_ISSUER="$NOTARY_API_ISSUER"
-            export APPLE_API_KEY_PATH="$NOTARY_API_KEY_PATH"
+            # Build .app unsigned so we can restore sidecar symlinks via ditto
+            # before signing, notarizing, stapling, and building updater + DMG.
+            PATH="$PWD/frontend/node_modules/.bin:$PATH" ./frontend/node_modules/.bin/tauri build --bundles app
+          else
+            EXTRA_ARGS=()
+            if [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
+              EXTRA_ARGS=(--config '{"bundle":{"createUpdaterArtifacts":true}}')
+            fi
+            PATH="$PWD/frontend/node_modules/.bin:$PATH" ./frontend/node_modules/.bin/tauri build --bundles app,dmg "${EXTRA_ARGS[@]}"
           fi
-          EXTRA_ARGS=()
-          if [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
-            EXTRA_ARGS=(--config '{"bundle":{"createUpdaterArtifacts":true}}')
-          fi
-          PATH="$PWD/frontend/node_modules/.bin:$PATH" ./frontend/node_modules/.bin/tauri build --bundles app,dmg "${EXTRA_ARGS[@]}"
 
-      - name: Notarize DMG and verify macOS Gatekeeper
+      - name: Sign, notarize, and package macOS app, updater, and DMG
         if: steps.apple_sign.outputs.enabled == 'true'
         shell: bash
         env:
+          VER: ${{ steps.meta.outputs.version }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY_PATH: ${{ steps.apple_sign.outputs.api_key_path }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          APP_SRC="$(find src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)"
-          DMG_SRC="$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)"
-          test -n "$APP_SRC"
-          test -n "$DMG_SRC"
+          submit_notary() {
+            local target="$1"
+            local submit_json status submission_id
+            submit_json="$(xcrun notarytool submit "$target" \
+              --key "$APPLE_API_KEY_PATH" \
+              --key-id "$APPLE_API_KEY" \
+              --issuer "$APPLE_API_ISSUER" \
+              --wait \
+              --output-format json)"
+            echo "$submit_json"
 
-          echo "==> Verifying .app signature, notarization ticket, and Gatekeeper..."
+            status="$(python3 -c 'import json, sys; print(json.load(sys.stdin).get("status", ""))' <<< "$submit_json")"
+            submission_id="$(python3 -c 'import json, sys; print(json.load(sys.stdin).get("id", ""))' <<< "$submit_json")"
+            if [[ "$status" != "Accepted" ]]; then
+              echo "error: notarization failed for ${target} with status: ${status}" >&2
+              if [[ -n "$submission_id" ]]; then
+                xcrun notarytool log "$submission_id" \
+                  --key "$APPLE_API_KEY_PATH" \
+                  --key-id "$APPLE_API_KEY" \
+                  --issuer "$APPLE_API_ISSUER" || true
+              fi
+              exit 1
+            fi
+          }
+
+          APP_SRC="$(find src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)"
+          test -n "$APP_SRC"
+
+          echo "==> Restoring signed sidecar with symlinks intact via ditto..."
+          rm -rf "$APP_SRC/Contents/Resources/sidecar/corbase-backend"
+          mkdir -p "$APP_SRC/Contents/Resources/sidecar"
+          ditto dist/sidecar/corbase-backend "$APP_SRC/Contents/Resources/sidecar/corbase-backend"
+
+          ls -la "$APP_SRC/Contents/Resources/sidecar/corbase-backend/_internal/" | grep -i python || true
+          codesign --verify --strict --verbose=2 "$APP_SRC/Contents/Resources/sidecar/corbase-backend/corbase-backend"
+
+          echo "==> Signing and verifying Corbase.app..."
+          codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$APP_SRC"
           codesign --verify --deep --strict --verbose=2 "$APP_SRC"
+
+          echo "==> Notarizing, stapling, and Gatekeeper-checking Corbase.app..."
+          APP_ZIP="$RUNNER_TEMP/Corbase_${VER}_aarch64.zip"
+          rm -f "$APP_ZIP"
+          ditto -c -k --keepParent "$APP_SRC" "$APP_ZIP"
+          submit_notary "$APP_ZIP"
+          rm -f "$APP_ZIP"
+          xcrun stapler staple "$APP_SRC"
           xcrun stapler validate "$APP_SRC"
           spctl -a -vvv -t exec "$APP_SRC"
 
-          echo "==> Signing, notarizing, stapling, and verifying .dmg..."
-          codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$DMG_SRC"
-          SUBMIT_JSON="$(xcrun notarytool submit "$DMG_SRC" \
-            --key "$APPLE_API_KEY_PATH" \
-            --key-id "$APPLE_API_KEY" \
-            --issuer "$APPLE_API_ISSUER" \
-            --wait \
-            --output-format json)"
-          echo "$SUBMIT_JSON"
-
-          STATUS="$(python3 -c 'import json, sys; print(json.load(sys.stdin).get("status", ""))' <<< "$SUBMIT_JSON")"
-          SUBMISSION_ID="$(python3 -c 'import json, sys; print(json.load(sys.stdin).get("id", ""))' <<< "$SUBMIT_JSON")"
-          if [[ "$STATUS" != "Accepted" ]]; then
-            echo "error: DMG notarization failed with status: ${STATUS}" >&2
-            if [[ -n "$SUBMISSION_ID" ]]; then
-              xcrun notarytool log "$SUBMISSION_ID" \
-                --key "$APPLE_API_KEY_PATH" \
-                --key-id "$APPLE_API_KEY" \
-                --issuer "$APPLE_API_ISSUER" || true
-            fi
-            exit 1
+          if [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
+            echo "==> Building and Minisign-signing Tauri updater archive..."
+            UPDATER_TAR="$(dirname "$APP_SRC")/Corbase.app.tar.gz"
+            rm -f "$UPDATER_TAR" "${UPDATER_TAR}.sig"
+            COPYFILE_DISABLE=1 tar -czf "$UPDATER_TAR" -C "$(dirname "$APP_SRC")" "$(basename "$APP_SRC")"
+            ./frontend/node_modules/.bin/tauri signer sign --app-version "$VER" "$UPDATER_TAR"
+            test -f "${UPDATER_TAR}.sig"
           fi
 
-          xcrun stapler staple "$DMG_SRC"
-          xcrun stapler validate "$DMG_SRC"
-          spctl -a -vvv -t open --context context:primary-signature "$DMG_SRC"
+          echo "==> Creating, signing, notarizing, stapling, and Gatekeeper-checking DMG..."
+          DMG_STAGE="$RUNNER_TEMP/dmg-stage"
+          DMG_OUT="src-tauri/target/release/bundle/dmg/Corbase_${VER}_aarch64.dmg"
+          rm -rf "$DMG_STAGE" "$DMG_OUT"
+          mkdir -p "$DMG_STAGE" "$(dirname "$DMG_OUT")"
+          ditto "$APP_SRC" "$DMG_STAGE/Corbase.app"
+          ln -s /Applications "$DMG_STAGE/Applications"
+          hdiutil create -volname "Corbase" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_OUT"
+          rm -rf "$DMG_STAGE"
+          codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$DMG_OUT"
+          submit_notary "$DMG_OUT"
+          xcrun stapler staple "$DMG_OUT"
+          xcrun stapler validate "$DMG_OUT"
+          spctl -a -vvv -t open --context context:primary-signature "$DMG_OUT"
 
       - name: Stage macOS release asset
         shell: bash
