@@ -30,14 +30,14 @@ If you wear an Apple Watch to track sleep, recovery, running, or endurance train
 
 ## What You Get
 
-- **Customizable Summary, Recovery Score & Readiness Gate**: Transparent physiological weighting (`HRV 45%`, `Resting HR 30%`, `Sleep 25%`, `baseline 50%`) paired with a daily `GO` / `CAUTION` / `NO-GO` gate watching HRV z-score, elevated RHR, wrist temperature spikes, respiratory rate, and walking asymmetry. Customize the Summary dashboard layout (hide, reorder via drag-and-drop, add widgets, or reset to defaults).
+- **Smart Dashboards, Quiet Precision UI & Refreshed Icon**: 4 built-in presets (`Health & Sleep`, `Active Fitness`, `Running & Endurance`, `Pro Lab`), up to 5 customizable Summary tabs (`[` / `]` switching, drag-and-drop cards, reset to default), redesigned 16-card 4-zone anatomy with unified status badges, and a calm 90/8/2 Quiet Precision visual system (`docs/DESIGN_SYSTEM.md`).
+- **Recovery Score, Readiness Gate & Cycle-Aware Baselines**: Transparent physiological weighting (`HRV 45%`, `Resting HR 30%`, `Sleep 25%`, `baseline 50%`) paired with a daily `GO` / `CAUTION` / `NO-GO` gate watching HRV z-score, elevated RHR, wrist temperature spikes (with Cycle Tracking luteal-phase awareness), respiratory rate, and walking asymmetry.
 - **Sleep Rhythm & Sleep Debt**: Dedicated Gantt timeline for sleep stages (`Deep`, `Core`, `REM`, `Awake`) or sleep windows, live sleep goal slider (`6h-10h`), cumulative sleep debt curve, bedtime consistency (`SD`), weekday vs weekend social jetlag, and side-by-side night inspector.
-- **Training Load & Marathon Predictions**: Banister TRIMP, `CTL` / `ATL` / `TSB`, EWMA `ACWR`, Monotony & Strain, weekly Mon-Sun safe TRIMP budget, and marathon finish predictions from both Apple VO2Max and Run-VDOT calibrated against an optional reference race (optional for non-runners).
-- **Deep Telemetry Explorer**: Full Apple Health catalog across `1D`..`1Y` + `ALL` with rolling personal baselines, deduplicated steps/sleep, unified Blood Pressure charts, and full keyboard tree navigation (`↑` `↓` `←` `→` `Enter`).
-- **Multi-Sport Training Plan**: Drag-and-drop weekly workout calendar with automatic Apple Health workout matching (`Done`, `Partial / Over`, `Missed`, `Bonus`).
-- **Daily Journal & Unified Encrypted Backups**: Plain JSON logs and custom tag catalog stored outside DuckDB with per-tag privacy locks (`private`), per-day AI sharing toggles, Markdown notes with month/year picker, and unified full `.zip` snapshots (DuckDB + all configs, optional **AES-256-GCM** encryption) alongside `.hmjournal` exports.
-- **Optional Gemini AI Analyst (`⌘K` / `Ctrl+K`)**: Compact physiological snapshot + read-only DuckDB query tools (`ROLLBACK`-sandboxed), configurable concise or detailed reply style, streaming answers, and one-click Obsidian `.md` export.
-- **First-Run Onboarding & Signed Updates**: Guided setup wizard on first launch (profile, runner / non-runner mode, storage folder, `export.zip` & HealthSave guides) plus manual signed in-app update checks in **App Settings → About**.
+- **Training Load & Expandable Race Goals (`5K`..`Ironman`)**: Banister TRIMP, `CTL` / `ATL` / `TSB`, EWMA `ACWR`, Monotony & Strain, weekly Mon-Sun safe TRIMP budget, Run-VDOT predictions for `5K`, `10K`, `Half Marathon`, `Marathon`, and custom distances up to 42.2 km, plus Event Readiness & Countdown for ultra and triathlon (`Ironman 70.3`, `Ironman`) targets.
+- **Display Units (`Metric` / `Imperial` / `Custom`) & Smart Y-Axis Scales**: Instant client-side unit conversion across 25 convertible metrics, Summary KPIs, workouts, training plan, settings, AI context, and Obsidian exports (with inverted running pace Y-axis), plus physiological Y-axis bounds across all 76 catalog metrics with non-destructive outlier badges.
+- **Deep Telemetry Explorer & Multi-Sport Training Plan**: Full Apple Health catalog across `1D`..`1Y` + `ALL` with rolling personal baselines, deduplicated steps/sleep, unified Blood Pressure charts, keyboard tree navigation (`↑` `↓` `←` `→` `Enter`), and a drag-and-drop weekly workout calendar matched against real workouts (`Done`, `Partial / Over`, `Missed`, `Bonus`).
+- **Daily Journal, `corbase-*.zip` Ingest & Encrypted Backups**: Plain JSON logs outside DuckDB with per-tag privacy locks (`private`), Markdown notes (`⌘N` / `Ctrl+N`), native `corbase-*.zip` sync archive ingestion (plus `export.zip` and HealthSave), and unified full `.zip` snapshots (DuckDB + all configs, optional **AES-256-GCM** encryption) alongside `.hmjournal` exports.
+- **Optional Gemini AI Analyst (`⌘K` / `Ctrl+K`) & Signed Notarized Builds**: Compact physiological snapshot + read-only DuckDB query tools (`ROLLBACK`-sandboxed), streaming answers, Obsidian `.md` export, guided first-run onboarding, manual signed in-app updates in **App Settings → About**, and Developer ID signed + Apple notarized macOS releases.
 
 > Full setup guides, sports-science formulas, and privacy details live at [**corbase.app/docs**](https://corbase.app/docs/) ([Methodology](https://corbase.app/docs/methodology/), [Import & Sync](https://corbase.app/docs/import-and-sync/), [AI & Privacy](https://corbase.app/docs/ai-and-privacy/)).
 
@@ -96,23 +96,17 @@ Download pre-built desktop installers from [**GitHub Releases**](https://github.
 
 ### macOS (Apple Silicon `aarch64`)
 
+Official macOS builds are **code-signed with Developer ID and notarized by Apple** - no Gatekeeper workarounds required.
+
 **Option A - DMG Installer**
 1. Download `Corbase_<version>_aarch64.dmg` from [GitHub Releases](https://github.com/apogex/corbase/releases).
-2. Open the `.dmg` and drag **Corbase** into **Applications**.
-3. **Important - First Launch (macOS Quarantine / Gatekeeper):**
-   Corbase is open-source and currently distributed without a paid Apple Developer notarization certificate, so macOS adds a quarantine flag (`com.apple.quarantine`) to downloaded binaries and may say *"Corbase cannot be opened"* or *"Corbase is damaged"*. That just means it is unsigned - you can clear the quarantine flag safely in two ways:
-   - **Via Terminal (fastest):**
-     ```bash
-     xattr -cr "/Applications/Corbase.app"
-     ```
-   - **Via System Settings:** try opening Corbase once → open **System Settings → Privacy & Security** → scroll down and click **Open Anyway**.
+2. Open the `.dmg`, drag **Corbase** into **Applications**, and launch it normally.
 
 **Option B - Homebrew Cask** *(via [`apogex/homebrew-tap`](https://github.com/apogex/homebrew-tap))*
 ```bash
 brew install --cask apogex/tap/corbase
-xattr -cr "/Applications/Corbase.app"
 ```
-> Homebrew 5+ removed `--no-quarantine`, so run `xattr -cr` once after installing an unsigned build (subsequent `brew upgrade --cask corbase` preserves approval).
+> Upgrading from an unsigned `v1.1.x` build? macOS may prompt you once to re-allow folder access (`Downloads` / `iCloud Drive`) because the app now uses a Developer ID signature.
 
 ---
 
@@ -208,7 +202,7 @@ See [`.env.example`](.env.example) for optional overrides (no `.env` file is req
 
 ## Support
 
-Corbase is free, open-source (GNU AGPLv3), and has no subscriptions or telemetry. If it helps your training, you can optionally support development via [**GitHub Sponsors**](https://github.com/sponsors/apogex) or [**Ko-fi**](https://ko-fi.com/apogex) - community support goes directly toward self-funded milestones like an Apple Developer account (native macOS notarization and a minimalist iPhone Health exporter) and a future Windows / Microsoft Store release (Linux stays free forever).
+Corbase is free, open-source (GNU AGPLv3), and has no subscriptions or telemetry. If it helps your training, you can optionally support development via [**GitHub Sponsors**](https://github.com/sponsors/apogex) or [**Ko-fi**](https://ko-fi.com/apogex) - community support goes directly toward ongoing Apple Developer program renewals (macOS notarization and the free iPhone companion) and a future Windows / Microsoft Store release (Linux stays free forever).
 
 ## License
 

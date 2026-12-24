@@ -4,6 +4,30 @@ All notable changes to **Corbase** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-24
+
+### Added
+
+- **Apple Developer ID Signing & Notarization (macOS):** official macOS `.dmg`, `.app`, and signed updater builds are now code-signed with Developer ID and notarized by Apple with Hardened Runtime - no `xattr -cr` Gatekeeper workaround required. *(Note: users upgrading from unsigned `v1.1.x` may be prompted once by macOS to re-allow folder access due to the new Developer ID signature.)*
+- **Display Units System (`Metric` / `Imperial` / `Custom`):** instant client-side unit conversion across all 25 convertible metrics, Summary KPIs, workouts, training plan, settings, AI Analyst context, and Obsidian exports, with per-metric overrides, locale-aware defaults, and inverted running pace Y-axis (`min/km` / `min/mi`).
+- **Smart Dashboard Presets & Multi-Dashboard Tabs:** 4 built-in presets (`Health & Sleep`, `Active Fitness`, `Running & Endurance`, `Pro Lab`) and up to 5 customizable Summary tabs with `[` / `]` switching, inline renaming, and seamless `dashboard.json` v1-to-v2 migration.
+- **Expandable Sport & Race Goals (`5K`..`Ironman`):** replaced marathon-only goals with configurable Running (`5K`, `10K`, `Half Marathon`, `Marathon`, `Custom`) and Triathlon (`Ironman 70.3`, `Ironman`) targets using Run-VDOT for distances up to 42.2 km and Event Readiness & Countdown for ultra/triathlon events.
+- **Cycle-Aware Baselines:** phase-aware wrist temperature baselines using Apple Health Cycle Tracking data to prevent false `CAUTION` / `NO-GO` readiness alerts during the luteal phase.
+- **Smart Metric Y-Axis Scale Bounds:** unified physiological scale calibration across all 76 catalog metrics, Sleep Rhythm, and Summary sparklines with `clip_and_badge` outlier indicators (without modifying raw DuckDB records).
+- **Native `corbase-*.zip` Ingest:** built-in parser and folder watcher auto-detection for the open `corbase-*.zip` sync archive format (including samples, sleep, workouts, activity summaries, and optional GPX routes).
+
+### Changed
+
+- **Quiet Precision UI Unification & Refreshed Icon:** unified the interface across all views and modals around the 90/8/2 Quiet Precision visual system with shared UI primitives, neutral segmented controls, updated brand icon, and refreshed `docs/DESIGN_SYSTEM.md`.
+- **Redesigned Summary Cards & Status Badges:** unified 4-zone anatomy across all 16 Summary widgets, unified `<SummaryBadge />` indicators, upgraded `Daily Activity` card with step-goal progress bar and completed-day sparklines, and vendor-neutral copy.
+- **Smaller & Faster Desktop Bundles:** enabled Rust release size optimizations (`lto`, `opt-level = "s"`, `strip`), separated dev test requirements from production sidecar packaging, and preserved `Python.framework` symlinks in macOS bundles.
+- **Localized EN & RU Retina Screenshots:** updated README and documentation galleries with fresh `2x` Retina screenshots in both English and Russian.
+
+### Fixed
+
+- **Desktop Security Hardening:** restricted Tauri URL opener capabilities to `https://` and `http://`, tightened CSP (`form-action 'none'; frame-ancestors 'none'`), gated dev path overrides behind `debug_assertions`, and hardened updater semver URL validation.
+- **Short-Distance VDOT & Widget Fixes:** lowered `daniels_race_minutes` bisection floor for sub-60-minute `5K`/`10K` predictions, fixed `body_weight` widget navigation, updated Journal Notes shortcut to `⌘N` / `Ctrl+N`, and made macOS Downloads permission prompt vendor-neutral.
+
 ## [1.1.1] - 2026-12-20
 
 ### Added
@@ -136,6 +160,7 @@ First public standalone desktop release of **Corbase** — local-first recovery,
 - **macOS (unsigned / non-notarized build):** drag `Corbase.app` to `/Applications`, then clear the Gatekeeper quarantine flag with `xattr -cr "/Applications/Corbase.app"` (or allow via **System Settings → Privacy & Security → Open Anyway**). Homebrew users can run `brew install --cask --no-quarantine apogex/tap/corbase`.
 - **Linux (`x86_64`):** install via AUR (`corbase-bin`), `.deb`, `.AppImage`, or `.tar.gz`.
 
+[2.0.0]: https://github.com/apogex/corbase/compare/v1.1.1...v2.0.0
 [1.1.1]: https://github.com/apogex/corbase/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/apogex/corbase/compare/v1.0.5...v1.1.0
 [1.0.5]: https://github.com/apogex/corbase/compare/v1.0.4...v1.0.5

@@ -24,10 +24,4 @@ cask "corbase" do
     "~/Library/Saved Application State/com.apogex.corbase.savedState",
     "~/Library/WebKit/com.apogex.corbase",
   ]
-
-  caveats <<~EOS
-    Corbase is currently unsigned (no paid Apple Developer certificate).
-    If macOS blocks the first launch, clear the quarantine flag with:
-      xattr -cr "/Applications/Corbase.app"
-  EOS
 end
