@@ -1,11 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Info, Moon, Sparkles, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Info, Moon, RotateCcw, Sparkles, X } from 'lucide-react'
 import { api, type MetricSeriesResponse, type TimeRange } from '../api/client'
 import { MetricChart } from '../components/MetricChart'
-import { SegmentedControl } from '../components/ui'
+import { Badge, Button, SegmentedControl, Select } from '../components/ui'
 import { useI18n } from '../i18n/context'
 import { translations, type Lang } from '../i18n/translations'
+import { useUnits } from '../units/context'
 import { formatDate, formatDateRange, formatDurationHM, formatDurationHMS, formatUnit } from '../utils/format'
+import {
+  formatMetricValue,
+  getConversionSpec,
+  getDisplayUnitOptionLabel,
+  getMetricGlobalUnit,
+  getMetricUnitOptions,
+  resolveMetricUnit,
+  type DisplayUnitId,
+  type UnitConversionSpec,
+} from '../utils/units'
 import {
   METRIC_TIME_RANGES,
   TIME_RANGE_CODE_MAP,
@@ -39,7 +50,13 @@ function shiftDate(iso: string, deltaDays: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-function formatStat(val: number | null, unit: string, shortKey: string, lang: Lang): string {
+function formatStat(
+  val: number | null,
+  unit: string,
+  shortKey: string,
+  lang: Lang,
+  spec: UnitConversionSpec | null = null,
+): string {
   if (val === null || val === undefined) return '-'
   if (shortKey === 'sleep') {
     return formatDurationHM(val, lang)
@@ -49,6 +66,9 @@ function formatStat(val: number | null, unit: string, shortKey: string, lang: La
   }
   if (shortKey === 'steps') {
     return Math.round(val).toLocaleString()
+  }
+  if (spec && shortKey !== 'workouts-efficiency') {
+    return formatMetricValue(val, spec, lang)
   }
   const formatted = Number.isInteger(val) ? val.toString() : val.toFixed(2).replace(/\.00$/, '')
   const unitLabel = unit && unit !== 'status' ? formatUnit(unit, lang) : ''
@@ -64,6 +84,7 @@ export function MetricDetailPage({
   keyboardDisabled = false,
 }: MetricDetailPageProps) {
   const { lang, t } = useI18n()
+  const { units, setMetricOverride } = useUnits()
   const [data, setData] = useState<MetricSeriesResponse | null>(null)
   const [endDate, setEndDate] = useState<string | undefined>(undefined)
   const [loading, setLoading] = useState(true)
@@ -183,6 +204,15 @@ export function MetricDetailPage({
     { value: 'ALL', label: t('rangeAll'), title: `${t('rangeAll')} (A)` },
   ]
   const mUnit = lang === 'ru' ? 'м' : 'm'
+  const unitOptions = getMetricUnitOptions(metric.short_key, metric.unit)
+  const globalUnit = getMetricGlobalUnit(metric.short_key, metric.unit, units)
+  const activeUnit = resolveMetricUnit(metric.short_key, metric.unit, units)
+  const unitSpec = getConversionSpec(metric.short_key, metric.unit, activeUnit)
+  const isUnitOverridden = Boolean(
+    activeUnit && globalUnit && activeUnit !== globalUnit && units.metric_overrides[metric.short_key],
+  )
+  const isInversePace = Boolean(unitSpec?.inverseAxis)
+  const distSpec = getConversionSpec('workouts-efficiency', 'km', resolveMetricUnit('workouts-efficiency', 'km', units))
 
   return (
     <div className="@container/page space-y-5 p-6">
@@ -194,54 +224,85 @@ export function MetricDetailPage({
             data.summary?.latest_sys != null &&
             data.summary?.latest_dia != null
               ? `${Math.round(Number(data.summary.latest_sys))} / ${Math.round(Number(data.summary.latest_dia))} ${formatUnit(metric.unit, lang)}`
-              : formatStat(stats.latest, metric.unit, metric.short_key, lang)}
+              : formatStat(stats.latest, metric.unit, metric.short_key, lang, unitSpec)}
           </span>
           {stats.baseline !== null && (
             <span className="rounded-md bg-zinc-800/80 px-2 py-0.5 text-zinc-300">
-              {t('baselineLabel')}: {formatStat(stats.baseline, metric.unit, metric.short_key, lang)}
+              {t('baselineLabel')}: {formatStat(stats.baseline, metric.unit, metric.short_key, lang, unitSpec)}
             </span>
           )}
           {stats.delta_pct !== null && (
-            <span
-              className={`rounded-md px-2 py-0.5 font-medium ${
-                stats.delta_pct >= 0
-                  ? 'bg-emerald-500/15 text-emerald-300'
-                  : 'bg-rose-500/15 text-rose-300'
-              }`}
-            >
+            <Badge tone={stats.delta_pct >= 0 ? 'positive' : 'danger'}>
               {stats.delta_pct >= 0 ? '+' : ''}
               {stats.delta_pct}% {translations[lang].vsPriorRange[range] ?? `${t('vsPrior')} ${range}`}
-            </span>
+            </Badge>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {unitOptions.length > 0 && activeUnit && (
+            <div className="inline-flex items-center gap-1.5">
+              {unitOptions.length <= 3 ? (
+                <SegmentedControl<DisplayUnitId>
+                  ariaLabel={t('unitsSelectLabel')}
+                  size="sm"
+                  value={activeUnit}
+                  onChange={(next) => setMetricOverride(metric.short_key, metric.unit, next)}
+                  options={unitOptions.map((u) => ({
+                    value: u,
+                    label: getDisplayUnitOptionLabel(u, lang),
+                  }))}
+                />
+              ) : (
+                <Select
+                  aria-label={t('unitsSelectLabel')}
+                  size="md"
+                  wrapperClassName="w-auto shrink-0"
+                  value={activeUnit}
+                  onChange={(e) =>
+                    setMetricOverride(metric.short_key, metric.unit, e.target.value as DisplayUnitId)
+                  }
+                >
+                  {unitOptions.map((u) => (
+                    <option key={u} value={u}>
+                      {getDisplayUnitOptionLabel(u, lang)}
+                    </option>
+                  ))}
+                </Select>
+              )}
+              {isUnitOverridden && globalUnit && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  iconOnly
+                  onClick={() => setMetricOverride(metric.short_key, metric.unit, null)}
+                  title={`${t('unitsResetToGlobal')}: ${getDisplayUnitOptionLabel(globalUnit, lang)}`}
+                  aria-label={`${t('unitsResetToGlobal')}: ${getDisplayUnitOptionLabel(globalUnit, lang)}`}
+                >
+                  <RotateCcw className="h-3 w-3 text-zinc-300" />
+                </Button>
+              )}
+            </div>
+          )}
           {shortKey === 'sleep' && onOpenSleepRhythm && (
-            <button
-              type="button"
-              onClick={onOpenSleepRhythm}
-              className="flex items-center gap-1.5 rounded-panel border border-indigo-500/40 bg-indigo-500/15 px-3.5 py-2 text-xs font-medium text-indigo-200 transition hover:bg-indigo-500/25"
-            >
+            <Button variant="secondary" size="md" onClick={onOpenSleepRhythm}>
               <Moon className="h-3.5 w-3.5 text-indigo-400" />
               <span>{t('openSleepRhythm')}</span>
-            </button>
+            </Button>
           )}
           <div ref={infoContainerRef} className="relative">
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="md"
+              iconOnly
               onClick={() => setInfoOpen((prev) => !prev)}
               aria-expanded={infoOpen}
               aria-haspopup="dialog"
               aria-label={t('metricInfoTooltip')}
               title={`${t('metricInfoTooltip')} (I)`}
-              className={`flex h-[34px] w-[34px] items-center justify-center rounded-panel border transition ${
-                infoOpen
-                  ? 'border-sky-500/60 bg-sky-500/15 text-sky-300'
-                  : 'border-zinc-800 bg-zinc-900/80 text-zinc-400 hover:border-zinc-700 hover:text-zinc-100'
-              }`}
             >
-              <Info className="h-4 w-4" />
-            </button>
+              <Info className={`h-4 w-4 ${infoOpen ? 'text-sky-400' : 'text-zinc-400'}`} />
+            </Button>
 
             {infoOpen && (
               <div
@@ -275,7 +336,9 @@ export function MetricDetailPage({
               </div>
             )}
           </div>
-          <button
+          <Button
+            variant="secondary"
+            size="md"
             onClick={() =>
               onAskAi(
                 lang === 'ru'
@@ -283,11 +346,10 @@ export function MetricDetailPage({
                   : `Analyze my ${metric.display_name} over the ${range} window (${start_date} to ${end_date}) and explain how it affects my readiness and training.`,
               )
             }
-            className="flex items-center gap-1.5 rounded-panel border border-orange-500/40 bg-orange-500/15 px-3.5 py-2 text-xs font-medium text-orange-200 transition hover:bg-orange-500/25"
           >
             <Sparkles className="h-3.5 w-3.5 text-orange-400" />
             <span>{t('askAiAboutMetric')}</span>
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -296,7 +358,6 @@ export function MetricDetailPage({
         <SegmentedControl<TimeRange>
           ariaLabel={t('range1W')}
           size="sm"
-          accent="orange"
           value={range}
           onChange={(next) => {
             if (next === 'ALL') setEndDate(undefined)
@@ -379,7 +440,7 @@ export function MetricDetailPage({
                         {w.duration_min ? `${Number(w.duration_min).toFixed(0)}${mUnit}` : '-'}
                       </td>
                       <td className="py-2 pr-3 tabular-nums">
-                        {w.distance_km ? `${Number(w.distance_km).toFixed(2)} ${formatUnit('km', lang)}` : '-'}
+                        {w.distance_km ? formatMetricValue(Number(w.distance_km), distSpec, lang) : '-'}
                       </td>
                       <td className="py-2 pr-3 tabular-nums">
                         {w.hr_avg ? `${Number(w.hr_avg).toFixed(0)} ${formatUnit('bpm', lang)}` : '-'}
@@ -402,7 +463,7 @@ export function MetricDetailPage({
             )}
           </div>
         ) : (
-          <MetricChart data={data} />
+          <MetricChart data={data} displayUnit={activeUnit} />
         )}
       </div>
 
@@ -575,26 +636,30 @@ export function MetricDetailPage({
           <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-surface-card p-3.5">
             <div className="text-[11px] text-zinc-400">{t('periodAverage')}</div>
             <div className="mt-1 text-base font-semibold tabular-nums text-white">
-              {formatStat(stats.avg, metric.unit, metric.short_key, lang)}
+              {formatStat(stats.avg, metric.unit, metric.short_key, lang, unitSpec)}
             </div>
           </div>
           <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-surface-card p-3.5">
-            <div className="text-[11px] text-zinc-400">{t('minimum')}</div>
+            <div className="text-[11px] text-zinc-400">
+              {isInversePace ? t('unitsPaceSlowest') : t('minimum')}
+            </div>
             <div className="mt-1 text-base font-semibold tabular-nums text-white">
-              {formatStat(stats.min, metric.unit, metric.short_key, lang)}
+              {formatStat(stats.min, metric.unit, metric.short_key, lang, unitSpec)}
             </div>
           </div>
           <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-surface-card p-3.5">
-            <div className="text-[11px] text-zinc-400">{t('maximum')}</div>
+            <div className="text-[11px] text-zinc-400">
+              {isInversePace ? t('unitsPaceFastest') : t('maximum')}
+            </div>
             <div className="mt-1 text-base font-semibold tabular-nums text-white">
-              {formatStat(stats.max, metric.unit, metric.short_key, lang)}
+              {formatStat(stats.max, metric.unit, metric.short_key, lang, unitSpec)}
             </div>
           </div>
           {stats.total !== null && (
             <div className="min-w-0 overflow-hidden rounded-xl border border-zinc-800/90 bg-surface-card p-3.5">
               <div className="text-[11px] text-zinc-400">{t('periodTotal')}</div>
               <div className="mt-1 text-base font-semibold tabular-nums text-white">
-                {formatStat(stats.total, metric.unit, metric.short_key, lang)}
+                {formatStat(stats.total, metric.unit, metric.short_key, lang, unitSpec)}
               </div>
             </div>
           )}

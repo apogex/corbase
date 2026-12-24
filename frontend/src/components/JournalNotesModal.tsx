@@ -127,7 +127,6 @@ export function JournalNotesModal({
           <SegmentedControl<'edit' | 'preview'>
             ariaLabel={t('journalNotes')}
             size="sm"
-            accent="active"
             value={mode}
             onChange={setMode}
             options={[
@@ -203,7 +202,7 @@ export function JournalNotesModal({
               }
             }}
             placeholder={t('journalNotesPlaceholder')}
-            className="h-[46vh] min-h-[260px] w-full resize-none rounded-panel border border-zinc-800 bg-zinc-950/80 px-4 py-3 text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 outline-none focus:border-emerald-500/60"
+            className="h-[46vh] min-h-[260px] w-full resize-none rounded-panel border border-zinc-800 bg-surface-canvas px-4 py-3 text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 outline-none focus:border-zinc-500"
           />
         ) : (
           <div className="h-[calc(46vh+42px)] min-h-[302px] overflow-y-auto rounded-panel border border-zinc-800 bg-zinc-950/60 px-4 py-3 text-xs leading-relaxed text-zinc-200">

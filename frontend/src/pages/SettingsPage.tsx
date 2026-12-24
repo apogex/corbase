@@ -8,7 +8,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import { api, type AthleteConfig } from '../api/client'
-import { SegmentedControl } from '../components/ui'
+import { Button, SegmentedControl } from '../components/ui'
 import { useI18n } from '../i18n/context'
 import {
   configToDraft,
@@ -127,15 +127,21 @@ export function SettingsPage({
       setSavingMode(recompute ? 'recompute' : 'save')
       setStatus(null)
       try {
-        const prevGoal = original?.personal.runner_enabled
-          ? original.personal.marathon_goal
-          : null
+        const prevGoal =
+          original?.race_goal?.enabled && original.race_goal.kind === 'run_marathon'
+            ? original.race_goal.target_time || null
+            : original?.personal.runner_enabled
+              ? original.personal.marathon_goal
+              : null
         const payload: AthleteConfig = draftToConfig(draft)
         const res = await api.updateAthleteConfig(payload, recompute)
         const savedDraft = configToDraft(res.config)
-        const nextGoal = savedDraft.personal.runner_enabled
-          ? savedDraft.personal.marathon_goal
-          : null
+        const nextGoal =
+          savedDraft.race_goal?.enabled && savedDraft.race_goal.kind === 'run_marathon'
+            ? savedDraft.race_goal.target_time || null
+            : savedDraft.personal.runner_enabled
+              ? savedDraft.personal.marathon_goal
+              : null
         setOriginal(structuredClone(savedDraft))
         setDraft(structuredClone(savedDraft))
         setStatus({
@@ -280,8 +286,9 @@ export function SettingsPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="md"
             onClick={() => {
               if (original) {
                 setDraft(structuredClone(original))
@@ -289,33 +296,32 @@ export function SettingsPage({
               }
             }}
             disabled={savingMode !== null}
-            className="flex items-center gap-1.5 rounded-control border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-50"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>{t('resetBtn')}</span>
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="md"
             onClick={() => void handleSave(false)}
             disabled={savingMode !== null || hasErrors}
-            className="flex items-center gap-1.5 rounded-control border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-200 hover:bg-sky-500/25 disabled:opacity-50"
           >
-            <Save className="h-3.5 w-3.5" />
+            <Save className="h-3.5 w-3.5 text-sky-400" />
             <span>{savingMode === 'save' ? t('savingBtn') : t('saveBtn')}</span>
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="md"
             onClick={() => void handleSave(true)}
             disabled={savingMode !== null || hasErrors}
-            className="flex items-center gap-1.5 rounded-control bg-orange-500 px-3.5 py-1.5 text-xs font-semibold text-black hover:bg-orange-400 disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${savingMode === 'recompute' ? 'animate-spin' : ''}`} />
             <span>
               {savingMode === 'recompute' ? t('recomputingBtn') : t('saveRecomputeBtn')}
             </span>
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -323,10 +329,10 @@ export function SettingsPage({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SegmentedControl
           ariaLabel={t('athleteSettings')}
+          size="md"
           value={activeTab}
           onChange={setActiveTab}
           options={tabOptions}
-          accent="orange"
         />
         <div className="flex flex-wrap items-center gap-2">
           {isDirty && !hasErrors && (

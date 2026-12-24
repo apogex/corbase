@@ -191,6 +191,8 @@ def _flush_samples(
     ensure_metrics_registered(conn, discovered)
     discovered.clear()
 
+    min_ts = min(r[1] for r in batch)
+    max_ts = max(r[1] for r in batch)
     df = pd.DataFrame(batch, columns=_SAMPLE_COLS)
     conn.register("_staging_samples", df)
     try:
@@ -219,13 +221,19 @@ def _flush_samples(
                 FROM _staging_samples
                 ORDER BY metric_code, start_at, end_at, source_name, value_key
             ) s
-            ANTI JOIN health_samples h
+            ANTI JOIN (
+                SELECT metric_code, start_at, end_at, source_name, value_key
+                FROM health_samples
+                WHERE start_at >= ? AND start_at <= ?
+                  AND metric_code IN (SELECT DISTINCT CAST(metric_code AS TEXT) FROM _staging_samples)
+            ) h
               ON h.metric_code = CAST(s.metric_code AS TEXT)
              AND h.start_at = CAST(s.start_at AS TIMESTAMPTZ)
              AND h.end_at = CAST(s.end_at AS TIMESTAMPTZ)
              AND h.source_name = CAST(s.source_name AS TEXT)
              AND h.value_key = CAST(s.value_key AS TEXT)
-            """
+            """,
+            (min_ts, max_ts),
         )
         inserted = res.rowcount or 0
     finally:

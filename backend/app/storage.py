@@ -41,6 +41,109 @@ DEFAULT_UI_LANG = "en"
 VALID_UI_THEMES = ("dark", "light")
 VALID_UI_LANGS = ("en", "ru")
 
+VALID_UNIT_PRESETS = ("metric", "imperial", "custom")
+VALID_TEMP_UNITS = ("°C", "°F")
+VALID_DISTANCE_UNITS = ("km", "mi")
+VALID_WEIGHT_UNITS = ("kg", "lb", "st")
+VALID_LENGTH_SYSTEMS = ("metric", "imperial")
+VALID_ENERGY_UNITS = ("kcal", "kJ")
+VALID_VOLUME_UNITS = ("mL", "L", "fl_oz")
+VALID_DISPLAY_UNIT_IDS = (
+    "°C", "°F",
+    "km", "mi", "m", "yd",
+    "kg", "lb", "st",
+    "cm", "in", "ft", "ft_in",
+    "km/h", "mph", "min/km", "min/mi", "m/s", "ft/s",
+    "kcal", "kJ",
+    "mL", "L", "fl_oz",
+    "g", "oz",
+)
+
+DEFAULT_UI_UNITS: dict[str, Any] = {
+    "preset": "metric",
+    "temperature": "°C",
+    "distance": "km",
+    "weight": "kg",
+    "length": "metric",
+    "energy": "kcal",
+    "volume": "mL",
+    "metric_overrides": {},
+}
+
+IMPERIAL_UI_UNITS: dict[str, Any] = {
+    "preset": "imperial",
+    "temperature": "°F",
+    "distance": "mi",
+    "weight": "lb",
+    "length": "imperial",
+    "energy": "kcal",
+    "volume": "fl_oz",
+    "metric_overrides": {},
+}
+
+
+def _compute_unit_preset(units: dict[str, Any]) -> str:
+    dims = ("temperature", "distance", "weight", "length", "energy", "volume")
+    if all(units.get(d) == DEFAULT_UI_UNITS[d] for d in dims):
+        return "metric"
+    if all(units.get(d) == IMPERIAL_UI_UNITS[d] for d in dims):
+        return "imperial"
+    return "custom"
+
+
+def normalize_ui_units(raw: Any, *, strict: bool = False) -> dict[str, Any]:
+    """Validate and normalize a UI units preferences dict."""
+    if not isinstance(raw, dict):
+        if strict:
+            raise ValueError("units must be a JSON object")
+        return {**DEFAULT_UI_UNITS, "metric_overrides": {}}
+
+    checks = (
+        ("temperature", VALID_TEMP_UNITS),
+        ("distance", VALID_DISTANCE_UNITS),
+        ("weight", VALID_WEIGHT_UNITS),
+        ("length", VALID_LENGTH_SYSTEMS),
+        ("energy", VALID_ENERGY_UNITS),
+        ("volume", VALID_VOLUME_UNITS),
+    )
+    out: dict[str, Any] = {}
+    for field, allowed in checks:
+        val = raw.get(field)
+        if val is None and not strict:
+            out[field] = DEFAULT_UI_UNITS[field]
+        elif val in allowed:
+            out[field] = val
+        elif strict:
+            raise ValueError(f"Unsupported unit for {field}: {val!r}")
+        else:
+            out[field] = DEFAULT_UI_UNITS[field]
+
+    raw_overrides = raw.get("metric_overrides")
+    overrides: dict[str, str] = {}
+    if raw_overrides is not None:
+        if not isinstance(raw_overrides, dict):
+            if strict:
+                raise ValueError("metric_overrides must be an object")
+        else:
+            for k, v in raw_overrides.items():
+                if not isinstance(k, str) or not k.strip() or len(k) > 80:
+                    if strict:
+                        raise ValueError(f"Invalid metric override key: {k!r}")
+                    continue
+                if v not in VALID_DISPLAY_UNIT_IDS:
+                    if strict:
+                        raise ValueError(f"Unsupported display unit override for {k}: {v!r}")
+                    continue
+                overrides[k.strip()] = v
+
+    raw_preset = raw.get("preset")
+    if strict and raw_preset is not None and raw_preset not in VALID_UNIT_PRESETS:
+        raise ValueError(f"Unsupported unit preset: {raw_preset!r}")
+
+    out["metric_overrides"] = overrides
+    out["preset"] = _compute_unit_preset(out)
+    return out
+
 _MANAGED_CONFIG_FIELDS: dict[str, str] = {
     "athlete.yaml": "athlete_config_path",
     "journal_tags.json": "journal_tags_path",
@@ -76,32 +179,67 @@ def get_ui_preferences_path() -> Path:
 
 
 def load_ui_preferences() -> dict[str, Any]:
-    """Load persisted UI preferences from ui.json, falling back to dark + English."""
+    """Load persisted UI preferences from ui.json, falling back to dark + English + metric."""
+    default_units = {**DEFAULT_UI_UNITS, "metric_overrides": {}}
     path = get_ui_preferences_path()
     if not path.is_file():
-        return {"theme": DEFAULT_UI_THEME, "lang": DEFAULT_UI_LANG, "persisted": False}
+        return {
+            "theme": DEFAULT_UI_THEME,
+            "lang": DEFAULT_UI_LANG,
+            "persisted": False,
+            "units": default_units,
+            "units_persisted": False,
+        }
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
-            return {"theme": DEFAULT_UI_THEME, "lang": DEFAULT_UI_LANG, "persisted": False}
+            return {
+                "theme": DEFAULT_UI_THEME,
+                "lang": DEFAULT_UI_LANG,
+                "persisted": False,
+                "units": default_units,
+                "units_persisted": False,
+            }
         raw_theme = data.get("theme")
         raw_lang = data.get("lang")
         theme = raw_theme if raw_theme in VALID_UI_THEMES else DEFAULT_UI_THEME
         lang = raw_lang if raw_lang in VALID_UI_LANGS else DEFAULT_UI_LANG
-        return {"theme": theme, "lang": lang, "persisted": True}
+        raw_units = data.get("units")
+        if isinstance(raw_units, dict):
+            units = normalize_ui_units(raw_units, strict=False)
+            units_persisted = True
+        else:
+            units = default_units
+            units_persisted = False
+        return {
+            "theme": theme,
+            "lang": lang,
+            "persisted": True,
+            "units": units,
+            "units_persisted": units_persisted,
+        }
     except Exception:
-        return {"theme": DEFAULT_UI_THEME, "lang": DEFAULT_UI_LANG, "persisted": False}
+        return {
+            "theme": DEFAULT_UI_THEME,
+            "lang": DEFAULT_UI_LANG,
+            "persisted": False,
+            "units": default_units,
+            "units_persisted": False,
+        }
 
 
 def save_ui_preferences(
     *,
     theme: Optional[str] = None,
     lang: Optional[str] = None,
+    units: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """Persist UI preferences atomically in local-only ui.json."""
     current = load_ui_preferences()
     next_theme = current["theme"]
     next_lang = current["lang"]
+    next_units = current["units"]
+    next_units_persisted = bool(current["units_persisted"])
 
     if theme is not None:
         if theme not in VALID_UI_THEMES:
@@ -111,11 +249,16 @@ def save_ui_preferences(
         if lang not in VALID_UI_LANGS:
             raise ValueError(f"Unsupported language: {lang!r}")
         next_lang = lang
+    if units is not None:
+        next_units = normalize_ui_units(units, strict=True)
+        next_units_persisted = True
 
     path = get_ui_preferences_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"theme": next_theme, "lang": next_lang}
-    raw = json.dumps(payload, indent=2) + "\n"
+    payload: dict[str, Any] = {"theme": next_theme, "lang": next_lang}
+    if next_units_persisted:
+        payload["units"] = next_units
+    raw = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
     fd, tmp_name = tempfile.mkstemp(prefix=".ui_", suffix=".json.tmp", dir=str(path.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -131,7 +274,13 @@ def save_ui_preferences(
             pass
         raise
 
-    return {"theme": next_theme, "lang": next_lang, "persisted": True}
+    return {
+        "theme": next_theme,
+        "lang": next_lang,
+        "persisted": True,
+        "units": next_units,
+        "units_persisted": next_units_persisted,
+    }
 
 
 _VALID_SUMMARY_WIDGET_IDS = {
@@ -152,6 +301,31 @@ _VALID_SUMMARY_WIDGET_IDS = {
     "training_plan",
     "effort_cost",
 }
+
+
+DASHBOARD_SCHEMA_VERSION = 2
+MAX_DASHBOARD_TABS = 5
+MAX_TAB_NAME_LEN = 28
+_TAB_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+
+VALID_PROFILE_PRESETS: frozenset[str] = frozenset({
+    "wellness",
+    "fitness",
+    "endurance",
+    "pro_lab",
+})
+VALID_TAB_PRESET_KEYS: frozenset[str] = frozenset({
+    "wellness_today",
+    "wellness_body",
+    "fitness_main",
+    "fitness_plan",
+    "endurance_overview",
+    "endurance_load",
+    "endurance_sleep",
+    "pro_command",
+    "pro_load",
+    "pro_sleep",
+})
 
 
 def get_dashboard_config_path() -> Path:
@@ -190,23 +364,180 @@ def _sanitize_summary_layout(raw: Any) -> Optional[dict[str, Any]]:
     }
 
 
+def _sanitize_profile_preset(raw: Any, *, strict: bool = False) -> Optional[str]:
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        s = raw.strip()
+        if not s:
+            return None
+        if s in VALID_PROFILE_PRESETS:
+            return s
+    if strict:
+        raise ValueError(
+            f"Invalid profile_preset. Expected one of: {', '.join(sorted(VALID_PROFILE_PRESETS))}."
+        )
+    return None
+
+
+def _sanitize_dashboard_tab(
+    raw: Any,
+    used_ids: set[str],
+    *,
+    strict: bool = False,
+) -> Optional[dict[str, Any]]:
+    if not isinstance(raw, dict):
+        if strict:
+            raise ValueError("Invalid dashboard tab payload.")
+        return None
+
+    raw_id = raw.get("id")
+    tab_id = raw_id.strip() if isinstance(raw_id, str) else ""
+    if not tab_id or not _TAB_ID_RE.match(tab_id):
+        if strict:
+            raise ValueError(f"Invalid dashboard tab id: {raw_id!r}.")
+        return None
+    if tab_id in used_ids:
+        if strict:
+            raise ValueError(f"Duplicate dashboard tab id: {tab_id!r}.")
+        return None
+
+    raw_preset = raw.get("preset_key")
+    preset_key: Optional[str] = None
+    if raw_preset is not None:
+        if isinstance(raw_preset, str):
+            pk = raw_preset.strip()
+            if pk:
+                if pk in VALID_TAB_PRESET_KEYS:
+                    preset_key = pk
+                elif strict:
+                    raise ValueError(f"Invalid dashboard tab preset_key: {pk!r}.")
+        elif strict:
+            raise ValueError("Invalid dashboard tab preset_key.")
+
+    raw_name = raw.get("name")
+    name: Optional[str] = None
+    if isinstance(raw_name, str):
+        trimmed = raw_name.strip()
+        if trimmed:
+            name = trimmed[:MAX_TAB_NAME_LEN]
+    elif raw_name is not None and strict:
+        raise ValueError("Invalid dashboard tab name.")
+
+    layout = _sanitize_summary_layout(raw.get("layout"))
+    if layout is None:
+        if strict:
+            raise ValueError(f"Invalid layout for dashboard tab {tab_id!r}.")
+        return None
+
+    used_ids.add(tab_id)
+    return {
+        "id": tab_id,
+        "preset_key": preset_key,
+        "name": name,
+        "layout": layout,
+    }
+
+
+def _sanitize_dashboards(raw: Any, *, strict: bool = False) -> list[dict[str, Any]]:
+    if not isinstance(raw, list):
+        if strict:
+            raise ValueError("dashboards must be a list of 1 to 5 tabs.")
+        return []
+    if strict and not (1 <= len(raw) <= MAX_DASHBOARD_TABS):
+        raise ValueError(f"dashboards must contain between 1 and {MAX_DASHBOARD_TABS} tabs.")
+    used_ids: set[str] = set()
+    tabs: list[dict[str, Any]] = []
+    for item in raw:
+        if len(tabs) >= MAX_DASHBOARD_TABS:
+            if strict:
+                raise ValueError(f"dashboards must contain at most {MAX_DASHBOARD_TABS} tabs.")
+            break
+        tab = _sanitize_dashboard_tab(item, used_ids, strict=strict)
+        if tab is not None:
+            tabs.append(tab)
+    if strict and not tabs:
+        raise ValueError("dashboards must contain at least 1 valid tab.")
+    return tabs
+
+
+def _empty_dashboard_config() -> dict[str, Any]:
+    return {
+        "version": DASHBOARD_SCHEMA_VERSION,
+        "profile_preset": None,
+        "active_dashboard_id": None,
+        "dashboards": [],
+        "summary_layout": None,
+        "customized": False,
+        "onboarding_completed": False,
+    }
+
+
 def load_dashboard_config() -> dict[str, Any]:
-    """Load persisted Summary layout and first-run onboarding flag from dashboard.json."""
+    """Load persisted multi-dashboard config (v2) with auto-migration from legacy v1 layout."""
     path = get_dashboard_config_path()
     if not path.is_file():
-        return {"summary_layout": None, "customized": False, "onboarding_completed": False}
+        return _empty_dashboard_config()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
-            return {"summary_layout": None, "customized": False, "onboarding_completed": False}
-        layout = _sanitize_summary_layout(data.get("summary_layout"))
+            return _empty_dashboard_config()
+
+        profile_preset = _sanitize_profile_preset(data.get("profile_preset"), strict=False)
+        onboarding_completed = bool(data.get("onboarding_completed", False))
+        dashboards = _sanitize_dashboards(data.get("dashboards"), strict=False)
+
+        if dashboards:
+            raw_active = data.get("active_dashboard_id")
+            tab_ids = {t["id"] for t in dashboards}
+            active_id = (
+                raw_active
+                if isinstance(raw_active, str) and raw_active in tab_ids
+                else dashboards[0]["id"]
+            )
+            active_tab = next(t for t in dashboards if t["id"] == active_id)
+            return {
+                "version": DASHBOARD_SCHEMA_VERSION,
+                "profile_preset": profile_preset,
+                "active_dashboard_id": active_id,
+                "dashboards": dashboards,
+                "summary_layout": active_tab["layout"],
+                "customized": True,
+                "onboarding_completed": onboarding_completed,
+            }
+
+        # Auto-migrate v1 -> v2 from legacy summary_layout
+        legacy_layout = _sanitize_summary_layout(data.get("summary_layout"))
+        if legacy_layout is not None:
+            migrated_tabs = [
+                {
+                    "id": "default",
+                    "preset_key": None,
+                    "name": None,
+                    "layout": legacy_layout,
+                }
+            ]
+            return {
+                "version": DASHBOARD_SCHEMA_VERSION,
+                "profile_preset": profile_preset,
+                "active_dashboard_id": "default",
+                "dashboards": migrated_tabs,
+                "summary_layout": legacy_layout,
+                "customized": True,
+                "onboarding_completed": onboarding_completed,
+            }
+
         return {
-            "summary_layout": layout,
-            "customized": layout is not None,
-            "onboarding_completed": bool(data.get("onboarding_completed", False)),
+            "version": DASHBOARD_SCHEMA_VERSION,
+            "profile_preset": profile_preset,
+            "active_dashboard_id": None,
+            "dashboards": [],
+            "summary_layout": None,
+            "customized": False,
+            "onboarding_completed": onboarding_completed,
         }
     except Exception:
-        return {"summary_layout": None, "customized": False, "onboarding_completed": False}
+        return _empty_dashboard_config()
 
 
 def save_dashboard_config(
@@ -214,26 +545,101 @@ def save_dashboard_config(
     summary_layout: Optional[dict[str, Any]] = None,
     clear_summary_layout: bool = False,
     onboarding_completed: Optional[bool] = None,
+    dashboards: Optional[list[dict[str, Any]]] = None,
+    active_dashboard_id: Optional[str] = None,
+    profile_preset: Optional[str] = None,
+    clear_profile_preset: bool = False,
 ) -> dict[str, Any]:
-    """Persist Summary layout and onboarding state atomically in local-only dashboard.json."""
+    """Persist multi-dashboard config (v2) atomically in local-only dashboard.json."""
     current = load_dashboard_config()
-    next_layout = current["summary_layout"]
+    next_dashboards: list[dict[str, Any]] = [
+        {
+            "id": t["id"],
+            "preset_key": t["preset_key"],
+            "name": t["name"],
+            "layout": {
+                "hero": list(t["layout"]["hero"]),
+                "kpi": list(t["layout"]["kpi"]),
+                "extra": list(t["layout"]["extra"]),
+                "show_workouts": bool(t["layout"]["show_workouts"]),
+            },
+        }
+        for t in current["dashboards"]
+    ]
+    next_active_id: Optional[str] = current["active_dashboard_id"]
+    next_profile_preset: Optional[str] = current["profile_preset"]
     next_onboarding = bool(current["onboarding_completed"])
 
+    if clear_profile_preset:
+        next_profile_preset = None
+    elif profile_preset is not None:
+        next_profile_preset = _sanitize_profile_preset(profile_preset, strict=True)
+
     if clear_summary_layout:
-        next_layout = None
+        next_dashboards = []
+        next_active_id = None
+    elif dashboards is not None:
+        next_dashboards = _sanitize_dashboards(dashboards, strict=True)
+        tab_ids = {t["id"] for t in next_dashboards}
+        if active_dashboard_id is not None:
+            if active_dashboard_id not in tab_ids:
+                raise ValueError(f"active_dashboard_id {active_dashboard_id!r} not found in dashboards.")
+            next_active_id = active_dashboard_id
+        elif next_active_id not in tab_ids:
+            next_active_id = next_dashboards[0]["id"]
     elif summary_layout is not None:
         cleaned = _sanitize_summary_layout(summary_layout)
         if cleaned is None:
             raise ValueError("Invalid summary_layout payload.")
-        next_layout = cleaned
+        if next_dashboards:
+            target_id = (
+                active_dashboard_id
+                if active_dashboard_id is not None
+                else next_active_id or next_dashboards[0]["id"]
+            )
+            tab_ids = {t["id"] for t in next_dashboards}
+            if target_id not in tab_ids:
+                raise ValueError(f"active_dashboard_id {target_id!r} not found in dashboards.")
+            next_active_id = target_id
+            for tab in next_dashboards:
+                if tab["id"] == next_active_id:
+                    tab["layout"] = cleaned
+                    break
+        else:
+            next_dashboards = [
+                {
+                    "id": "default",
+                    "preset_key": None,
+                    "name": None,
+                    "layout": cleaned,
+                }
+            ]
+            next_active_id = "default"
+    elif active_dashboard_id is not None:
+        tab_ids = {t["id"] for t in next_dashboards}
+        if active_dashboard_id not in tab_ids:
+            raise ValueError(f"active_dashboard_id {active_dashboard_id!r} not found in dashboards.")
+        next_active_id = active_dashboard_id
 
     if onboarding_completed is not None:
         next_onboarding = bool(onboarding_completed)
 
+    next_layout: Optional[dict[str, Any]] = None
+    if next_dashboards:
+        tab_ids = {t["id"] for t in next_dashboards}
+        if next_active_id not in tab_ids:
+            next_active_id = next_dashboards[0]["id"]
+        next_layout = next(t["layout"] for t in next_dashboards if t["id"] == next_active_id)
+    else:
+        next_active_id = None
+
     path = get_dashboard_config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
+        "version": DASHBOARD_SCHEMA_VERSION,
+        "profile_preset": next_profile_preset,
+        "active_dashboard_id": next_active_id,
+        "dashboards": next_dashboards,
         "summary_layout": next_layout,
         "onboarding_completed": next_onboarding,
     }
@@ -254,6 +660,10 @@ def save_dashboard_config(
         raise
 
     return {
+        "version": DASHBOARD_SCHEMA_VERSION,
+        "profile_preset": next_profile_preset,
+        "active_dashboard_id": next_active_id,
+        "dashboards": next_dashboards,
         "summary_layout": next_layout,
         "customized": next_layout is not None,
         "onboarding_completed": next_onboarding,
@@ -348,6 +758,11 @@ def _sanitize_custom_abs_path(raw: str) -> Path:
         if part in (".", "..") or part.startswith("."):
             raise ValueError(f"Invalid folder segment: {part!r}")
     resolved = candidate.resolve()
+    for part in resolved.parts:
+        if part in ("/", "\\", ""):
+            continue
+        if part in (".", "..") or part.startswith("."):
+            raise ValueError(f"Invalid resolved folder segment: {part!r}")
     if resolved == resolved.parent:
         raise ValueError("Cannot use filesystem root as config storage folder.")
     if _looks_like_home_root(resolved):

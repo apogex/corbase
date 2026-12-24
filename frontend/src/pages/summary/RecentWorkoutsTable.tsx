@@ -1,7 +1,9 @@
 import { X } from 'lucide-react'
 import type { WorkoutRow } from '../../api/client'
 import { useI18n } from '../../i18n/context'
+import { useUnits } from '../../units/context'
 import { formatDate, formatUnit } from '../../utils/format'
+import { KM_TO_MI } from '../../utils/units'
 
 function ZoneBar({ w }: { w: WorkoutRow }) {
   const z1 = w.z1_min ?? 0
@@ -46,7 +48,9 @@ export function RecentWorkoutsTable({
   onHide,
 }: RecentWorkoutsTableProps) {
   const { lang, t } = useI18n()
+  const { units } = useUnits()
   const mUnit = lang === 'ru' ? 'м' : 'm'
+  const distUnit = units.distance
 
   return (
     <div
@@ -110,7 +114,9 @@ export function RecentWorkoutsTable({
                     {w.duration_min ? `${w.duration_min.toFixed(0)}${mUnit}` : '-'}
                   </td>
                   <td className="py-2 pr-3 tabular-nums">
-                    {w.distance_km ? `${w.distance_km.toFixed(2)} ${formatUnit('km', lang)}` : '-'}
+                    {w.distance_km
+                      ? `${(distUnit === 'mi' ? w.distance_km * KM_TO_MI : w.distance_km).toFixed(2)} ${formatUnit(distUnit, lang)}`
+                      : '-'}
                   </td>
                   <td className="py-2 pr-3 tabular-nums">
                     {w.hr_avg ? `${w.hr_avg.toFixed(0)} / ${w.hr_max?.toFixed(0) ?? '-'}` : '-'}

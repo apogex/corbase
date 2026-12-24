@@ -236,6 +236,10 @@ def _get_root_connection() -> duckdb.DuckDBPyConnection:
 
         db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = duckdb.connect(str(db_path), config={"enable_external_access": "false"})
+        try:
+            os.chmod(db_path, 0o600)
+        except OSError:
+            pass
         conn.execute("SET GLOBAL TimeZone = 'UTC'")
         _root_conn = conn
         _root_db_path = db_path

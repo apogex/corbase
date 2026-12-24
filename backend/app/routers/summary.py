@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 import math
 from typing import Any, Literal, Optional
 
@@ -10,6 +10,12 @@ import pandas as pd
 from fastapi import APIRouter, Query
 
 from app.analytics.engine.helpers import _ACWR_THRESHOLD_KEYS, load_config
+from app.analytics.engine.marathon import (
+    daniels_race_minutes,
+    resolve_active_race_goal,
+    vdot_to_minutes,
+)
+from app.analytics.engine.models import build_readiness_signals
 from app.analytics.engine.training_load import compute_weekly_load_forecast
 from app.catalog.i18n_ru import localize_acwr_risk, localize_readiness_reason, localize_workout_type
 from app.db import get_ro_pool
@@ -238,8 +244,32 @@ def get_summary(
             return {"has_data": False}
 
         ref_day: date = latest["day"]
+        start_15 = ref_day - timedelta(days=14)
         start_14 = ref_day - timedelta(days=13)
         start_7 = ref_day - timedelta(days=6)
+        start_30 = ref_day - timedelta(days=29)
+        start_90 = ref_day - timedelta(days=89)
+
+        cfg_yaml = load_config(str(get_athlete_config_path()))
+        personal_cfg = cfg_yaml.get("personal") or {}
+        try:
+            slp_goal_min = int(personal_cfg.get("total_sleep_goal_min", 480) or 480)
+        except (TypeError, ValueError):
+            slp_goal_min = 480
+        try:
+            steps_goal = int(personal_cfg.get("daily_steps_goal", 10000) or 10000)
+            if steps_goal < 1000 or steps_goal > 50000:
+                steps_goal = 10000
+        except (TypeError, ValueError):
+            steps_goal = 10000
+        try:
+            asym_caution = float(personal_cfg.get("max_safe_asymmetry", 3.0) or 3.0)
+        except (TypeError, ValueError):
+            asym_caution = 3.0
+        try:
+            asym_nogo = float(personal_cfg.get("max_hard_asymmetry", 5.0) or 5.0)
+        except (TypeError, ValueError):
+            asym_nogo = 5.0
 
         spark_rows = conn.execute(
             """
@@ -249,8 +279,22 @@ def get_summary(
             WHERE day BETWEEN ? AND ?
             ORDER BY day ASC
             """,
-            (start_14, ref_day),
+            (start_15, ref_day),
         ).fetchall()
+
+        rr_base_row = conn.execute(
+            """
+            SELECT AVG(rr_avg) AS avg_rr
+            FROM daily_analytics
+            WHERE day BETWEEN ? AND ? AND rr_avg IS NOT NULL
+            """,
+            (ref_day - timedelta(days=30), ref_day - timedelta(days=1)),
+        ).fetchone()
+        rr_baseline_30d: Optional[float] = (
+            round(float(rr_base_row["avg_rr"]), 1)
+            if rr_base_row and rr_base_row.get("avg_rr") is not None
+            else None
+        )
 
         # Active energy over last 14 days from samples_daily
         ae_rows = conn.execute(
@@ -313,16 +357,12 @@ def get_summary(
         )
 
         # Optional extra widget data for customizable Summary dashboard (FEAT-03)
-        start_30 = ref_day - timedelta(days=29)
-        start_90 = ref_day - timedelta(days=89)
-
         sleep_rhythm_widget: Optional[dict[str, Any]] = None
         try:
-            cfg_yaml_pre = load_config(str(get_athlete_config_path()))
-            slp_goal_min = int((cfg_yaml_pre.get("personal") or {}).get("total_sleep_goal_min", 480) or 480)
             sr_rows = conn.execute(
                 """
-                SELECT day, sleep_total_min, sleep_bedtime_sd_min, sleep_regularity_min
+                SELECT day, sleep_total_min, sleep_bedtime_sd_min, sleep_regularity_min,
+                       sleep_bedtime, sleep_wake_time
                 FROM daily_analytics
                 WHERE day BETWEEN ? AND ? AND sleep_total_min IS NOT NULL
                 ORDER BY day ASC
@@ -333,6 +373,48 @@ def get_summary(
                 durations = [float(r["sleep_total_min"]) for r in sr_rows]
                 debt_min = round(sum(slp_goal_min - d for d in durations), 0)
                 last_sr = sr_rows[-1]
+
+                bed_hours: list[float] = []
+                wake_hours: list[float] = []
+                wkday_mids: list[float] = []
+                wknd_mids: list[float] = []
+                for r in sr_rows:
+                    b_raw = r.get("sleep_bedtime")
+                    w_raw = r.get("sleep_wake_time")
+                    if not isinstance(b_raw, datetime) or not isinstance(w_raw, datetime):
+                        continue
+                    b_dt = b_raw.replace(tzinfo=None)
+                    w_dt = w_raw.replace(tzinfo=None)
+                    night_day = r["day"]
+                    anchor = datetime.combine(night_day - timedelta(days=1), time.min)
+                    bed_h = (b_dt - anchor).total_seconds() / 3600.0
+                    wake_h = (w_dt - anchor).total_seconds() / 3600.0
+                    if wake_h <= bed_h:
+                        continue
+                    bed_hours.append(bed_h)
+                    wake_hours.append(wake_h)
+                    mid_h = (bed_h + wake_h) / 2.0
+                    if night_day.weekday() in (5, 6):
+                        wknd_mids.append(mid_h)
+                    else:
+                        wkday_mids.append(mid_h)
+
+                avg_bedtime_min = (
+                    int(round((sum(bed_hours) / len(bed_hours)) * 60.0)) % 1440
+                    if bed_hours
+                    else None
+                )
+                avg_wake_min = (
+                    int(round((sum(wake_hours) / len(wake_hours)) * 60.0)) % 1440
+                    if wake_hours
+                    else None
+                )
+                social_jetlag_min = (
+                    int(round(((sum(wknd_mids) / len(wknd_mids)) - (sum(wkday_mids) / len(wkday_mids))) * 60.0))
+                    if wkday_mids and wknd_mids
+                    else None
+                )
+
                 sleep_rhythm_widget = {
                     "nights": len(sr_rows),
                     "goal_min": slp_goal_min,
@@ -344,6 +426,9 @@ def get_summary(
                     "regularity_min": round(float(last_sr["sleep_regularity_min"]), 0)
                     if last_sr["sleep_regularity_min"] is not None
                     else None,
+                    "social_jetlag_min": social_jetlag_min,
+                    "avg_bedtime_min": avg_bedtime_min,
+                    "avg_wake_min": avg_wake_min,
                 }
         except Exception:
             sleep_rhythm_widget = None
@@ -467,6 +552,19 @@ def get_summary(
         except Exception:
             effort_cost_widget = None
 
+        start_28 = ref_day - timedelta(days=27)
+        try:
+            vol_rows = conn.execute(
+                """
+                SELECT start_at, activity_type, duration_min, distance_km
+                FROM workouts
+                WHERE start_at >= ?::date AND start_at < (?::date + INTERVAL '1 day')
+                """,
+                (start_28, ref_day),
+            ).fetchall()
+        except Exception:
+            vol_rows = []
+
     recent_journal_widget: Optional[dict[str, Any]] = None
     try:
         from app.journal.store import load_entries, load_tags
@@ -507,6 +605,16 @@ def get_summary(
         planned_sessions = list_sessions_in_range(w_start, w_end)
         today_iso = today.isoformat()
         upcoming = [s for s in planned_sessions if str(s.get("day") or "") >= today_iso][:2]
+
+        def _opt_float(val: Any) -> Optional[float]:
+            if val is None:
+                return None
+            try:
+                f = float(val)
+                return f if math.isfinite(f) else None
+            except (TypeError, ValueError):
+                return None
+
         training_plan_widget = {
             "planned_count": len(planned_sessions),
             "upcoming": [
@@ -515,6 +623,7 @@ def get_summary(
                     "title": str(s.get("title") or ""),
                     "sport": str(s.get("sport") or ""),
                     "duration_min": s.get("duration_min"),
+                    "distance_km": _opt_float(s.get("distance_km")),
                 }
                 for s in upcoming
             ],
@@ -534,7 +643,28 @@ def get_summary(
         for w in recent_workouts
     ]
 
-    cfg_yaml = load_config(str(get_athlete_config_path()))
+    try:
+        from app.plan.store import get_local_today
+
+        local_today = get_local_today()
+    except Exception:
+        local_today = date.today()
+
+    steps_by_day: dict[date, int] = {
+        r["day"]: int(round(float(r["steps_dedup"])))
+        for r in spark_rows
+        if r["steps_dedup"] is not None
+    }
+    steps_yesterday = steps_by_day.get(ref_day - timedelta(days=1))
+    if ref_day == local_today:
+        avg_win_days = [ref_day - timedelta(days=offset) for offset in range(1, 8)]
+    else:
+        avg_win_days = [ref_day - timedelta(days=offset) for offset in range(0, 7)]
+    avg_win_vals = [steps_by_day[d] for d in avg_win_days if d in steps_by_day]
+    steps_7d_avg = int(round(sum(avg_win_vals) / len(avg_win_vals))) if avg_win_vals else None
+
+    spark_rows_14 = [r for r in spark_rows if r["day"] >= start_14]
+
     ref_race = cfg_yaml.get("reference_race")
     ref_race_payload = (
         {
@@ -545,26 +675,119 @@ def get_summary(
         if isinstance(ref_race, dict) and ref_race.get("date") and ref_race.get("time")
         else None
     )
-    personal_cfg = cfg_yaml.get("personal") if isinstance(cfg_yaml.get("personal"), dict) else {}
-    if "marathon_goal" in personal_cfg:
-        raw_default_goal = personal_cfg.get("marathon_goal")
-        resolved_goal: Optional[str] = str(raw_default_goal).strip() or None if raw_default_goal else None
-    else:
-        raw_cal_goal = (forecast_meta.get("calibration") or {}).get("marathon_goal")
-        resolved_goal = str(raw_cal_goal).strip() or None if raw_cal_goal else None
+    active_goal = resolve_active_race_goal(cfg_yaml)
+    cal_meta = forecast_meta.get("calibration") or {}
+    cal_dist_km = float(cal_meta.get("target_distance_km") or 42.195)
+    vo2_factor = float(cal_meta.get("vo2max_factor") or 1.0)
+    run_vdot_val = latest.get("run_vdot") or run_vdot_info.get("vdot")
+
+    if (
+        active_goal
+        and active_goal.get("mode") == "run_vdot"
+        and active_goal.get("distance_km") is not None
+        and abs(float(active_goal["distance_km"]) - cal_dist_km) > 0.05
+    ):
+        dist_m = float(active_goal["distance_km"]) * 1000.0
+        if run_vdot_val is not None:
+            vdot_pred_min = daniels_race_minutes(float(run_vdot_val), dist_m)
+        if vo2_val is not None:
+            vo2_pred_min = vdot_to_minutes(float(vo2_val), dist_m) * vo2_factor
+
+    resolved_goal: Optional[str] = None
+    if active_goal and active_goal.get("mode") == "run_vdot":
+        resolved_goal = active_goal.get("target_time")
+
+    # 4-week rolling volumes deduplicated by (minute, activity_type)
+    dedup_vol: dict[tuple[str, str], tuple[float, float]] = {}
+    for vr in vol_rows:
+        st = vr.get("start_at")
+        st_key = st.strftime("%Y-%m-%d %H:%M") if hasattr(st, "strftime") else str(st)[:16]
+        act = str(vr.get("activity_type") or "")
+        dur = float(vr.get("duration_min") or 0.0)
+        dist = float(vr.get("distance_km") or 0.0)
+        prev = dedup_vol.get((st_key, act))
+        if prev is None:
+            dedup_vol[(st_key, act)] = (dur, dist)
+        else:
+            dedup_vol[(st_key, act)] = (max(prev[0], dur), max(prev[1], dist))
+
+    run_min = bike_min = swim_min = other_min = run_km_28 = 0.0
+    for (_, act), (dur, dist) in dedup_vol.items():
+        low = act.lower()
+        if "running" in low:
+            run_min += dur
+            run_km_28 += dist
+        elif "cycling" in low or "biking" in low:
+            bike_min += dur
+        elif "swimming" in low:
+            swim_min += dur
+        else:
+            other_min += dur
+    total_min_28 = run_min + bike_min + swim_min + other_min
+
+    days_until_race: Optional[int] = None
+    if active_goal and active_goal.get("race_date"):
+        try:
+            r_date = date.fromisoformat(str(active_goal["race_date"])[:10])
+            days_until_race = (r_date - date.today()).days
+        except ValueError:
+            days_until_race = None
+
+    event_readiness: dict[str, Any] = {
+        "days_until_race": days_until_race,
+        "weekly_hours_target": active_goal.get("weekly_hours_target") if active_goal else None,
+        "avg_weekly_hours": round(total_min_28 / 240.0, 1),
+        "avg_weekly_run_km": round(run_km_28 / 4.0, 1),
+        "avg_weekly_run_hours": round(run_min / 240.0, 1),
+        "avg_weekly_bike_hours": round(bike_min / 240.0, 1),
+        "avg_weekly_swim_hours": round(swim_min / 240.0, 1),
+        "avg_weekly_other_hours": round(other_min / 240.0, 1),
+        "acwr": latest.get("acwr"),
+        "acwr_risk": localize_acwr_risk(latest.get("acwr_risk"), lang),
+    }
+
+    recovery_history = [
+        float(r["recovery_score"])
+        for r in spark_rows
+        if r.get("recovery_score") is not None
+    ]
+    cycle_meta = forecast_meta.get("cycle_baseline") or {}
+    readiness_signals = build_readiness_signals(
+        recovery_score=latest.get("recovery_score"),
+        acwr=latest.get("acwr"),
+        asymmetry_7d_avg=latest.get("asymmetry_7d"),
+        config=cfg_yaml,
+        recovery_history=recovery_history or None,
+        hrv_z_7d=latest.get("hrv_z_7d"),
+        rr_spike=bool(latest.get("rr_spike")),
+        rr_avg=latest.get("rr_avg"),
+        rr_baseline=rr_baseline_30d,
+        temp_spike=bool(latest.get("temp_spike")),
+        rhr=latest.get("rhr"),
+        rhr_baseline=latest.get("rhr_baseline_30d"),
+        wrist_temp_delta=latest.get("wrist_temp_delta"),
+        cycle_phase=cycle_meta.get("phase"),
+        temp_baseline_mode=cycle_meta.get("temp_baseline_mode"),
+        detail_localizer=lambda s: localize_readiness_reason(s, lang),
+    )
+
+    readiness_payload: dict[str, Any] = {
+        "status": latest.get("readiness_status") or "UNKNOWN",
+        "reasons": localized_reasons,
+        "signals": readiness_signals,
+        "recovery_score": latest.get("recovery_score"),
+        "recovery_inputs": latest.get("recovery_inputs"),
+        "components": forecast_meta.get("recovery_components") or {},
+        "weights": forecast_meta.get("recovery_weights")
+        or {"hrv": 0.45, "sleep": 0.25, "rhr": 0.30, "stress": 0.0},
+    }
+    if forecast_meta.get("cycle_baseline"):
+        readiness_payload["cycle_baseline"] = forecast_meta["cycle_baseline"]
 
     return {
         "has_data": True,
         "as_of": ref_day.isoformat(),
-        "readiness": {
-            "status": latest.get("readiness_status") or "UNKNOWN",
-            "reasons": localized_reasons,
-            "recovery_score": latest.get("recovery_score"),
-            "recovery_inputs": latest.get("recovery_inputs"),
-            "components": forecast_meta.get("recovery_components") or {},
-            "weights": forecast_meta.get("recovery_weights")
-            or {"hrv": 0.45, "sleep": 0.25, "rhr": 0.30, "stress": 0.0},
-        },
+        "readiness": readiness_payload,
         "kpis": {
             "hrv": {
                 "value": latest.get("hrv_overnight"),
@@ -573,7 +796,7 @@ def get_summary(
                 "cv_7d": latest.get("hrv_cv_7d"),
                 "sparkline": [
                     {"day": r["day"].isoformat(), "value": r["hrv_overnight"]}
-                    for r in spark_rows if r["hrv_overnight"] is not None
+                    for r in spark_rows_14 if r["hrv_overnight"] is not None
                 ],
             },
             "rhr": {
@@ -581,7 +804,7 @@ def get_summary(
                 "baseline": latest.get("rhr_baseline_30d"),
                 "sparkline": [
                     {"day": r["day"].isoformat(), "value": r["rhr"]}
-                    for r in spark_rows if r["rhr"] is not None
+                    for r in spark_rows_14 if r["rhr"] is not None
                 ],
             },
             "sleep": {
@@ -593,9 +816,10 @@ def get_summary(
                 "score": latest.get("sleep_score"),
                 "efficiency": latest.get("sleep_efficiency"),
                 "regularity_min": latest.get("sleep_regularity_min"),
+                "goal_min": slp_goal_min,
                 "sparkline": [
                     {"day": r["day"].isoformat(), "value": r["sleep_score"]}
-                    for r in spark_rows if r["sleep_score"] is not None
+                    for r in spark_rows_14 if r["sleep_score"] is not None
                 ],
             },
             "load": {
@@ -608,7 +832,7 @@ def get_summary(
                 "strain": latest.get("strain"),
                 "sparkline": [
                     {"day": r["day"].isoformat(), "value": r["acwr"]}
-                    for r in spark_rows if r["acwr"] is not None
+                    for r in spark_rows_14 if r["acwr"] is not None
                 ],
             },
             "vitals": {
@@ -616,11 +840,17 @@ def get_summary(
                 "wrist_temp_delta": latest.get("wrist_temp_delta"),
                 "temp_spike": latest.get("temp_spike"),
                 "rr_avg": latest.get("rr_avg"),
+                "rr_baseline_30d": rr_baseline_30d,
                 "rr_spike": latest.get("rr_spike"),
                 "asymmetry_7d": latest.get("asymmetry_7d"),
+                "asymmetry_caution": asym_caution,
+                "asymmetry_nogo": asym_nogo,
             },
             "activity": {
                 "steps": latest.get("steps_dedup"),
+                "steps_yesterday": steps_yesterday,
+                "steps_7d_avg": steps_7d_avg,
+                "steps_goal": steps_goal,
                 "active_energy": ae_map.get(ref_day),
                 "sparkline": [
                     {"day": r["day"].isoformat(), "value": r["steps_dedup"]}
@@ -631,11 +861,13 @@ def get_summary(
         "forecast": week_forecast,
         "marathon": {
             "goal": resolved_goal,
+            "race_goal": active_goal,
+            "event_readiness": event_readiness,
             "vo2max": vo2_val,
             "vo2max_day": latest_vo2["day"].isoformat() if latest_vo2 else None,
             "vo2max_pred_min": vo2_pred_min,
             "vo2max_pred_str": _fmt_hms(vo2_pred_min),
-            "run_vdot": latest.get("run_vdot") or run_vdot_info.get("vdot"),
+            "run_vdot": run_vdot_val,
             "run_vdot_pred_min": vdot_pred_min,
             "run_vdot_pred_str": _fmt_hms(vdot_pred_min) or run_vdot_info.get("predicted_str"),
             "run_vdot_runs": run_vdot_info.get("n_runs"),

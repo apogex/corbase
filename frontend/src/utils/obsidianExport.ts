@@ -1,6 +1,8 @@
 import type { ChatMessage, SummaryResponse } from '../api/client'
 import type { Lang } from '../i18n/translations'
 import { extractTrainingPlanBlock, formatTrainingPlanAsMarkdownTable } from './trainingPlanParser'
+import { convertDelta, convertValue, getConversionSpec, type UnitPreferences } from './units'
+import { formatUnit } from './format'
 
 export interface BuildObsidianNoteOptions {
   mode: 'message' | 'chat'
@@ -9,6 +11,7 @@ export interface BuildObsidianNoteOptions {
   summary?: SummaryResponse | null
   model?: string
   lang: Lang
+  units?: UnitPreferences
 }
 
 function getLocalIsoDate(): string {
@@ -86,7 +89,11 @@ function fmtRound(val: number | null | undefined, digits = 1): string | null {
   return digits === 0 ? String(Math.round(val)) : val.toFixed(digits)
 }
 
-function buildSnapshotCallout(summary: SummaryResponse | null | undefined, isRu: boolean): string | null {
+function buildSnapshotCallout(
+  summary: SummaryResponse | null | undefined,
+  isRu: boolean,
+  units?: UnitPreferences,
+): string | null {
   if (!summary || !summary.has_data) return null
 
   const parts: string[] = []
@@ -107,6 +114,25 @@ function buildSnapshotCallout(summary: SummaryResponse | null | undefined, isRu:
     const h = Math.floor(sleepMin / 60)
     const m = Math.round(sleepMin % 60)
     parts.push(`**${isRu ? 'Сон' : 'Sleep'}:** ${h}h ${String(m).padStart(2, '0')}m`)
+  }
+  const wristDelta = summary.kpis?.vitals?.wrist_temp_delta
+  if (units && wristDelta !== null && wristDelta !== undefined && Number.isFinite(wristDelta)) {
+    const tSpec = getConversionSpec('vitals-overview', '°C', units.temperature)
+    const tv = convertDelta(wristDelta, tSpec) ?? wristDelta
+    const uLbl = formatUnit(units.temperature, isRu ? 'ru' : 'en')
+    parts.push(`**${isRu ? 'Темп. запястья' : 'Wrist Temp'}:** ${tv >= 0 ? '+' : ''}${tv.toFixed(2)}${uLbl}`)
+  }
+  const bodyW = summary.widgets?.body_weight?.value
+  if (units && bodyW !== null && bodyW !== undefined && Number.isFinite(bodyW)) {
+    const wSpec = getConversionSpec('weight', 'kg', units.weight)
+    const wv = wSpec ? wSpec.formatValue(bodyW, isRu ? 'ru' : 'en') : `${bodyW.toFixed(1)} kg`
+    parts.push(`**${isRu ? 'Вес' : 'Weight'}:** ${wv}`)
+  }
+  if (units && summary.kpis?.activity?.active_energy !== null && summary.kpis?.activity?.active_energy !== undefined) {
+    const eVal = summary.kpis.activity.active_energy
+    const eSpec = getConversionSpec('active-energy', 'kcal', units.energy)
+    const ev = convertValue(eVal, eSpec) ?? eVal
+    parts.push(`**${isRu ? 'Актив. энергия' : 'Active Energy'}:** ${ev.toFixed(0)} ${formatUnit(units.energy, isRu ? 'ru' : 'en')}`)
   }
   if (tsb !== null) parts.push(`**TSB:** ${Number(tsb) > 0 ? `+${tsb}` : tsb}`)
   if (acwr !== null) parts.push(`**ACWR:** ${acwr}`)
@@ -131,6 +157,7 @@ export function buildObsidianNote({
   summary,
   model,
   lang,
+  units,
 }: BuildObsidianNoteOptions): { filename: string; content: string } {
   const exportDate = getLocalIsoDate()
   const asOfDate = summary?.as_of || exportDate
@@ -196,7 +223,7 @@ export function buildObsidianNote({
   const headingTitle = isRu ? kind.titleRu : kind.titleEn
   const bodyBlocks: string[] = [`# ${headingTitle} - ${asOfDate}`]
 
-  const snapshotCallout = buildSnapshotCallout(summary, isRu)
+  const snapshotCallout = buildSnapshotCallout(summary, isRu, units)
   if (snapshotCallout) bodyBlocks.push(snapshotCallout)
 
   if (mode === 'message') {

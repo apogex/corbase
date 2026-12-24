@@ -11,7 +11,7 @@ from typing import Any, Optional
 
 from app.config import get_settings
 
-_MODEL_RE = re.compile(r"^[A-Za-z0-9._:/-]+$")
+_MODEL_RE = re.compile(r"^(?:models/)?[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
 VALID_RESPONSE_STYLES = ("concise", "detailed")
 
 
@@ -34,9 +34,9 @@ AVAILABLE_MODELS: list[dict[str, str]] = [
 def sanitize_model_name(raw: str) -> str:
     """Validate a Gemini model identifier."""
     s = raw.strip()
-    if not s or len(s) > 80 or not _MODEL_RE.match(s):
+    if not s or len(s) > 80 or ".." in s or not _MODEL_RE.match(s):
         raise ValueError(
-            "Invalid Gemini model name. Use 1-80 characters of letters, digits, '.', '_', ':', '/', or '-'."
+            "Invalid Gemini model name. Use 1-80 characters of letters, digits, '.', '_', or '-'."
         )
     return s
 

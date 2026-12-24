@@ -138,3 +138,222 @@ def test_unified_blood_pressure_and_vitals_thresholds():
         assert th["normal_high"] == 0.3
         assert th["temp_caution"] == 0.35
         assert th["temp_spike"] >= 0.35
+
+
+def test_summary_redesign_additive_fields(tmp_path):
+    """GET /api/summary returns additive v2.0.0 fields without breaking existing keys."""
+    from unittest.mock import patch
+    from app.config import get_settings
+
+    cfg = get_settings()
+    athlete_file = tmp_path / "athlete.yaml"
+
+    with (
+        patch.object(cfg, "athlete_config_path", athlete_file),
+        TestClient(app) as client,
+    ):
+        # Default athlete.yaml (no daily_steps_goal explicitly written yet) -> fallback 10000
+        r_cfg = client.get("/api/config/athlete")
+        assert r_cfg.status_code == 200
+        athlete_cfg = r_cfg.json()["config"]
+        assert athlete_cfg["personal"]["daily_steps_goal"] == 10000
+
+        r_sum = client.get("/api/summary?as_of=2026-12-02")
+        assert r_sum.status_code == 200
+        body = r_sum.json()
+        assert body["has_data"] is True
+
+        activity = body["kpis"]["activity"]
+        assert "steps_yesterday" in activity
+        assert "steps_7d_avg" in activity
+        assert activity["steps_goal"] == 10000
+        assert len(activity["sparkline"]) <= 15
+
+        slp = body["kpis"]["sleep"]
+        assert slp["goal_min"] == athlete_cfg["personal"]["total_sleep_goal_min"]
+
+        vitals = body["kpis"]["vitals"]
+        assert "rr_baseline_30d" in vitals
+        assert vitals["asymmetry_caution"] == athlete_cfg["personal"]["max_safe_asymmetry"]
+        assert vitals["asymmetry_nogo"] == athlete_cfg["personal"]["max_hard_asymmetry"]
+
+        sr = body["widgets"]["sleep_rhythm"]
+        if sr is not None:
+            assert "social_jetlag_min" in sr
+            assert "avg_bedtime_min" in sr
+            assert "avg_wake_min" in sr
+            if sr["avg_bedtime_min"] is not None:
+                assert 0 <= sr["avg_bedtime_min"] < 1440
+            if sr["avg_wake_min"] is not None:
+                assert 0 <= sr["avg_wake_min"] < 1440
+
+        vo2 = body["widgets"]["vo2max"]
+        if vo2 is not None:
+            assert isinstance(vo2["day"], str) and len(vo2["day"]) == 10
+
+        tp = body["widgets"]["training_plan"]
+        if tp is not None:
+            for item in tp["upcoming"]:
+                assert "distance_km" in item
+
+        # Custom daily_steps_goal in athlete.yaml is respected by GET /api/summary
+        custom_cfg = {
+            **athlete_cfg,
+            "personal": {**athlete_cfg["personal"], "daily_steps_goal": 12500},
+        }
+        r_upd = client.put("/api/config/athlete", json={"config": custom_cfg, "recompute": False})
+        assert r_upd.status_code == 200
+        assert r_upd.json()["config"]["personal"]["daily_steps_goal"] == 12500
+
+        r_sum2 = client.get("/api/summary?as_of=2026-12-02")
+        assert r_sum2.status_code == 200
+        assert r_sum2.json()["kpis"]["activity"]["steps_goal"] == 12500
+
+        # Structured readiness.signals[] present alongside legacy readiness.reasons[]
+        readiness = r_sum2.json()["readiness"]
+        assert isinstance(readiness.get("reasons"), list)
+        signals = readiness.get("signals")
+        assert isinstance(signals, list) and len(signals) > 0
+        for sig in signals:
+            assert sig["id"] in ("recovery", "hrv", "acwr", "gait", "rhr", "temp", "rr", "cycle")
+            assert sig["severity"] in ("danger", "caution", "positive", "info", "neutral")
+            assert isinstance(sig["state_key"], str) and sig["state_key"]
+            assert isinstance(sig["detail"], str) and sig["detail"]
+            assert "target_metric" in sig
+            assert "widget_id" in sig
+            assert "gauge" in sig
+
+
+def test_build_readiness_signals_scenarios_and_sorting():
+    """build_readiness_signals matches compute_readiness_gate branches and sorts by severity."""
+    from app.analytics.engine.models import build_readiness_signals
+
+    cfg = {
+        "readiness_gate": {
+            "go_recovery_min": 50,
+            "caution_recovery_min": 35,
+            "low_days_nogo": 3,
+            "trend_window_days": 4,
+            "hrv_z_caution": -0.5,
+            "rhr_caution_delta": 3.0,
+            "go_acwr_low": 0.8,
+            "go_acwr_high": 1.3,
+            "nogo_acwr": 1.5,
+        },
+        "personal": {
+            "max_safe_asymmetry": 3.0,
+            "max_hard_asymmetry": 5.0,
+            "wrist_temp_caution_threshold": 0.35,
+        },
+    }
+
+    # GO scenario (normal gait is omitted as a conditional signal)
+    go_sigs = build_readiness_signals(
+        recovery_score=78.6,
+        acwr=1.04,
+        asymmetry_7d_avg=1.82,
+        config=cfg,
+        hrv_z_7d=0.42,
+    )
+    assert [s["id"] for s in go_sigs] == ["recovery", "hrv", "acwr"]
+    assert all(s["severity"] == "positive" for s in go_sigs)
+    assert all(s["gauge"] is not None for s in go_sigs)
+
+    # CAUTION scenario (screenshot-like: Recovery + Temp + ACWR low, HRV normal; gait < 3% omitted)
+    caution_sigs = build_readiness_signals(
+        recovery_score=42.4,
+        acwr=0.06,
+        asymmetry_7d_avg=2.54,
+        config=cfg,
+        hrv_z_7d=-0.13,
+        wrist_temp_delta=0.41,
+    )
+    assert [s["id"] for s in caution_sigs] == ["recovery", "temp", "acwr", "hrv"]
+    assert [s["severity"] for s in caution_sigs] == [
+        "caution",
+        "caution",
+        "caution",
+        "positive",
+    ]
+    assert caution_sigs[0]["widget_id"] == "recovery"
+    assert caution_sigs[1]["widget_id"] == "vitals"
+
+    # NO-GO scenario with 2 danger, 3 caution, 1 positive + cycle info (gait < 3% omitted)
+    nogo_sigs = build_readiness_signals(
+        recovery_score=24.1,
+        acwr=1.12,
+        asymmetry_7d_avg=2.1,
+        config=cfg,
+        recovery_history=[28.0, 26.0, 24.1],
+        hrv_z_7d=-0.88,
+        rhr=58.0,
+        rhr_baseline=52.8,
+        wrist_temp_delta=0.92,
+        temp_spike=True,
+        rr_spike=True,
+        rr_avg=18.2,
+        rr_baseline=14.4,
+        cycle_phase="luteal",
+        temp_baseline_mode="cycle_luteal",
+    )
+    assert [(s["id"], s["severity"]) for s in nogo_sigs] == [
+        ("temp", "danger"),
+        ("recovery", "danger"),
+        ("rhr", "caution"),
+        ("rr", "caution"),
+        ("hrv", "caution"),
+        ("acwr", "positive"),
+        ("cycle", "info"),
+    ]
+    rec_sig = next(s for s in nogo_sigs if s["id"] == "recovery")
+    assert rec_sig["state_key"] == "sustained_low"
+    assert rec_sig["thresholds"]["low_days"] == 3
+    assert rec_sig["thresholds"]["window_days"] == 3
+
+    # Missing ACWR -> neutral signal without gauge; missing gait is omitted
+    sparse_sigs = build_readiness_signals(
+        recovery_score=65.0,
+        acwr=None,
+        asymmetry_7d_avg=None,
+        config=cfg,
+    )
+    neutral_ids = {s["id"]: s for s in sparse_sigs if s["severity"] == "neutral"}
+    assert set(neutral_ids.keys()) == {"acwr"}
+    assert all(s["gauge"] is None and s["state_key"] == "unavailable" for s in neutral_ids.values())
+    assert all(s["id"] != "gait" for s in sparse_sigs)
+
+    # Conditional gait signal parity with compute_readiness_gate
+    from app.analytics.engine.models import compute_readiness_gate
+
+    elevated_sigs = build_readiness_signals(
+        recovery_score=70.0,
+        acwr=1.0,
+        asymmetry_7d_avg=3.4,
+        config=cfg,
+    )
+    gait_caution = next(s for s in elevated_sigs if s["id"] == "gait")
+    assert gait_caution["severity"] == "caution"
+    assert gait_caution["state_key"] == "monitor"
+    assert gait_caution["gauge"] is not None
+    gate_st, gate_rs = compute_readiness_gate(70.0, 1.0, 3.4, cfg)
+    assert gate_st == "CAUTION"
+    assert any("Gait Asymmetry" in r for r in gate_rs)
+
+    danger_sigs = build_readiness_signals(
+        recovery_score=70.0,
+        acwr=1.0,
+        asymmetry_7d_avg=5.2,
+        config=cfg,
+    )
+    gait_danger = next(s for s in danger_sigs if s["id"] == "gait")
+    assert gait_danger["severity"] == "danger"
+    assert gait_danger["state_key"] == "high_risk"
+    assert gait_danger["gauge"] is not None
+    gate_st, gate_rs = compute_readiness_gate(70.0, 1.0, 5.2, cfg)
+    assert gate_st == "NO-GO"
+    assert any("Gait Asymmetry" in r for r in gate_rs)
+
+    for normal_asym in (2.1, None):
+        gate_st, gate_rs = compute_readiness_gate(70.0, 1.0, normal_asym, cfg)
+        assert gate_st == "GO"
+        assert not any("Asymmetry" in r for r in gate_rs)

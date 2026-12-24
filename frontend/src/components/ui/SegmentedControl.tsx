@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { FOCUS_RING_CLS } from './Button'
 
 export interface SegmentedOption<T extends string> {
   value: T
@@ -8,69 +9,115 @@ export interface SegmentedOption<T extends string> {
   icon?: ReactNode
 }
 
+export type SegmentedSize = 'sm' | 'md' | 'lg'
+
+export function getSegmentedSizeClasses(size: SegmentedSize): { track: string; button: string } {
+  if (size === 'sm') {
+    return {
+      track: 'gap-0.5 rounded-control p-0.5',
+      button: 'h-6 rounded-control-sm px-2.5 text-xs',
+    }
+  }
+  if (size === 'lg') {
+    return {
+      track: 'gap-1 rounded-panel p-1',
+      button: 'h-8 rounded-control px-3.5 text-xs',
+    }
+  }
+  return {
+    track: 'gap-0.5 rounded-control p-[3px]',
+    button: 'h-7 rounded-control-sm px-3 text-xs',
+  }
+}
+
+export function getSegmentedTrackClassName(
+  size: SegmentedSize,
+  opts?: { fullWidth?: boolean; wrap?: boolean; className?: string },
+): string {
+  const { track: trackSizeCls } = getSegmentedSizeClasses(size)
+  const layout = opts?.fullWidth ? 'flex w-full' : 'inline-flex'
+  const wrapCls = opts?.wrap ? 'flex-wrap' : ''
+  const extra = opts?.className ?? ''
+  return `${layout} ${wrapCls} items-center border border-zinc-800/70 bg-[var(--color-segment-track)] ${trackSizeCls} ${extra}`.trim()
+}
+
 interface SegmentedControlProps<T extends string> {
   options: ReadonlyArray<SegmentedOption<T>>
-  value: T
+  value: T | null
   onChange: (value: T) => void
   ariaLabel: string
-  size?: 'sm' | 'md' | 'lg'
-  accent?: 'orange' | 'active'
+  size?: SegmentedSize
   fullWidth?: boolean
+  wrap?: boolean
   className?: string
 }
 
-/** Compact segmented pill/tab selector following concentric radius tokens. */
+/** Unified neutral segmented control following Quiet Precision concentric radius tokens. */
 export function SegmentedControl<T extends string>({
   options,
   value,
   onChange,
   ariaLabel,
   size = 'sm',
-  accent = 'active',
   fullWidth = false,
+  wrap = false,
   className = '',
 }: SegmentedControlProps<T>) {
-  const trackSizeCls =
-    size === 'sm'
-      ? 'gap-0.5 rounded-[8px] p-0.5'
-      : size === 'lg'
-        ? 'gap-1 rounded-[10px] p-1'
-        : 'gap-0.5 rounded-[9px] p-[3px]'
+  const { button: buttonSizeCls } = getSegmentedSizeClasses(size)
+  const btnRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const activeIdx = options.findIndex((o) => o.value === value)
 
-  const buttonSizeCls =
-    size === 'sm'
-      ? 'h-6 rounded-[6px] px-2.5 text-xs'
-      : size === 'lg'
-        ? 'h-8 rounded-[6px] px-3.5 text-xs'
-        : 'h-[26px] rounded-[6px] px-3 text-xs'
+  const handleKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    if (options.length === 0) return
+    let nextIdx = -1
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      nextIdx = (idx + 1) % options.length
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      nextIdx = (idx - 1 + options.length) % options.length
+    } else if (e.key === 'Home') {
+      nextIdx = 0
+    } else if (e.key === 'End') {
+      nextIdx = options.length - 1
+    } else {
+      return
+    }
+    e.preventDefault()
+    const nextOpt = options[nextIdx]
+    if (nextOpt) {
+      onChange(nextOpt.value)
+      btnRefs.current[nextIdx]?.focus()
+    }
+  }
 
   return (
     <div
-      role="group"
+      role="radiogroup"
       aria-label={ariaLabel}
-      className={`${
-        fullWidth ? 'flex w-full' : 'inline-flex'
-      } items-center border border-zinc-800/70 bg-[var(--color-segment-track)] ${trackSizeCls} ${className}`}
+      className={getSegmentedTrackClassName(size, { fullWidth, wrap, className })}
     >
-      {options.map((opt) => {
+      {options.map((opt, idx) => {
         const active = opt.value === value
-        const activeCls =
-          accent === 'orange'
-            ? 'bg-orange-500 font-semibold text-black shadow-sm'
-            : 'bg-[var(--color-segment-thumb)] font-medium text-zinc-100 shadow-[var(--shadow-segment-thumb)]'
-
+        const isTabbable = activeIdx >= 0 ? active : idx === 0
         return (
           <button
             key={opt.value}
+            ref={(el) => {
+              btnRefs.current[idx] = el
+            }}
             type="button"
+            role="radio"
+            aria-checked={active}
+            tabIndex={isTabbable ? 0 : -1}
             onClick={() => onChange(opt.value)}
-            aria-pressed={active}
+            onKeyDown={(e) => handleKeyDown(e, idx)}
             title={opt.title}
             aria-label={opt.ariaLabel}
             className={`${
               fullWidth ? 'flex-1' : ''
-            } inline-flex items-center justify-center gap-1.5 transition ${buttonSizeCls} ${
-              active ? activeCls : 'font-medium text-zinc-400 hover:text-zinc-100'
+            } inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition ${FOCUS_RING_CLS} ${buttonSizeCls} ${
+              active
+                ? 'bg-[var(--color-segment-thumb)] font-medium text-zinc-100 ring-1 ring-[var(--color-segment-thumb-border)] shadow-[var(--shadow-segment-thumb)]'
+                : 'font-medium text-zinc-400 hover:text-zinc-100'
             }`}
           >
             {opt.icon}

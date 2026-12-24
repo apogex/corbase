@@ -1,10 +1,23 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import * as echarts from 'echarts'
-import type { MetricSeriesResponse, ThemeMode } from '../api/client'
+import { echarts, escapeHtml, type ECharts, type EChartsCoreOption } from '../utils/echarts'
+import type { MetricSeriesResponse, MetricYScale, ThemeMode } from '../api/client'
 import { useI18n } from '../i18n/context'
 import type { Lang } from '../i18n/translations'
 import { useTheme } from '../theme/context'
+import { useUnits } from '../units/context'
+import { computeYAxisBounds, formatAxisValue, isWithinStrictScale } from '../utils/chartScale'
 import { formatDate, formatDateRange, formatDurationHM, formatDurationHMS, formatUnit } from '../utils/format'
+import {
+  convertDelta,
+  convertValue,
+  formatCompoundFtInFromInches,
+  formatCompoundStoneFromStones,
+  formatPaceMMSS,
+  getConversionSpec,
+  resolveMetricUnit,
+  transformYScale,
+  type DisplayUnitId,
+} from '../utils/units'
 
 interface ChartPalette {
   tooltipBg: string
@@ -109,13 +122,13 @@ function getChartPalette(theme: ThemeMode): ChartPalette {
 }
 
 interface EChartBoxProps {
-  option: echarts.EChartsCoreOption
+  option: EChartsCoreOption
   height?: number | string
 }
 
-export function EChartBox({ option, height = 340 }: EChartBoxProps) {
+export const EChartBox = memo(function EChartBox({ option, height = 340 }: EChartBoxProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const chartRef = useRef<echarts.ECharts | null>(null)
+  const chartRef = useRef<ECharts | null>(null)
 
   useEffect(() => {
     const el = containerRef.current
@@ -123,12 +136,18 @@ export function EChartBox({ option, height = 340 }: EChartBoxProps) {
     const chart = echarts.init(el, undefined, { renderer: 'canvas' })
     chartRef.current = chart
 
+    let rafId = 0
     const ro = new ResizeObserver(() => {
-      chart.resize()
+      if (rafId) window.cancelAnimationFrame(rafId)
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0
+        chart.resize()
+      })
     })
     ro.observe(el)
 
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
       ro.disconnect()
       chart.dispose()
       chartRef.current = null
@@ -142,25 +161,34 @@ export function EChartBox({ option, height = 340 }: EChartBoxProps) {
   }, [option])
 
   return <div ref={containerRef} style={{ width: '100%', height }} />
-}
+})
 
 export const Sparkline = memo(function Sparkline({
   data,
   color = '#fb7185',
   height = 44,
+  scale,
 }: {
   data: { day: string; value: number }[]
   color?: string
   height?: number
+  scale?: MetricYScale | null
 }) {
   const { t } = useI18n()
   const option = useMemo<echarts.EChartsCoreOption | null>(() => {
     if (!data || data.length < 2) return null
+    const values = data.map((d) => d.value).filter((v) => typeof v === 'number' && Number.isFinite(v))
+    const yAxis: Record<string, any> = scale && values.length > 0
+      ? (() => {
+          const b = computeYAxisBounds(Math.min(...values), Math.max(...values), scale)
+          return { type: 'value', show: false, min: b.min, max: b.max }
+        })()
+      : { type: 'value', show: false, scale: true }
     return {
       animation: false,
       grid: { top: 4, bottom: 4, left: 2, right: 2 },
-      xAxis: { type: 'category', show: false, data: data.map((d) => d.day) },
-      yAxis: { type: 'value', show: false, scale: true },
+      xAxis: { type: 'category', show: false, boundaryGap: false, data: data.map((d) => d.day) },
+      yAxis,
       series: [
         {
           type: 'line',
@@ -177,7 +205,7 @@ export const Sparkline = memo(function Sparkline({
         },
       ],
     }
-  }, [data, color])
+  }, [data, color, scale])
 
   if (!option) {
     return <div style={{ height }} className="flex items-center text-[11px] text-zinc-600">{t('noTrend')}</div>
@@ -194,14 +222,24 @@ export const RecoveryGauge = memo(function RecoveryGauge({ score }: { score: num
   useEffect(() => {
     const el = wrapRef.current
     if (!el) return
+    let rafId = 0
     const update = () => {
       const w = el.clientWidth
-      if (w > 0) setBoxWidth(w)
+      if (w > 0) setBoxWidth((prev) => (prev === w ? prev : w))
     }
     update()
-    const ro = new ResizeObserver(update)
+    const ro = new ResizeObserver(() => {
+      if (rafId) window.cancelAnimationFrame(rafId)
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0
+        update()
+      })
+    })
     ro.observe(el)
-    return () => ro.disconnect()
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
+      ro.disconnect()
+    }
   }, [])
 
   const effectiveSize = Math.min(boxWidth, 175)
@@ -258,14 +296,96 @@ function formatXLabel(raw: string, range: string, lang: Lang): string {
   return formatDate(raw, lang)
 }
 
-export const MetricChart = memo(function MetricChart({ data }: { data: MetricSeriesResponse }) {
+export const MetricChart = memo(function MetricChart({
+  data,
+  displayUnit,
+}: {
+  data: MetricSeriesResponse
+  displayUnit?: DisplayUnitId | null
+}) {
   const { lang, t } = useI18n()
   const { theme } = useTheme()
+  const { units } = useUnits()
   const pal = useMemo(() => getChartPalette(theme), [theme])
 
+  const effectiveUnit =
+    displayUnit !== undefined
+      ? displayUnit
+      : resolveMetricUnit(data.metric.short_key, data.metric.unit, units)
+  const unitSpec = useMemo(
+    () => getConversionSpec(data.metric.short_key, data.metric.unit, effectiveUnit),
+    [data.metric.short_key, data.metric.unit, effectiveUnit],
+  )
+  const effectiveYScale = useMemo(
+    () => transformYScale(data.y_scale, unitSpec),
+    [data.y_scale, unitSpec],
+  )
+
   const chartSpec = useMemo<{ option: echarts.EChartsCoreOption; height: number } | null>(() => {
-    const { chart_type, series, range, metric, thresholds } = data
+    const { chart_type, series, range, metric, thresholds, y_scale_secondary: yScaleSecondary } = data
+    const yScale = effectiveYScale
     const shortKey = metric.short_key
+
+    const mapVal = (raw: unknown): number | null => {
+      if (raw === null || raw === undefined) return null
+      const n = Number(raw)
+      if (!Number.isFinite(n)) return null
+      return convertValue(n, unitSpec)
+    }
+
+    const fmtTick = (v: number): string => {
+      if (!unitSpec) return formatAxisValue(v)
+      if (unitSpec.kind === 'inverse_pace') return formatPaceMMSS(v)
+      if (unitSpec.targetUnit === 'ft_in') return formatCompoundFtInFromInches(v)
+      if (unitSpec.targetUnit === 'st') return `${formatAxisValue(v)} ${formatUnit('st', lang)}`
+      return formatAxisValue(v)
+    }
+
+    const fmtTooltipVal = (v: unknown): string => {
+      if (typeof v !== 'number' || !Number.isFinite(v)) return '-'
+      if (!unitSpec) return formatAxisValue(v)
+      if (unitSpec.kind === 'inverse_pace') return `${formatPaceMMSS(v)} ${formatUnit(unitSpec.targetUnit, lang)}`
+      if (unitSpec.targetUnit === 'ft_in') return formatCompoundFtInFromInches(v)
+      if (unitSpec.targetUnit === 'st') return formatCompoundStoneFromStones(v, lang)
+      return unitSpec.formatConverted(v, lang)
+    }
+
+    const buildScaledYAxis = (
+      scale: MetricYScale | null | undefined,
+      opts: {
+        extraValues?: Array<number | null | undefined>
+        labelFormatter?: (v: number) => string
+        name?: string
+        splitLine?: Record<string, any>
+        fallbackScale?: boolean
+        inverse?: boolean
+      } = {},
+    ): Record<string, any> => {
+      const axis: Record<string, any> = {
+        type: 'value',
+        ...(opts.name ? { name: opts.name } : {}),
+        ...(opts.inverse ? { inverse: true } : {}),
+        axisLabel: {
+          color: pal.axisLabel,
+          fontSize: 11,
+          formatter: opts.labelFormatter ?? ((v: number) => formatAxisValue(v)),
+        },
+        splitLine: opts.splitLine ?? { lineStyle: { color: pal.splitLine } },
+      }
+      if (!scale) {
+        if (opts.fallbackScale) axis.scale = true
+        return axis
+      }
+      const extras = (opts.extraValues ?? []).filter(
+        (v): v is number => typeof v === 'number' && Number.isFinite(v) && isWithinStrictScale(v, scale),
+      )
+      axis.min = (v: { min: number; max: number }) => computeYAxisBounds(v.min, v.max, scale, extras).min
+      axis.max = (v: { min: number; max: number }) => computeYAxisBounds(v.min, v.max, scale, extras).max
+      if (scale.integer_ticks) {
+        axis.minInterval = 1
+      }
+      return axis
+    }
 
     if (!series || series.length === 0) {
       return null
@@ -396,6 +516,28 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
       const labels = series.map((d) => formatXLabel(d.t, range, lang))
       const goalMin = thresholds?.goal_min ?? 480
       const hrUnit = lang === 'ru' ? 'ч' : 'h'
+      const sleepScale: MetricYScale = yScale ?? {
+        hard_min: 0,
+        hard_max: 1440,
+        clamp_mode: 'strict',
+        min_span: 480,
+        soft_min: null,
+        soft_max: null,
+        start_at_zero: true,
+        integer_ticks: false,
+        nice_steps: [60, 120, 180, 240],
+        outlier_policy: 'clip_and_badge',
+      }
+      const sleepTotals = series
+        .map((d) => Math.max(Number(d.value ?? 0), Number(d.deep ?? 0) + Number(d.core ?? 0) + Number(d.rem ?? 0) + Number(d.awake ?? 0)))
+        .filter((v) => Number.isFinite(v))
+      const sleepBounds = computeYAxisBounds(
+        0,
+        sleepTotals.length > 0 ? Math.max(...sleepTotals) : goalMin,
+        sleepScale,
+        [goalMin],
+      )
+      const sleepInterval = sleepBounds.interval || 120
       const option: echarts.EChartsCoreOption = {
         tooltip: {
           trigger: 'axis',
@@ -426,7 +568,12 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
         xAxis: { type: 'category', data: labels, axisLabel: { color: pal.axisLabel, fontSize: 11 } },
         yAxis: {
           type: 'value',
-          interval: 120,
+          min: 0,
+          max: (value: { min: number; max: number }) => {
+            const b = computeYAxisBounds(0, value.max, sleepScale, [goalMin])
+            return Math.min(1440, Math.max(sleepInterval * 4, Math.ceil(b.max / sleepInterval) * sleepInterval))
+          },
+          interval: sleepInterval,
           axisLabel: {
             color: pal.axisLabel,
             fontSize: 11,
@@ -536,19 +683,21 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
                 ? `${Math.round(Number(d.sys) - Number(d.dia))} ${unitLabel}`
                 : '-'
             const lines = [
-              `<b>${labels[idx]}</b>`,
-              `<span style="color:${pal.bpSysTooltip}">● ${t('bpSystolic')}:</span> ${fmtSpan(d.sys, d.sys_min, d.sys_max)}`,
-              `<span style="color:#fb7185">◆ ${t('bpDiastolic')}:</span> ${fmtSpan(d.dia, d.dia_min, d.dia_max)}`,
-              `${t('bpPulsePressure')}: ${pp}`,
+              `<b>${escapeHtml(labels[idx])}</b>`,
+              `<span style="color:${pal.bpSysTooltip}">● ${escapeHtml(t('bpSystolic'))}:</span> ${escapeHtml(fmtSpan(d.sys, d.sys_min, d.sys_max))}`,
+              `<span style="color:#fb7185">◆ ${escapeHtml(t('bpDiastolic'))}:</span> ${escapeHtml(fmtSpan(d.dia, d.dia_min, d.dia_max))}`,
+              `${escapeHtml(t('bpPulsePressure'))}: ${escapeHtml(pp)}`,
             ]
             if (d.count && Number(d.count) > 1) {
-              lines.push(`<span style="color:${pal.axisLabel}">${t('bpReadings')}: ${d.count}</span>`)
+              lines.push(`<span style="color:${pal.axisLabel}">${escapeHtml(t('bpReadings'))}: ${Number(d.count)}</span>`)
             }
             return lines.join('<br/>')
           },
         },
         legend: {
           top: 2,
+          itemWidth: 10,
+          itemHeight: 10,
           itemGap: 18,
           data: [
             { name: t('bpSystolic'), icon: 'circle', itemStyle: { color: pal.bpSysColor } },
@@ -563,13 +712,9 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
           data: labels,
           axisLabel: { color: pal.axisLabel, fontSize: 11 },
         },
-        yAxis: {
-          type: 'value',
-          min: (v: { min: number }) => Math.max(40, Math.floor((v.min - 8) / 10) * 10),
-          max: (v: { max: number }) => Math.max(140, Math.ceil((v.max + 10) / 10) * 10),
-          axisLabel: { color: pal.axisLabel, fontSize: 11 },
-          splitLine: { lineStyle: { color: pal.splitLine } },
-        },
+        yAxis: buildScaledYAxis(yScale, {
+          extraValues: [sysNormal, diaNormal],
+        }),
         series: [
           {
             type: 'custom',
@@ -663,18 +808,13 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
             const p = Array.isArray(params) ? params[0] : params
             const [, mn, mx, av] = p.value
             const unitLabel = formatUnit(metric.unit, lang)
-            return `<b>${p.axisValue}</b><br/>${t('chartRange')}: ${mn} – ${mx} ${unitLabel}<br/>${t('chartAverage')}: ${av} ${unitLabel}`
+            return `<b>${escapeHtml(p.axisValue)}</b><br/>${escapeHtml(t('chartRange'))}: ${escapeHtml(mn)} – ${escapeHtml(mx)} ${escapeHtml(unitLabel)}<br/>${escapeHtml(t('chartAverage'))}: ${escapeHtml(av)} ${escapeHtml(unitLabel)}`
           },
         },
         grid: baseGrid,
         dataZoom,
         xAxis: { type: 'category', data: labels, axisLabel: { color: pal.axisLabel, fontSize: 11 } },
-        yAxis: {
-          type: 'value',
-          scale: true,
-          axisLabel: { color: pal.axisLabel, fontSize: 11 },
-          splitLine: { lineStyle: { color: pal.splitLine } },
-        },
+        yAxis: buildScaledYAxis(yScale, { fallbackScale: true }),
         series: [
           {
             name: t('chartRange'),
@@ -733,7 +873,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
             data: labels,
             axisLabel: { color: pal.axisLabel, fontSize: 11, alignMinLabel: 'left', alignMaxLabel: 'right' },
           },
-          yAxis: { type: 'value', axisLabel: { color: pal.axisLabel, fontSize: 11 }, splitLine: { lineStyle: { color: pal.splitLine } } },
+          yAxis: buildScaledYAxis(yScale),
           series: [
             { name: t('chartCtl'), type: 'line', smooth: true, showSymbol: false, itemStyle: { color: '#38bdf8' }, lineStyle: { width: 2.5, color: '#38bdf8' }, data: series.map((d) => d.ctl) },
             { name: t('chartAtl'), type: 'line', smooth: true, showSymbol: false, itemStyle: { color: '#f59e0b' }, lineStyle: { width: 2, color: '#f59e0b' }, data: series.map((d) => d.atl) },
@@ -754,7 +894,13 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
             data: labels,
             axisLabel: { color: pal.axisLabel, fontSize: 11, alignMinLabel: 'left', alignMaxLabel: 'right' },
           },
-          yAxis: { type: 'value', min: 0, max: (v: { max: number }) => Math.max(1.8, Number((v.max + 0.1).toFixed(1))), axisLabel: { color: pal.axisLabel, fontSize: 11 }, splitLine: { lineStyle: { color: pal.splitLine } } },
+          yAxis: buildScaledYAxis(yScale, {
+            extraValues: [
+              thresholds?.sweet_low ?? 0.8,
+              thresholds?.sweet_high ?? 1.3,
+              thresholds?.danger ?? 1.5,
+            ],
+          }),
           series: [
             {
               name: 'EWMA ACWR',
@@ -806,8 +952,11 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
           dataZoom,
           xAxis: { type: 'category', data: labels, axisLabel: { color: pal.axisLabel, fontSize: 11 } },
           yAxis: [
-            { type: 'value', name: t('chartMonotony'), axisLabel: { color: pal.axisLabel, fontSize: 11 }, splitLine: { lineStyle: { color: pal.splitLine } } },
-            { type: 'value', name: t('chartStrain'), axisLabel: { color: pal.axisLabel, fontSize: 11 }, splitLine: { show: false } },
+            buildScaledYAxis(yScale, { name: t('chartMonotony') }),
+            buildScaledYAxis(yScaleSecondary, {
+              name: t('chartStrain'),
+              splitLine: { show: false },
+            }),
           ],
           series: [
             { name: t('chartStrain'), type: 'bar', yAxisIndex: 1, itemStyle: { color: 'rgba(249,115,22,0.45)', borderRadius: [3, 3, 0, 0] }, data: series.map((d) => d.strain) },
@@ -821,21 +970,29 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
     // 5. Bar / Bar with Goal
     if (chart_type === 'bar' || chart_type === 'bar_goal') {
       const labels = series.map((d) => formatXLabel(d.t, range, lang))
-      const goal = thresholds?.goal
+      const rawGoal = thresholds?.goal
+      const goal = rawGoal != null ? convertValue(Number(rawGoal), unitSpec) : null
       const option: echarts.EChartsCoreOption = {
-        tooltip: { trigger: 'axis', ...tooltipBase },
+        tooltip: {
+          trigger: 'axis',
+          ...tooltipBase,
+          valueFormatter: unitSpec && unitSpec.kind !== 'identity' ? fmtTooltipVal : undefined,
+        },
         grid: baseGrid,
         dataZoom,
         xAxis: { type: 'category', data: labels, axisLabel: { color: pal.axisLabel, fontSize: 11 } },
-        yAxis: { type: 'value', axisLabel: { color: pal.axisLabel, fontSize: 11 }, splitLine: { lineStyle: { color: pal.splitLine } } },
+        yAxis: buildScaledYAxis(yScale, {
+          extraValues: goal != null ? [goal] : [],
+          labelFormatter: unitSpec && unitSpec.kind !== 'identity' ? fmtTick : undefined,
+        }),
         series: [
           {
             name: metric.display_name,
             type: 'bar',
             barMaxWidth: 26,
             itemStyle: { color: '#f97316', borderRadius: [4, 4, 0, 0] },
-            data: series.map((d) => d.value),
-            markLine: goal
+            data: series.map((d) => mapVal(d.value)),
+            markLine: goal != null
               ? {
                   silent: true,
                   symbol: 'none',
@@ -843,7 +1000,11 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
                   label: {
                     position: 'insideEndTop',
                     distance: 4,
-                    formatter: `${t('chartGoal')} ${Number(goal).toLocaleString()}`,
+                    formatter: `${t('chartGoal')} ${
+                      unitSpec && unitSpec.kind !== 'identity'
+                        ? unitSpec.formatConverted(goal, lang)
+                        : Number(goal).toLocaleString()
+                    }`,
                     color: pal.goalLabel,
                     fontSize: 11,
                   },
@@ -862,12 +1023,15 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
     const hasSecondLine = shortKey === 'marathon-prediction' && series.some((d) => d.vdot_min != null)
     const isVitals = shortKey === 'vitals-overview'
     const isRecovery = shortKey === 'recovery-score'
+    const isPercent = metric.unit === '%'
+    const isInversePace = Boolean(unitSpec?.inverseAxis)
+    const tempUnitLabel = formatUnit(unitSpec?.targetUnit ?? '°C', lang)
     const recoveryGoMin = Number(thresholds?.go_min ?? 45)
     const recoveryCautionMin = Number(thresholds?.caution_min ?? 35)
 
     const fmtSignedDeg = (v: number): string => {
       const sign = v > 0 ? '+' : ''
-      return `${sign}${v.toFixed(2)}°C`
+      return `${sign}${v.toFixed(2)}${tempUnitLabel}`
     }
 
     const primaryName = shortKey === 'marathon-prediction' ? t('chartVo2Forecast') : metric.display_name
@@ -875,25 +1039,28 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
       name: primaryName,
       type: 'line',
       smooth: 0.25,
+      connectNulls: isInversePace ? false : undefined,
       showSymbol: series.length <= 35,
       symbolSize: 5,
       lineStyle: { width: 2.5, color: pal.primaryLine },
       itemStyle: { color: pal.primaryLine },
-      areaStyle: {
-        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-          { offset: 0, color: pal.primaryAreaTop },
-          { offset: 1, color: pal.primaryAreaBottom },
-        ]),
-      },
-      data: series.map((d) => d.value),
+      areaStyle: isInversePace
+        ? undefined
+        : {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: pal.primaryAreaTop },
+              { offset: 1, color: pal.primaryAreaBottom },
+            ]),
+          },
+      data: series.map((d) => mapVal(d.value)),
     }
 
     if (isVitals) {
-      const normalLow = Number(thresholds?.normal_low ?? -0.3)
-      const normalHigh = Number(thresholds?.normal_high ?? 0.3)
-      const baseZero = Number(thresholds?.baseline ?? 0.0)
-      const cautionLvl = Number(thresholds?.temp_caution ?? 0.35)
-      const spikeLvl = Number(thresholds?.temp_spike ?? 0.5)
+      const normalLow = convertDelta(Number(thresholds?.normal_low ?? -0.3), unitSpec) ?? -0.3
+      const normalHigh = convertDelta(Number(thresholds?.normal_high ?? 0.3), unitSpec) ?? 0.3
+      const baseZero = convertDelta(Number(thresholds?.baseline ?? 0.0), unitSpec) ?? 0.0
+      const cautionLvl = convertDelta(Number(thresholds?.temp_caution ?? 0.35), unitSpec) ?? 0.35
+      const spikeLvl = convertDelta(Number(thresholds?.temp_spike ?? 0.5), unitSpec) ?? 0.5
 
       primarySeriesObj.markArea = {
         silent: true,
@@ -910,7 +1077,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
             label: {
               position: 'insideEndTop',
               distance: 4,
-              formatter: `0.0°C (${t('vitalsNormalBaseline')})`,
+              formatter: `0.0${tempUnitLabel} (${t('vitalsNormalBaseline')})`,
               color: pal.axisLabel,
               fontSize: 10.5,
             },
@@ -921,7 +1088,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
             label: {
               position: 'insideEndTop',
               distance: 4,
-              formatter: `+${cautionLvl.toFixed(2)}°C (${t('vitalsCaution')})`,
+              formatter: `+${cautionLvl.toFixed(2)}${tempUnitLabel} (${t('vitalsCaution')})`,
               color: pal.cautionLabel,
               fontSize: 10.5,
             },
@@ -932,7 +1099,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
             label: {
               position: 'insideEndTop',
               distance: 4,
-              formatter: `+${spikeLvl.toFixed(2)}°C (${t('vitalsSpike')})`,
+              formatter: `+${spikeLvl.toFixed(2)}${tempUnitLabel} (${t('vitalsSpike')})`,
               color: pal.dangerLabel,
               fontSize: 10.5,
             },
@@ -1009,7 +1176,7 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
         showSymbol: false,
         itemStyle: { color: pal.baselineLine },
         lineStyle: { width: 1.5, type: 'dashed', color: pal.baselineLine },
-        data: series.map((d) => d.baseline ?? null),
+        data: series.map((d) => mapVal(d.baseline)),
       })
     }
     if (hasSecondLine) {
@@ -1067,7 +1234,11 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
             ? (v: unknown) => (typeof v === 'number' ? fmtSignedDeg(v) : '-')
             : isRecovery
               ? (v: unknown) => (typeof v === 'number' ? `${v.toFixed(1)}%` : '-')
-              : undefined,
+              : isPercent
+                ? (v: unknown) => (typeof v === 'number' ? `${formatAxisValue(v)}%` : '-')
+                : unitSpec && unitSpec.kind !== 'identity'
+                  ? fmtTooltipVal
+                  : undefined,
       },
       legend:
         hasBaseline || hasSecondLine
@@ -1092,39 +1263,39 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
         data: labels,
         axisLabel: { color: pal.axisLabel, fontSize: 11, alignMinLabel: 'left', alignMaxLabel: 'right' },
       },
-      yAxis: {
-        type: 'value',
-        scale: true,
-        min: isVitals
-          ? (v: { min: number }) => Math.min(-0.4, Number((v.min - 0.08).toFixed(2)))
+      yAxis: buildScaledYAxis(yScale, {
+        fallbackScale: true,
+        inverse: isInversePace,
+        extraValues: isVitals
+          ? [
+              0,
+              convertDelta(thresholds?.temp_caution ?? 0.35, unitSpec),
+              convertDelta(thresholds?.temp_spike ?? 0.5, unitSpec),
+            ]
           : isRecovery
-            ? (v: { min: number }) =>
-                Math.max(0, Math.min(recoveryCautionMin - 10, Math.floor((v.min - 5) / 5) * 5))
-            : undefined,
-        max: isVitals
-          ? (v: { max: number }) => Math.max(0.6, Number((v.max + 0.08).toFixed(2)))
-          : isRecovery
-            ? (v: { max: number }) =>
-                Math.min(100, Math.max(Math.max(recoveryGoMin, 50) + 15, Math.ceil((v.max + 5) / 5) * 5))
-            : undefined,
-        axisLabel: {
-          color: pal.axisLabel,
-          fontSize: 11,
-          formatter: isMarathon
-            ? (v: number) => formatDurationHMS(v)
-            : isVitals
-              ? (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}°C`
-              : isRecovery
-                ? (v: number) => `${Math.round(v)}%`
-                : undefined,
-        },
-        splitLine: { lineStyle: { color: pal.splitLine } },
-      },
+            ? [recoveryCautionMin - 10, Math.max(recoveryGoMin, 50) + 15]
+            : shortKey === 'marathon-prediction'
+              ? [thresholds?.goal_min]
+              : shortKey === 'walking-asymmetry'
+                ? [thresholds?.caution, thresholds?.danger]
+                : [],
+        labelFormatter: isMarathon
+          ? (v: number) => formatDurationHMS(v)
+          : isVitals
+            ? (v: number) => `${v > 0 ? '+' : ''}${formatAxisValue(v, 0.1)}${tempUnitLabel}`
+            : isRecovery
+              ? (v: number) => `${Math.round(v)}%`
+              : isPercent
+                ? (v: number) => `${formatAxisValue(v)}%`
+                : unitSpec && unitSpec.kind !== 'identity'
+                  ? fmtTick
+                  : (v: number) => formatAxisValue(v),
+      }),
       series: lineSeries,
     }
 
     return { option, height: hasZoom ? 405 : 350 }
-  }, [data, lang, t, pal])
+  }, [data, lang, t, pal, unitSpec, effectiveYScale])
 
   if (!chartSpec) {
     return (
@@ -1134,5 +1305,28 @@ export const MetricChart = memo(function MetricChart({ data }: { data: MetricSer
     )
   }
 
-  return <EChartBox option={chartSpec.option} height={chartSpec.height} />
+  const oobCount = data.out_of_bounds_count ?? 0
+  const oobRangeLabel =
+    effectiveYScale && (effectiveYScale.hard_min !== null || effectiveYScale.hard_max !== null)
+      ? `${effectiveYScale.hard_min !== null ? formatAxisValue(effectiveYScale.hard_min) : '−∞'}–${
+          effectiveYScale.hard_max !== null ? formatAxisValue(effectiveYScale.hard_max) : '+∞'
+        }`
+      : ''
+
+  return (
+    <div className="space-y-1.5">
+      {oobCount > 0 && effectiveYScale && (
+        <div className="flex justify-end">
+          <span
+            title={t('chartOutsideScaleTip').replace('{range}', oobRangeLabel)}
+            className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-300"
+          >
+            <span>{t('chartOutsideScale')}</span>
+            <span className="tabular-nums">{oobCount}</span>
+          </span>
+        </div>
+      )}
+      <EChartBox option={chartSpec.option} height={chartSpec.height} />
+    </div>
+  )
 })

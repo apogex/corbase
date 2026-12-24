@@ -1,19 +1,29 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, GripVertical, Plus, RotateCcw, X } from 'lucide-react'
-import type { IngestStatusResponse, SummaryResponse } from '../api/client'
+import type {
+  IngestStatusResponse,
+  ReadinessSignalSeverity,
+  SummaryResponse,
+  TimeRange,
+} from '../api/client'
 import { useI18n } from '../i18n/context'
 import { useTheme } from '../theme/context'
+import { useUnits } from '../units/context'
 import {
   MAX_HERO_WIDGETS,
   hideWidget,
   listVisibleWidgetIds,
   moveWidgetInGroup,
+  type DashboardTabConfig,
+  type ProfilePresetId,
   type SummaryLayoutConfig,
   type SummaryWidgetGroup,
   type SummaryWidgetId,
 } from '../utils/summaryLayout'
 import { AddWidgetModal } from './summary/AddWidgetModal'
-import { ReadinessGateBanner } from './summary/ReadinessGateBanner'
+import { DashboardTabsBar } from './summary/DashboardTabsBar'
+import { PresetPickerModal } from './summary/PresetPickerModal'
+import { ReadinessGateBanner, type ReadinessHighlightTarget } from './summary/ReadinessGateBanner'
 import { RecentWorkoutsTable } from './summary/RecentWorkoutsTable'
 import { SummaryEmptyState } from './summary/SummaryEmptyState'
 import { useSummaryDrag } from './summary/useSummaryDrag'
@@ -25,14 +35,23 @@ interface SummaryPageProps {
   ingestStatus?: IngestStatusResponse | null
   editing: boolean
   onSetEditing: (next: boolean) => void
+  dashboards: DashboardTabConfig[]
+  activeDashboardId: string
   layout: SummaryLayoutConfig
   isCustomized: boolean
   onSaveLayout: (next: SummaryLayoutConfig | null) => void
-  onSelectMetric: (shortKey: string) => void
+  onSelectTab: (id: string) => void
+  onAddNewTab: () => string | null
+  onRenameTab: (id: string, name: string | null) => void
+  onDeleteTab: (id: string) => void
+  onApplyPresetAddTab: (preset: ProfilePresetId) => void
+  onApplyPresetRemoveTab: (preset: ProfilePresetId) => void
+  onSelectMetric: (shortKey: string, initialRange?: TimeRange) => void
   onOpenSleepRhythm: () => void
   onOpenJournal: () => void
   onOpenPlan: () => void
   onOpenUpload: () => void
+  onAskAi?: (prompt: string) => void
 }
 
 export function SummaryPage({
@@ -41,19 +60,44 @@ export function SummaryPage({
   ingestStatus,
   editing,
   onSetEditing,
+  dashboards,
+  activeDashboardId,
   layout,
   isCustomized,
   onSaveLayout,
+  onSelectTab,
+  onAddNewTab,
+  onRenameTab,
+  onDeleteTab,
+  onApplyPresetAddTab,
+  onApplyPresetRemoveTab,
   onSelectMetric,
   onOpenSleepRhythm,
   onOpenJournal,
   onOpenPlan,
   onOpenUpload,
+  onAskAi,
 }: SummaryPageProps) {
   const { lang, t } = useI18n()
   const { theme } = useTheme()
+  const { units } = useUnits()
   const isLight = theme === 'light'
   const [addModalOpen, setAddModalOpen] = useState(false)
+  const [presetModalOpen, setPresetModalOpen] = useState(false)
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [linkedHighlight, setLinkedHighlight] = useState<ReadinessHighlightTarget | null>(null)
+
+  useEffect(() => {
+    if (!editing) {
+      setRenamingId(null)
+    } else {
+      setLinkedHighlight(null)
+    }
+  }, [editing])
+
+  useEffect(() => {
+    setLinkedHighlight(null)
+  }, [activeDashboardId])
 
   const {
     draftLayout,
@@ -80,6 +124,7 @@ export function SummaryPage({
     lang,
     t,
     isLight,
+    units,
     editing,
     onSelectMetric,
     onOpenSleepRhythm,
@@ -88,9 +133,27 @@ export function SummaryPage({
   }
 
   const activeLayout = draftLayout
+  const visibleIds = listVisibleWidgetIds(activeLayout)
+  const activeLinked =
+    !editing && linkedHighlight && visibleIds.has(linkedHighlight.widgetId)
+      ? linkedHighlight
+      : null
+
+  const linkedStyles = (severity: ReadinessSignalSeverity): string => {
+    if (severity === 'danger') {
+      return 'border-rose-500/60 ring-1 ring-rose-500/35 shadow-[0_0_24px_var(--readiness-glow-rose)]'
+    }
+    if (severity === 'caution') {
+      return 'border-amber-500/60 ring-1 ring-amber-500/35 shadow-[0_0_24px_var(--readiness-glow-amber)]'
+    }
+    if (severity === 'info') {
+      return 'border-sky-500/55 ring-1 ring-sky-500/30'
+    }
+    return 'border-emerald-500/55 ring-1 ring-emerald-500/30 shadow-[0_0_24px_var(--readiness-glow-emerald)]'
+  }
 
   const renderEditHeader = (group: SummaryWidgetGroup, id: SummaryWidgetId, idx: number, total: number) => (
-    <div className="mb-2.5 flex items-center justify-between gap-2 rounded-control border border-zinc-800 bg-surface-canvas px-2 py-1 text-[10.5px] text-zinc-400">
+    <div className="mb-2.5 flex items-center justify-between gap-2 rounded-control border border-zinc-800 bg-surface-canvas px-2 py-1 text-[11px] text-zinc-400">
       <span className="inline-flex items-center gap-1 font-medium">
         <GripVertical className="h-3.5 w-3.5 text-zinc-500" />
         <span>{t('sumDragLabel')}</span>
@@ -136,7 +199,7 @@ export function SummaryPage({
     const gridCls =
       group === 'hero'
         ? 'grid grid-cols-1 gap-4 @[680px]/page:grid-cols-2 @[1020px]/page:grid-cols-3'
-        : 'grid grid-cols-1 gap-3.5 @[560px]/page:grid-cols-2 @[920px]/page:grid-cols-3'
+        : 'grid grid-cols-1 gap-4 @[560px]/page:grid-cols-2 @[920px]/page:grid-cols-3'
 
     return (
       <div className={gridCls}>
@@ -158,6 +221,10 @@ export function SummaryPage({
           }
 
           const { onClick, hoverCls, body, interactive } = renderSummaryWidget(id, widgetCtx)
+          const isLinked = activeLinked?.widgetId === id
+          const isDimmed = Boolean(activeLinked && !isLinked)
+          const linkBorderCls = isLinked && activeLinked ? linkedStyles(activeLinked.severity) : null
+
           return (
             <div
               key={id}
@@ -167,42 +234,50 @@ export function SummaryPage({
               data-widget-id={id}
               data-widget-group={group}
               onPointerDown={(e) => handleCardPointerDown(e, group, id)}
-              className={`@container/card flex min-w-0 flex-col justify-between overflow-hidden rounded-card border bg-surface-card p-4 text-left ${
-                group !== 'hero' ? 'min-h-[140px]' : ''
-              } ${
-                editing
-                  ? 'select-none touch-none border-dashed border-orange-500/45 cursor-grab hover:border-orange-500/70'
-                  : `border-zinc-800/90 transition ${hoverCls}`
-              }`}
+              className={`relative min-w-0 rounded-card transition duration-150 ${
+                isLinked ? 'z-20 -translate-y-0.5' : ''
+              } ${isDimmed ? 'opacity-60' : ''}`}
             >
-              {editing && renderEditHeader(group, id, idx, ids.length)}
+              <div
+                className={`@container/card flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-card border bg-surface-card p-4 text-left ${
+                  group !== 'hero' ? 'min-h-[140px]' : ''
+                } ${
+                  editing
+                    ? 'select-none touch-none border-dashed border-orange-500/45 cursor-grab hover:border-orange-500/70'
+                    : isLinked && linkBorderCls
+                      ? linkBorderCls
+                      : `border-zinc-800/90 transition ${hoverCls}`
+                }`}
+              >
+                {editing && renderEditHeader(group, id, idx, ids.length)}
 
-              {editing ? (
-                <div className="flex flex-1 flex-col justify-between">{body}</div>
-              ) : interactive ? (
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={onClick}
-                  onKeyDown={(e) => {
-                    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-                      e.preventDefault()
-                      onClick()
-                    }
-                  }}
-                  className="flex flex-1 cursor-pointer flex-col justify-between text-left focus:outline-none"
-                >
-                  {body}
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onClick}
-                  className="flex flex-1 flex-col justify-between text-left focus:outline-none"
-                >
-                  {body}
-                </button>
-              )}
+                {editing ? (
+                  <div className="flex flex-1 flex-col justify-between">{body}</div>
+                ) : interactive ? (
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={onClick}
+                    onKeyDown={(e) => {
+                      if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault()
+                        onClick()
+                      }
+                    }}
+                    className="flex flex-1 cursor-pointer flex-col justify-between text-left focus:outline-none"
+                  >
+                    {body}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onClick}
+                    className="flex flex-1 flex-col justify-between text-left focus:outline-none"
+                  >
+                    {body}
+                  </button>
+                )}
+              </div>
             </div>
           )
         })}
@@ -226,16 +301,43 @@ export function SummaryPage({
     )
   }
 
-  const visibleIds = listVisibleWidgetIds(activeLayout)
   const floatingPreview =
     pointerDrag?.active ? renderSummaryWidget(pointerDrag.id, widgetCtx) : null
 
   return (
     <div className="@container/page space-y-5 p-6">
+      {/* Multi-Dashboard Tabs Bar (auto-hidden when 1 tab outside edit mode) */}
+      <DashboardTabsBar
+        dashboards={dashboards}
+        activeDashboardId={activeDashboardId}
+        editing={editing}
+        renamingId={renamingId}
+        onSetRenamingId={setRenamingId}
+        onSelectTab={onSelectTab}
+        onRenameTab={onRenameTab}
+        onDeleteTab={onDeleteTab}
+        onAddNewTab={() => {
+          const createdId = onAddNewTab()
+          if (createdId) setRenamingId(createdId)
+        }}
+        onOpenPresets={() => setPresetModalOpen(true)}
+      />
+
       {/* Edit Mode Toolbar */}
       {editing && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-orange-500/40 bg-orange-500/10 px-4 py-3">
-          <p className="text-xs text-zinc-200">{t('sumEditHint')}</p>
+          <div className="space-y-1.5">
+            <p className="text-xs text-zinc-200">{t('sumEditHint')}</p>
+            <label className="inline-flex cursor-pointer select-none items-center gap-2 text-[11px] text-zinc-300">
+              <input
+                type="checkbox"
+                checked={Boolean(activeLayout.show_workouts)}
+                onChange={(e) => commitLayout({ ...activeLayout, show_workouts: e.target.checked })}
+                className="accent-orange-500"
+              />
+              <span>{t('sumShowWorkoutsToggle')}</span>
+            </label>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -266,7 +368,12 @@ export function SummaryPage({
       )}
 
       {/* Readiness Gate Banner */}
-      <ReadinessGateBanner readiness={data.readiness} />
+      <ReadinessGateBanner
+        readiness={data.readiness}
+        onSelectMetric={onSelectMetric}
+        onAskAi={onAskAi}
+        onHighlightWidget={editing ? undefined : setLinkedHighlight}
+      />
 
       {/* Hero Row */}
       {(activeLayout.hero.length > 0 || (pointerDrag?.active && activeLayout.hero.length < MAX_HERO_WIDGETS)) &&
@@ -342,6 +449,15 @@ export function SummaryPage({
         layout={layout}
         visibleIds={visibleIds}
         onSaveLayout={onSaveLayout}
+      />
+
+      {/* Preset Picker Modal */}
+      <PresetPickerModal
+        open={presetModalOpen}
+        onClose={() => setPresetModalOpen(false)}
+        dashboards={dashboards}
+        onAddPreset={onApplyPresetAddTab}
+        onRemovePreset={onApplyPresetRemoveTab}
       />
     </div>
   )

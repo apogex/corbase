@@ -1,7 +1,16 @@
 import { invoke } from '@tauri-apps/api/core'
 import type { Lang } from '../i18n/translations'
 import { isTauri } from '../utils/platform'
-import type { SummaryLayoutConfig } from '../utils/summaryLayout'
+import type {
+  EventReadinessSummary,
+  RaceGoalConfig,
+  ResolvedRaceGoal,
+} from '../utils/raceGoal'
+import type {
+  DashboardTabConfig,
+  ProfilePresetId,
+  SummaryLayoutConfig,
+} from '../utils/summaryLayout'
 
 export type TimeRange = '1D' | '1W' | '1M' | '3M' | '6M' | '1Y' | 'ALL'
 
@@ -28,12 +37,55 @@ export interface CategoryGroup {
   metrics: MetricItem[]
 }
 
+export type ReadinessSignalId =
+  | 'recovery'
+  | 'hrv'
+  | 'acwr'
+  | 'gait'
+  | 'rhr'
+  | 'temp'
+  | 'rr'
+  | 'cycle'
+
+export type ReadinessSignalSeverity = 'danger' | 'caution' | 'positive' | 'info' | 'neutral'
+
+export type ReadinessSignalUnitKind = 'pct' | 'z' | 'ratio' | 'delta_bpm' | 'delta_c' | 'br_min'
+
+export interface ReadinessSignalGauge {
+  value: number
+  min: number
+  max: number
+  ok_min: number
+  ok_max: number
+  unit_kind: ReadinessSignalUnitKind
+}
+
+export interface ReadinessSignal {
+  id: ReadinessSignalId
+  severity: ReadinessSignalSeverity
+  value: number | null
+  delta?: number | null
+  state_key: string
+  detail: string
+  target_metric?: string | null
+  widget_id?: string | null
+  thresholds?: {
+    ok_min?: number | null
+    ok_max?: number | null
+    low_days?: number | null
+    window_days?: number | null
+    cycle_phase?: string | null
+  }
+  gauge?: ReadinessSignalGauge | null
+}
+
 export interface SummaryResponse {
   has_data: boolean
   as_of?: string
   readiness?: {
     status: 'GO' | 'CAUTION' | 'NO-GO' | string
     reasons: string[]
+    signals?: ReadinessSignal[]
     recovery_score: number | null
     recovery_inputs: number | null
     components: {
@@ -48,14 +100,21 @@ export interface SummaryResponse {
       rhr?: number
       stress?: number
     }
+    cycle_baseline?: {
+      phase?: string | null
+      cycle_day?: number | null
+      cycle_length_est?: number | null
+      is_irregular?: boolean
+      temp_baseline_mode?: string | null
+    }
   }
   kpis?: {
     hrv: { value: number | null; baseline: number | null; z_score: number | null; cv_7d: number | null; sparkline: { day: string; value: number }[] }
     rhr: { value: number | null; baseline: number | null; sparkline: { day: string; value: number }[] }
-    sleep: { total_min: number | null; deep_min: number | null; rem_min: number | null; core_min: number | null; awake_min: number | null; score: number | null; efficiency: number | null; regularity_min: number | null; sparkline: { day: string; value: number }[] }
+    sleep: { total_min: number | null; deep_min: number | null; rem_min: number | null; core_min: number | null; awake_min: number | null; score: number | null; efficiency: number | null; regularity_min: number | null; goal_min?: number; sparkline: { day: string; value: number }[] }
     load: { ctl: number | null; atl: number | null; tsb: number | null; acwr: number | null; acwr_risk: string | null; monotony: number | null; strain: number | null; sparkline: { day: string; value: number }[] }
-    vitals: { wrist_temp_c: number | null; wrist_temp_delta: number | null; temp_spike: boolean; rr_avg: number | null; rr_spike: boolean; asymmetry_7d: number | null }
-    activity: { steps: number | null; active_energy: number | null; sparkline: { day: string; value: number }[] }
+    vitals: { wrist_temp_c: number | null; wrist_temp_delta: number | null; temp_spike: boolean; rr_avg: number | null; rr_baseline_30d?: number | null; rr_spike: boolean; asymmetry_7d: number | null; asymmetry_caution?: number; asymmetry_nogo?: number }
+    activity: { steps: number | null; steps_yesterday?: number | null; steps_7d_avg?: number | null; steps_goal?: number; active_energy: number | null; sparkline: { day: string; value: number }[] }
   }
   forecast?: {
     week_start?: string
@@ -83,6 +142,8 @@ export interface SummaryResponse {
   }
   marathon?: {
     goal: string | null
+    race_goal?: ResolvedRaceGoal | null
+    event_readiness?: EventReadinessSummary | null
     vo2max: number | null
     vo2max_day: string | null
     vo2max_pred_min: number | null
@@ -112,6 +173,9 @@ export interface SummaryResponse {
       debt_min: number
       bedtime_sd_min: number | null
       regularity_min: number | null
+      social_jetlag_min?: number | null
+      avg_bedtime_min?: number | null
+      avg_wake_min?: number | null
     } | null
     vo2max?: {
       value: number
@@ -139,7 +203,7 @@ export interface SummaryResponse {
     } | null
     training_plan?: {
       planned_count: number
-      upcoming: { day: string; title: string; sport: string; duration_min: number | null }[]
+      upcoming: { day: string; title: string; sport: string; duration_min: number | null; distance_km?: number | null }[]
     } | null
     effort_cost?: {
       recent_avg: number | null
@@ -155,6 +219,10 @@ export interface SummaryResponse {
 }
 
 export interface DashboardConfigResponse {
+  version: number
+  profile_preset: ProfilePresetId | null
+  active_dashboard_id: string | null
+  dashboards: DashboardTabConfig[]
   summary_layout: SummaryLayoutConfig | null
   customized: boolean
   onboarding_completed: boolean
@@ -273,6 +341,19 @@ export interface MetricDetailResponse {
   latest_day: string | null
 }
 
+export interface MetricYScale {
+  hard_min: number | null
+  hard_max: number | null
+  clamp_mode: 'strict' | 'soft_expand'
+  min_span: number | null
+  soft_min: number | null
+  soft_max: number | null
+  start_at_zero: boolean
+  integer_ticks: boolean
+  nice_steps: number[]
+  outlier_policy: 'clip_and_badge' | 'expand'
+}
+
 export interface MetricSeriesResponse {
   metric: MetricDetailResponse['metric']
   range: TimeRange
@@ -283,6 +364,9 @@ export interface MetricSeriesResponse {
   series: Record<string, any>[]
   thresholds?: Record<string, number>
   summary?: Record<string, any> | null
+  y_scale?: MetricYScale | null
+  y_scale_secondary?: MetricYScale | null
+  out_of_bounds_count?: number
   stats: {
     avg: number | null
     min: number | null
@@ -407,9 +491,11 @@ export interface AthleteConfig {
     max_safe_asymmetry: number
     max_hard_asymmetry: number
     max_hr: number
+    daily_steps_goal?: number
     marathon_goal: string | null
     calibration_factor: number
   }
+  race_goal?: RaceGoalConfig | null
   reference_race: {
     date: string | null
     time: string | null
@@ -595,12 +681,17 @@ export interface ApplyPlanRequest {
   mode?: 'replace_range' | 'replace_days' | 'append'
 }
 
+import type { UnitPreferences } from '../utils/units'
+export type { UnitPreferences }
+
 export type ThemeMode = 'dark' | 'light'
 
 export interface UiPreferencesResponse {
   theme: ThemeMode
   lang: Lang
   persisted: boolean
+  units?: UnitPreferences
+  units_persisted?: boolean
 }
 
 export interface StorageFileInfo {
@@ -741,6 +832,9 @@ export function resetBackendClient(): void {
 
 /** Resolve a relative API path against the configured backend base URL. */
 export function buildApiUrl(path: string): string {
+  if (path.startsWith('//')) {
+    throw new Error('Protocol-relative API URLs are not allowed.')
+  }
   if (/^https?:\/\//i.test(path)) {
     return path
   }
@@ -748,15 +842,26 @@ export function buildApiUrl(path: string): string {
   return backendConfig.apiBase ? `${backendConfig.apiBase}${normalizedPath}` : normalizedPath
 }
 
+function isSameBackendOrigin(targetUrl: string): boolean {
+  try {
+    const baseOrigin = backendConfig.apiBase
+      ? new URL(backendConfig.apiBase).origin
+      : window.location.origin
+    return new URL(targetUrl, baseOrigin).origin === baseOrigin
+  } catch {
+    return false
+  }
+}
+
 /**
  * Execute a `fetch` against the backend API, ensuring `initBackendClient()` has
- * resolved and attaching `apiBase` + `X-Corbase-Token` when configured.
+ * resolved and attaching `apiBase` + `X-Corbase-Token` only for matching backend origin.
  */
 export async function backendFetch(url: string, init?: RequestInit): Promise<Response> {
   await initBackendClient()
   const targetUrl = buildApiUrl(url)
   const headers = new Headers(init?.headers)
-  if (backendConfig.token && !headers.has('X-Corbase-Token')) {
+  if (backendConfig.token && isSameBackendOrigin(targetUrl) && !headers.has('X-Corbase-Token')) {
     headers.set('X-Corbase-Token', backendConfig.token)
   }
   return fetch(targetUrl, { ...init, headers })
@@ -922,9 +1027,13 @@ export const api = {
     }),
   listSessions: () => fetchJson<{ sessions: ChatSession[] }>('/api/ai/sessions'),
   getSession: (id: string) =>
-    fetchJson<{ session: ChatSession; messages: ChatMessage[] }>(`/api/ai/sessions/${id}`),
+    fetchJson<{ session: ChatSession; messages: ChatMessage[] }>(
+      `/api/ai/sessions/${encodeURIComponent(id)}`,
+    ),
   deleteSession: (id: string) =>
-    fetchJson<{ deleted: boolean }>(`/api/ai/sessions/${id}`, { method: 'DELETE' }),
+    fetchJson<{ deleted: boolean }>(`/api/ai/sessions/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
   deleteAllSessions: () => fetchJson<{ deleted: number }>('/api/ai/sessions', { method: 'DELETE' }),
   getAiSettings: () => fetchJson<AiSettingsResponse>('/api/ai/settings'),
   listAiModels: (refresh = false) =>
@@ -965,6 +1074,9 @@ export const api = {
   getUiPreferences: () => fetchJson<UiPreferencesResponse>('/api/config/ui'),
   getDashboardConfig: () => fetchJson<DashboardConfigResponse>('/api/config/dashboard'),
   updateDashboardConfig: (payload: {
+    profile_preset?: ProfilePresetId | null
+    dashboards?: DashboardTabConfig[]
+    active_dashboard_id?: string | null
     summary_layout?: SummaryLayoutConfig
     reset_layout?: boolean
     onboarding_completed?: boolean
@@ -974,7 +1086,7 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
-  updateUiPreferences: (payload: { theme?: ThemeMode; lang?: Lang }) =>
+  updateUiPreferences: (payload: { theme?: ThemeMode; lang?: Lang; units?: UnitPreferences }) =>
     fetchJson<UiPreferencesResponse>('/api/config/ui', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },

@@ -5,7 +5,7 @@
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.healthcare-fitness</string>
   <key>NSDownloadsFolderUsageDescription</key>
-  <string>Corbase watches your Downloads folder to automatically import exported HealthSave files.</string>
+  <string>Corbase watches your Downloads folder to automatically import exported Apple Health files.</string>
   <key>NSDocumentsFolderUsageDescription</key>
   <string>Corbase accesses synced Corbase configuration and export folders you select.</string>
   <key>NSDesktopFolderUsageDescription</key>

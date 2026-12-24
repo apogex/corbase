@@ -39,6 +39,7 @@ def load_config(path: str) -> dict:
 def daily_steps(df_health: pd.DataFrame, start_day: Optional[date] = None) -> pd.Series:
     """
     Daily step totals without double counting overlapping sources (10-second buckets).
+    Processes by calendar year chunks to cap peak RAM on multi-year histories.
     """
     s = df_health.loc[df_health["type"] == "Steps"]
     cols = ["date", "end", "value_num"] if "end" in s.columns else ["date", "value_num"]
@@ -48,19 +49,34 @@ def daily_steps(df_health: pd.DataFrame, start_day: Optional[date] = None) -> pd
     if s.empty:
         return pd.Series(dtype=float, name="steps")
 
-    start = s["date"].to_numpy(dtype="datetime64[ns]")
-    end = (s["end"].fillna(s["date"]) if "end" in s.columns else s["date"]).to_numpy(dtype="datetime64[ns]")
     b = _STEP_BUCKET_S
-    start_s = start.astype("datetime64[s]").astype(np.int64)
-    end_s = end.astype("datetime64[s]").astype(np.int64)
-    first = start_s // b
-    n = np.clip(-(-np.minimum(end_s - first * b, _MAX_STEP_RECORD_S) // b), 1, None)
-    rate = s["value_num"].to_numpy(dtype=float) / n
+    buckets_per_day = 86400 // b
+    years = s["date"].dt.year
+    unique_years = np.sort(years.unique())
 
-    offsets = np.arange(n.sum()) - np.repeat(np.cumsum(n) - n, n)
-    bucket = np.repeat(first, n) + offsets
-    per_bucket = pd.Series(np.repeat(rate, n)).groupby(bucket).max()
-    by_day = per_bucket.groupby(per_bucket.index // (86400 // b)).sum()
+    day_max_parts: list[pd.Series] = []
+    for yr in unique_years:
+        chunk = s.loc[years == yr]
+        start = chunk["date"].to_numpy(dtype="datetime64[ns]")
+        end = (
+            chunk["end"].fillna(chunk["date"]) if "end" in chunk.columns else chunk["date"]
+        ).to_numpy(dtype="datetime64[ns]")
+        start_s = start.astype("datetime64[s]").astype(np.int64)
+        end_s = end.astype("datetime64[s]").astype(np.int64)
+        first = start_s // b
+        n = np.clip(-(-np.minimum(end_s - first * b, _MAX_STEP_RECORD_S) // b), 1, None)
+        rate = chunk["value_num"].to_numpy(dtype=float) / n
+
+        offsets = np.arange(n.sum()) - np.repeat(np.cumsum(n) - n, n)
+        bucket = np.repeat(first, n) + offsets
+        day_max_parts.append(pd.Series(np.repeat(rate, n)).groupby(bucket).max())
+
+    if len(day_max_parts) == 1:
+        per_bucket = day_max_parts[0]
+    else:
+        # Handle rare records spanning Dec 31 23:5x -> Jan 1 00:0x across year chunks
+        per_bucket = pd.concat(day_max_parts).groupby(level=0).max()
+    by_day = per_bucket.groupby(per_bucket.index // buckets_per_day).sum()
     by_day.index = pd.to_datetime(by_day.index * 86400, unit="s").date
     return by_day.round(0).rename("steps")
 

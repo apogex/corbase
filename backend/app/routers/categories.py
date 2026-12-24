@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+import re
+from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Query
 
@@ -14,6 +15,29 @@ router = APIRouter(prefix="/api", tags=["categories"])
 
 _BP_SYS_CODE = "HKQuantityTypeIdentifierBloodPressureSystolic"
 _BP_DIA_CODE = "HKQuantityTypeIdentifierBloodPressureDiastolic"
+_CAT_VALUE_PREFIXES = (
+    "HKCategoryValueOvulationTestResult",
+    "HKCategoryValueVaginalBleeding",
+    "HKCategoryValueMenstrualFlow",
+    "HKCategoryValueContraceptive",
+    "HKCategoryValue",
+)
+
+
+def _humanize_category_value(raw: Optional[str]) -> Optional[str]:
+    if not raw:
+        return None
+    s = raw.strip()
+    if not s:
+        return None
+    for prefix in _CAT_VALUE_PREFIXES:
+        if s.startswith(prefix):
+            s = s[len(prefix):]
+            break
+    if not s:
+        return raw.strip()
+    words = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", s)
+    return re.sub(r"\s+", " ", words).strip() or None
 
 
 @router.get("/categories")
@@ -30,31 +54,42 @@ def list_categories(lang: Literal["en", "ru"] = Query(default="en")) -> dict[str
             """
         ).fetchall()
 
-        # Latest values & sample counts from samples_daily (fast continuous aggregate)
+        # Latest values & sample counts from samples_daily (single scan via arg_max)
         sample_stats = conn.execute(
             """
             SELECT
                 metric_code,
                 SUM(sample_count)::bigint AS total_count,
-                MAX(bucket) AS last_bucket
+                MAX(bucket) AS last_bucket,
+                MAX(bucket) AS bucket,
+                arg_max(avg_val, bucket) AS avg_val,
+                arg_max(sum_val, bucket) AS sum_val
             FROM samples_daily
             WHERE bucket <= NOW() + INTERVAL '1 day'
             GROUP BY metric_code
             """
         ).fetchall()
         stats_map = {r["metric_code"]: r for r in sample_stats}
+        latest_map = stats_map
 
-        # Latest actual numeric value per metric_code (last 30d or most recent daily avg)
-        latest_raw = conn.execute(
+        # Non-sleep categorical samples (single scan via arg_max)
+        cat_stats = conn.execute(
             """
-            SELECT DISTINCT ON (metric_code)
-                metric_code, avg_val, sum_val, bucket
-            FROM samples_daily
-            WHERE bucket <= NOW() + INTERVAL '1 day'
-            ORDER BY metric_code, bucket DESC
+            SELECT
+                metric_code,
+                COUNT(*)::bigint AS total_count,
+                MAX(start_at) AS last_at,
+                MAX(start_at) AS start_at,
+                arg_max(value_text, start_at) AS value_text
+            FROM health_samples
+            WHERE value_num IS NULL
+              AND metric_code <> 'HKCategoryTypeIdentifierSleepAnalysis'
+              AND start_at <= NOW() + INTERVAL '1 day'
+            GROUP BY metric_code
             """
         ).fetchall()
-        latest_map = {r["metric_code"]: r for r in latest_raw}
+        cat_stats_map = {r["metric_code"]: r for r in cat_stats}
+        cat_latest_map = cat_stats_map
 
         # Sleep segment count + latest sleep night
         sleep_info = conn.execute(
@@ -155,6 +190,16 @@ def list_categories(lang: Literal["en", "ru"] = Query(default="en")) -> dict[str
                     raw_v = lt["sum_val"] if m["aggregation"] in ("sum", "dedup_sum") else lt["avg_val"]
                     latest_val = round(float(raw_v), 2) if raw_v is not None else None
                     latest_at = lt["bucket"].date().isoformat() if lt["bucket"] else None
+            else:
+                cst = cat_stats_map.get(code)
+                if cst and cst["total_count"] > 0:
+                    has_data = True
+                    sample_count = int(cst["total_count"])
+                    clt = cat_latest_map.get(code)
+                    latest_display = (
+                        _humanize_category_value(clt["value_text"]) if clt else None
+                    ) or str(sample_count)
+                    latest_at = cst["last_at"].date().isoformat() if cst["last_at"] else None
 
         cat_name = m["category"] if m["category"] in cat_buckets else "Other Data"
         loc = localize_metric({"short_key": m["short_key"], "display_name": m["display_name"]}, lang)

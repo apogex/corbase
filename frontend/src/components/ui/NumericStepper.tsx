@@ -16,6 +16,8 @@ interface NumericStepperProps {
   fallback?: number
   hasError?: boolean
   ariaLabel?: string
+  placeholder?: string
+  suffix?: string
   compact?: boolean
   className?: string
 }
@@ -36,6 +38,8 @@ export function NumericStepper({
   fallback = 0,
   hasError = false,
   ariaLabel,
+  placeholder,
+  suffix,
   compact = false,
   className = '',
 }: NumericStepperProps) {
@@ -61,10 +65,10 @@ export function NumericStepper({
 
   return (
     <div
-      className={`flex h-9 w-full items-center overflow-hidden rounded-control border bg-zinc-900/80 transition ${
+      className={`flex h-9 w-full items-center overflow-hidden rounded-control border bg-surface-canvas transition ${
         hasError
           ? 'border-rose-500/70 focus-within:border-rose-400'
-          : 'border-zinc-800 focus-within:border-sky-500/60'
+          : 'border-zinc-800 focus-within:border-zinc-500'
       } ${className}`}
     >
       <button
@@ -76,20 +80,26 @@ export function NumericStepper({
       >
         <Minus className="h-3 w-3" />
       </button>
-      <input
-        type="text"
-        inputMode={allowDecimal ? 'decimal' : 'numeric'}
-        aria-label={ariaLabel}
-        value={value}
-        onChange={(e) =>
-          onChange(
-            allowDecimal
-              ? sanitizeDecimalInput(e.target.value, allowNegative, maxDecimals)
-              : sanitizeIntInput(e.target.value),
-          )
-        }
-        className="min-w-0 flex-1 bg-transparent px-1 text-center text-xs tabular-nums text-zinc-100 placeholder-zinc-500 focus:outline-none"
-      />
+      <div className="flex min-w-0 flex-1 items-center justify-center gap-1 px-1">
+        <input
+          type="text"
+          inputMode={allowDecimal ? 'decimal' : 'numeric'}
+          aria-label={ariaLabel}
+          placeholder={placeholder}
+          value={value}
+          onChange={(e) =>
+            onChange(
+              allowDecimal
+                ? sanitizeDecimalInput(e.target.value, allowNegative, maxDecimals)
+                : sanitizeIntInput(e.target.value),
+            )
+          }
+          className="min-w-0 flex-1 bg-transparent text-center text-xs tabular-nums text-zinc-100 placeholder-zinc-500 focus:outline-none"
+        />
+        {suffix && (
+          <span className="shrink-0 select-none text-[11px] text-zinc-400">{suffix}</span>
+        )}
+      </div>
       <button
         type="button"
         aria-label={ariaLabel ? `Increase ${ariaLabel}` : 'Increase'}

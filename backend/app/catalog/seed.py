@@ -1053,6 +1053,72 @@ METRICS_CATALOG: list[MetricDef] = [
         description="Fall events detected by Apple Watch or logged in Apple Health.",
         sort_order=90,
     ),
+    # ── Cycle Tracking ────────────────────────────────────────────────────────
+    MetricDef(
+        code="HKCategoryTypeIdentifierMenstrualFlow",
+        short_key="menstrual-flow",
+        extractor_type="MenstrualFlow",
+        healthsave_key="menstrual_flow",
+        category="Cycle Tracking",
+        display_name="Menstrual Flow",
+        unit="flow",
+        aggregation="count",
+        chart_type="bar",
+        description="Logged menstrual flow events used for cycle-aware wrist temperature, HRV, and RHR baselines.",
+        sort_order=10,
+    ),
+    MetricDef(
+        code="HKCategoryTypeIdentifierOvulationTestResult",
+        short_key="ovulation-test-result",
+        extractor_type="OvulationTestResult",
+        healthsave_key="ovulation_test_result",
+        category="Cycle Tracking",
+        display_name="Ovulation Test Result",
+        unit="result",
+        aggregation="count",
+        chart_type="bar",
+        description="Ovulation / LH surge test results used to refine the follicular-to-luteal phase transition.",
+        sort_order=20,
+    ),
+    MetricDef(
+        code="HKCategoryTypeIdentifierContraceptive",
+        short_key="contraceptive",
+        extractor_type="Contraceptive",
+        healthsave_key="contraceptive",
+        category="Cycle Tracking",
+        display_name="Contraceptive",
+        unit="type",
+        aggregation="count",
+        chart_type="bar",
+        description="Hormonal contraceptive logs used to suppress natural ovulatory phase shifts in baseline calculations.",
+        sort_order=30,
+    ),
+    MetricDef(
+        code="HKCategoryTypeIdentifierPregnancy",
+        short_key="pregnancy",
+        extractor_type="Pregnancy",
+        healthsave_key="pregnancy",
+        category="Cycle Tracking",
+        display_name="Pregnancy",
+        unit="status",
+        aggregation="count",
+        chart_type="bar",
+        description="Pregnancy logs used to fall back to standard rolling baselines instead of cycle phase baselines.",
+        sort_order=40,
+    ),
+    MetricDef(
+        code="HKCategoryTypeIdentifierLactation",
+        short_key="lactation",
+        extractor_type="Lactation",
+        healthsave_key="lactation",
+        category="Cycle Tracking",
+        display_name="Lactation",
+        unit="status",
+        aggregation="count",
+        chart_type="bar",
+        description="Lactation logs used to fall back to standard rolling baselines instead of cycle phase baselines.",
+        sort_order=50,
+    ),
 ]
 
 
@@ -1070,7 +1136,7 @@ def _slugify(text: str) -> str:
 
 def infer_category(code: str) -> str:
     c = code.lower()
-    if any(k in c for k in ("menstrual", "ovulation", "cervical", "basalbody", "pregnancy", "intermenstrual")):
+    if any(k in c for k in ("menstrual", "ovulation", "cervical", "basalbody", "pregnancy", "intermenstrual", "contraceptive", "lactation")):
         return "Cycle Tracking"
     if "medication" in c or "dose" in c:
         return "Medications"

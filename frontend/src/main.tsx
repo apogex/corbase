@@ -11,7 +11,9 @@ import {
   readStoredTheme,
   writeStoredTheme,
 } from './theme/context'
+import { UnitsProvider, readStoredUnits, writeStoredUnits } from './units/context'
 import { setWindowTheme } from './utils/platform'
+import { buildPresetUnitPreferences, sanitizeUnitPreferences, type UnitPreferences } from './utils/units'
 
 const rootEl = document.getElementById('root')!
 
@@ -21,6 +23,8 @@ applyDocumentTheme(readStoredTheme())
 async function bootstrap() {
   let initialTheme: ThemeMode = readStoredTheme()
   let initialLang: Lang = readStoredLang()
+  let initialUnits: UnitPreferences = readStoredUnits()
+  let initialUnitsPersisted = false
 
   try {
     await initBackendClient()
@@ -32,6 +36,14 @@ async function bootstrap() {
       } else {
         initialTheme = 'dark'
         initialLang = 'en'
+      }
+      if (prefs.units_persisted && prefs.units) {
+        initialUnits = sanitizeUnitPreferences(prefs.units)
+        initialUnitsPersisted = true
+        writeStoredUnits(initialUnits)
+      } else {
+        initialUnits = buildPresetUnitPreferences('metric')
+        initialUnitsPersisted = false
       }
       writeStoredTheme(initialTheme)
       writeStoredLang(initialLang)
@@ -49,7 +61,9 @@ async function bootstrap() {
     <StrictMode>
       <ThemeProvider initialTheme={initialTheme}>
         <LanguageProvider initialLang={initialLang}>
-          <App />
+          <UnitsProvider initialUnits={initialUnits} initialPersisted={initialUnitsPersisted}>
+            <App />
+          </UnitsProvider>
         </LanguageProvider>
       </ThemeProvider>
     </StrictMode>,

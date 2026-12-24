@@ -6,31 +6,36 @@ import { openExternalUrl } from '../../utils/platform'
 
 const REMARK_PLUGINS = [remarkGfm]
 
-function isExternalHttpUrl(href: string | undefined): href is string {
-  if (!href) return false
+function parseExternalHttpUrl(href: string | undefined): string | null {
+  if (!href) return null
   try {
-    const parsed = new URL(href, window.location.href)
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+    const parsed = new URL(href)
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString()
+    }
+    return null
   } catch {
-    return false
+    return null
   }
 }
 
 function SafeLink({ href, children, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement>) {
-  const external = isExternalHttpUrl(href)
-  const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
+  const safeUrl = parseExternalHttpUrl(href)
+  const openSafe = (event: MouseEvent<HTMLAnchorElement>) => {
     // Never let markdown links navigate the app webview away from Corbase.
     event.preventDefault()
     event.stopPropagation()
-    if (external) {
-      void openExternalUrl(new URL(href, window.location.href).toString()).catch(() => {})
+    if (safeUrl) {
+      void openExternalUrl(safeUrl).catch(() => {})
     }
   }
   return (
     <a
       {...rest}
-      href={external ? href : undefined}
-      onClick={onClick}
+      href={safeUrl ?? undefined}
+      title={safeUrl ?? rest.title}
+      onClick={openSafe}
+      onAuxClick={openSafe}
       target="_blank"
       rel="noopener noreferrer"
     >

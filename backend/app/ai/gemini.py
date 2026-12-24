@@ -8,12 +8,12 @@ import json
 import logging
 import re
 import time
-from pathlib import Path
 from typing import Any, AsyncGenerator, Optional
 
 import yaml
 
 from app.ai.config import AVAILABLE_MODELS, load_ai_settings, sanitize_model_name
+from app.analytics.engine.marathon import resolve_active_race_goal
 from app.ai.tools import (
     TOOL_REGISTRY,
     build_compact_snapshot,
@@ -27,8 +27,7 @@ from app.ai.tools import (
     get_workouts_detail,
     run_readonly_sql,
 )
-from app.config import get_settings
-from app.storage import get_athlete_config_path
+from app.storage import get_athlete_config_path, load_ui_preferences
 
 logger = logging.getLogger(__name__)
 
@@ -52,8 +51,7 @@ def _build_system_prompt(lang: str, response_style: str = "concise") -> str:
     gate = data.get("readiness_gate") if isinstance(data.get("readiness_gate"), dict) else {}
     ref = data.get("reference_race") if isinstance(data.get("reference_race"), dict) else None
 
-    raw_goal = personal.get("marathon_goal")
-    goal = str(raw_goal).strip() if raw_goal else None
+    active_goal = resolve_active_race_goal(data)
     age = personal.get("age")
     gender = str(personal.get("gender") or "").strip().lower() or None
     max_hr = personal.get("max_hr", 185)
@@ -96,11 +94,35 @@ def _build_system_prompt(lang: str, response_style: str = "concise") -> str:
         demo_bits.append(f"sex {gender}")
     demo_prefix = f"Athlete: {', '.join(demo_bits)}, " if demo_bits else ""
 
-    goal_line = (
-        f"{demo_prefix}Goal: {goal} marathon{ref_note}, max HR {max_hr} bpm."
-        if goal
-        else f"{demo_prefix}Profile: general health & fitness (no marathon goal set), max HR {max_hr} bpm. Do not mention marathon targets unless the user explicitly asks about racing."
-    )
+    if active_goal:
+        g_kind = active_goal["kind"]
+        g_name = active_goal.get("name")
+        g_date = active_goal.get("race_date")
+        g_dist = active_goal.get("distance_km")
+        g_time = active_goal.get("target_time")
+        g_hrs = active_goal.get("weekly_hours_target")
+        label_map = {
+            "run_5k": "5K",
+            "run_10k": "10K",
+            "run_half": "Half Marathon (21.1 km)",
+            "run_marathon": "Marathon (42.2 km)",
+            "run_custom": f"{g_dist:g} km run" if g_dist else "Custom run",
+            "ironman_70_3": "Ironman 70.3",
+            "ironman": "Ironman",
+            "custom_event": f"{g_dist:g} km event" if g_dist else "Custom endurance event",
+        }
+        base_label = label_map.get(g_kind, g_kind)
+        title = f"{g_name} ({base_label})" if g_name else base_label
+        bits = [title]
+        if g_time:
+            bits.append(f"target {g_time}")
+        if g_hrs:
+            bits.append(f"target {g_hrs:g} h/week")
+        if g_date:
+            bits.append(f"date {g_date}")
+        goal_line = f"{demo_prefix}Goal: {', '.join(bits)}{ref_note}, max HR {max_hr} bpm."
+    else:
+        goal_line = f"{demo_prefix}Profile: general health & fitness (no marathon goal set), max HR {max_hr} bpm. Do not mention marathon targets unless the user explicitly asks about racing."
 
     if response_style == "detailed":
         style_rule = (
@@ -122,6 +144,31 @@ def _build_system_prompt(lang: str, response_style: str = "concise") -> str:
         else "1. Respond strictly in clear, evidence-based English."
     )
 
+    try:
+        ui_prefs = load_ui_preferences()
+        units_cfg = ui_prefs.get("units") if isinstance(ui_prefs.get("units"), dict) else {}
+    except Exception:
+        units_cfg = {}
+    u_temp = units_cfg.get("temperature", "°C")
+    u_dist = units_cfg.get("distance", "km")
+    u_weight = units_cfg.get("weight", "kg")
+    u_len = units_cfg.get("length", "metric")
+    u_energy = units_cfg.get("energy", "kcal")
+    u_vol = units_cfg.get("volume", "mL")
+    u_overrides = units_cfg.get("metric_overrides") if isinstance(units_cfg.get("metric_overrides"), dict) else {}
+    override_note = (
+        f" Per-metric overrides: {', '.join(f'{k}={v}' for k, v in sorted(u_overrides.items()))}."
+        if u_overrides
+        else ""
+    )
+    units_rule = (
+        f"9. **Display Units**: Raw database, SQL tool results, and `[Live Telemetry Snapshot]` values are stored in canonical metric units (°C, km, kg, cm/m, km/h, m/s, kcal, mL, g). "
+        f"Present values to the user in their preferred display units: temperature={u_temp} (for deltas use Δ°F = Δ°C × 9/5 without +32), "
+        f"distance={u_dist} ({'mi, mph, min/mi' if u_dist == 'mi' else 'km, km/h, min/km'}), "
+        f"weight={u_weight}, length={'ft/in' if u_len == 'imperial' else 'cm/m'}, "
+        f"energy={u_energy}, water={u_vol}.{override_note}"
+    )
+
     return f"""You are an expert sports-science & endurance performance analyst inside the user's personal Corbase dashboard.
 
 Strict rules:
@@ -141,6 +188,7 @@ Strict rules:
    {{"week_start":"YYYY-MM-DD","week_end":"YYYY-MM-DD","sessions":[{{"day":"YYYY-MM-DD","sport":"Trainer","title":"Sweet Spot 3x10m","duration_min":60,"trimp":85,"detail":"220W · Z3-Z4","note":"Short coaching cue"}}]}}
    ```
    Use exact ISO dates anchored to `Today=` in `[Live Telemetry Snapshot]`. Match the user's preferred sports freely (e.g., Trainer, Strength, Treadmill, Run, Cycling, Swimming, Mobility), allow multiple sessions on the same `day`, and omit rest days from `sessions` (empty days inside `week_start..week_end` stay rest days). Never emit a `training-plan` block for general health, sleep, or metric Q&A.
+{units_rule}
 """
 
 
@@ -279,7 +327,7 @@ async def stream_gemini_reply(
     from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=api_key)
+    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=60_000))
 
     snapshot_text = await asyncio.to_thread(build_compact_snapshot, context)
     snapshot_block = f"\n\n[Live Telemetry Snapshot]\n{snapshot_text}" if snapshot_text else ""
@@ -335,36 +383,43 @@ async def stream_gemini_reply(
         for round_idx in range(5):
             active_config = gen_config_final if round_idx == 4 else gen_config_with_tools
             api_calls += 1
-            stream = await client.aio.models.generate_content_stream(
-                model=model_name,
-                contents=contents,
-                config=active_config,
-            )
-
             round_parts: list[types.Part] = []
             round_fn_calls: list[Any] = []
             round_usage: Any = None
-
-            async for chunk in stream:
-                um = getattr(chunk, "usage_metadata", None)
-                if um is not None:
-                    round_usage = um
-                cand_parts = (
-                    chunk.candidates[0].content.parts
-                    if (
-                        chunk.candidates
-                        and chunk.candidates[0].content
-                        and chunk.candidates[0].content.parts
-                    )
-                    else []
+            async with asyncio.timeout(90.0):
+                stream = await client.aio.models.generate_content_stream(
+                    model=model_name,
+                    contents=contents,
+                    config=active_config,
                 )
-                for part in cand_parts:
-                    round_parts.append(part)
-                    if getattr(part, "function_call", None):
-                        round_fn_calls.append(part.function_call)
-                    elif getattr(part, "text", None) and not getattr(part, "thought", False):
-                        full_text_parts.append(part.text)
-                        yield _sse("delta", {"text": part.text})
+                try:
+                    async for chunk in stream:
+                        um = getattr(chunk, "usage_metadata", None)
+                        if um is not None:
+                            round_usage = um
+                        cand_parts = (
+                            chunk.candidates[0].content.parts
+                            if (
+                                chunk.candidates
+                                and chunk.candidates[0].content
+                                and chunk.candidates[0].content.parts
+                            )
+                            else []
+                        )
+                        for part in cand_parts:
+                            round_parts.append(part)
+                            if getattr(part, "function_call", None):
+                                round_fn_calls.append(part.function_call)
+                            elif getattr(part, "text", None) and not getattr(part, "thought", False):
+                                full_text_parts.append(part.text)
+                                yield _sse("delta", {"text": part.text})
+                finally:
+                    aclose_stream = getattr(stream, "aclose", None)
+                    if callable(aclose_stream):
+                        try:
+                            await aclose_stream()
+                        except Exception:
+                            pass
 
             if round_usage is not None:
                 total_in_tokens += int(getattr(round_usage, "prompt_token_count", 0) or 0)
@@ -413,10 +468,13 @@ async def stream_gemini_reply(
                 *contents,
                 types.Content(role="user", parts=[types.Part.from_text(text=prompt_hint)]),
             ]
-            fallback_resp = await client.aio.models.generate_content(
-                model=model_name,
-                contents=fallback_contents,
-                config=gen_config_final,
+            fallback_resp = await asyncio.wait_for(
+                client.aio.models.generate_content(
+                    model=model_name,
+                    contents=fallback_contents,
+                    config=gen_config_final,
+                ),
+                timeout=60.0,
             )
             um_fb = getattr(fallback_resp, "usage_metadata", None)
             if um_fb is not None:
@@ -448,6 +506,20 @@ async def stream_gemini_reply(
     except Exception as exc:
         logger.exception("Gemini streaming error: %s", exc)
         yield _sse("error", {"message": f"Gemini API error: {exc}"})
+    finally:
+        try:
+            aio_client = getattr(client, "aio", None)
+            aclose_fn = getattr(aio_client, "aclose", None)
+            if callable(aclose_fn):
+                await aclose_fn()
+        except Exception:
+            pass
+        try:
+            close_fn = getattr(client, "close", None)
+            if callable(close_fn):
+                close_fn()
+        except Exception:
+            pass
 
 
 async def test_gemini_connection(
@@ -471,6 +543,7 @@ async def test_gemini_connection(
     from google.genai import types
 
     t0 = time.monotonic()
+    client = None
     try:
         client = genai.Client(api_key=effective_key)
         resp = await asyncio.wait_for(
@@ -491,6 +564,19 @@ async def test_gemini_connection(
     except Exception as exc:
         logger.warning("Gemini connection test failed for model=%s: %s", effective_model, exc)
         return {"ok": False, "model": effective_model, "error": str(exc)}
+    finally:
+        if client is not None:
+            try:
+                aio_c = getattr(client, "aio", None)
+                if callable(getattr(aio_c, "aclose", None)):
+                    await aio_c.aclose()
+            except Exception:
+                pass
+            try:
+                if callable(getattr(client, "close", None)):
+                    client.close()
+            except Exception:
+                pass
 
 
 _NON_CHAT_MODEL_TOKENS = (
@@ -580,6 +666,7 @@ async def list_live_gemini_models(
 
     from google import genai
 
+    client = None
     try:
         client = genai.Client(api_key=effective_key)
 
@@ -621,3 +708,16 @@ async def list_live_gemini_models(
             "default_enabled": fallback_ids,
             "error": str(exc),
         }
+    finally:
+        if client is not None:
+            try:
+                aio_c = getattr(client, "aio", None)
+                if callable(getattr(aio_c, "aclose", None)):
+                    await aio_c.aclose()
+            except Exception:
+                pass
+            try:
+                if callable(getattr(client, "close", None)):
+                    client.close()
+            except Exception:
+                pass

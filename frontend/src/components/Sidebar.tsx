@@ -405,7 +405,7 @@ export function Sidebar({
                 alt=""
                 aria-hidden="true"
                 draggable={false}
-                className="h-8 w-8 shrink-0 select-none drop-shadow-[0_4px_10px_rgba(255,159,10,0.32)]"
+                className="h-8 w-8 shrink-0 select-none corbase-brand-glow"
               />
             </button>
             <span className={RAIL_TOOLTIP_CLASS}>
@@ -555,7 +555,7 @@ export function Sidebar({
                 }}
                 placeholder={t('filterMetrics')}
                 title={`${t('filterMetrics')} (/)`}
-                className="w-full rounded-lg border border-zinc-800 bg-zinc-900/70 py-1.5 pr-7 pl-8 text-xs text-zinc-200 placeholder-zinc-500 focus:border-orange-500/60 focus:outline-none"
+                className="w-full rounded-control border border-zinc-800 bg-surface-canvas py-1.5 pr-7 pl-8 text-xs text-zinc-200 placeholder-zinc-500 focus:border-zinc-500 focus:outline-none"
               />
               {query.length > 0 ? (
                 <button
@@ -609,7 +609,7 @@ export function Sidebar({
                       setKeyboardFocusId(null)
                       toggleCat(catKey)
                     }}
-                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition outline-none focus-visible:ring-1 focus-visible:ring-orange-400/80 ${
+                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500/70 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-panel ${
                       isCatKbFocused
                         ? 'bg-zinc-800/70 text-white ring-1 ring-orange-400/80'
                         : 'text-zinc-300 hover:bg-zinc-800/50 hover:text-white'
@@ -662,7 +662,7 @@ export function Sidebar({
                                 onSelectMetric(m.short_key)
                               }}
                               title={m.display_name}
-                              className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[11.5px] transition outline-none focus-visible:ring-1 focus-visible:ring-orange-400/80 ${
+                              className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[11.5px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500/70 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-panel ${
                                 isMetricKbFocused
                                   ? isActive
                                     ? 'bg-surface-active font-medium text-orange-200 ring-1 ring-orange-400'

@@ -1,13 +1,13 @@
 {
   "name": "corbase-web",
   "private": true,
-  "version": "1.1.1",
+  "version": "2.0.0",
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "test": "rm -rf ../build/frontend-tests && esbuild tests/platform_and_client.test.ts tests/metrics_tree_nav.test.ts tests/ui_prefs.test.ts tests/v105_utils.test.ts tests/sleep_rhythm.test.ts tests/v110_utils.test.ts tests/v111_utils.test.ts --bundle --platform=node --format=esm --outdir=../build/frontend-tests --out-extension:.js=.mjs && node --test ../build/frontend-tests/*.mjs",
+    "test": "rm -rf ../build/frontend-tests && esbuild tests/platform_and_client.test.ts tests/metrics_tree_nav.test.ts tests/ui_prefs.test.ts tests/v105_utils.test.ts tests/sleep_rhythm.test.ts tests/v110_utils.test.ts tests/v111_utils.test.ts tests/v112_presets.test.ts tests/v112_race_goal.test.ts tests/v112_chart_scale.test.ts tests/v115_units.test.ts tests/v115_summary_redesign.test.ts tests/v115_ui_primitives.test.ts tests/v200_readiness_banner.test.ts --bundle --platform=node --format=esm --outdir=../build/frontend-tests --out-extension:.js=.mjs && node --test ../build/frontend-tests/*.mjs",
     "preview": "vite preview",
     "tauri": "cd .. && ./frontend/node_modules/.bin/tauri"
   },

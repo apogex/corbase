@@ -11,6 +11,7 @@ from typing import Any, Optional
 import numpy as np
 import pandas as pd
 
+from app.analytics.engine.cycle import classify_cycle_phases, is_cycle_baselines_enabled
 from app.analytics.engine.helpers import (
     _ACWR_THRESHOLD_KEYS,
     apply_calibration,
@@ -18,7 +19,12 @@ from app.analytics.engine.helpers import (
     find_coverage_gaps,
     load_config,
 )
-from app.analytics.engine.marathon import compute_run_vdot, compute_vo2max_trend, tanaka_max_hr
+from app.analytics.engine.marathon import (
+    compute_run_vdot,
+    compute_vo2max_trend,
+    resolve_active_race_goal,
+    tanaka_max_hr,
+)
 from app.analytics.engine.models import asymmetry_window_avg, compute_readiness_gate
 from app.analytics.engine.recovery import (
     DEFAULT_HRV_NIGHT_HOURS,
@@ -42,7 +48,7 @@ from app.analytics.engine.zones import (
     workout_hr_from_samples,
     workout_zone_minutes,
 )
-from app.db import open_writer_connection
+from app.db import open_ro_connection, open_writer_connection
 from app.storage import get_athlete_config_path
 
 logger = logging.getLogger(__name__)
@@ -78,20 +84,39 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
     gender = personal.get("gender", "male")
     max_hr = int(personal.get("max_hr") or tanaka_max_hr(age))
 
-    with open_writer_connection() as conn:
+    with open_ro_connection() as conn:
         # 1. Fetch non-HeartRate, non-Sleep modeled samples (wall-clock naive local time)
         rows_health = conn.execute(
             """
             SELECT
                 (hs.start_at AT TIME ZONE 'UTC') + to_minutes(CAST(hs.tz_offset_min AS BIGINT)) AS date,
                 (hs.end_at AT TIME ZONE 'UTC') + to_minutes(CAST(hs.tz_offset_min AS BIGINT)) AS end,
-                mc.extractor_type AS type,
+                COALESCE(
+                    mc.extractor_type,
+                    CASE hs.metric_code
+                        WHEN 'HKCategoryTypeIdentifierMenstrualFlow' THEN 'MenstrualFlow'
+                        WHEN 'HKCategoryTypeIdentifierOvulationTestResult' THEN 'OvulationTestResult'
+                        WHEN 'HKCategoryTypeIdentifierContraceptive' THEN 'Contraceptive'
+                        WHEN 'HKCategoryTypeIdentifierPregnancy' THEN 'Pregnancy'
+                        WHEN 'HKCategoryTypeIdentifierLactation' THEN 'Lactation'
+                        ELSE NULL
+                    END
+                ) AS type,
                 COALESCE(NULLIF(hs.value_text, ''), CAST(hs.value_num AS TEXT)) AS value,
                 hs.value_num AS value_num
             FROM health_samples hs
-            JOIN metric_catalog mc ON mc.code = hs.metric_code
-            WHERE mc.extractor_type IS NOT NULL
-              AND mc.extractor_type NOT IN ('HeartRate', 'Sleep')
+            LEFT JOIN metric_catalog mc ON mc.code = hs.metric_code
+            WHERE (
+                mc.extractor_type IS NOT NULL
+                OR hs.metric_code IN (
+                    'HKCategoryTypeIdentifierMenstrualFlow',
+                    'HKCategoryTypeIdentifierOvulationTestResult',
+                    'HKCategoryTypeIdentifierContraceptive',
+                    'HKCategoryTypeIdentifierPregnancy',
+                    'HKCategoryTypeIdentifierLactation'
+                )
+            )
+              AND COALESCE(mc.extractor_type, '') NOT IN ('HeartRate', 'Sleep')
             ORDER BY hs.start_at ASC
             """
         ).fetchall()
@@ -208,17 +233,26 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
     if not df_sleep.empty:
         df_sleep = df_sleep[pd.to_datetime(df_sleep["night_date"]).dt.date <= data_end].reset_index(drop=True)
 
+    # Cycle-aware baselines (no-op when no Cycle Tracking data or disabled in config)
+    df_cycle = (
+        classify_cycle_phases(df_health, end_date=data_end)
+        if is_cycle_baselines_enabled(config)
+        else pd.DataFrame()
+    )
+
     # HRV & RHR
     df_hrv = compute_daily_hrv_features(
         df_health,
         baseline_days=personal.get("hrv_baseline_days", 60),
         night_hours=tuple(personal.get("hrv_night_hours", DEFAULT_HRV_NIGHT_HOURS)),
+        cycle_phases=df_cycle,
     )
     if not df_hrv.empty:
         df_hrv = df_hrv[pd.to_datetime(df_hrv["day"]).dt.date <= data_end].reset_index(drop=True)
     df_rhr = compute_daily_rhr_features(
         df_health,
         baseline_days=personal.get("resting_hr_baseline_days", 30),
+        cycle_phases=df_cycle,
     )
 
     # Vitals spikes
@@ -231,14 +265,12 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
         df_health,
         baseline_days=personal.get("wrist_temp_baseline_days", 30),
         spike_threshold=personal.get("wrist_temp_spike_threshold", 0.5),
+        cycle_phases=df_cycle,
     )
     if not df_temp.empty:
         df_temp = df_temp[pd.to_datetime(df_temp["day"]).dt.date <= data_end].reset_index(drop=True)
         valid_t = df_temp.dropna(subset=["wrist_temp_delta"])
-        temp_spike = bool(
-            not valid_t.empty
-            and valid_t.iloc[-1]["wrist_temp_delta"] >= personal.get("wrist_temp_spike_threshold", 0.5)
-        )
+        temp_spike = bool(not valid_t.empty and valid_t.iloc[-1]["day"] in temp_spike_dates)
     spike_dates = rr_spike_dates | temp_spike_dates
 
     # Workouts enrichment
@@ -325,12 +357,26 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
     run_factor = float(vdot_cfg.get("calibration_factor", 1.0))
     run_calibrated = bool(vdot_cfg.get("calibrated", run_factor != 1.0))
 
+    active_goal = resolve_active_race_goal(config)
+    target_distance_km = (
+        float(active_goal["distance_km"])
+        if active_goal and active_goal.get("mode") == "run_vdot" and active_goal.get("distance_km")
+        else 42.195
+    )
+    target_distance_m = target_distance_km * 1000.0
+    target_time_str = (
+        active_goal.get("target_time")
+        if active_goal and active_goal.get("mode") == "run_vdot"
+        else marathon_goal
+    )
+
     df_vo2 = compute_vo2max_trend(
         df_health,
-        marathon_goal,
+        target_time_str,
         age=age,
         gender=gender,
         calibration_factor=vo2_factor,
+        distance_m=target_distance_m,
     )
     run_vdot = compute_run_vdot(
         df_workouts_dedup,
@@ -342,6 +388,7 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
         min_distance_km=vdot_cfg.get("min_distance_km", 3.0),
         min_duration_min=vdot_cfg.get("min_duration_min", 15.0),
         calibration_factor=run_factor,
+        distance_m=target_distance_m,
     )
     if run_vdot:
         run_vdot["calibrated"] = run_calibrated
@@ -395,6 +442,7 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
     )
     load_map = df_daily_load.set_index("day").to_dict("index") if not df_daily_load.empty else {}
     temp_map = df_temp.set_index("day").to_dict("index") if not df_temp.empty else {}
+    cycle_map = df_cycle.set_index("day").to_dict("index") if not df_cycle.empty else {}
     vo2_map = (
         df_vo2.assign(day=pd.to_datetime(df_vo2["date"]).dt.date)
         .drop_duplicates("day", keep="last")
@@ -416,6 +464,11 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
     rec_history_deque: list[float] = []
     daily_records: list[dict[str, Any]] = []
     cutoff_gate_idx = max(0, len(sorted_days) - 120)
+    asym_df = (
+        df_health.loc[df_health["type"] == "Asymmetry"]
+        if (not df_health.empty and "type" in df_health.columns)
+        else df_health.iloc[0:0]
+    )
 
     for idx, d in enumerate(sorted_days):
         rec = rec_map.get(d, {})
@@ -435,13 +488,14 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
         asym_7d = None
 
         if idx >= cutoff_gate_idx and rec_score is not None:
-            asym_7d = _clean_float(asymmetry_window_avg(df_health, end_date=d, window_days=7))
+            asym_7d = _clean_float(asymmetry_window_avg(asym_df, end_date=d, window_days=7))
             hrv_z_recent = None
             for back in range(4):
                 cand_d = (pd.Timestamp(d) - pd.Timedelta(days=back)).date()
                 if cand_d in hrv_z_series:
                     hrv_z_recent = _clean_float(hrv_z_series[cand_d])
                     break
+            cyc_row = cycle_map.get(d) or {}
             r_status, r_reasons = compute_readiness_gate(
                 rec_score,
                 _clean_float(ld.get("acwr")),
@@ -454,6 +508,8 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
                 rhr=_clean_float(rhr.get("rhr")),
                 rhr_baseline=_clean_float(rhr.get("rhr_baseline")),
                 wrist_temp_delta=_clean_float(tmp.get("wrist_temp_delta")),
+                cycle_phase=cyc_row.get("cycle_phase") if cyc_row else None,
+                temp_baseline_mode=tmp.get("temp_baseline_mode"),
             )
             readiness_status = r_status
             readiness_reasons = json.dumps(r_reasons)
@@ -465,45 +521,59 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
             if run_vdot:
                 run_vdot_val = _clean_float(run_vdot.get("vdot"))
                 run_pred_min = _clean_float(run_vdot.get("predicted_min"))
-            forecast_payload = json.dumps(
-                {
-                    "forecast": {
-                        k: (round(float(v), 2) if isinstance(v, (int, float, np.floating)) else v)
-                        for k, v in forecast.items()
-                    },
-                    "trimp_summary": {
-                        "week_total": _clean_float(trimp_summary.get("week_total")),
-                        "prev_week_total": _clean_float(trimp_summary.get("prev_week_total")),
-                        "wow_pct": _clean_float(trimp_summary.get("wow_pct")),
-                        "daily_avg": _clean_float(trimp_summary.get("daily_avg")),
-                        "today": _clean_float(trimp_summary.get("today")),
-                        "sessions": trimp_summary.get("sessions"),
-                        "active_days": trimp_summary.get("active_days"),
-                    },
-                    "run_vdot": {
-                        "vdot": run_vdot_val,
-                        "predicted_min": run_pred_min,
-                        "predicted_str": run_vdot.get("predicted_str") if run_vdot else None,
-                        "n_runs": run_vdot.get("n_runs") if run_vdot else None,
-                        "calibrated": run_vdot.get("calibrated") if run_vdot else None,
-                    }
-                    if run_vdot
-                    else None,
-                    "recovery_components": {
-                        "hrv_comp": _clean_float(rec.get("hrv_comp")),
-                        "rhr_comp": _clean_float(rec.get("rhr_comp")),
-                        "sleep_comp": _clean_float(rec.get("sleep_comp")),
-                        "tsb_comp": _clean_float(rec.get("tsb_comp")),
-                    },
-                    "recovery_weights": config.get("recovery_weights")
-                    or {"hrv": 0.45, "sleep": 0.25, "rhr": 0.30, "stress": 0.0},
-                    "calibration": {
-                        "vo2max_factor": vo2_factor,
-                        "run_vdot_factor": run_factor,
-                        "marathon_goal": marathon_goal,
-                    },
+            forecast_dict: dict[str, Any] = {
+                "forecast": {
+                    k: (round(float(v), 2) if isinstance(v, (int, float, np.floating)) else v)
+                    for k, v in forecast.items()
+                },
+                "trimp_summary": {
+                    "week_total": _clean_float(trimp_summary.get("week_total")),
+                    "prev_week_total": _clean_float(trimp_summary.get("prev_week_total")),
+                    "wow_pct": _clean_float(trimp_summary.get("wow_pct")),
+                    "daily_avg": _clean_float(trimp_summary.get("daily_avg")),
+                    "today": _clean_float(trimp_summary.get("today")),
+                    "sessions": trimp_summary.get("sessions"),
+                    "active_days": trimp_summary.get("active_days"),
+                },
+                "run_vdot": {
+                    "vdot": run_vdot_val,
+                    "predicted_min": run_pred_min,
+                    "predicted_str": run_vdot.get("predicted_str") if run_vdot else None,
+                    "n_runs": run_vdot.get("n_runs") if run_vdot else None,
+                    "calibrated": run_vdot.get("calibrated") if run_vdot else None,
                 }
-            )
+                if run_vdot
+                else None,
+                "recovery_components": {
+                    "hrv_comp": _clean_float(rec.get("hrv_comp")),
+                    "rhr_comp": _clean_float(rec.get("rhr_comp")),
+                    "sleep_comp": _clean_float(rec.get("sleep_comp")),
+                    "tsb_comp": _clean_float(rec.get("tsb_comp")),
+                },
+                "recovery_weights": config.get("recovery_weights")
+                or {"hrv": 0.45, "sleep": 0.25, "rhr": 0.30, "stress": 0.0},
+                "calibration": {
+                    "vo2max_factor": vo2_factor,
+                    "run_vdot_factor": run_factor,
+                    "marathon_goal": marathon_goal,
+                    "target_distance_km": target_distance_km,
+                },
+            }
+            if not df_cycle.empty:
+                cyc_info = cycle_map.get(d)
+                if cyc_info is None:
+                    cyc_sub = df_cycle[df_cycle["day"] <= d]
+                    if not cyc_sub.empty:
+                        cyc_info = cyc_sub.iloc[-1].to_dict()
+                if cyc_info is not None:
+                    forecast_dict["cycle_baseline"] = {
+                        "phase": cyc_info.get("cycle_phase"),
+                        "cycle_day": _clean_int(cyc_info.get("cycle_day")),
+                        "cycle_length_est": _clean_int(cyc_info.get("cycle_length_est")),
+                        "is_irregular": bool(cyc_info.get("is_irregular", False)),
+                        "temp_baseline_mode": tmp.get("temp_baseline_mode"),
+                    }
+            forecast_payload = json.dumps(forecast_dict)
 
         bedtime = slp.get("bedtime")
         wake_time = slp.get("wake_time")

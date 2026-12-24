@@ -177,9 +177,14 @@ def _is_daily_summary_cumulative(
     return local_dt.time() == dt_time(0, 0)
 
 
+_MAX_ZIP_CSV_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
+_ZIP_CHUNK_BYTES = 1024 * 1024
+
+
 def extract_csv_payloads_from_zip(raw_bytes: bytes, zip_filename: str) -> list[tuple[str, bytes]]:
-    """Extract non-hidden .csv files from a ZIP archive safely."""
+    """Extract non-hidden .csv files from a ZIP archive safely with an uncompressed byte cap."""
     extracted: list[tuple[str, bytes]] = []
+    total_bytes = 0
     with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
         for info in zf.infolist():
             if info.is_dir():
@@ -189,7 +194,17 @@ def extract_csv_payloads_from_zip(raw_bytes: bytes, zip_filename: str) -> list[t
                 continue
             if not name.lower().endswith(".csv"):
                 continue
-            extracted.append((f"{zip_filename}:{name}", zf.read(info.filename)))
+            chunks: list[bytes] = []
+            with zf.open(info.filename) as src:
+                while True:
+                    chunk = src.read(_ZIP_CHUNK_BYTES)
+                    if not chunk:
+                        break
+                    total_bytes += len(chunk)
+                    if total_bytes > _MAX_ZIP_CSV_UNCOMPRESSED_BYTES:
+                        raise ValueError("ZIP archive CSV content exceeds maximum allowed size.")
+                    chunks.append(chunk)
+            extracted.append((f"{zip_filename}:{name}", b"".join(chunks)))
     return extracted
 
 

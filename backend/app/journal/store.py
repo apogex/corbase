@@ -155,6 +155,8 @@ def _atomic_write_json(path: Path, payload: dict[str, Any], mode: int = 0o600) -
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(raw)
+            fh.flush()
+            os.fsync(fh.fileno())
         safe_chmod(tmp_name, mode)
         os.replace(tmp_name, path)
     except Exception:

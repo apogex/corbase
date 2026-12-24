@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SafeMarkdown } from '../components/ui/SafeMarkdown'
+import { Alert, Select } from '../components/ui'
 import {
   Activity,
   ArchiveRestore,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Compass,
@@ -45,8 +45,9 @@ import {
 import { JournalNotesModal } from '../components/JournalNotesModal'
 import { useI18n } from '../i18n/context'
 import { translations, type Lang } from '../i18n/translations'
-import { hasOpenModal, isEditableTarget } from '../utils/hotkeys'
+import { hasOpenModal } from '../utils/hotkeys'
 import { MAX_JOURNAL_NOTE_LENGTH } from '../utils/markdownFormat'
+import { MOD_KEY } from '../utils/platform'
 
 interface JournalPageProps {
   defaultDate?: string
@@ -244,20 +245,6 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
   const [backupOpen, setBackupOpen] = useState(false)
   const [notesModalOpen, setNotesModalOpen] = useState(false)
 
-  useEffect(() => {
-    if (keyboardDisabled || notesModalOpen) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
-      if (isEditableTarget(e.target) || hasOpenModal()) return
-      if (e.code === 'KeyN') {
-        e.preventDefault()
-        setNotesModalOpen(true)
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [keyboardDisabled, notesModalOpen])
-
   const noteTimerRef = useRef<number | null>(null)
   const dirtyNoteRef = useRef<{ day: string; note: string; tags: string[]; share: boolean } | null>(
     null,
@@ -345,6 +332,22 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
       void persistEntry(pending.day, pending.tags, pending.note, pending.share)
     }
   }, [persistEntry])
+
+  useEffect(() => {
+    if (keyboardDisabled || notesModalOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
+      if (hasOpenModal()) return
+      if (e.code === 'KeyN' || e.key.toLowerCase() === 'n') {
+        e.preventDefault()
+        flushPendingNote()
+        setEditingNote(false)
+        setNotesModalOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [keyboardDisabled, notesModalOpen, flushPendingNote])
 
   useEffect(() => {
     return () => {
@@ -860,16 +863,21 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
       </div>
 
       {error && (
-        <div className="flex items-center justify-between rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={() => setError(null)}
-            className="text-rose-300 hover:text-white"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
+        <Alert
+          tone="danger"
+          action={
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              aria-label="Dismiss error"
+              className="text-rose-300 hover:text-zinc-100"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          }
+        >
+          {error}
+        </Alert>
       )}
 
       {/* Option A 2-Column Split View */}
@@ -878,40 +886,36 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
         <section className="flex flex-col rounded-xl border border-zinc-800/80 bg-surface-rail p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
-              <div className="relative flex items-center">
-                <select
-                  aria-label="Select month"
-                  value={viewMonth.month}
-                  onChange={(e) =>
-                    setViewMonth((prev) => ({ ...prev, month: Number(e.target.value) }))
-                  }
-                  className="h-7 appearance-none rounded-md border border-zinc-800 bg-zinc-900 pl-2 pr-6 text-xs font-semibold text-white focus:border-emerald-500/60 focus:outline-none cursor-pointer"
-                >
-                  {translations[lang].journalMonthsFull.map((mon, idx) => (
-                    <option key={mon} value={idx + 1}>
-                      {mon}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-1.5 h-3 w-3 text-zinc-400" />
-              </div>
-              <div className="relative flex items-center">
-                <select
-                  aria-label="Select year"
-                  value={viewMonth.year}
-                  onChange={(e) =>
-                    setViewMonth((prev) => ({ ...prev, year: Number(e.target.value) }))
-                  }
-                  className="h-7 appearance-none rounded-md border border-zinc-800 bg-zinc-900 pl-2 pr-6 text-xs font-semibold tabular-nums text-white focus:border-emerald-500/60 focus:outline-none cursor-pointer"
-                >
-                  {journalYearOptions.map((y) => (
-                    <option key={y} value={y}>
-                      {y}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-1.5 h-3 w-3 text-zinc-400" />
-              </div>
+              <Select
+                size="sm"
+                aria-label="Select month"
+                value={viewMonth.month}
+                onChange={(e) =>
+                  setViewMonth((prev) => ({ ...prev, month: Number(e.target.value) }))
+                }
+                className="font-semibold"
+              >
+                {translations[lang].journalMonthsFull.map((mon, idx) => (
+                  <option key={mon} value={idx + 1}>
+                    {mon}
+                  </option>
+                ))}
+              </Select>
+              <Select
+                size="sm"
+                aria-label="Select year"
+                value={viewMonth.year}
+                onChange={(e) =>
+                  setViewMonth((prev) => ({ ...prev, year: Number(e.target.value) }))
+                }
+                className="font-semibold tabular-nums"
+              >
+                {journalYearOptions.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </Select>
             </div>
             <div className="flex items-center gap-1">
               <button
@@ -1194,7 +1198,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('journalSearchTags')}
-                className="w-full rounded-lg border border-zinc-700/80 bg-zinc-950/90 py-1.5 pr-8 pl-8 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-emerald-500/60"
+                className="w-full rounded-lg border border-zinc-700/80 bg-zinc-950/90 py-1.5 pr-8 pl-8 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-zinc-500"
               />
               {searchQuery && (
                 <button
@@ -1619,7 +1623,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                     setEditingNote(false)
                     setNotesModalOpen(true)
                   }}
-                  title={`${t('journalExpandNotes')} (N)`}
+                  title={`${t('journalExpandNotes')} (${MOD_KEY}N)`}
                   aria-label={t('journalExpandNotes')}
                   className="inline-flex items-center gap-1 rounded-control-sm border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-400 transition hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100"
                 >
@@ -1658,7 +1662,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                   setEditingNote(false)
                 }}
                 placeholder={t('journalNotesPlaceholder')}
-                className="block h-[76px] w-full min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words rounded-panel border border-zinc-800 bg-zinc-950/80 px-3.5 py-2 text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 outline-none focus:border-emerald-500/60"
+                className="block h-[76px] w-full min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words rounded-panel border border-zinc-800 bg-zinc-950/80 px-3.5 py-2 text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 outline-none focus:border-zinc-500"
               />
             )}
           </div>
@@ -1740,7 +1744,7 @@ function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
     setModalError(null)
     setModalSuccess(null)
     const pw = exportPassword.trim()
-    if (pw && pw.length < 4) {
+    if (pw && pw.length < 8) {
       setModalError(t('journalPasswordTooShort'))
       return
     }
@@ -1860,14 +1864,14 @@ function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
         </div>
 
         {modalError && (
-          <div className="mt-3 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+          <Alert tone="danger" className="mt-3">
             {modalError}
-          </div>
+          </Alert>
         )}
         {modalSuccess && (
-          <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+          <Alert tone="positive" className="mt-3">
             {modalSuccess}
-          </div>
+          </Alert>
         )}
 
         {tab === 'export' ? (
@@ -1882,7 +1886,7 @@ function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
                 value={exportPassword}
                 onChange={(e) => setExportPassword(e.target.value)}
                 placeholder={t('journalEncryptPasswordPlaceholder')}
-                className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-emerald-500"
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-zinc-500"
               />
               <p className="mt-1 text-[11px] text-zinc-500">{t('journalEncryptHint')}</p>
             </div>
@@ -1936,7 +1940,7 @@ function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
                   type="password"
                   value={importPassword}
                   onChange={(e) => setImportPassword(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
+                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white outline-none focus:border-zinc-500"
                 />
               </div>
             )}
@@ -2028,11 +2032,8 @@ function TagEditorCard({
   const cardCls = isAmber
     ? 'border-amber-500/40 bg-zinc-900/75'
     : 'border-emerald-500/35 bg-zinc-900/70'
-  const focusCls = isAmber ? 'focus-within:border-amber-500' : 'focus-within:border-emerald-500'
-  const selectFocusCls = isAmber ? 'focus:border-amber-500' : 'focus:border-emerald-500'
-  const submitBtnCls = isAmber
-    ? 'bg-amber-500 hover:bg-amber-400'
-    : 'bg-emerald-500 hover:bg-emerald-400'
+  const focusCls = 'focus-within:border-zinc-500'
+  const submitBtnCls = 'bg-orange-500 hover:bg-orange-400 text-black'
 
   return (
     <div className={`mt-3 rounded-xl border p-3 ${cardCls}`}>
@@ -2096,11 +2097,11 @@ function TagEditorCard({
         </div>
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-          <select
+          <Select
+            size="md"
             value={category}
             onChange={(e) => onChangeCategory(e.target.value)}
             aria-label={t('journalTagCategory')}
-            className={`rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200 outline-none ${selectFocusCls}`}
           >
             {categories.map((cat) => (
               <option key={cat.id} value={cat.id}>
@@ -2108,7 +2109,7 @@ function TagEditorCard({
               </option>
             ))}
             <option value={UNCATEGORIZED_ID}>{t('journalUncategorized')}</option>
-          </select>
+          </Select>
 
           <div className="flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 p-0.5 text-[11px]">
             {(
@@ -2199,7 +2200,7 @@ function CategoryEditorCard({
   const cardCls = isAmber
     ? 'border-amber-500/40 bg-zinc-900/75'
     : 'border-cyan-500/35 bg-zinc-900/70'
-  const focusCls = isAmber ? 'focus-within:border-amber-500' : 'focus-within:border-cyan-500'
+  const focusCls = 'focus-within:border-zinc-500'
   const submitBtnCls = isAmber ? 'bg-amber-500 hover:bg-amber-400' : 'bg-cyan-500 hover:bg-cyan-400'
 
   return (
@@ -2371,9 +2372,9 @@ function DeleteCategoryModal({
         </p>
 
         {modalErr && (
-          <div className="mt-3 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+          <Alert tone="danger" className="mt-3">
             {modalErr}
-          </div>
+          </Alert>
         )}
 
         <div className="mt-3 space-y-2.5 text-xs text-zinc-200">
@@ -2405,17 +2406,18 @@ function DeleteCategoryModal({
               <span>{t('journalMoveToExisting')}</span>
             </label>
             {mode === 'existing' && otherCategories.length > 0 && (
-              <select
+              <Select
+                size="md"
                 value={targetId}
                 onChange={(e) => setTargetId(e.target.value)}
-                className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200 outline-none focus:border-emerald-500"
+                wrapperClassName="mt-2"
               >
                 {otherCategories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {categoryLabel(c, lang)}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
           </div>
 
@@ -2432,7 +2434,7 @@ function DeleteCategoryModal({
             </label>
             {mode === 'new' && (
               <div className="mt-2.5 space-y-2">
-                <div className="flex items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950 focus-within:border-cyan-500">
+                <div className="flex items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950 focus-within:border-zinc-500">
                   <span className="w-10 shrink-0 border-r border-zinc-800 bg-zinc-900 py-1.5 text-center font-mono text-[11px] font-semibold text-zinc-400">
                     EN
                   </span>
@@ -2444,7 +2446,7 @@ function DeleteCategoryModal({
                     className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-zinc-500 outline-none"
                   />
                 </div>
-                <div className="flex items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950 focus-within:border-cyan-500">
+                <div className="flex items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950 focus-within:border-zinc-500">
                   <span className="w-10 shrink-0 border-r border-zinc-800 bg-zinc-900 py-1.5 text-center font-mono text-[11px] font-semibold text-zinc-400">
                     RU
                   </span>

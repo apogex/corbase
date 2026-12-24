@@ -13,7 +13,8 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
 _AAD = b"hmjournal-v1"
-_ITERATIONS = 250_000
+_ITERATIONS = 600_000
+_MIN_PASSWORD_LEN = 8
 
 
 def _derive_key(password: str, salt: bytes, iterations: int) -> bytes:
@@ -28,8 +29,8 @@ def _derive_key(password: str, salt: bytes, iterations: int) -> bytes:
 
 def encrypt_journal_bundle(bundle: dict[str, Any], password: str) -> dict[str, Any]:
     """Encrypt a journal bundle dictionary into an AES-256-GCM .hmjournal JSON envelope."""
-    if not isinstance(password, str) or len(password) < 4:
-        raise ValueError("Password must be at least 4 characters.")
+    if not isinstance(password, str) or len(password) < _MIN_PASSWORD_LEN:
+        raise ValueError(f"Password must be at least {_MIN_PASSWORD_LEN} characters.")
 
     salt = os.urandom(16)
     nonce = os.urandom(12)

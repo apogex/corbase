@@ -39,6 +39,49 @@ HRV_COLUMNS = [
 # Overnight window for HRV samples: [start_hour, 24) ∪ [0, end_hour)
 DEFAULT_HRV_NIGHT_HOURS = (22, 9)
 
+# Conservative fallback adjustment (°C) during luteal phase before enough prior
+# luteal wrist-temperature nights exist to build a phase-matched baseline.
+LUTEAL_TEMP_FALLBACK_OFFSET = 0.25
+
+_VALID_CYCLE_PHASES = frozenset({"follicular", "luteal", "suppressed", "unknown"})
+_NATURAL_CYCLE_PHASES = frozenset({"follicular", "luteal"})
+
+
+def _phase_lookup_map(cycle_phases: Optional[pd.DataFrame]) -> Dict[date, str]:
+    if cycle_phases is None or cycle_phases.empty:
+        return {}
+    if "day" not in cycle_phases.columns or "cycle_phase" not in cycle_phases.columns:
+        return {}
+    out: Dict[date, str] = {}
+    for d_raw, p_raw in zip(cycle_phases["day"], cycle_phases["cycle_phase"]):
+        if pd.isna(d_raw) or pd.isna(p_raw):
+            continue
+        p = str(p_raw).strip().lower()
+        if p not in _VALID_CYCLE_PHASES:
+            continue
+        d = d_raw if isinstance(d_raw, date) and not isinstance(d_raw, pd.Timestamp) else pd.Timestamp(d_raw).date()
+        out[d] = p
+    return out
+
+
+def _causal_phase_window_values(
+    days_arr: np.ndarray,
+    vals_arr: np.ndarray,
+    phases_arr: np.ndarray,
+    idx: int,
+    lookback_days: int,
+) -> np.ndarray:
+    phase = phases_arr[idx]
+    if phase not in _NATURAL_CYCLE_PHASES:
+        return np.empty(0, dtype=float)
+    cur_ord = int(days_arr[idx])
+    lo = int(np.searchsorted(days_arr, cur_ord - lookback_days, side="left"))
+    hi = int(np.searchsorted(days_arr, cur_ord, side="left"))
+    if hi <= lo:
+        return np.empty(0, dtype=float)
+    mask = (phases_arr[lo:hi] == phase) & (~np.isnan(vals_arr[lo:hi]))
+    return vals_arr[lo:hi][mask]
+
 
 def _baseline_roll(daily: pd.DataFrame, col: str, window_days: int, min_periods: int = 5):
     """Calendar rolling window over the `window_days` days *before* each row (excludes the row)."""
@@ -51,6 +94,9 @@ def compute_daily_hrv_features(
     baseline_days: int = 60,
     night_hours: Tuple[int, int] = DEFAULT_HRV_NIGHT_HOURS,
     smoothing_days: int = 7,
+    cycle_phases: Optional[pd.DataFrame] = None,
+    phase_lookback_days: int = 90,
+    min_phase_samples: int = 10,
 ) -> pd.DataFrame:
     """
     Daily HRV features.
@@ -100,10 +146,28 @@ def compute_daily_hrv_features(
     daily["hrv_7d"] = np.exp(daily["ln_hrv_7d"])
 
     roll = _baseline_roll(daily, "ln_hrv", baseline_days)
-    base_mean = roll.mean().to_numpy()
-    base_std = roll.std().replace(0, np.nan).fillna(0.1).to_numpy()
+    base_mean = roll.mean().to_numpy().copy()
+    base_std = roll.std().replace(0, np.nan).fillna(0.1).to_numpy().copy()
+    hrv_base_med = _baseline_roll(daily, "hrv", baseline_days).median().to_numpy().copy()
 
-    daily["hrv_baseline"] = _baseline_roll(daily, "hrv", baseline_days).median().to_numpy()
+    phase_map = _phase_lookup_map(cycle_phases)
+    if phase_map:
+        lookback = max(baseline_days, phase_lookback_days)
+        days_ord = np.array([d.toordinal() for d in daily["day"]], dtype=np.int64)
+        ln_vals = daily["ln_hrv"].to_numpy(dtype=float)
+        hrv_vals = daily["hrv"].to_numpy(dtype=float)
+        phases_arr = np.array([phase_map.get(d, "unknown") for d in daily["day"]], dtype=object)
+        for i in range(len(daily)):
+            prior_ln = _causal_phase_window_values(days_ord, ln_vals, phases_arr, i, lookback)
+            if prior_ln.size >= min_phase_samples:
+                prior_hrv = _causal_phase_window_values(days_ord, hrv_vals, phases_arr, i, lookback)
+                base_mean[i] = float(np.mean(prior_ln))
+                sd = float(np.std(prior_ln, ddof=1)) if prior_ln.size >= 2 else np.nan
+                base_std[i] = sd if (not np.isnan(sd) and sd > 1e-9) else 0.1
+                if prior_hrv.size > 0:
+                    hrv_base_med[i] = float(np.median(prior_hrv))
+
+    daily["hrv_baseline"] = hrv_base_med
     daily["hrv_z"] = (daily["ln_hrv_7d"] - base_mean) / base_std
     daily["hrv_z_daily"] = (daily["ln_hrv"] - base_mean) / base_std
 
@@ -119,6 +183,9 @@ def compute_daily_hrv_features(
 def compute_daily_rhr_features(
     df_health: pd.DataFrame,
     baseline_days: int = 30,
+    cycle_phases: Optional[pd.DataFrame] = None,
+    phase_lookback_days: int = 90,
+    min_phase_samples: int = 10,
 ) -> pd.DataFrame:
     """
     Computes daily resting heart rate, baseline, and inverted z-score (lower is better).
@@ -137,8 +204,21 @@ def compute_daily_rhr_features(
     daily = daily.sort_values("day").reset_index(drop=True)
 
     roll = _baseline_roll(daily, "rhr", baseline_days)
-    rolling_mean = roll.mean().to_numpy()
-    rolling_std = roll.std().replace(0, np.nan).fillna(1.0).to_numpy()
+    rolling_mean = roll.mean().to_numpy().copy()
+    rolling_std = roll.std().replace(0, np.nan).fillna(1.0).to_numpy().copy()
+
+    phase_map = _phase_lookup_map(cycle_phases)
+    if phase_map:
+        lookback = max(baseline_days, phase_lookback_days)
+        days_ord = np.array([d.toordinal() for d in daily["day"]], dtype=np.int64)
+        rhr_vals = daily["rhr"].to_numpy(dtype=float)
+        phases_arr = np.array([phase_map.get(d, "unknown") for d in daily["day"]], dtype=object)
+        for i in range(len(daily)):
+            prior = _causal_phase_window_values(days_ord, rhr_vals, phases_arr, i, lookback)
+            if prior.size >= min_phase_samples:
+                rolling_mean[i] = float(np.mean(prior))
+                sd = float(np.std(prior, ddof=1)) if prior.size >= 2 else np.nan
+                rolling_std[i] = sd if (not np.isnan(sd) and sd > 1e-9) else 1.0
 
     daily["rhr_baseline"] = rolling_mean
     # Inverted: lower RHR yields positive z-score
@@ -209,10 +289,15 @@ def _overnight_wakeup_day(df: pd.DataFrame) -> pd.Series:
 def compute_daily_wrist_temp_features(
     df_health: pd.DataFrame,
     baseline_days: int = 30,
+    cycle_phases: Optional[pd.DataFrame] = None,
+    phase_lookback_days: int = 90,
+    min_phase_samples: int = 5,
 ) -> pd.DataFrame:
     """
     Nightly sleeping wrist temperature (°C) aligned to wake-up morning date,
     with a rolling `baseline_days` baseline (excluding today) and deviation (°C).
+    When `cycle_phases` is supplied, uses causal same-phase baselines when at least
+    `min_phase_samples` prior nights exist, or flags `rolling_luteal_fallback`.
     """
     if df_health.empty or "type" not in df_health.columns:
         return pd.DataFrame(columns=WRIST_TEMP_COLUMNS)
@@ -226,36 +311,87 @@ def compute_daily_wrist_temp_features(
     daily.columns = ["day", "wrist_temp"]
     daily = daily.sort_values("day").reset_index(drop=True)
 
-    daily["wrist_temp_baseline"] = _baseline_roll(daily, "wrist_temp", baseline_days).mean().to_numpy()
+    baseline = _baseline_roll(daily, "wrist_temp", baseline_days).mean().to_numpy().copy()
+    phase_map = _phase_lookup_map(cycle_phases)
+
+    if not phase_map:
+        daily["wrist_temp_baseline"] = baseline
+        daily["wrist_temp_delta"] = (daily["wrist_temp"] - daily["wrist_temp_baseline"]).round(2)
+        daily["wrist_temp"] = daily["wrist_temp"].round(2)
+        daily["wrist_temp_baseline"] = daily["wrist_temp_baseline"].round(2)
+        return daily[WRIST_TEMP_COLUMNS]
+
+    days_ord = np.array([d.toordinal() for d in daily["day"]], dtype=np.int64)
+    temp_vals = daily["wrist_temp"].to_numpy(dtype=float)
+    phases_arr = np.array([phase_map.get(d, "unknown") for d in daily["day"]], dtype=object)
+    modes: list[str] = []
+
+    for i in range(len(daily)):
+        phase = phases_arr[i]
+        if phase in _NATURAL_CYCLE_PHASES:
+            prior = _causal_phase_window_values(days_ord, temp_vals, phases_arr, i, phase_lookback_days)
+            if prior.size >= min_phase_samples:
+                baseline[i] = float(np.mean(prior))
+                modes.append(f"cycle_{phase}")
+            elif phase == "luteal":
+                modes.append("rolling_luteal_fallback")
+            else:
+                modes.append("rolling")
+        else:
+            modes.append("rolling")
+
+    daily["wrist_temp_baseline"] = baseline
     daily["wrist_temp_delta"] = (daily["wrist_temp"] - daily["wrist_temp_baseline"]).round(2)
     daily["wrist_temp"] = daily["wrist_temp"].round(2)
     daily["wrist_temp_baseline"] = daily["wrist_temp_baseline"].round(2)
-    return daily[WRIST_TEMP_COLUMNS]
+    daily["cycle_phase"] = list(phases_arr)
+    daily["temp_baseline_mode"] = modes
+    return daily[WRIST_TEMP_COLUMNS + ["cycle_phase", "temp_baseline_mode"]]
 
 
 def detect_wrist_temp_spike(
     df_health: pd.DataFrame,
     baseline_days: int = 30,
     spike_threshold: float = 0.5,
+    cycle_phases: Optional[pd.DataFrame] = None,
+    phase_lookback_days: int = 90,
+    min_phase_samples: int = 5,
+    luteal_fallback_offset: float = LUTEAL_TEMP_FALLBACK_OFFSET,
 ) -> Tuple[bool, str, set[date], pd.DataFrame]:
     """
     Detect nights where sleeping wrist temperature is > `spike_threshold` °C above
-    the rolling baseline (Apple Vitals illness / fever signal).
+    the rolling (or phase-matched) baseline (Apple Vitals illness / fever signal).
     Returns (is_latest_spiking, message, spike_dates, df_temp).
     """
-    daily = compute_daily_wrist_temp_features(df_health, baseline_days=baseline_days)
+    daily = compute_daily_wrist_temp_features(
+        df_health,
+        baseline_days=baseline_days,
+        cycle_phases=cycle_phases,
+        phase_lookback_days=phase_lookback_days,
+        min_phase_samples=min_phase_samples,
+    )
     if daily.empty:
         return False, "", set(), daily
 
-    valid = daily.dropna(subset=["wrist_temp_delta"])
-    spikes = valid[valid["wrist_temp_delta"] >= spike_threshold]
+    valid = daily.dropna(subset=["wrist_temp_delta"]).copy()
+    if "temp_baseline_mode" in valid.columns:
+        eff_thresh = np.where(
+            valid["temp_baseline_mode"] == "rolling_luteal_fallback",
+            spike_threshold + luteal_fallback_offset,
+            spike_threshold,
+        )
+    else:
+        eff_thresh = np.full(len(valid), spike_threshold, dtype=float)
+
+    valid["_spike_threshold"] = eff_thresh
+    spikes = valid[valid["wrist_temp_delta"] >= valid["_spike_threshold"]]
     spike_dates = set(spikes["day"].tolist())
 
     today_spike = False
     msg = ""
     if not valid.empty:
         last = valid.iloc[-1]
-        if last["wrist_temp_delta"] >= spike_threshold:
+        if last["wrist_temp_delta"] >= last["_spike_threshold"]:
             today_spike = True
             msg = (
                 f"🌡️ Wrist temperature spike detected: {last['wrist_temp']:.2f}°C "

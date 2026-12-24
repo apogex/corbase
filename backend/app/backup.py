@@ -55,10 +55,41 @@ _ALLOWED_LOCAL_SET = frozenset(LOCAL_BACKUP_CONFIG_FILES)
 _ALLOWED_MANAGED_SET = frozenset(MANAGED_CONFIG_FILES)
 
 _MAX_CONFIG_MEMBER_BYTES = 32 * 1024 * 1024
+_MAX_BACKUP_DB_BYTES = 4 * 1024 * 1024 * 1024
+_COPY_CHUNK_BYTES = 1024 * 1024
+
+
+def _copy_member_bounded(src: Any, dst: Any, max_bytes: int, label: str) -> int:
+    total = 0
+    while True:
+        chunk = src.read(_COPY_CHUNK_BYTES)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise ValueError(f"{label} exceeds maximum allowed uncompressed size.")
+        dst.write(chunk)
+    return total
+
+
+def _read_member_bounded(zf: zipfile.ZipFile, info: zipfile.ZipInfo, max_bytes: int, label: str) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    with zf.open(info, "r") as src:
+        while True:
+            chunk = src.read(_COPY_CHUNK_BYTES)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise ValueError(f"{label} exceeds maximum allowed size.")
+            chunks.append(chunk)
+    return b"".join(chunks)
 
 _ENC_MAGIC = b"CBKP"
 _ENC_VERSION = 1
-_ENC_ITERATIONS = 250_000
+_ENC_ITERATIONS = 600_000
+_MIN_PASSWORD_LEN = 8
 _ENC_CHUNK_BYTES = 4 * 1024 * 1024
 _ENC_HEADER_FMT = ">4sBI16s12s"
 _ENC_HEADER_SIZE = struct.calcsize(_ENC_HEADER_FMT)
@@ -80,9 +111,16 @@ def _chunk_nonce(base_nonce: bytes, chunk_idx: int) -> bytes:
     return base_nonce[:8] + struct.pack(">I", chunk_idx)
 
 
-def _encrypt_file_streaming(src_path: Path, dst_path: Path, password: str) -> None:
-    if len(password) < 4:
-        raise ValueError("Password must be at least 4 characters.")
+def _encrypt_file_streaming(
+    src_path: Path,
+    dst_path: Path,
+    password: str,
+    *,
+    _allow_legacy_password: bool = False,
+) -> None:
+    min_len = 4 if _allow_legacy_password else _MIN_PASSWORD_LEN
+    if len(password) < min_len:
+        raise ValueError(f"Password must be at least {min_len} characters.")
 
     salt = os.urandom(16)
     base_nonce = os.urandom(12)
@@ -328,11 +366,13 @@ def create_backup(
     keep_count: int = DEFAULT_BACKUP_KEEP_COUNT,
     tag: str = "",
     password: Optional[str] = None,
+    _allow_legacy_password: bool = False,
 ) -> dict[str, Any]:
     """Create a full Corbase snapshot (DuckDB + all configs), optionally AES-256-GCM encrypted."""
     clean_password = password.strip() if isinstance(password, str) else ""
-    if clean_password and len(clean_password) < 4:
-        raise ValueError("Password must be at least 4 characters.")
+    min_len = 4 if _allow_legacy_password else _MIN_PASSWORD_LEN
+    if clean_password and len(clean_password) < min_len:
+        raise ValueError(f"Password must be at least {min_len} characters.")
     encrypted = bool(clean_password)
 
     target_dir = get_backups_dir(backup_dir)
@@ -376,7 +416,12 @@ def create_backup(
             zf.writestr("manifest.json", json.dumps(manifest, indent=2) + "\n")
 
         if encrypted:
-            _encrypt_file_streaming(tmp_zip, dest, clean_password)
+            _encrypt_file_streaming(
+                tmp_zip,
+                dest,
+                clean_password,
+                _allow_legacy_password=_allow_legacy_password,
+            )
         else:
             fd, tmp_name = tempfile.mkstemp(
                 prefix=f".{dest.stem}_",
@@ -544,7 +589,7 @@ def restore_backup_from_file(
                 if "health.duckdb" not in names:
                     raise ValueError("Backup archive is missing health.duckdb.")
                 with zf.open("health.duckdb", "r") as src_db, tmp_db.open("wb") as dst_db:
-                    shutil.copyfileobj(src_db, dst_db, length=1024 * 1024)
+                    _copy_member_bounded(src_db, dst_db, _MAX_BACKUP_DB_BYTES, "Backup database")
 
                 for info in zf.infolist():
                     member = info.filename
@@ -560,13 +605,10 @@ def restore_backup_from_file(
                         continue
                     if target is None:
                         continue
-                    # Config files are small text files; reject oversized members (zip bombs).
-                    if info.file_size > _MAX_CONFIG_MEMBER_BYTES:
-                        raise ValueError(f"Backup config file is too large: {fname}")
-                    data = zf.read(info)
-                    if len(data) > _MAX_CONFIG_MEMBER_BYTES:
-                        raise ValueError(f"Backup config file is too large: {fname}")
-                    target[fname] = data
+                    # Config files are small text files; stream with strict byte cap (zip-bomb safe).
+                    target[fname] = _read_member_bounded(
+                        zf, info, _MAX_CONFIG_MEMBER_BYTES, f"Backup config file ({fname})"
+                    )
         except zipfile.BadZipFile as exc:
             raise ValueError("Invalid or corrupted backup archive.") from exc
 
@@ -579,8 +621,42 @@ def restore_backup_from_file(
                 backup_dir=backup_dir,
                 keep_count=max(keep_count, 2),
                 tag="pre_restore",
+                password=password if is_encrypted else None,
+                _allow_legacy_password=True,
             )
             safety_filename = safety["filename"]
+
+        # Validate any restored storage.json / sync.json BEFORE writing configs so a crafted
+        # backup cannot redirect managed config writes to an arbitrary OS directory.
+        from app.ingest.sync_config import sanitize_prefix, sanitize_subfolder
+        from app.storage import _sanitize_custom_abs_path
+
+        pre_restore_managed_dir = get_active_config_dir()
+        restored_storage_mode: Optional[str] = None
+        if "storage.json" in local_payloads:
+            try:
+                st_data = json.loads(local_payloads["storage.json"].decode("utf-8"))
+                if not isinstance(st_data, dict):
+                    raise ValueError("storage.json must be a JSON object.")
+                restored_storage_mode = str(st_data.get("mode") or "local")
+                if restored_storage_mode not in ("local", "sync_root", "custom_root"):
+                    raise ValueError("Invalid storage mode in backup storage.json.")
+                if restored_storage_mode == "custom_root" and st_data.get("custom_path"):
+                    _sanitize_custom_abs_path(str(st_data["custom_path"]))
+            except Exception as exc:
+                raise ValueError(f"Invalid storage.json in backup: {exc}") from exc
+
+        if "sync.json" in local_payloads:
+            try:
+                sy_data = json.loads(local_payloads["sync.json"].decode("utf-8"))
+                if not isinstance(sy_data, dict):
+                    raise ValueError("sync.json must be a JSON object.")
+                if isinstance(sy_data.get("icloud_subfolder"), str):
+                    sanitize_subfolder(sy_data["icloud_subfolder"])
+                if isinstance(sy_data.get("downloads_prefix"), str):
+                    sanitize_prefix(sy_data["downloads_prefix"])
+            except Exception as exc:
+                raise ValueError(f"Invalid sync.json in backup: {exc}") from exc
 
         replace_database_file(tmp_db)
         with open_writer_connection() as wconn:
@@ -594,7 +670,13 @@ def restore_backup_from_file(
             _atomic_write_bytes(local_cfg_dir / fname, data)
             restored_configs.append(fname)
 
-        target_managed_dir = get_active_config_dir()
+        # Never let a restored custom_root storage.json redirect managed config writes outside
+        # the pre-restore managed dir / local config dir.
+        target_managed_dir = (
+            pre_restore_managed_dir
+            if restored_storage_mode == "custom_root"
+            else get_active_config_dir()
+        )
         for fname, data in managed_payloads.items():
             _atomic_write_bytes(target_managed_dir / fname, data)
             restored_configs.append(fname)

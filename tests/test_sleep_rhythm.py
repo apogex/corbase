@@ -160,3 +160,27 @@ def test_compute_rhythm_summary_excludes_gaps_and_computes_social_jetlag():
     assert summary["social_jetlag_min"] == 60
     # Bedtime SD: values 23.0 and 24.0 => mean 23.5, std = 0.5h = 30 min
     assert summary["bedtime_sd_min"] == 30
+
+
+def test_sleep_default_end_date_skips_null_sleep_days():
+    import duckdb
+
+    from app.db import DuckDBConnection
+    from app.routers.metrics import _default_end_date
+
+    raw = duckdb.connect(":memory:")
+    conn = DuckDBConnection(raw, dict_rows=True)
+    try:
+        conn.execute("CREATE TABLE daily_analytics (day DATE, sleep_total_min DOUBLE)")
+        conn.execute(
+            "INSERT INTO daily_analytics (day, sleep_total_min) VALUES (?, ?), (?, ?)",
+            ("2026-12-20", 420.0, "2026-12-21", None),
+        )
+        sleep_metric = {"code": "HKCategoryTypeIdentifierSleepAnalysis", "is_derived": False}
+        assert _default_end_date(conn, sleep_metric) == date(2026, 12, 20)
+
+        # Fallback when no rows have sleep_total_min recorded at all
+        conn.execute("DELETE FROM daily_analytics WHERE sleep_total_min IS NOT NULL")
+        assert _default_end_date(conn, sleep_metric) == date(2026, 12, 21)
+    finally:
+        raw.close()

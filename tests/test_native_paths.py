@@ -29,6 +29,10 @@ def test_resolve_os_paths_macos(tmp_path: Path):
     assert paths.export_xml_path == app_support / "export.xml"
     assert paths.downloads_dir == home / "Downloads"
     assert paths.icloud_root_dir == home / "Library" / "Mobile Documents" / "com~apple~CloudDocs"
+    assert (
+        paths.corbase_icloud_dir
+        == home / "Library" / "Mobile Documents" / "iCloud~com~apogex~corbase~companion" / "Documents"
+    )
     assert paths.sync_root_label == "iCloud Drive"
     assert paths.custom_storage_dir == home
     assert paths.custom_storage_enabled == "true"
@@ -78,6 +82,7 @@ def test_resolve_os_paths_corbase_data_dir_override_and_legacy_fallback(tmp_path
     assert paths.export_xml_path == data_override / "export.xml"
     assert paths.downloads_dir == data_override / "downloads"
     assert paths.icloud_root_dir == data_override / "icloud"
+    assert paths.corbase_icloud_dir == data_override / "corbase-sync"
     assert paths.custom_storage_enabled == ""
 
     legacy_override = tmp_path / "legacy_hm_data"

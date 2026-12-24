@@ -12,14 +12,20 @@ from typing import Optional
 
 from app.analytics.scheduler import analytics_scheduler
 from app.config import get_settings
+from app.ingest.corbase_zip import ingest_corbase_zip_path, is_corbase_ios_zip
 from app.ingest.healthsave import extract_csv_payloads_from_zip, ingest_csv_bytes
 from app.ingest.sync_config import (
+    get_active_corbase_icloud_dir,
     get_active_downloads_dir,
     get_active_inbox_dir,
     load_sync_settings,
 )
 
 logger = logging.getLogger(__name__)
+
+CORBASE_DOWNLOADS_PREFIX = "corbase-"
+_MAX_WATCHER_CSV_BYTES = 100 * 1024 * 1024
+_MAX_WATCHER_HS_ZIP_BYTES = 200 * 1024 * 1024
 
 
 class InboxWatcher:
@@ -63,7 +69,11 @@ class InboxWatcher:
                 results = await asyncio.to_thread(self.scan_once)
                 if any(
                     r.get("status") == "success"
-                    and (r.get("rows_inserted", 0) > 0 or r.get("workouts_upserted", 0) > 0)
+                    and (
+                        r.get("rows_inserted", 0) > 0
+                        or r.get("workouts_upserted", 0) > 0
+                        or r.get("activity_summaries_upserted", 0) > 0
+                    )
                     for r in results
                 ):
                     analytics_scheduler.schedule(delay_seconds=5.0)
@@ -80,13 +90,18 @@ class InboxWatcher:
         *,
         source_kind: str,
         prefix: Optional[str] = None,
+        prefixes: Optional[tuple[str, ...] | list[str]] = None,
         collect_stubs: bool = False,
         force_immediate: bool = False,
     ) -> tuple[list[tuple[Path, str]], list[str], list[dict[str, str]]]:
         stubs: list[str] = []
         ready: list[tuple[Path, str]] = []
         ignored: list[dict[str, str]] = []
-        prefix_low = prefix.lower() if prefix else None
+        effective_prefixes: list[str] = []
+        if prefixes is not None:
+            effective_prefixes.extend(p.lower() for p in prefixes if p)
+        if prefix:
+            effective_prefixes.append(prefix.lower())
 
         for entry in sorted(directory.iterdir()):
             if not entry.is_file():
@@ -97,7 +112,7 @@ class InboxWatcher:
                 continue
             if name.startswith("."):
                 continue
-            if prefix_low is not None and not name.lower().startswith(prefix_low):
+            if effective_prefixes and not any(name.lower().startswith(p) for p in effective_prefixes):
                 continue
             if entry.suffix.lower() not in (".csv", ".zip"):
                 if len(ignored) < 10:
@@ -123,10 +138,17 @@ class InboxWatcher:
         self.last_scan_at = datetime.now(timezone.utc)
         inbox = get_active_inbox_dir()
         downloads = get_active_downloads_dir()
+        corbase_icloud = get_active_corbase_icloud_dir()
 
         ready_items: list[tuple[Path, str]] = []
         stubs: list[str] = []
         ignored: list[dict[str, str]] = []
+
+        def _is_same_dir(a: Path, b: Path) -> bool:
+            try:
+                return a.exists() and b.exists() and (a.resolve() == b.resolve() or os.path.samefile(a, b))
+            except OSError:
+                return False
 
         if inbox.exists():
             inbox_ready, stubs, inbox_ignored = self._collect_stable_files(
@@ -139,27 +161,33 @@ class InboxWatcher:
             ignored.extend(inbox_ignored)
 
         if downloads is not None and downloads.exists():
-            same_dir = False
-            try:
-                same_dir = inbox.exists() and (
-                    downloads.resolve() == inbox.resolve() or os.path.samefile(downloads, inbox)
-                )
-            except OSError:
-                same_dir = False
-
-            if not same_dir:
+            if not _is_same_dir(downloads, inbox):
                 prefix = str(load_sync_settings()["downloads_prefix"])
                 dl_ready, _, dl_ignored = self._collect_stable_files(
                     downloads,
                     source_kind="downloads",
-                    prefix=prefix,
+                    prefixes=(prefix, CORBASE_DOWNLOADS_PREFIX),
                     collect_stubs=False,
                     force_immediate=force_immediate,
                 )
                 ready_items.extend(dl_ready)
                 ignored.extend(dl_ignored)
 
-        self.icloud_stubs = stubs
+        if corbase_icloud is not None and corbase_icloud.exists():
+            dup_with_dl = downloads is not None and _is_same_dir(corbase_icloud, downloads)
+            if not _is_same_dir(corbase_icloud, inbox) and not dup_with_dl:
+                cb_ready, cb_stubs, cb_ignored = self._collect_stable_files(
+                    corbase_icloud,
+                    source_kind="corbase_ios",
+                    prefixes=(CORBASE_DOWNLOADS_PREFIX,),
+                    collect_stubs=True,
+                    force_immediate=force_immediate,
+                )
+                ready_items.extend(cb_ready)
+                stubs.extend(cb_stubs)
+                ignored.extend(cb_ignored)
+
+        self.icloud_stubs = list(dict.fromkeys(stubs))
         self.ignored_files = ignored[:10]
         results: list[dict] = []
 
@@ -171,8 +199,27 @@ class InboxWatcher:
             for path, source_kind in ready_items:
                 cache_key = str(path)
                 try:
-                    raw = path.read_bytes()
                     if path.suffix.lower() == ".zip":
+                        if is_corbase_ios_zip(path):
+                            corbase_kind = "downloads" if source_kind == "downloads" else "corbase_ios"
+                            res = ingest_corbase_zip_path(
+                                path,
+                                filename=path.name,
+                                source_kind=corbase_kind,
+                            )
+                            results.append(res)
+                            if res.get("status") in ("success", "skipped"):
+                                path.unlink(missing_ok=True)
+                                logger.info("Deleted processed %s file: %s", corbase_kind, path.name)
+                                self._size_cache.pop(cache_key, None)
+                            continue
+                        file_size = path.stat().st_size
+                        if file_size > _MAX_WATCHER_HS_ZIP_BYTES:
+                            logger.warning(
+                                "Skipping oversized HealthSave ZIP %s (%d bytes)", path.name, file_size
+                            )
+                            continue
+                        raw = path.read_bytes()
                         payloads = extract_csv_payloads_from_zip(raw, path.name)
                         if not payloads:
                             logger.warning("ZIP archive %s contained no .csv files", path.name)
@@ -192,6 +239,13 @@ class InboxWatcher:
                             logger.info("Deleted processed %s file: %s", source_kind, path.name)
                             self._size_cache.pop(cache_key, None)
                     else:
+                        file_size = path.stat().st_size
+                        if file_size > _MAX_WATCHER_CSV_BYTES:
+                            logger.warning(
+                                "Skipping oversized CSV %s (%d bytes)", path.name, file_size
+                            )
+                            continue
+                        raw = path.read_bytes()
                         res = ingest_csv_bytes(raw, filename=path.name, source_kind=source_kind)
                         results.append(res)
                         if res.get("status") in ("success", "skipped"):

@@ -261,7 +261,7 @@ export function RecentJournalWidget({ data, editing }: RecentJournalWidgetProps)
             {j.tags.slice(0, 6).map((lbl) => (
               <span
                 key={lbl}
-                className="rounded-pill border border-zinc-700 bg-surface-canvas px-2 py-0.5 text-[10.5px] text-zinc-200"
+                className="rounded-pill border border-zinc-700 bg-surface-canvas px-2 py-0.5 text-[11px] text-zinc-200"
               >
                 {lbl}
               </span>
@@ -285,7 +285,7 @@ export function RecentJournalWidget({ data, editing }: RecentJournalWidgetProps)
           <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-300">
             <BookOpen className="h-3.5 w-3.5 shrink-0 text-orange-400" />
             <span className="truncate">{t('wTitleJournal')}</span>
-            <span className="shrink-0 text-[10.5px] font-normal text-zinc-500">
+            <span className="shrink-0 text-[11px] font-normal text-zinc-500">
               · {t('wJournalTodayLabel')}
             </span>
           </span>
@@ -301,7 +301,7 @@ export function RecentJournalWidget({ data, editing }: RecentJournalWidgetProps)
                 e.stopPropagation()
                 setNotesModalOpen(true)
               }}
-              className="inline-flex items-center gap-1 rounded-control-sm border border-zinc-700/80 bg-zinc-900/90 px-2 py-0.5 text-[10.5px] font-medium text-zinc-200 transition hover:border-orange-500/50 hover:text-white"
+              className="inline-flex items-center gap-1 rounded-control-sm border border-zinc-700/80 bg-zinc-900/90 px-2 py-0.5 text-[11px] font-medium text-zinc-200 transition hover:border-orange-500/50 hover:text-white"
             >
               <NotebookPen className="h-2.5 w-2.5 text-orange-400" />
               <span>{todayNoteTrimmed ? t('wJournalEditNoteBtn') : t('wJournalAddNoteBtn')}</span>
@@ -326,7 +326,7 @@ export function RecentJournalWidget({ data, editing }: RecentJournalWidgetProps)
                       e.stopPropagation()
                       handleToggleTag(tg.id)
                     }}
-                    className={`inline-flex items-center gap-1.5 rounded-pill border px-2 py-0.5 text-[10.5px] font-medium transition ${activeTagChipCls(
+                    className={`inline-flex items-center gap-1.5 rounded-pill border px-2 py-0.5 text-[11px] font-medium transition ${activeTagChipCls(
                       tg.sentiment,
                     )}`}
                   >
@@ -340,7 +340,7 @@ export function RecentJournalWidget({ data, editing }: RecentJournalWidgetProps)
             {/* Row 2: Unselected quick-add suggestions (uniform dashed style) */}
             {quickSuggestions.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 text-[10px] text-zinc-500">
+                <span className="inline-flex items-center gap-1 text-[11px] text-zinc-500">
                   <Sparkles className="h-2.5 w-2.5 text-orange-400/80" />
                   <span>{t('wJournalSuggestedLabel')}:</span>
                 </span>
@@ -352,7 +352,7 @@ export function RecentJournalWidget({ data, editing }: RecentJournalWidgetProps)
                       e.stopPropagation()
                       handleToggleTag(tg.id)
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-pill border border-dashed border-orange-500/40 bg-orange-500/5 px-2 py-0.5 text-[10.5px] font-medium text-orange-200 transition hover:border-orange-400/70 hover:bg-orange-500/10"
+                    className="inline-flex items-center gap-1.5 rounded-pill border border-dashed border-orange-500/40 bg-orange-500/5 px-2 py-0.5 text-[11px] font-medium text-orange-200 transition hover:border-orange-400/70 hover:bg-orange-500/10"
                   >
                     <span
                       className={`h-1.5 w-1.5 shrink-0 rounded-full ${sentimentDotCls(tg.sentiment)}`}
@@ -365,11 +365,11 @@ export function RecentJournalWidget({ data, editing }: RecentJournalWidgetProps)
 
             {/* Row 3: Note preview or quiet check-in prompt */}
             {todayNoteTrimmed ? (
-              <div className="max-h-14 overflow-hidden text-[11px] leading-relaxed text-zinc-300 [&_a]:text-orange-400 [&_a]:underline [&_code]:rounded [&_code]:bg-zinc-800 [&_code]:px-1 [&_code]:text-[10px] [&_em]:italic [&_ol]:list-decimal [&_ol]:pl-4 [&_p]:mb-0.5 [&_p:last-child]:mb-0 [&_strong]:font-semibold [&_strong]:text-zinc-100 [&_ul]:list-disc [&_ul]:pl-4">
+              <div className="max-h-14 overflow-hidden text-[11px] leading-relaxed text-zinc-300 [&_a]:text-orange-400 [&_a]:underline [&_code]:rounded [&_code]:bg-zinc-800 [&_code]:px-1 [&_code]:text-[11px] [&_em]:italic [&_ol]:list-decimal [&_ol]:pl-4 [&_p]:mb-0.5 [&_p:last-child]:mb-0 [&_strong]:font-semibold [&_strong]:text-zinc-100 [&_ul]:list-disc [&_ul]:pl-4">
                 <SafeMarkdown>{draftNote}</SafeMarkdown>
               </div>
             ) : !hasAnyTodayLog ? (
-              <div className="text-[10.5px] text-zinc-500">{t('wJournalCheckinHint')}</div>
+              <div className="text-[11px] text-zinc-500">{t('wJournalCheckinHint')}</div>
             ) : null}
           </>
         )}

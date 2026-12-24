@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from app.ai.config import get_public_ai_settings, save_ai_settings
 from app.ai.gemini import list_live_gemini_models, stream_gemini_reply, test_gemini_connection
-from app.db import get_writer_pool
+from app.db import get_ro_pool, get_writer_pool
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 
@@ -72,7 +72,7 @@ async def list_ai_models(refresh: bool = False) -> dict[str, Any]:
 
 @router.get("/sessions")
 def list_sessions() -> dict[str, Any]:
-    pool = get_writer_pool()
+    pool = get_ro_pool()
     with pool.connection() as conn:
         rows = conn.execute(
             """
@@ -87,7 +87,7 @@ def list_sessions() -> dict[str, Any]:
 
 @router.get("/sessions/{session_id}")
 def get_session(session_id: UUID) -> dict[str, Any]:
-    pool = get_writer_pool()
+    pool = get_ro_pool()
     with pool.connection() as conn:
         sess = conn.execute(
             "SELECT id, title, created_at, updated_at FROM chat_sessions WHERE id = ?",

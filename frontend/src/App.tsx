@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2, Moon, PanelLeftOpen, Pencil, Save, Sparkles, Sun } from 'lucide-react'
 import {
   api,
@@ -8,21 +8,37 @@ import {
   type SummaryResponse,
   type TimeRange,
 } from './api/client'
-import { AiDrawer } from './components/AiDrawer'
-import { AppSettingsModal, type AppSettingsTab } from './components/AppSettingsModal'
+import type { AppSettingsTab } from './components/AppSettingsModal'
 import { MarathonCelebrationOverlay } from './components/MarathonCelebrationOverlay'
-import { OnboardingWizardModal } from './components/OnboardingWizardModal'
 import { Sidebar, RAIL_WIDTH } from './components/Sidebar'
 import { Modal } from './components/ui'
 import { SUPPORTED_LANGUAGES, useI18n } from './i18n/context'
 import { useTheme } from './theme/context'
-import { MetricDetailPage } from './pages/MetricDetailPage'
-import { JournalPage } from './pages/JournalPage'
-import { SettingsPage } from './pages/SettingsPage'
-import { SleepRhythmPage } from './pages/SleepRhythmPage'
 import { SummaryPage } from './pages/SummaryPage'
-import { SyncPage } from './pages/SyncPage'
-import { TrainingPlanPage } from './pages/TrainingPlanPage'
+
+const AiDrawer = lazy(() => import('./components/AiDrawer').then((m) => ({ default: m.AiDrawer })))
+const AppSettingsModal = lazy(() =>
+  import('./components/AppSettingsModal').then((m) => ({ default: m.AppSettingsModal })),
+)
+const OnboardingWizardModal = lazy(() =>
+  import('./components/OnboardingWizardModal').then((m) => ({ default: m.OnboardingWizardModal })),
+)
+const MetricDetailPage = lazy(() =>
+  import('./pages/MetricDetailPage').then((m) => ({ default: m.MetricDetailPage })),
+)
+const JournalPage = lazy(() =>
+  import('./pages/JournalPage').then((m) => ({ default: m.JournalPage })),
+)
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+)
+const SleepRhythmPage = lazy(() =>
+  import('./pages/SleepRhythmPage').then((m) => ({ default: m.SleepRhythmPage })),
+)
+const SyncPage = lazy(() => import('./pages/SyncPage').then((m) => ({ default: m.SyncPage })))
+const TrainingPlanPage = lazy(() =>
+  import('./pages/TrainingPlanPage').then((m) => ({ default: m.TrainingPlanPage })),
+)
 import { hasOpenModal, isEditableTarget } from './utils/hotkeys'
 import type { MarathonCelebrationKind } from './utils/marathonCelebration'
 import {
@@ -45,10 +61,18 @@ import {
   computeMaxSidebarWidth,
 } from './utils/sidebarWidth'
 import {
-  getDefaultSummaryLayout,
-  sanitizeSummaryLayout,
+  MAX_DASHBOARD_TABS,
+  MAX_TAB_NAME_LEN,
+  PRIMARY_PRESET_KEY,
+  buildPresetDashboards,
+  generateUniquePresetName,
+  isDuplicatePresetName,
+  resolveDashboardsState,
+  type DashboardTabConfig,
+  type ProfilePresetId,
   type SummaryLayoutConfig,
 } from './utils/summaryLayout'
+import { getTabDisplayName } from './pages/summary/DashboardTabsBar'
 
 type ActiveView =
   | { type: 'summary' }
@@ -121,6 +145,10 @@ export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>({ type: 'summary' })
   const [range, setRange] = useState<TimeRange>('1W')
   const [aiOpen, setAiOpen] = useState(false)
+  const [aiMounted, setAiMounted] = useState(false)
+  useEffect(() => {
+    if (aiOpen) setAiMounted(true)
+  }, [aiOpen])
   const [appSettingsOpen, setAppSettingsOpen] = useState(false)
   const [appSettingsTab, setAppSettingsTab] = useState<AppSettingsTab>('interface')
   const [updateCheckTrigger, setUpdateCheckTrigger] = useState(0)
@@ -249,6 +277,10 @@ export default function App() {
     setOnboardingOpen(false)
     setOnboardingStandalone(false)
     setDashboardCfg((prev) => ({
+      version: 2,
+      profile_preset: prev?.profile_preset ?? null,
+      active_dashboard_id: prev?.active_dashboard_id ?? null,
+      dashboards: prev?.dashboards ?? [],
       summary_layout: prev?.summary_layout ?? null,
       customized: prev?.customized ?? false,
       onboarding_completed: true,
@@ -373,7 +405,8 @@ export default function App() {
   const pollIntervalMs = isBackgroundBusy || !summary?.has_data ? 2000 : 5000
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
+    const pollOnce = () => {
+      if (document.visibilityState === 'hidden') return
       void api
         .getIngestStatus()
         .then((next) => {
@@ -420,30 +453,186 @@ export default function App() {
           }
         })
         .catch(() => {})
-    }, pollIntervalMs)
-    return () => window.clearInterval(timer)
+    }
+    const onVisChange = () => {
+      if (document.visibilityState === 'visible') pollOnce()
+    }
+    const timer = window.setInterval(pollOnce, pollIntervalMs)
+    document.addEventListener('visibilitychange', onVisChange)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisChange)
+    }
   }, [pollIntervalMs, refreshSilently])
 
-  const handleSaveSummaryLayout = useCallback(async (next: SummaryLayoutConfig | null) => {
-    setDashboardCfg((prev) => ({
-      summary_layout: next,
-      customized: next !== null,
-      onboarding_completed: prev?.onboarding_completed ?? false,
-    }))
-    try {
-      const saved = await api.updateDashboardConfig(
-        next === null ? { reset_layout: true } : { summary_layout: next },
-      )
-      setDashboardCfg(saved)
-    } catch (err) {
-      console.error('Failed to save dashboard layout:', err)
-    }
-  }, [])
+  const hasMarathonGoal = Boolean(summary?.marathon?.race_goal || summary?.marathon?.goal)
+  const { dashboards: activeDashboards, activeDashboardId } = resolveDashboardsState(
+    dashboardCfg,
+    hasMarathonGoal,
+  )
+  const activeDashboardTab =
+    activeDashboards.find((d) => d.id === activeDashboardId) ?? activeDashboards[0]
+  const activeSummaryLayout = activeDashboardTab.layout
 
-  const activeSummaryLayout =
-    dashboardCfg?.customized && dashboardCfg.summary_layout
-      ? sanitizeSummaryLayout(dashboardCfg.summary_layout, Boolean(summary?.marathon?.goal))
-      : getDefaultSummaryLayout(Boolean(summary?.marathon?.goal))
+  const persistDashboards = useCallback(
+    async (
+      nextDashboards: DashboardTabConfig[],
+      nextActiveId: string,
+      nextProfilePreset?: ProfilePresetId | null,
+    ) => {
+      const nextActive =
+        nextDashboards.find((d) => d.id === nextActiveId) ?? nextDashboards[0]
+      setDashboardCfg((prev) => ({
+        version: 2,
+        profile_preset:
+          nextProfilePreset !== undefined ? nextProfilePreset : (prev?.profile_preset ?? null),
+        active_dashboard_id: nextActive.id,
+        dashboards: nextDashboards,
+        summary_layout: nextActive.layout,
+        customized: true,
+        onboarding_completed: prev?.onboarding_completed ?? false,
+      }))
+      try {
+        const saved = await api.updateDashboardConfig({
+          dashboards: nextDashboards,
+          active_dashboard_id: nextActive.id,
+          ...(nextProfilePreset !== undefined ? { profile_preset: nextProfilePreset } : {}),
+        })
+        setDashboardCfg(saved)
+      } catch (err) {
+        console.error('Failed to save dashboards:', err)
+      }
+    },
+    [],
+  )
+
+  const handleSaveSummaryLayout = useCallback(
+    async (next: SummaryLayoutConfig | null) => {
+      if (next === null) {
+        setDashboardCfg((prev) => ({
+          version: 2,
+          profile_preset: prev?.profile_preset ?? null,
+          active_dashboard_id: null,
+          dashboards: [],
+          summary_layout: null,
+          customized: false,
+          onboarding_completed: prev?.onboarding_completed ?? false,
+        }))
+        try {
+          const saved = await api.updateDashboardConfig({ reset_layout: true })
+          setDashboardCfg(saved)
+        } catch (err) {
+          console.error('Failed to reset dashboard layout:', err)
+        }
+        return
+      }
+      const nextDashboards = activeDashboards.map((tab) =>
+        tab.id === activeDashboardId ? { ...tab, layout: next } : tab,
+      )
+      await persistDashboards(nextDashboards, activeDashboardId)
+    },
+    [activeDashboardId, activeDashboards, persistDashboards],
+  )
+
+  const handleSelectDashboardTab = useCallback(
+    (id: string) => {
+      if (id === activeDashboardId) return
+      const target = activeDashboards.find((d) => d.id === id)
+      if (!target) return
+      setDashboardCfg((prev) => ({
+        version: 2,
+        profile_preset: prev?.profile_preset ?? null,
+        active_dashboard_id: id,
+        dashboards: activeDashboards,
+        summary_layout: target.layout,
+        customized: Boolean(prev?.customized),
+        onboarding_completed: prev?.onboarding_completed ?? false,
+      }))
+      if (dashboardCfg?.customized) {
+        void api
+          .updateDashboardConfig({ active_dashboard_id: id })
+          .then((saved) => setDashboardCfg(saved))
+          .catch(() => {})
+      }
+    },
+    [activeDashboardId, activeDashboards, dashboardCfg?.customized],
+  )
+
+  const handleAddNewTab = useCallback((): string | null => {
+    if (activeDashboards.length >= MAX_DASHBOARD_TABS) return null
+    const existingNames = activeDashboards.map((d) => getTabDisplayName(d, t))
+    const newId = `tab_${Date.now().toString(36).slice(-5)}`
+    const newTab: DashboardTabConfig = {
+      id: newId,
+      preset_key: null,
+      name: generateUniquePresetName(t('tabCustomNew'), existingNames),
+      layout: {
+        hero: ['recovery'],
+        kpi: ['sleep', 'hrv'],
+        extra: [],
+        show_workouts: false,
+      },
+    }
+    void persistDashboards([...activeDashboards, newTab], newId)
+    return newId
+  }, [activeDashboards, persistDashboards, t])
+
+  const handleRenameTab = useCallback(
+    (id: string, name: string | null) => {
+      const cleanName = name && name.trim() ? name.trim().slice(0, MAX_TAB_NAME_LEN) : null
+      const nextDashboards = activeDashboards.map((tab) =>
+        tab.id === id ? { ...tab, name: cleanName } : tab,
+      )
+      void persistDashboards(nextDashboards, activeDashboardId)
+    },
+    [activeDashboardId, activeDashboards, persistDashboards],
+  )
+
+  const handleDeleteTab = useCallback(
+    (id: string) => {
+      if (activeDashboards.length <= 1) return
+      const nextDashboards = activeDashboards.filter((tab) => tab.id !== id)
+      const nextActive =
+        id === activeDashboardId ? nextDashboards[0].id : activeDashboardId
+      void persistDashboards(nextDashboards, nextActive)
+    },
+    [activeDashboardId, activeDashboards, persistDashboards],
+  )
+
+  const handleApplyPresetAddTab = useCallback(
+    (preset: ProfilePresetId) => {
+      if (activeDashboards.length >= MAX_DASHBOARD_TABS) return
+      const primaryKey = PRIMARY_PRESET_KEY[preset]
+      if (activeDashboards.some((d) => d.preset_key === primaryKey)) return
+      const generated = buildPresetDashboards(preset, { hasMarathonGoal })[0]
+      const existingNames = activeDashboards.map((d) => getTabDisplayName(d, t))
+      const defaultLabel = getTabDisplayName(generated, t)
+      const safeName = isDuplicatePresetName(defaultLabel, existingNames)
+        ? generateUniquePresetName(defaultLabel, existingNames)
+        : null
+      const idTaken = activeDashboards.some((d) => d.id === primaryKey)
+      const newId = idTaken ? `${primaryKey}_${Date.now().toString(36).slice(-4)}` : primaryKey
+      void persistDashboards(
+        [...activeDashboards, { ...generated, id: newId, name: safeName }],
+        newId,
+      )
+    },
+    [activeDashboards, hasMarathonGoal, persistDashboards, t],
+  )
+
+  const handleApplyPresetRemoveTab = useCallback(
+    (preset: ProfilePresetId) => {
+      if (activeDashboards.length <= 1) return
+      const primaryKey = PRIMARY_PRESET_KEY[preset]
+      const nextDashboards = activeDashboards.filter((d) => d.preset_key !== primaryKey)
+      if (nextDashboards.length === activeDashboards.length || nextDashboards.length === 0) return
+      const nextActive = nextDashboards.some((d) => d.id === activeDashboardId)
+        ? activeDashboardId
+        : nextDashboards[0].id
+      void persistDashboards(nextDashboards, nextActive)
+    },
+    [activeDashboardId, activeDashboards, persistDashboards],
+  )
 
   const openAiWithPrompt = useCallback((prompt: string) => {
     setPendingPrompt(prompt)
@@ -462,10 +651,10 @@ export default function App() {
   )
 
   const handleSelectMetric = useCallback(
-    (shortKey: string) => {
+    (shortKey: string, initialRange: TimeRange = '1W') => {
       navigateWithGuard(() => {
         lastMetricKeyRef.current = shortKey
-        setRange('1W')
+        setRange(initialRange)
         setActiveView({ type: 'metric', shortKey })
       })
     },
@@ -563,6 +752,21 @@ export default function App() {
         } else if (e.code === 'KeyB' || key === 'b') {
           e.preventDefault()
           handleSelectMetrics()
+        } else if (e.code === 'KeyE' || key === 'e') {
+          if (
+            activeView.type === 'summary' &&
+            Boolean(summary?.has_data) &&
+            !onboardingOpen &&
+            !appSettingsOpen &&
+            !aiOpen &&
+            !hasOpenModal()
+          ) {
+            e.preventDefault()
+            if (summaryEditing && document.activeElement instanceof HTMLInputElement) {
+              document.activeElement.blur()
+            }
+            setSummaryEditing((prev) => !prev)
+          }
         } else if (e.code === 'KeyT' || key === 't') {
           e.preventDefault()
           const idx = SUPPORTED_LANGUAGES.findIndex((item) => item.code === lang)
@@ -594,7 +798,17 @@ export default function App() {
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
       if (editable || modalOpen) return
 
-      if (e.code === 'Digit1') {
+      if (e.code === 'BracketLeft' && activeView.type === 'summary' && activeDashboards.length > 1) {
+        e.preventDefault()
+        const idx = activeDashboards.findIndex((d) => d.id === activeDashboardId)
+        const prevIdx = (idx - 1 + activeDashboards.length) % activeDashboards.length
+        handleSelectDashboardTab(activeDashboards[prevIdx].id)
+      } else if (e.code === 'BracketRight' && activeView.type === 'summary' && activeDashboards.length > 1) {
+        e.preventDefault()
+        const idx = activeDashboards.findIndex((d) => d.id === activeDashboardId)
+        const nextIdx = (idx + 1) % activeDashboards.length
+        handleSelectDashboardTab(activeDashboards[nextIdx].id)
+      } else if (e.code === 'Digit1') {
         e.preventDefault()
         navigateWithGuard(() => setActiveView({ type: 'summary' }))
       } else if (e.code === 'Digit2') {
@@ -619,7 +833,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [appSettingsOpen, handleSelectMetrics, lang, navigateWithGuard, onboardingOpen, openAppSettings, setLang, toggleTheme])
+  }, [activeDashboardId, activeDashboards, activeView.type, aiOpen, appSettingsOpen, handleSelectDashboardTab, handleSelectMetrics, lang, navigateWithGuard, onboardingOpen, openAppSettings, setLang, summary?.has_data, summaryEditing, toggleTheme])
 
   // Drag-resize left Metrics panel and persist width
   useEffect(() => {
@@ -743,14 +957,22 @@ export default function App() {
 
   if (onboardingStandalone && onboardingOpen) {
     return (
-      <OnboardingWizardModal
-        open
-        standalone
-        windowReady={wizardWindowReady}
-        onClose={handleOnboardingClose}
-        onCompleted={handleOnboardingCompleted}
-        onCelebrateMarathonGoal={triggerMarathonCelebration}
-      />
+      <Suspense
+        fallback={
+          <div className="flex min-h-screen w-screen items-center justify-center bg-surface-canvas">
+            <Loader2 className="h-6 w-6 animate-spin text-orange-400" />
+          </div>
+        }
+      >
+        <OnboardingWizardModal
+          open
+          standalone
+          windowReady={wizardWindowReady}
+          onClose={handleOnboardingClose}
+          onCompleted={handleOnboardingCompleted}
+          onCelebrateMarathonGoal={triggerMarathonCelebration}
+        />
+      </Suspense>
     )
   }
 
@@ -847,7 +1069,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setSummaryEditing((v) => !v)}
-                title={summaryEditing ? t('sumDoneBtn') : t('sumCustomizeBtn')}
+                title={`${summaryEditing ? t('sumDoneBtn') : t('sumCustomizeBtn')} (${MOD_KEY}E)`}
                 aria-label={summaryEditing ? t('sumDoneBtn') : t('sumCustomizeBtn')}
                 aria-pressed={summaryEditing}
                 className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${
@@ -917,7 +1139,7 @@ export default function App() {
         </header>
 
         {/* Main Content */}
-        <main className="flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+        <main className="flex-1 overflow-y-scroll">
           {activeView.type === 'summary' ? (
             <SummaryPage
               data={summary}
@@ -925,103 +1147,134 @@ export default function App() {
               ingestStatus={ingestStatus}
               editing={summaryEditing}
               onSetEditing={setSummaryEditing}
+              dashboards={activeDashboards}
+              activeDashboardId={activeDashboardId}
               layout={activeSummaryLayout}
               isCustomized={Boolean(dashboardCfg?.customized)}
               onSaveLayout={(next) => void handleSaveSummaryLayout(next)}
+              onSelectTab={handleSelectDashboardTab}
+              onAddNewTab={handleAddNewTab}
+              onRenameTab={handleRenameTab}
+              onDeleteTab={handleDeleteTab}
+              onApplyPresetAddTab={handleApplyPresetAddTab}
+              onApplyPresetRemoveTab={handleApplyPresetRemoveTab}
               onSelectMetric={handleSelectMetric}
               onOpenSleepRhythm={() => setActiveView({ type: 'sleep' })}
               onOpenJournal={() => setActiveView({ type: 'journal' })}
               onOpenPlan={() => navigateWithGuard(() => setActiveView({ type: 'plan' }))}
               onOpenUpload={() => setActiveView({ type: 'sync' })}
-            />
-          ) : activeView.type === 'plan' ? (
-            <TrainingPlanPage
-              refreshKey={planRefreshKey}
-              focusWeekStart={planFocusWeek}
-              onClearFocusWeek={() => setPlanFocusWeek(null)}
-            />
-          ) : activeView.type === 'journal' ? (
-            <JournalPage
-              defaultDate={summary?.as_of ?? undefined}
-              keyboardDisabled={aiOpen || appSettingsOpen || onboardingOpen}
-            />
-          ) : activeView.type === 'sleep' ? (
-            <SleepRhythmPage onConfigSaved={() => void loadGlobalData()} />
-          ) : activeView.type === 'settings' ? (
-            <SettingsPage
-              onConfigSaved={() => void loadGlobalData()}
-              onDirtyChange={setSettingsDirty}
-              saveHandlerRef={settingsSaveRef}
-              onCelebrateMarathonGoal={triggerMarathonCelebration}
-            />
-          ) : activeView.type === 'sync' ? (
-            <SyncPage
-              ingestStatus={ingestStatus}
-              onIngested={() => void loadGlobalData()}
-              onOpenOnboarding={() => setOnboardingOpen(true)}
+              onAskAi={openAiWithPrompt}
             />
           ) : (
-            <MetricDetailPage
-              shortKey={activeView.shortKey}
-              range={range}
-              onChangeRange={setRange}
-              onAskAi={openAiWithPrompt}
-              onOpenSleepRhythm={() => setActiveView({ type: 'sleep' })}
-              keyboardDisabled={aiOpen || appSettingsOpen || onboardingOpen}
-            />
+            <Suspense
+              fallback={
+                <div className="flex h-64 items-center justify-center">
+                  <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />
+                </div>
+              }
+            >
+              {activeView.type === 'plan' ? (
+                <TrainingPlanPage
+                  refreshKey={planRefreshKey}
+                  focusWeekStart={planFocusWeek}
+                  onClearFocusWeek={() => setPlanFocusWeek(null)}
+                />
+              ) : activeView.type === 'journal' ? (
+                <JournalPage
+                  defaultDate={summary?.as_of ?? undefined}
+                  keyboardDisabled={aiOpen || appSettingsOpen || onboardingOpen}
+                />
+              ) : activeView.type === 'sleep' ? (
+                <SleepRhythmPage onConfigSaved={() => void loadGlobalData()} />
+              ) : activeView.type === 'settings' ? (
+                <SettingsPage
+                  onConfigSaved={() => void loadGlobalData()}
+                  onDirtyChange={setSettingsDirty}
+                  saveHandlerRef={settingsSaveRef}
+                  onCelebrateMarathonGoal={triggerMarathonCelebration}
+                />
+              ) : activeView.type === 'sync' ? (
+                <SyncPage
+                  ingestStatus={ingestStatus}
+                  onIngested={() => void loadGlobalData()}
+                  onOpenOnboarding={() => setOnboardingOpen(true)}
+                />
+              ) : (
+                <MetricDetailPage
+                  shortKey={activeView.shortKey}
+                  range={range}
+                  onChangeRange={setRange}
+                  onAskAi={openAiWithPrompt}
+                  onOpenSleepRhythm={() => setActiveView({ type: 'sleep' })}
+                  keyboardDisabled={aiOpen || appSettingsOpen || onboardingOpen}
+                />
+              )}
+            </Suspense>
           )}
         </main>
       </div>
 
-      <AiDrawer
-        open={aiOpen}
-        onClose={() => setAiOpen(false)}
-        summary={summary}
-        context={{
-          view: activeView.type,
-          metric: activeView.type === 'metric' ? activeView.shortKey : null,
-          range,
-          as_of: summary?.as_of ?? null,
-        }}
-        pendingPrompt={pendingPrompt}
-        onClearPendingPrompt={() => setPendingPrompt(null)}
-        onPlanApplied={(weekStart) => {
-          setPlanRefreshKey((prev) => prev + 1)
-          if (weekStart) setPlanFocusWeek(weekStart)
-        }}
-        onOpenPlan={() => navigateWithGuard(() => setActiveView({ type: 'plan' }))}
-        width={aiWidth}
-        resizing={resizingAi}
-        onResizeStart={(e) => {
-          e.preventDefault()
-          setResizingAi(true)
-        }}
-        onResizeReset={() => {
-          setAiWidth(DEFAULT_AI_WIDTH)
-          try {
-            window.localStorage.setItem(AI_WIDTH_KEY, String(DEFAULT_AI_WIDTH))
-          } catch {
-            // ignore storage errors
-          }
-        }}
-      />
+      {aiMounted && (
+        <Suspense fallback={null}>
+          <AiDrawer
+            open={aiOpen}
+            onClose={() => setAiOpen(false)}
+            summary={summary}
+            context={{
+              view: activeView.type,
+              metric: activeView.type === 'metric' ? activeView.shortKey : null,
+              range,
+              as_of: summary?.as_of ?? null,
+            }}
+            pendingPrompt={pendingPrompt}
+            onClearPendingPrompt={() => setPendingPrompt(null)}
+            onPlanApplied={(weekStart) => {
+              setPlanRefreshKey((prev) => prev + 1)
+              if (weekStart) setPlanFocusWeek(weekStart)
+            }}
+            onOpenPlan={() => navigateWithGuard(() => setActiveView({ type: 'plan' }))}
+            width={aiWidth}
+            resizing={resizingAi}
+            onResizeStart={(e) => {
+              e.preventDefault()
+              setResizingAi(true)
+            }}
+            onResizeReset={() => {
+              setAiWidth(DEFAULT_AI_WIDTH)
+              try {
+                window.localStorage.setItem(AI_WIDTH_KEY, String(DEFAULT_AI_WIDTH))
+              } catch {
+                // ignore storage errors
+              }
+            }}
+          />
+        </Suspense>
+      )}
 
-      <AppSettingsModal
-        open={appSettingsOpen}
-        activeTab={appSettingsTab}
-        onTabChange={setAppSettingsTab}
-        isAppleOs={IS_APPLE_OS}
-        onClose={() => setAppSettingsOpen(false)}
-        onDataRestored={() => void loadGlobalData()}
-        updateCheckTrigger={updateCheckTrigger}
-      />
+      {appSettingsOpen && (
+        <Suspense fallback={null}>
+          <AppSettingsModal
+            open={appSettingsOpen}
+            activeTab={appSettingsTab}
+            onTabChange={setAppSettingsTab}
+            isAppleOs={IS_APPLE_OS}
+            onClose={() => setAppSettingsOpen(false)}
+            onDataRestored={() => void loadGlobalData()}
+            updateCheckTrigger={updateCheckTrigger}
+          />
+        </Suspense>
+      )}
 
-      <OnboardingWizardModal
-        open={onboardingOpen}
-        onClose={handleOnboardingClose}
-        onCompleted={handleOnboardingCompleted}
-        onCelebrateMarathonGoal={triggerMarathonCelebration}
-      />
+      {onboardingOpen && (
+        <Suspense fallback={null}>
+          <OnboardingWizardModal
+            open={onboardingOpen}
+            onClose={handleOnboardingClose}
+            onCompleted={handleOnboardingCompleted}
+            onCelebrateMarathonGoal={triggerMarathonCelebration}
+          />
+        </Suspense>
+      )}
 
       <MarathonCelebrationOverlay
         celebration={marathonCelebration}

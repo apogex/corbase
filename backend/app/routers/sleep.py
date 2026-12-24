@@ -295,11 +295,13 @@ def get_sleep_rhythm(
                 (end_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)) AS end_local,
                 stage
             FROM sleep_segments
-            WHERE ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT))) BETWEEN ? AND ?
+            WHERE start_at >= (?::TIMESTAMP - INTERVAL '1 day')
+              AND start_at < (?::TIMESTAMP + INTERVAL '1 day')
+              AND ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT))) BETWEEN ? AND ?
               AND stage IN ('Deep', 'Core', 'REM', 'Awake', 'Sleep')
             ORDER BY start_local ASC, end_local ASC
             """,
-            (win_start, win_end),
+            (win_start, win_end, win_start, win_end),
         ).fetchall()
 
     daily_map: dict[date, dict[str, Any]] = {r["day"]: r for r in daily_rows}
@@ -462,10 +464,12 @@ def get_sleep_night(day: date) -> dict[str, Any]:
                 (end_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)) AS end_local,
                 stage, source_name
             FROM sleep_segments
-            WHERE ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT))) BETWEEN ? AND ?
+            WHERE start_at >= (?::TIMESTAMP - INTERVAL '1 day')
+              AND start_at < (?::TIMESTAMP + INTERVAL '1 day')
+              AND ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT))) BETWEEN ? AND ?
             ORDER BY start_local ASC
             """,
-            (win_start, win_end),
+            (win_start, win_end, win_start, win_end),
         ).fetchall()
         summary = conn.execute(
             "SELECT * FROM daily_analytics WHERE day = ?",

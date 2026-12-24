@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Literal, Optional
+from typing import Any, Iterable, Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Query
 
 from app.analytics.engine.helpers import load_config
 from app.catalog.i18n_ru import localize_metric, localize_workout_type
+from app.catalog.scales import (
+    count_out_of_bounds,
+    get_metric_secondary_y_scale,
+    get_metric_y_scale,
+)
 from app.config import get_settings
 from app.db import get_ro_pool
 from app.storage import get_athlete_config_path
@@ -17,6 +22,20 @@ router = APIRouter(prefix="/api", tags=["metrics"])
 
 _BP_SYS_CODE = "HKQuantityTypeIdentifierBloodPressureSystolic"
 _BP_DIA_CODE = "HKQuantityTypeIdentifierBloodPressureDiastolic"
+
+
+def _with_y_scale(
+    payload: dict[str, Any],
+    metric_raw: dict[str, Any],
+    range_name: str,
+    values: Iterable[Optional[float]],
+) -> dict[str, Any]:
+    scale = get_metric_y_scale(metric_raw, range_name)
+    sec_scale = get_metric_secondary_y_scale(metric_raw, range_name)
+    payload["y_scale"] = scale.to_dict() if scale is not None else None
+    payload["y_scale_secondary"] = sec_scale.to_dict() if sec_scale is not None else None
+    payload["out_of_bounds_count"] = count_out_of_bounds(values, scale)
+    return payload
 
 RangeType = Literal["1D", "1W", "1M", "3M", "6M", "1Y", "ALL"]
 
@@ -53,10 +72,16 @@ def _default_end_date(conn: Any, metric: dict[str, Any]) -> date:
         ).fetchone()
         if row and row["d"]:
             return row["d"]
-    if metric["is_derived"] or code in (
-        "HKCategoryTypeIdentifierSleepAnalysis",
-        "HKQuantityTypeIdentifierStepCount",
-    ):
+    if code == "HKCategoryTypeIdentifierSleepAnalysis":
+        row = conn.execute(
+            "SELECT MAX(day) AS d FROM daily_analytics WHERE sleep_total_min IS NOT NULL"
+        ).fetchone()
+        if row and row["d"]:
+            return row["d"]
+        row_fallback = conn.execute("SELECT MAX(day) AS d FROM daily_analytics").fetchone()
+        if row_fallback and row_fallback["d"]:
+            return row_fallback["d"]
+    if metric["is_derived"] or code == "HKQuantityTypeIdentifierStepCount":
         row = conn.execute("SELECT MAX(day) AS d FROM daily_analytics").fetchone()
         if row and row["d"]:
             return row["d"]
@@ -76,6 +101,16 @@ def _default_end_date(conn: Any, metric: dict[str, Any]) -> date:
     ).fetchone()
     if row and row["d"]:
         return row["d"]
+    row_cat = conn.execute(
+        """
+        SELECT MAX(((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date) AS d
+        FROM health_samples
+        WHERE metric_code = ? AND start_at <= NOW() + INTERVAL '1 day'
+        """,
+        (code,),
+    ).fetchone()
+    if row_cat and row_cat["d"]:
+        return row_cat["d"]
     row2 = conn.execute("SELECT MAX(day) AS d FROM daily_analytics").fetchone()
     if row2 and row2["d"]:
         return row2["d"]
@@ -120,6 +155,15 @@ def _default_start_date(conn: Any, metric: dict[str, Any], end_d: date) -> date:
             """,
             (code,),
         ).fetchone()
+        if not (row and row["d"]):
+            row = conn.execute(
+                """
+                SELECT MIN(((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date) AS d
+                FROM health_samples
+                WHERE metric_code = ? AND start_at <= NOW() + INTERVAL '1 day'
+                """,
+                (code,),
+            ).fetchone()
     if row and row["d"]:
         return min(row["d"], end_d)
     return end_d - timedelta(days=364)
@@ -187,6 +231,29 @@ def get_metric_detail(
                 """,
                 (m["code"],),
             ).fetchone()
+            if latest_sample is None:
+                cat_latest = conn.execute(
+                    """
+                    SELECT
+                        ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date AS day,
+                        COUNT(*)::bigint AS sample_count
+                    FROM health_samples
+                    WHERE metric_code = ?
+                      AND start_at <= NOW() + INTERVAL '1 day'
+                    GROUP BY 1
+                    ORDER BY 1 DESC
+                    LIMIT 1
+                    """,
+                    (m["code"],),
+                ).fetchone()
+                if cat_latest is not None:
+                    cnt = int(cat_latest["sample_count"])
+                    latest_sample = {
+                        "day": cat_latest["day"],
+                        "avg_val": None,
+                        "sum_val": cnt,
+                        "sample_count": cnt,
+                    }
 
     return {
         "metric": localize_metric(m, lang),
@@ -239,11 +306,13 @@ def get_metric_series(
                         value_num
                     FROM health_samples
                     WHERE metric_code IN (?, ?)
+                      AND start_at >= (?::TIMESTAMP - INTERVAL '1 day')
+                      AND start_at < (?::TIMESTAMP + INTERVAL '2 days')
                       AND ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date = ?
                       AND value_num IS NOT NULL
                     ORDER BY t_local ASC
                     """,
-                    (_BP_SYS_CODE, _BP_DIA_CODE, end_d),
+                    (_BP_SYS_CODE, _BP_DIA_CODE, end_d, end_d, end_d),
                 ).fetchall()
                 by_ts: dict[str, dict[str, Any]] = {}
                 for r in bp_rows:
@@ -370,18 +439,23 @@ def get_metric_series(
                 "readings_count": sum(int(p.get("count") or 0) for p in bp_series),
             }
             resp_start, resp_end = _bounds(bp_series)
-            return {
-                "metric": m,
-                "range": range,
-                "start_date": resp_start if range != "1D" else end_d.isoformat(),
-                "end_date": resp_end if range != "1D" else end_d.isoformat(),
-                "max_end_date": max_end_d.isoformat(),
-                "chart_type": "blood_pressure",
-                "series": bp_series,
-                "thresholds": {"sys_normal": 120, "dia_normal": 80},
-                "summary": bp_summary,
-                "stats": _stats_from_values(sys_vals, prev_sys_vals),
-            }
+            return _with_y_scale(
+                {
+                    "metric": m,
+                    "range": range,
+                    "start_date": resp_start if range != "1D" else end_d.isoformat(),
+                    "end_date": resp_end if range != "1D" else end_d.isoformat(),
+                    "max_end_date": max_end_d.isoformat(),
+                    "chart_type": "blood_pressure",
+                    "series": bp_series,
+                    "thresholds": {"sys_normal": 120, "dia_normal": 80},
+                    "summary": bp_summary,
+                    "stats": _stats_from_values(sys_vals, prev_sys_vals),
+                },
+                m_raw,
+                range,
+                [*sys_vals, *dia_vals, *sys_mins, *sys_maxs, *dia_mins, *dia_maxs],
+            )
 
         # ── 1. Derived Training & Readiness Metrics ───────────────────────────
         if m["is_derived"]:
@@ -507,7 +581,9 @@ def get_metric_series(
             elif code == "derived:vitals_overview":
                 try:
                     athlete_cfg = load_config(str(get_athlete_config_path()))
-                    temp_spike_c = float(athlete_cfg.personal.wrist_temp_spike_threshold)
+                    temp_spike_c = float(
+                        (athlete_cfg.get("personal") or {}).get("wrist_temp_spike_threshold", 0.5)
+                    )
                 except Exception:
                     temp_spike_c = 0.5
                 thresholds = {
@@ -572,17 +648,30 @@ def get_metric_series(
                     )
 
             resp_start, resp_end = _bounds(series)
-            return {
-                "metric": m,
-                "range": range,
-                "start_date": resp_start,
-                "end_date": resp_end,
-                "max_end_date": max_end_d.isoformat(),
-                "chart_type": m["chart_type"],
-                "series": series,
-                "thresholds": thresholds,
-                "stats": _stats_from_values(vals, prev_vals, is_cumulative=is_cum, baseline=baseline_val),
-            }
+            scale_vals: list[Optional[float]] = list(vals)
+            if code == "derived:marathon_forecast":
+                scale_vals = []
+                for pt in series:
+                    if pt.get("value") is not None:
+                        scale_vals.append(float(pt["value"]))
+                    if pt.get("vdot_min") is not None:
+                        scale_vals.append(float(pt["vdot_min"]))
+            return _with_y_scale(
+                {
+                    "metric": m,
+                    "range": range,
+                    "start_date": resp_start,
+                    "end_date": resp_end,
+                    "max_end_date": max_end_d.isoformat(),
+                    "chart_type": m["chart_type"],
+                    "series": series,
+                    "thresholds": thresholds,
+                    "stats": _stats_from_values(vals, prev_vals, is_cumulative=is_cum, baseline=baseline_val),
+                },
+                m_raw,
+                range,
+                scale_vals,
+            )
 
         # ── 2. Sleep Analysis (Hypnogram on 1D, Stacked Nights on 1W..ALL) ────
         if code == "HKCategoryTypeIdentifierSleepAnalysis":
@@ -603,10 +692,12 @@ def get_metric_series(
                         stage,
                         source_name
                     FROM sleep_segments
-                    WHERE ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT))) BETWEEN ? AND ?
+                    WHERE start_at >= (?::TIMESTAMP - INTERVAL '1 day')
+                      AND start_at < (?::TIMESTAMP + INTERVAL '1 day')
+                      AND ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT))) BETWEEN ? AND ?
                     ORDER BY start_local ASC
                     """,
-                    (win_start, win_end),
+                    (win_start, win_end, win_start, win_end),
                 ).fetchall()
                 daily_row = conn.execute(
                     "SELECT * FROM daily_analytics WHERE day = ?",
@@ -623,28 +714,33 @@ def get_metric_series(
                     for s in segs
                 ]
                 total_min = float(daily_row["sleep_total_min"]) if daily_row and daily_row["sleep_total_min"] else None
-                return {
-                    "metric": m,
-                    "range": range,
-                    "start_date": end_d.isoformat(),
-                    "end_date": end_d.isoformat(),
-                    "max_end_date": max_end_d.isoformat(),
-                    "chart_type": "sleep_hypnogram",
-                    "series": series,
-                    "summary": daily_row,
-                    "thresholds": {"goal_min": sleep_goal_min},
-                    "stats": {
-                        "avg": round(total_min, 1) if total_min is not None else None,
-                        "min": round(float(daily_row["sleep_deep_min"]), 1) if daily_row and daily_row["sleep_deep_min"] is not None else None,
-                        "max": round(float(daily_row["sleep_rem_min"]), 1) if daily_row and daily_row["sleep_rem_min"] is not None else None,
-                        "total": round(total_min, 1) if total_min is not None else None,
-                        "latest": round(total_min, 1) if total_min is not None else None,
-                        "baseline": sleep_goal_min,
-                        "prev_period_avg": None,
-                        "delta_pct": None,
-                        "count": len(series),
+                return _with_y_scale(
+                    {
+                        "metric": m,
+                        "range": range,
+                        "start_date": end_d.isoformat(),
+                        "end_date": end_d.isoformat(),
+                        "max_end_date": max_end_d.isoformat(),
+                        "chart_type": "sleep_hypnogram",
+                        "series": series,
+                        "summary": daily_row,
+                        "thresholds": {"goal_min": sleep_goal_min},
+                        "stats": {
+                            "avg": round(total_min, 1) if total_min is not None else None,
+                            "min": round(float(daily_row["sleep_deep_min"]), 1) if daily_row and daily_row["sleep_deep_min"] is not None else None,
+                            "max": round(float(daily_row["sleep_rem_min"]), 1) if daily_row and daily_row["sleep_rem_min"] is not None else None,
+                            "total": round(total_min, 1) if total_min is not None else None,
+                            "latest": round(total_min, 1) if total_min is not None else None,
+                            "baseline": sleep_goal_min,
+                            "prev_period_avg": None,
+                            "delta_pct": None,
+                            "count": len(series),
+                        },
                     },
-                }
+                    m_raw,
+                    range,
+                    [],
+                )
 
             rows = conn.execute(
                 """
@@ -681,19 +777,28 @@ def get_metric_series(
                 for r in rows
             ]
             vals = [float(r["sleep_total_min"]) for r in rows]
+            sleep_scale_vals = [
+                max(float(s["value"]), float(s["deep"] + s["core"] + s["rem"] + s["awake"]))
+                for s in series
+            ]
             prev_vals = [float(r["sleep_total_min"]) for r in prev_rows]
             resp_start, resp_end = _bounds(series)
-            return {
-                "metric": m,
-                "range": range,
-                "start_date": resp_start,
-                "end_date": resp_end,
-                "max_end_date": max_end_d.isoformat(),
-                "chart_type": "sleep_stages",
-                "series": series,
-                "thresholds": {"goal_min": sleep_goal_min},
-                "stats": _stats_from_values(vals, prev_vals, baseline=float(sleep_goal_min)),
-            }
+            return _with_y_scale(
+                {
+                    "metric": m,
+                    "range": range,
+                    "start_date": resp_start,
+                    "end_date": resp_end,
+                    "max_end_date": max_end_d.isoformat(),
+                    "chart_type": "sleep_stages",
+                    "series": series,
+                    "thresholds": {"goal_min": sleep_goal_min},
+                    "stats": _stats_from_values(vals, prev_vals, baseline=float(sleep_goal_min)),
+                },
+                m_raw,
+                range,
+                sleep_scale_vals,
+            )
 
         # ── 3. Deduplicated Steps ─────────────────────────────────────────────
         if code == "HKQuantityTypeIdentifierStepCount":
@@ -707,6 +812,8 @@ def get_metric_series(
                             MAX(value_num) AS v
                         FROM health_samples
                         WHERE metric_code = ?
+                          AND start_at >= (?::TIMESTAMP - INTERVAL '1 day')
+                          AND start_at < (?::TIMESTAMP + INTERVAL '2 days')
                           AND ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date = ?
                           AND value_num IS NOT NULL
                         GROUP BY 1
@@ -716,21 +823,26 @@ def get_metric_series(
                     GROUP BY 1
                     ORDER BY 1 ASC
                     """,
-                    (code, end_d),
+                    (code, end_d, end_d, end_d),
                 ).fetchall()
                 series = [{"t": r["hr"].isoformat(), "value": int(r["steps"])} for r in rows]
                 vals = [float(r["steps"]) for r in rows]
-                return {
-                    "metric": m,
-                    "range": range,
-                    "start_date": end_d.isoformat(),
-                    "end_date": end_d.isoformat(),
-                    "max_end_date": max_end_d.isoformat(),
-                    "chart_type": "bar_goal",
-                    "series": series,
-                    "thresholds": {"goal": 10000},
-                    "stats": _stats_from_values(vals, [], is_cumulative=True, baseline=10000.0),
-                }
+                return _with_y_scale(
+                    {
+                        "metric": m,
+                        "range": range,
+                        "start_date": end_d.isoformat(),
+                        "end_date": end_d.isoformat(),
+                        "max_end_date": max_end_d.isoformat(),
+                        "chart_type": "bar_goal",
+                        "series": series,
+                        "thresholds": {"goal": 10000},
+                        "stats": _stats_from_values(vals, [], is_cumulative=True, baseline=10000.0),
+                    },
+                    m_raw,
+                    range,
+                    vals,
+                )
 
             rows = conn.execute(
                 """
@@ -755,17 +867,22 @@ def get_metric_series(
             vals = [float(r["steps_dedup"]) for r in rows]
             prev_vals = [float(r["steps_dedup"]) for r in prev_rows]
             resp_start, resp_end = _bounds(series)
-            return {
-                "metric": m,
-                "range": range,
-                "start_date": resp_start,
-                "end_date": resp_end,
-                "max_end_date": max_end_d.isoformat(),
-                "chart_type": "bar_goal",
-                "series": series,
-                "thresholds": {"goal": 10000},
-                "stats": _stats_from_values(vals, prev_vals, is_cumulative=True, baseline=10000.0),
-            }
+            return _with_y_scale(
+                {
+                    "metric": m,
+                    "range": range,
+                    "start_date": resp_start,
+                    "end_date": resp_end,
+                    "max_end_date": max_end_d.isoformat(),
+                    "chart_type": "bar_goal",
+                    "series": series,
+                    "thresholds": {"goal": 10000},
+                    "stats": _stats_from_values(vals, prev_vals, is_cumulative=True, baseline=10000.0),
+                },
+                m_raw,
+                range,
+                vals,
+            )
 
         # ── 3b. Sleeping Wrist Temperature (morning wake-up aligned) ──────────
         if code == "HKQuantityTypeIdentifierAppleSleepingWristTemperature" and range != "1D":
@@ -804,17 +921,22 @@ def get_metric_series(
                 series.append(pt)
             prev_vals = [float(r["wrist_temp_c"]) for r in prev_rows]
             resp_start, resp_end = _bounds(series)
-            return {
-                "metric": m,
-                "range": range,
-                "start_date": resp_start,
-                "end_date": resp_end,
-                "max_end_date": max_end_d.isoformat(),
-                "chart_type": m["chart_type"],
-                "series": series,
-                "thresholds": {"spike_delta": 0.5},
-                "stats": _stats_from_values(vals, prev_vals, is_cumulative=False, baseline=latest_baseline),
-            }
+            return _with_y_scale(
+                {
+                    "metric": m,
+                    "range": range,
+                    "start_date": resp_start,
+                    "end_date": resp_end,
+                    "max_end_date": max_end_d.isoformat(),
+                    "chart_type": m["chart_type"],
+                    "series": series,
+                    "thresholds": {"spike_delta": 0.5},
+                    "stats": _stats_from_values(vals, prev_vals, is_cumulative=False, baseline=latest_baseline),
+                },
+                m_raw,
+                range,
+                vals,
+            )
 
         # ── 4. All Other HealthKit Metrics ────────────────────────────────────
         is_sum = m["aggregation"] in ("sum", "dedup_sum")
@@ -878,12 +1000,14 @@ def get_metric_series(
                         SUM(value_num) AS sum_val
                     FROM health_samples
                     WHERE metric_code = ?
+                      AND start_at >= (?::TIMESTAMP - INTERVAL '1 day')
+                      AND start_at < (?::TIMESTAMP + INTERVAL '2 days')
                       AND ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date = ?
                       AND value_num IS NOT NULL
                     GROUP BY 1
                     ORDER BY 1 ASC
                     """,
-                    (code, end_d),
+                    (code, end_d, end_d, end_d),
                 ).fetchall()
                 series = []
                 vals = []
@@ -904,11 +1028,13 @@ def get_metric_series(
                         value_num
                     FROM health_samples
                     WHERE metric_code = ?
+                      AND start_at >= (?::TIMESTAMP - INTERVAL '1 day')
+                      AND start_at < (?::TIMESTAMP + INTERVAL '2 days')
                       AND ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date = ?
                       AND value_num IS NOT NULL
                     ORDER BY t_local ASC
                     """,
-                    (code, end_d),
+                    (code, end_d, end_d, end_d),
                 ).fetchall()
                 series = []
                 vals = []
@@ -920,17 +1046,78 @@ def get_metric_series(
                         pt["baseline"] = baseline_map[end_d]
                     series.append(pt)
 
-            return {
-                "metric": m,
-                "range": range,
-                "start_date": end_d.isoformat(),
-                "end_date": end_d.isoformat(),
-                "max_end_date": max_end_d.isoformat(),
-                "chart_type": m["chart_type"],
-                "series": series,
-                "thresholds": thresholds,
-                "stats": _stats_from_values(vals, [], is_cumulative=is_sum, baseline=latest_baseline),
-            }
+            is_cat_fallback = not series and (
+                m["aggregation"] == "count" or code.startswith("HKCategoryTypeIdentifier")
+            )
+            if is_cat_fallback:
+                cat_rows = conn.execute(
+                    """
+                    SELECT
+                        date_trunc('hour', (start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT))) AS t_local,
+                        value_text
+                    FROM health_samples
+                    WHERE metric_code = ?
+                      AND start_at >= (?::TIMESTAMP - INTERVAL '1 day')
+                      AND start_at < (?::TIMESTAMP + INTERVAL '2 days')
+                      AND ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date = ?
+                    ORDER BY 1 ASC
+                    """,
+                    (code, end_d, end_d, end_d),
+                ).fetchall()
+                buckets: dict[str, float] = {}
+                is_menstrual = code == "HKCategoryTypeIdentifierMenstrualFlow"
+                for r in cat_rows:
+                    t_key = r["t_local"].isoformat()
+                    txt = str(r["value_text"] or "").strip().lower()
+                    if is_menstrual:
+                        if not txt or "none" in txt or txt in ("0", "0.0", "false", "no", "no_flow"):
+                            continue
+                        score = 3.0 if "heavy" in txt else (2.0 if "medium" in txt else 1.0)
+                        buckets[t_key] = max(buckets.get(t_key, 0.0), score)
+                    else:
+                        buckets[t_key] = buckets.get(t_key, 0.0) + 1.0
+                for t_key in sorted(buckets.keys()):
+                    v = buckets[t_key]
+                    vals.append(v)
+                    series.append({"t": t_key, "value": v})
+                return _with_y_scale(
+                    {
+                        "metric": m,
+                        "range": range,
+                        "start_date": end_d.isoformat(),
+                        "end_date": end_d.isoformat(),
+                        "max_end_date": max_end_d.isoformat(),
+                        "chart_type": m["chart_type"],
+                        "series": series,
+                        "thresholds": thresholds,
+                        "stats": _stats_from_values(vals, [], is_cumulative=True, baseline=latest_baseline),
+                    },
+                    m_raw,
+                    range,
+                    vals,
+                )
+
+            scale_vals_1d: list[Optional[float]] = list(vals)
+            if is_range:
+                for pt in series:
+                    scale_vals_1d.append(pt.get("min"))
+                    scale_vals_1d.append(pt.get("max"))
+            return _with_y_scale(
+                {
+                    "metric": m,
+                    "range": range,
+                    "start_date": end_d.isoformat(),
+                    "end_date": end_d.isoformat(),
+                    "max_end_date": max_end_d.isoformat(),
+                    "chart_type": m["chart_type"],
+                    "series": series,
+                    "thresholds": thresholds,
+                    "stats": _stats_from_values(vals, [], is_cumulative=is_sum, baseline=latest_baseline),
+                },
+                m_raw,
+                range,
+                scale_vals_1d,
+            )
 
         # Multi-day (1W .. ALL) from samples_daily precomputed aggregate
         rows = conn.execute(
@@ -957,6 +1144,65 @@ def get_metric_series(
             else []
         )
 
+        # Fallback for categorical metrics (value_num IS NULL, not present in samples_daily)
+        if not rows and (m["aggregation"] == "count" or code.startswith("HKCategoryTypeIdentifier")):
+            is_menstrual = code == "HKCategoryTypeIdentifierMenstrualFlow"
+
+            def _agg_cat(d_lo: date, d_hi: date) -> dict[date, float]:
+                raw_cat = conn.execute(
+                    """
+                    SELECT
+                        ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date AS day,
+                        value_text
+                    FROM health_samples
+                    WHERE metric_code = ?
+                      AND start_at >= (?::TIMESTAMP - INTERVAL '1 day')
+                      AND start_at < (?::TIMESTAMP + INTERVAL '2 days')
+                      AND ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date BETWEEN ? AND ?
+                    ORDER BY 1 ASC
+                    """,
+                    (code, d_lo, d_hi, d_lo, d_hi),
+                ).fetchall()
+                day_map: dict[date, float] = {}
+                for cr in raw_cat:
+                    d_key = cr["day"]
+                    txt = str(cr["value_text"] or "").strip().lower()
+                    if is_menstrual:
+                        if not txt or "none" in txt or txt in ("0", "0.0", "false", "no", "no_flow"):
+                            continue
+                        score = 3.0 if "heavy" in txt else (2.0 if "medium" in txt else 1.0)
+                        day_map[d_key] = max(day_map.get(d_key, 0.0), score)
+                    else:
+                        day_map[d_key] = day_map.get(d_key, 0.0) + 1.0
+                return day_map
+
+            cur_map = _agg_cat(start_d, end_d)
+            prev_map = (
+                _agg_cat(prev_start, prev_end)
+                if prev_start is not None and prev_end is not None
+                else {}
+            )
+            series = [{"t": d_key.isoformat(), "value": cur_map[d_key]} for d_key in sorted(cur_map.keys())]
+            vals = [cur_map[d_key] for d_key in sorted(cur_map.keys())]
+            prev_vals = list(prev_map.values())
+            resp_start, resp_end = _bounds(series)
+            return _with_y_scale(
+                {
+                    "metric": m,
+                    "range": range,
+                    "start_date": resp_start,
+                    "end_date": resp_end,
+                    "max_end_date": max_end_d.isoformat(),
+                    "chart_type": m["chart_type"],
+                    "series": series,
+                    "thresholds": thresholds,
+                    "stats": _stats_from_values(vals, prev_vals, is_cumulative=True, baseline=latest_baseline),
+                },
+                m_raw,
+                range,
+                vals,
+            )
+
         series = []
         vals = []
         for r in rows:
@@ -978,14 +1224,24 @@ def get_metric_series(
         ]
 
         resp_start, resp_end = _bounds(series)
-        return {
-            "metric": m,
-            "range": range,
-            "start_date": resp_start,
-            "end_date": resp_end,
-            "max_end_date": max_end_d.isoformat(),
-            "chart_type": m["chart_type"],
-            "series": series,
-            "thresholds": thresholds,
-            "stats": _stats_from_values(vals, prev_vals, is_cumulative=is_sum, baseline=latest_baseline),
-        }
+        scale_vals_multi: list[Optional[float]] = list(vals)
+        if is_range:
+            for pt in series:
+                scale_vals_multi.append(pt.get("min"))
+                scale_vals_multi.append(pt.get("max"))
+        return _with_y_scale(
+            {
+                "metric": m,
+                "range": range,
+                "start_date": resp_start,
+                "end_date": resp_end,
+                "max_end_date": max_end_d.isoformat(),
+                "chart_type": m["chart_type"],
+                "series": series,
+                "thresholds": thresholds,
+                "stats": _stats_from_values(vals, prev_vals, is_cumulative=is_sum, baseline=latest_baseline),
+            },
+            m_raw,
+            range,
+            scale_vals_multi,
+        )

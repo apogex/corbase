@@ -472,3 +472,30 @@ test('checkForUpdate and installUpdate no-op in browser mode and invoke Tauri IP
     env.restore()
   }
 })
+
+test('backendFetch omits X-Corbase-Token for cross-origin URLs and encodes AI session IDs', async () => {
+  const env = setupMockEnv()
+  try {
+    env.enableTauriMode((cmd) => {
+      if (cmd === 'get_backend_config') {
+        return { apiBase: 'http://127.0.0.1:43210', token: 'secret-token-123' }
+      }
+      throw new Error(`Unexpected command: ${cmd}`)
+    })
+
+    await backendFetch('/api/health')
+    await backendFetch('http://127.0.0.1:59999/steal')
+    await backendFetch('https://evil.example/api/health')
+    await api.getSession('a/b?c=1')
+    await api.deleteSession('id with space')
+
+    assert.equal(env.fetchCalls[0].headers.get('X-Corbase-Token'), 'secret-token-123')
+    assert.equal(env.fetchCalls[1].headers.get('X-Corbase-Token'), null)
+    assert.equal(env.fetchCalls[2].headers.get('X-Corbase-Token'), null)
+    assert.equal(env.fetchCalls[3].url, 'http://127.0.0.1:43210/api/ai/sessions/a%2Fb%3Fc%3D1')
+    assert.equal(env.fetchCalls[4].url, 'http://127.0.0.1:43210/api/ai/sessions/id%20with%20space')
+    await assert.rejects(() => backendFetch('//evil.example/x'))
+  } finally {
+    env.restore()
+  }
+})

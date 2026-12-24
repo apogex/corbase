@@ -1,9 +1,19 @@
 import { CalendarRange, Gauge, HeartPulse, Moon, Scale, Wind } from 'lucide-react'
 import { Sparkline } from '../../../components/MetricChart'
-import { formatDate, formatDurationHM } from '../../../utils/format'
+import { SPARKLINE_Y_SCALES } from '../../../utils/chartScale'
+import { formatDate, formatDurationHM, formatUnit } from '../../../utils/format'
+import { localTodayIso } from '../../../utils/quickCheckin'
 import { formatNightsCount } from '../../../utils/sleepRhythm'
-import { formatDebtHM } from '../helpers'
+import { KM_TO_MI, convertValue, getConversionSpec, transformYScale } from '../../../utils/units'
+import {
+  classifyBloodPressure,
+  formatDebtHM,
+  formatMinutesClock,
+  openSummaryExtraMetric,
+  type SummaryBadgeTone,
+} from '../helpers'
 import { RecentJournalWidget } from './RecentJournalWidget'
+import { SummaryBadge } from './SummaryBadge'
 import type { SummaryWidgetContext, SummaryWidgetRenderResult } from './types'
 
 export type ExtraWidgetId =
@@ -19,61 +29,75 @@ export function renderExtraWidget(
   id: ExtraWidgetId,
   ctx: SummaryWidgetContext,
 ): SummaryWidgetRenderResult {
-  const { data, lang, t, isLight, onSelectMetric, onOpenSleepRhythm, onOpenJournal, onOpenPlan } = ctx
+  const { data, lang, t, isLight, units, onSelectMetric, onOpenSleepRhythm, onOpenJournal, onOpenPlan } = ctx
   const widgets = data.widgets
   const mUnit = lang === 'ru' ? 'м' : 'm'
 
   switch (id) {
     case 'sleep_rhythm': {
       const sr = widgets?.sleep_rhythm
-      const debtColor =
+      const debtTone: SummaryBadgeTone =
         sr && sr.debt_min > 120
-          ? 'border-rose-500/50 text-rose-300'
+          ? 'danger'
           : sr && sr.debt_min > 60
-            ? 'border-amber-500/50 text-amber-300'
-            : 'border-emerald-500/50 text-emerald-300'
+            ? 'caution'
+            : 'positive'
       return {
         onClick: onOpenSleepRhythm,
         hoverCls: 'hover:border-indigo-500/40',
         body: (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-zinc-200">
                 <Moon className="h-4 w-4 shrink-0 text-indigo-400" />
-                <span>{t('wTitleSleepRhythm')}</span>
+                <span className="truncate">{t('wTitleSleepRhythm')}</span>
               </span>
               {sr && (
-                <span className={`whitespace-nowrap rounded border bg-surface-canvas px-2 py-0.5 text-[10.5px] font-medium tabular-nums ${debtColor}`}>
+                <SummaryBadge tone={debtTone}>
                   {t('wDebtLabel')}: {formatDebtHM(sr.debt_min, lang)}
-                </span>
+                </SummaryBadge>
               )}
             </div>
             {sr ? (
               <>
                 <div className="my-2 grid grid-cols-1 gap-2.5 @[280px]/card:grid-cols-2">
                   <div className="min-w-0 rounded-xl border border-zinc-800 bg-surface-canvas p-3">
-                    <div className="text-[10.5px] text-zinc-400">
+                    <div className="text-[11px] text-zinc-400">
                       {t('wAvgLabel')} ({lang === 'ru' ? '14 дней' : '14d'})
                     </div>
                     <div className="mt-1 text-[clamp(1.05rem,5.5cqi,1.25rem)] font-bold tabular-nums text-white">
                       {formatDurationHM(sr.avg_duration_min, lang)}
                     </div>
-                    <div className="mt-0.5 text-[10.5px] text-zinc-500">
+                    <div className="mt-0.5 text-[11px] text-zinc-500">
                       {t('goalPrefix')} {formatDurationHM(sr.goal_min, lang)}
                     </div>
                   </div>
                   <div className="min-w-0 rounded-xl border border-zinc-800 bg-surface-canvas p-3">
-                    <div className="text-[10.5px] text-zinc-400">{t('wBedtimeSdLabel')}</div>
+                    <div className="text-[11px] text-zinc-400">{t('wBedtimeSdLabel')}</div>
                     <div className="mt-1 text-[clamp(1.05rem,5.5cqi,1.25rem)] font-bold tabular-nums text-indigo-300">
                       {sr.bedtime_sd_min !== null ? `±${sr.bedtime_sd_min.toFixed(0)}${mUnit}` : '-'}
                     </div>
-                    <div className="mt-0.5 text-[10.5px] text-zinc-500">
+                    <div className="mt-0.5 text-[11px] text-zinc-500">
                       {formatNightsCount(sr.nights, lang)}
                     </div>
                   </div>
                 </div>
-                <div className="text-[11px] text-zinc-400">
-                  {t('wDescSleepRhythm')}
+                <div className="text-[11px] tabular-nums text-zinc-400">
+                  {(() => {
+                    const bedStr = formatMinutesClock(sr.avg_bedtime_min)
+                    const wakeStr = formatMinutesClock(sr.avg_wake_min)
+                    const hasJetlag = sr.social_jetlag_min !== null && sr.social_jetlag_min !== undefined
+                    const parts: string[] = []
+                    if (bedStr && wakeStr) {
+                      parts.push(`${t('sleepRhythmAvgWindow')} ${bedStr} → ${wakeStr}`)
+                    }
+                    if (hasJetlag) {
+                      parts.push(
+                        `${t('sleepRhythmSocialJetlag')} ${Math.abs(sr.social_jetlag_min!)}${mUnit}`,
+                      )
+                    }
+                    return parts.length > 0 ? parts.join(' · ') : t('wDescSleepRhythm')
+                  })()}
                 </div>
               </>
             ) : (
@@ -85,31 +109,47 @@ export function renderExtraWidget(
     }
     case 'vo2max': {
       const v = widgets?.vo2max
+      const vo2Tone: SummaryBadgeTone =
+        v?.delta_90d !== null && v?.delta_90d !== undefined
+          ? v.delta_90d > 0
+            ? 'positive'
+            : v.delta_90d < 0
+              ? 'danger'
+              : 'neutral'
+          : 'neutral'
       return {
-        onClick: () => onSelectMetric('vo2-max'),
+        onClick: () => openSummaryExtraMetric('vo2max', onSelectMetric),
         hoverCls: 'hover:border-sky-500/40',
         body: (
           <>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="flex items-center gap-1.5 font-medium text-zinc-300">
+              <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-300">
                 <Wind className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-                <span>{t('wTitleVo2max')}</span>
+                <span className="truncate">{t('wTitleVo2max')}</span>
               </span>
               {v?.delta_90d !== null && v?.delta_90d !== undefined && (
-                <span className={`text-[11px] tabular-nums ${v.delta_90d >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                  {v.delta_90d >= 0 ? '+' : ''}
-                  {v.delta_90d.toFixed(1)} (90d)
-                </span>
+                <SummaryBadge tone={vo2Tone}>
+                  {v.delta_90d > 0 ? '+' : ''}
+                  {v.delta_90d.toFixed(1)} · 90d
+                </SummaryBadge>
               )}
             </div>
             {v ? (
               <>
-                <div className="mt-2 text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
-                  {v.value.toFixed(1)}{' '}
-                  <span className="text-xs font-normal text-zinc-400">ml/kg/min</span>
+                <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                  <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-white">
+                    {v.value.toFixed(1)}{' '}
+                    <span className="text-xs font-normal text-zinc-400">
+                      {formatUnit('mL/kg·min', lang)}
+                    </span>
+                  </span>
+                  <span className="text-right text-[11px] tabular-nums text-zinc-400">
+                    {formatDate(v.day, lang)}
+                  </span>
                 </div>
+                <div className="mt-1 min-h-[16px]" aria-hidden="true" />
                 <div className="mt-2">
-                  <Sparkline data={v.sparkline} color={isLight ? '#0284c7' : '#38bdf8'} />
+                  <Sparkline data={v.sparkline} color={isLight ? '#0284c7' : '#38bdf8'} scale={SPARKLINE_Y_SCALES.vo2max} />
                 </div>
               </>
             ) : (
@@ -121,28 +161,38 @@ export function renderExtraWidget(
     }
     case 'blood_pressure': {
       const bp = widgets?.blood_pressure
+      const bpCat = bp ? classifyBloodPressure(bp.sys, bp.dia) : null
+      const pulsePressure = bp ? Math.round(bp.sys - bp.dia) : null
       return {
-        onClick: () => onSelectMetric('blood-pressure'),
+        onClick: () => openSummaryExtraMetric('blood_pressure', onSelectMetric),
         hoverCls: 'hover:border-rose-500/40',
         body: (
           <>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="flex items-center gap-1.5 font-medium text-zinc-300">
+              <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-300">
                 <HeartPulse className="h-3.5 w-3.5 shrink-0 text-rose-400" />
-                <span>{t('wTitleBp')}</span>
+                <span className="truncate">{t('wTitleBp')}</span>
               </span>
-              {bp && (
-                <span className="text-[11px] text-zinc-400">{formatDate(bp.day, lang)}</span>
-              )}
+              {bpCat && <SummaryBadge tone={bpCat.tone}>{t(bpCat.key)}</SummaryBadge>}
             </div>
             {bp ? (
               <>
-                <div className="mt-2 text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
-                  {bp.sys.toFixed(0)} / {bp.dia.toFixed(0)}{' '}
-                  <span className="text-xs font-normal text-zinc-400">{lang === 'ru' ? 'мм' : 'mmHg'}</span>
+                <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                  <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-white">
+                    {bp.sys.toFixed(0)} / {bp.dia.toFixed(0)}{' '}
+                    <span className="text-xs font-normal text-zinc-400">
+                      {formatUnit('mmHg', lang)}
+                    </span>
+                  </span>
+                  <span className="text-right text-[11px] tabular-nums text-zinc-400">
+                    {formatDate(bp.day, lang)}
+                  </span>
                 </div>
-                <div className="mt-1 text-[11px] tabular-nums text-zinc-400">
-                  {t('wAvgLabel')} 30d: {bp.avg_sys_30d.toFixed(0)} / {bp.avg_dia_30d.toFixed(0)}
+                <div className="mt-1 min-h-[16px] text-[11px] tabular-nums text-zinc-400">
+                  {t('wAvgLabel')} 30d: {bp.avg_sys_30d.toFixed(0)}/{bp.avg_dia_30d.toFixed(0)}
+                  {pulsePressure !== null && pulsePressure > 0
+                    ? ` · ${t('bpPulsePressureShort')} ${pulsePressure}`
+                    : ''}
                 </div>
               </>
             ) : (
@@ -154,31 +204,54 @@ export function renderExtraWidget(
     }
     case 'body_weight': {
       const bw = widgets?.body_weight
+      const wSpec = getConversionSpec('weight', 'kg', units.weight)
+      const wScale = transformYScale(SPARKLINE_Y_SCALES.body_weight, wSpec)
+      const wSparkline = bw
+        ? bw.sparkline.map((pt) => ({
+            day: pt.day,
+            value: convertValue(pt.value, wSpec) ?? pt.value,
+          }))
+        : []
+      const deltaLabel =
+        bw?.delta_30d !== null && bw?.delta_30d !== undefined
+          ? wSpec
+            ? `${wSpec.formatValue(bw.delta_30d, lang, { signed: true })} · 30d`
+            : `${bw.delta_30d >= 0 ? '+' : ''}${bw.delta_30d.toFixed(1)} ${formatUnit('kg', lang)} · 30d`
+          : null
       return {
-        onClick: () => onSelectMetric('body-mass'),
+        onClick: () => openSummaryExtraMetric('body_weight', onSelectMetric),
         hoverCls: 'hover:border-emerald-500/40',
         body: (
           <>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="flex items-center gap-1.5 font-medium text-zinc-300">
+              <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-300">
                 <Scale className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                <span>{t('wTitleWeight')}</span>
+                <span className="truncate">{t('wTitleWeight')}</span>
               </span>
-              {bw?.delta_30d !== null && bw?.delta_30d !== undefined && (
-                <span className="text-[11px] tabular-nums text-zinc-400">
-                  {bw.delta_30d >= 0 ? '+' : ''}
-                  {bw.delta_30d.toFixed(1)} kg (30d)
-                </span>
-              )}
+              {deltaLabel && <SummaryBadge tone="neutral">{deltaLabel}</SummaryBadge>}
             </div>
             {bw ? (
               <>
-                <div className="mt-2 text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
-                  {bw.value.toFixed(1)}{' '}
-                  <span className="text-xs font-normal text-zinc-400">kg</span>
+                <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                  <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-white">
+                    {units.weight === 'st' && wSpec ? (
+                      wSpec.formatValue(bw.value, lang)
+                    ) : (
+                      <>
+                        {(convertValue(bw.value, wSpec) ?? bw.value).toFixed(1)}{' '}
+                        <span className="text-xs font-normal text-zinc-400">
+                          {formatUnit(units.weight, lang)}
+                        </span>
+                      </>
+                    )}
+                  </span>
+                  <span className="text-right text-[11px] tabular-nums text-zinc-400">
+                    {formatDate(bw.day, lang)}
+                  </span>
                 </div>
+                <div className="mt-1 min-h-[16px]" aria-hidden="true" />
                 <div className="mt-2">
-                  <Sparkline data={bw.sparkline} color={isLight ? '#059669' : '#34d399'} />
+                  <Sparkline data={wSparkline} color={isLight ? '#059669' : '#34d399'} scale={wScale} />
                 </div>
               </>
             ) : (
@@ -198,39 +271,66 @@ export function renderExtraWidget(
     }
     case 'training_plan': {
       const p = widgets?.training_plan
+      const todayIso = localTodayIso()
       return {
         onClick: onOpenPlan,
         hoverCls: 'hover:border-orange-500/40',
         body: (
           <div>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="flex items-center gap-1.5 font-medium text-zinc-300">
+              <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-300">
                 <CalendarRange className="h-3.5 w-3.5 shrink-0 text-orange-400" />
-                <span>{t('wTitlePlan')}</span>
+                <span className="truncate">{t('wTitlePlan')}</span>
               </span>
               {p && (
-                <span className="text-[11px] tabular-nums text-orange-300">
+                <SummaryBadge tone={p.planned_count > 0 ? 'info' : 'neutral'}>
                   {p.planned_count} {t('wPlannedCount')}
-                </span>
+                </SummaryBadge>
               )}
             </div>
             {p && p.upcoming.length > 0 ? (
               <div className="mt-2.5 space-y-1.5">
-                {p.upcoming.map((s, idx) => (
-                  <div
-                    key={`${s.day}-${idx}`}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-surface-canvas px-2.5 py-1.5 text-[11px]"
-                  >
-                    <div className="min-w-0 truncate font-medium text-zinc-200">
-                      {formatDate(s.day, lang)} · {s.title || s.sport}
+                {p.upcoming.map((s, idx) => {
+                  const isToday = s.day.slice(0, 10) === todayIso
+                  const distText =
+                    s.distance_km !== null && s.distance_km !== undefined && s.distance_km > 0
+                      ? `${(units.distance === 'mi' ? s.distance_km * KM_TO_MI : s.distance_km).toFixed(1)} ${formatUnit(
+                          units.distance,
+                          lang,
+                        )}`
+                      : null
+                  const metaParts = [
+                    distText,
+                    s.duration_min ? `${s.duration_min}${mUnit}` : null,
+                  ].filter(Boolean)
+                  return (
+                    <div
+                      key={`${s.day}-${idx}`}
+                      className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] ${
+                        isToday
+                          ? 'border-orange-500/45 bg-orange-500/10'
+                          : 'border-zinc-800 bg-surface-canvas'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        {isToday && (
+                          <span className="shrink-0 rounded-full border border-orange-500/50 bg-orange-500/15 px-1.5 py-0.25 text-[11px] font-semibold text-orange-300">
+                            {t('todayBadge')}
+                          </span>
+                        )}
+                        <span className="min-w-0 truncate font-medium text-zinc-200">
+                          {isToday ? '' : `${formatDate(s.day, lang)} · `}
+                          {s.title || s.sport}
+                        </span>
+                      </div>
+                      {metaParts.length > 0 && (
+                        <span className="shrink-0 tabular-nums text-zinc-400">
+                          {metaParts.join(' · ')}
+                        </span>
+                      )}
                     </div>
-                    {s.duration_min ? (
-                      <span className="shrink-0 tabular-nums text-zinc-400">
-                        {s.duration_min}{mUnit}
-                      </span>
-                    ) : null}
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             ) : (
               <div className="py-4 text-xs text-zinc-500">{t('wUpcomingEmpty')}</div>
@@ -247,50 +347,49 @@ export function renderExtraWidget(
           : ec?.status === 'easy'
             ? 'hover:border-emerald-500/40'
             : 'hover:border-violet-500/40'
-      const statusMeta = !ec
+      const statusMeta: {
+        tone: SummaryBadgeTone
+        text: string
+        spark: string
+      } | null = !ec
         ? null
         : ec.status === 'elevated'
-          ? { dot: 'bg-amber-400', text: t('wEffortStatusElevated'), deltaCls: 'text-amber-300', spark: isLight ? '#d97706' : '#fbbf24' }
+          ? { tone: 'caution', text: t('wEffortStatusElevated'), spark: isLight ? '#d97706' : '#fbbf24' }
           : ec.status === 'easy'
-            ? { dot: 'bg-emerald-400', text: t('wEffortStatusEasy'), deltaCls: 'text-emerald-400', spark: isLight ? '#059669' : '#34d399' }
+            ? { tone: 'positive', text: t('wEffortStatusEasy'), spark: isLight ? '#059669' : '#34d399' }
             : ec.status === 'normal'
-              ? { dot: 'bg-sky-400', text: t('wEffortStatusNormal'), deltaCls: 'text-zinc-300', spark: isLight ? '#7c3aed' : '#a78bfa' }
+              ? { tone: 'info', text: t('wEffortStatusNormal'), spark: isLight ? '#7c3aed' : '#a78bfa' }
               : ec.status === 'insufficient_baseline'
-                ? { dot: 'bg-zinc-500', text: t('wEffortStatusBuilding'), deltaCls: 'text-zinc-400', spark: isLight ? '#7c3aed' : '#a78bfa' }
-                : { dot: 'bg-zinc-500', text: t('wEffortStatusNoRecent'), deltaCls: 'text-zinc-400', spark: isLight ? '#7c3aed' : '#a78bfa' }
+                ? { tone: 'neutral', text: t('wEffortStatusBuilding'), spark: isLight ? '#7c3aed' : '#a78bfa' }
+                : { tone: 'neutral', text: t('wEffortStatusNoRecent'), spark: isLight ? '#7c3aed' : '#a78bfa' }
 
       return {
-        onClick: () => onSelectMetric('workouts-efficiency'),
+        onClick: () => openSummaryExtraMetric('effort_cost', onSelectMetric),
         hoverCls,
         body: (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
-              <span className="flex items-center gap-1.5 font-medium text-zinc-300">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-300">
                 <Gauge className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                <span>{t('wTitleEffortCost')}</span>
+                <span className="truncate">{t('wTitleEffortCost')}</span>
               </span>
-              {statusMeta && (
-                <span className="inline-flex items-center gap-1.5 text-[11px] text-zinc-300">
-                  <span className={`h-2 w-2 shrink-0 rounded-full ${statusMeta.dot}`} />
-                  <span>{statusMeta.text}</span>
-                </span>
-              )}
+              {statusMeta && <SummaryBadge tone={statusMeta.tone}>{statusMeta.text}</SummaryBadge>}
             </div>
             {ec && statusMeta ? (
               <>
-                <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-                  <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold tabular-nums text-white">
+                <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                  <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-white">
                     {(ec.recent_avg !== null ? ec.recent_avg : ec.baseline_60d).toFixed(2)}{' '}
                     <span className="text-xs font-normal text-zinc-400">sRPE/TRIMP</span>
                   </span>
                   {ec.delta_pct !== null && (
-                    <span className={`text-[11px] font-medium tabular-nums ${statusMeta.deltaCls}`}>
+                    <span className="text-right text-[11px] tabular-nums text-zinc-400">
                       {ec.delta_pct >= 0 ? '+' : ''}
                       {ec.delta_pct.toFixed(1)}%
                     </span>
                   )}
                 </div>
-                <div className="mt-0.5 text-[11px] tabular-nums text-zinc-400">
+                <div className="mt-1 min-h-[16px] text-[11px] tabular-nums text-zinc-400">
                   {t('base60d')}: {ec.baseline_60d.toFixed(2)}
                   {ec.workouts_14d > 0 && (
                     <>
@@ -302,7 +401,7 @@ export function renderExtraWidget(
                   )}
                 </div>
                 <div className="mt-2">
-                  <Sparkline data={ec.sparkline} color={statusMeta.spark} />
+                  <Sparkline data={ec.sparkline} color={statusMeta.spark} scale={SPARKLINE_Y_SCALES.effort_cost} />
                 </div>
               </>
             ) : (

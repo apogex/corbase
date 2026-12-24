@@ -1,5 +1,11 @@
 import type { AthleteConfig } from '../api/client'
 import type { Lang } from '../i18n/translations'
+import {
+  raceGoalConfigToDraft,
+  raceGoalDraftToConfig,
+  validateRaceGoalDraft,
+  type RaceGoalDraft,
+} from './raceGoal'
 
 export interface AthleteFormDraft {
   personal: {
@@ -19,10 +25,12 @@ export interface AthleteFormDraft {
     max_safe_asymmetry: string
     max_hard_asymmetry: string
     max_hr: string
+    daily_steps_goal?: number
     runner_enabled: boolean
     marathon_goal: string
     calibration_factor: string
   }
+  race_goal?: RaceGoalDraft
   reference_race: {
     date: string
     time: string
@@ -235,6 +243,7 @@ export function configToDraft(cfg: AthleteConfig): AthleteFormDraft {
     intensity[k] = String(v)
   }
   const goal = cfg.personal.marathon_goal ? cfg.personal.marathon_goal.trim() : ''
+  const raceGoalDraft = raceGoalConfigToDraft(cfg.race_goal, goal || null)
   return {
     personal: {
       age: String(cfg.personal.age),
@@ -253,10 +262,12 @@ export function configToDraft(cfg: AthleteConfig): AthleteFormDraft {
       max_safe_asymmetry: String(cfg.personal.max_safe_asymmetry),
       max_hard_asymmetry: String(cfg.personal.max_hard_asymmetry),
       max_hr: String(cfg.personal.max_hr),
+      ...(cfg.personal.daily_steps_goal !== undefined ? { daily_steps_goal: cfg.personal.daily_steps_goal } : {}),
       runner_enabled: Boolean(goal),
       marathon_goal: goal,
       calibration_factor: String(cfg.personal.calibration_factor),
     },
+    race_goal: raceGoalDraft,
     reference_race: {
       date: cfg.reference_race?.date ?? '',
       time: cfg.reference_race?.time ?? '',
@@ -306,9 +317,15 @@ export function draftToConfig(draft: AthleteFormDraft): AthleteConfig {
   }
   const hasRaceDate = Boolean(draft.reference_race.date.trim())
   const raceTime = draft.reference_race.time.trim()
-  const marathonGoal = draft.personal.runner_enabled
-    ? draft.personal.marathon_goal.trim() || null
-    : null
+  const hasStructuredGoal = draft.race_goal !== undefined
+  const raceGoalCfg = hasStructuredGoal ? raceGoalDraftToConfig(draft.race_goal!) : undefined
+  const marathonGoal = hasStructuredGoal
+    ? raceGoalCfg?.kind === 'run_marathon'
+      ? raceGoalCfg.target_time ?? null
+      : null
+    : draft.personal.runner_enabled
+      ? draft.personal.marathon_goal.trim() || null
+      : null
   return {
     personal: {
       age: Number(draft.personal.age),
@@ -326,9 +343,11 @@ export function draftToConfig(draft: AthleteFormDraft): AthleteConfig {
       max_safe_asymmetry: Number(draft.personal.max_safe_asymmetry),
       max_hard_asymmetry: Number(draft.personal.max_hard_asymmetry),
       max_hr: Number(draft.personal.max_hr),
+      ...(draft.personal.daily_steps_goal !== undefined ? { daily_steps_goal: draft.personal.daily_steps_goal } : {}),
       marathon_goal: marathonGoal,
       calibration_factor: Number(draft.personal.calibration_factor),
     },
+    ...(hasStructuredGoal ? { race_goal: raceGoalCfg } : {}),
     reference_race: hasRaceDate
       ? {
           date: draft.reference_race.date.trim(),
@@ -414,7 +433,9 @@ export function validateAthleteDraft(draft: AthleteFormDraft, lang: Lang): Recor
   checkInt('personal.deep_sleep_goal_min', draft.personal.deep_sleep_goal_min, 10, 300)
   checkInt('personal.rem_sleep_goal_min', draft.personal.rem_sleep_goal_min, 10, 300)
 
-  if (draft.personal.runner_enabled) {
+  if (draft.race_goal?.enabled) {
+    Object.assign(errors, validateRaceGoalDraft(draft.race_goal, lang))
+  } else if (draft.personal.runner_enabled) {
     const mg = draft.personal.marathon_goal.trim()
     if (!mg) {
       errors['personal.marathon_goal'] = ru
@@ -529,6 +550,10 @@ export const BASIC_FIELD_PREFIXES = [
   'personal.deep_sleep_goal_min',
   'personal.rem_sleep_goal_min',
   'personal.marathon_goal',
+  'race_goal.distance_km',
+  'race_goal.target_time',
+  'race_goal.weekly_hours_target',
+  'race_goal.race_date',
 ]
 
 export function countTabErrors(errors: Record<string, string>): { basic: number; advanced: number } {

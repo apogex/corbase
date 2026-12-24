@@ -76,6 +76,11 @@ WORKOUT_DISPLAY_MAP: dict[str, str] = {
 }
 
 
+_APPLE_TS_RE = re.compile(
+    r"^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s*([+-]\d{2}):?(\d{2})$"
+)
+
+
 def parse_timestamp(raw: Optional[str]) -> tuple[Optional[datetime], int]:
     """
     Parse Apple XML ('2026-12-06 08:38:45 +0100') or ISO 8601 ('2026-12-06T07:38:45Z')
@@ -84,13 +89,15 @@ def parse_timestamp(raw: Optional[str]) -> tuple[Optional[datetime], int]:
     if not raw:
         return None, 0
     s = raw.strip()
-    if s.endswith("Z"):
+    if len(s) == 25 and s[19] == " " and s[20] in "+-":
+        # Fast path for Apple Health XML 'YYYY-MM-DD HH:MM:SS +HHMM' (avoids ValueError overhead)
+        s = f"{s[:19]}{s[20:23]}:{s[23:]}"
+    elif s.endswith("Z"):
         s = s[:-1] + "+00:00"
     try:
         dt = datetime.fromisoformat(s)
     except ValueError:
-        # Handle 'YYYY-MM-DD HH:MM:SS +HHMM'
-        m = re.match(r"^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s*([+-]\d{2}):?(\d{2})$", s)
+        m = _APPLE_TS_RE.match(s)
         if m:
             iso = f"{m.group(1)}{m.group(2)}:{m.group(3)}"
             try:
@@ -141,6 +148,7 @@ def normalize_unit_and_value(
     raw_unit: Optional[str],
     *,
     from_xml: bool = True,
+    trust_percent_unit: bool = False,
 ) -> tuple[Optional[float], str, str]:
     """
     Normalize value and unit for storage in health_samples.
@@ -162,6 +170,9 @@ def normalize_unit_and_value(
     if metric_code in PCT_FRACTION_CODES:
         if from_xml:
             num = round(num * 100.0, 4)
+        elif trust_percent_unit:
+            if unit != "%" and num <= 1.0:
+                num = round(num * 100.0, 4)
         elif num <= 1.0 and unit != "%":
             num = round(num * 100.0, 4)
         elif metric_code in (
@@ -192,9 +203,69 @@ def normalize_unit_and_value(
 
     # Temperature -> degC
     elif "Temperature" in metric_code:
-        if unit in ("degF", "°F", "F"):
+        unit_low = unit.lower()
+        if unit_low in ("degf", "°f", "f", "℉", "fahrenheit"):
             num = (num - 32.0) * 5.0 / 9.0
+        elif unit_low in ("degc", "°c", "c", "℃", "celsius"):
+            pass
         unit = "°C"
+
+    # Height & small lengths -> cm (RunningStrideLength -> m)
+    elif metric_code in (
+        "HKQuantityTypeIdentifierHeight",
+        "HKQuantityTypeIdentifierRunningVerticalOscillation",
+        "HKQuantityTypeIdentifierWalkingStepLength",
+    ):
+        unit_low = unit.lower()
+        if unit_low == "in":
+            num = num * 2.54
+        elif unit_low == "ft":
+            num = num * 30.48
+        elif unit_low == "m":
+            num = num * 100.0
+        unit = "cm"
+
+    elif metric_code == "HKQuantityTypeIdentifierRunningStrideLength":
+        unit_low = unit.lower()
+        if unit_low == "cm":
+            num = num * 0.01
+        elif unit_low == "in":
+            num = num * 0.0254
+        elif unit_low == "ft":
+            num = num * 0.3048
+        unit = "m"
+
+    # Water volume -> mL
+    elif metric_code == "HKQuantityTypeIdentifierDietaryWater":
+        unit_low = unit.lower()
+        if unit_low == "l":
+            num = num * 1000.0
+        elif unit_low in ("fl_oz_us", "fl oz", "fl_oz", "oz"):
+            num = num * 29.5735295625
+        unit = "mL"
+
+    # Nutrition mass -> g
+    elif metric_code in (
+        "HKQuantityTypeIdentifierDietaryProtein",
+        "HKQuantityTypeIdentifierDietaryCarbohydrates",
+        "HKQuantityTypeIdentifierDietaryFatTotal",
+    ):
+        unit_low = unit.lower()
+        if unit_low == "oz":
+            num = num * 28.349523125
+        elif unit_low == "mg":
+            num = num * 0.001
+        unit = "g"
+
+    # Stair speeds -> m/s (must precede generic 'Speed' -> km/h)
+    elif metric_code in (
+        "HKQuantityTypeIdentifierStairAscentSpeed",
+        "HKQuantityTypeIdentifierStairDescentSpeed",
+    ):
+        unit_low = unit.lower()
+        if unit_low in ("ft/s", "ft/sec"):
+            num = num * 0.3048
+        unit = "m/s"
 
     # Speed -> km/h
     elif "Speed" in metric_code:

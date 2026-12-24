@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.analytics.pipeline import recompute_analytics
+from app.analytics.engine.marathon import STANDARD_RACE_DISTANCES_KM
 from app.analytics.scheduler import analytics_scheduler
 from app.ingest.watcher import watcher
 from app.storage import (
@@ -73,6 +73,7 @@ class PersonalConfig(BaseModel):
     max_safe_asymmetry: float = Field(gt=0.1, le=25.0)
     max_hard_asymmetry: float = Field(gt=0.1, le=35.0)
     max_hr: int = Field(ge=120, le=230)
+    daily_steps_goal: int = Field(default=10000, ge=1000, le=50000)
     marathon_goal: Optional[str] = None
     calibration_factor: float = Field(gt=0.5, le=2.0)
 
@@ -179,8 +180,83 @@ class RunVdotConfig(BaseModel):
     calibration_factor: float = Field(gt=0.5, le=2.0)
 
 
+RaceGoalKind = Literal[
+    "run_5k",
+    "run_10k",
+    "run_half",
+    "run_marathon",
+    "run_custom",
+    "ironman_70_3",
+    "ironman",
+    "custom_event",
+]
+
+
+class RaceGoalConfig(BaseModel):
+    kind: RaceGoalKind = "run_marathon"
+    name: Optional[str] = Field(default=None, max_length=60)
+    distance_km: Optional[float] = Field(default=None, ge=1.0, le=300.0)
+    target_time: Optional[str] = None
+    race_date: Optional[DateType] = None
+    weekly_hours_target: Optional[float] = Field(default=None, ge=1.0, le=50.0)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def check_name(cls, v: Any) -> Optional[str]:
+        if v is None:
+            return None
+        s = str(v).strip()[:60]
+        return s or None
+
+    @field_validator("target_time", mode="before")
+    @classmethod
+    def check_target_time(cls, v: Any) -> Optional[str]:
+        if v is None:
+            return None
+        s = str(v).strip()
+        if not s or s in ("0", "0:00", "0:00:00"):
+            return None
+        return _validate_duration_text(
+            s,
+            format_error="Target time must match H:MM:SS (e.g. 3:30:00) or be left empty.",
+            range_error="Target time must match H:MM:SS with minutes/seconds under 60.",
+        )
+
+    @field_validator("race_date", mode="before")
+    @classmethod
+    def check_race_date(cls, v: Any) -> Optional[Any]:
+        if v is None:
+            return None
+        if isinstance(v, str) and not v.strip():
+            return None
+        return v
+
+    @model_validator(mode="after")
+    def normalize_by_kind(self) -> "RaceGoalConfig":
+        if self.kind in STANDARD_RACE_DISTANCES_KM:
+            self.distance_km = STANDARD_RACE_DISTANCES_KM[self.kind]
+            self.weekly_hours_target = None
+        elif self.kind == "run_custom":
+            if self.distance_km is None:
+                self.distance_km = 50.0
+            if self.distance_km > 42.2:
+                self.target_time = None
+            else:
+                self.weekly_hours_target = None
+        elif self.kind == "custom_event":
+            if self.distance_km is not None and self.distance_km <= 42.2:
+                self.weekly_hours_target = None
+            else:
+                self.target_time = None
+        else:
+            self.target_time = None
+            self.distance_km = None
+        return self
+
+
 class AthleteConfig(BaseModel):
     personal: PersonalConfig
+    race_goal: Optional[RaceGoalConfig] = None
     reference_race: Optional[ReferenceRaceConfig] = None
     recovery_weights: RecoveryWeightsConfig
     acwr: AcwrConfig
@@ -188,6 +264,76 @@ class AthleteConfig(BaseModel):
     readiness_gate: ReadinessGateConfig
     run_vdot: RunVdotConfig
     gap_lookback_days: int = Field(default=90, ge=7, le=365)
+
+    @model_validator(mode="before")
+    @classmethod
+    def sync_race_goal_and_legacy_marathon_goal(cls, raw: Any) -> Any:
+        if not isinstance(raw, dict):
+            return raw
+        data = dict(raw)
+        personal = dict(data["personal"]) if isinstance(data.get("personal"), dict) else {}
+
+        def _norm_time(val: Any) -> Optional[str]:
+            if val is None:
+                return None
+            s = str(val).strip()
+            if not s or s in ("0", "0:00", "0:00:00"):
+                return None
+            return s
+
+        had_marathon_key = "marathon_goal" in personal
+        norm_mg = _norm_time(personal.get("marathon_goal")) if had_marathon_key else None
+        if norm_mg is None:
+            mg_is_valid_or_empty = True
+        else:
+            try:
+                _validate_duration_text(norm_mg, format_error="bad", range_error="bad")
+                mg_is_valid_or_empty = True
+            except ValueError:
+                mg_is_valid_or_empty = False
+
+        if "race_goal" not in data:
+            if norm_mg is not None and mg_is_valid_or_empty:
+                data["race_goal"] = {
+                    "kind": "run_marathon",
+                    "distance_km": 42.195,
+                    "target_time": norm_mg,
+                }
+            else:
+                data["race_goal"] = None
+            data["personal"] = personal
+            return data
+
+        rg = data.get("race_goal")
+        if rg is None:
+            if mg_is_valid_or_empty:
+                personal["marathon_goal"] = None
+            data["personal"] = personal
+            return data
+
+        if isinstance(rg, dict):
+            rg_copy = dict(rg)
+            kind = str(rg_copy.get("kind") or "run_marathon").strip()
+            if kind == "run_marathon":
+                has_name = bool(str(rg_copy.get("name") or "").strip())
+                has_date = bool(str(rg_copy.get("race_date") or "").strip())
+                if had_marathon_key and norm_mg is None and not has_name and not has_date:
+                    data["race_goal"] = None
+                    personal["marathon_goal"] = None
+                else:
+                    rg_time = _norm_time(rg_copy.get("target_time"))
+                    if rg_time is None and norm_mg is not None and "target_time" not in rg_copy:
+                        rg_time = norm_mg
+                        rg_copy["target_time"] = norm_mg
+                    if mg_is_valid_or_empty:
+                        personal["marathon_goal"] = rg_time
+                    data["race_goal"] = rg_copy
+            else:
+                if mg_is_valid_or_empty:
+                    personal["marathon_goal"] = None
+                data["race_goal"] = rg_copy
+            data["personal"] = personal
+        return data
 
 
 class AthleteConfigUpdateRequest(BaseModel):
@@ -212,6 +358,7 @@ _DEFAULT_ATHLETE_CONFIG: dict[str, Any] = {
         "max_safe_asymmetry": 3.0,
         "max_hard_asymmetry": 5.0,
         "max_hr": 185,
+        "daily_steps_goal": 10000,
         "marathon_goal": "3:30:00",
         "calibration_factor": 1.0,
     },
@@ -316,6 +463,8 @@ async def update_athlete_config(req: AthleteConfigUpdateRequest) -> dict[str, An
     payload["personal"]["hrv_night_hours"] = list(payload["personal"]["hrv_night_hours"])
     if payload.get("reference_race") and payload["reference_race"].get("date") is None:
         payload["reference_race"] = None
+    if payload.get("race_goal") and isinstance(payload["race_goal"].get("race_date"), DateType):
+        payload["race_goal"]["race_date"] = payload["race_goal"]["race_date"].isoformat()
 
     try:
         _atomic_write_yaml(athlete_path, payload)
@@ -324,7 +473,7 @@ async def update_athlete_config(req: AthleteConfigUpdateRequest) -> dict[str, An
 
     analytics_res = None
     if req.recompute:
-        analytics_res = await asyncio.to_thread(recompute_analytics)
+        analytics_res = await analytics_scheduler.run_now()
 
     return {
         "saved": True,
@@ -428,22 +577,50 @@ def create_config_storage_dir(req: StorageMkdirRequest) -> dict[str, Any]:
         raise HTTPException(status_code=500, detail=f"Failed to create folder: {exc}") from exc
 
 
+DisplayUnitLiteral = Literal[
+    "°C", "°F",
+    "km", "mi", "m", "yd",
+    "kg", "lb", "st",
+    "cm", "in", "ft", "ft_in",
+    "km/h", "mph", "min/km", "min/mi", "m/s", "ft/s",
+    "kcal", "kJ",
+    "mL", "L", "fl_oz",
+    "g", "oz",
+]
+
+
+class UnitPreferencesModel(BaseModel):
+    preset: Literal["metric", "imperial", "custom"] = "metric"
+    temperature: Literal["°C", "°F"] = "°C"
+    distance: Literal["km", "mi"] = "km"
+    weight: Literal["kg", "lb", "st"] = "kg"
+    length: Literal["metric", "imperial"] = "metric"
+    energy: Literal["kcal", "kJ"] = "kcal"
+    volume: Literal["mL", "L", "fl_oz"] = "mL"
+    metric_overrides: dict[str, DisplayUnitLiteral] = Field(default_factory=dict)
+
+
 class UiPreferencesUpdateRequest(BaseModel):
     theme: Optional[Literal["dark", "light"]] = None
     lang: Optional[Literal["en", "ru"]] = None
+    units: Optional[UnitPreferencesModel] = None
 
 
 @router.get("/ui")
 def get_ui_preferences() -> dict[str, Any]:
-    """Return persisted UI preferences (theme & language) with dark + English defaults."""
+    """Return persisted UI preferences (theme, language, display units)."""
     return load_ui_preferences()
 
 
 @router.put("/ui")
 def update_ui_preferences(req: UiPreferencesUpdateRequest) -> dict[str, Any]:
-    """Persist UI preferences (theme & language) to local config/ui.json."""
+    """Persist UI preferences (theme, language, display units) to local config/ui.json."""
     try:
-        return save_ui_preferences(theme=req.theme, lang=req.lang)
+        return save_ui_preferences(
+            theme=req.theme,
+            lang=req.lang,
+            units=req.units.model_dump() if req.units is not None else None,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OSError as exc:
@@ -457,7 +634,17 @@ class SummaryLayoutModel(BaseModel):
     show_workouts: bool = True
 
 
+class DashboardTabModel(BaseModel):
+    id: str
+    preset_key: Optional[str] = None
+    name: Optional[str] = None
+    layout: SummaryLayoutModel
+
+
 class DashboardConfigUpdateRequest(BaseModel):
+    profile_preset: Optional[str] = None
+    dashboards: Optional[list[DashboardTabModel]] = None
+    active_dashboard_id: Optional[str] = None
     summary_layout: Optional[SummaryLayoutModel] = None
     reset_layout: bool = False
     onboarding_completed: Optional[bool] = None
@@ -471,12 +658,15 @@ def get_dashboard_config() -> dict[str, Any]:
 
 @router.put("/dashboard")
 def update_dashboard_config(req: DashboardConfigUpdateRequest) -> dict[str, Any]:
-    """Persist Summary dashboard layout and/or first-run onboarding state."""
+    """Persist Summary dashboard layout, tabs, preset, and/or first-run onboarding state."""
     try:
         return save_dashboard_config(
             summary_layout=req.summary_layout.model_dump() if req.summary_layout is not None else None,
             clear_summary_layout=req.reset_layout,
             onboarding_completed=req.onboarding_completed,
+            dashboards=[tab.model_dump() for tab in req.dashboards] if req.dashboards is not None else None,
+            active_dashboard_id=req.active_dashboard_id,
+            profile_preset=req.profile_preset,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

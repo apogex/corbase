@@ -78,11 +78,38 @@ pub struct UpdateProgressEvent {
     pub total: Option<u64>,
 }
 
+fn is_safe_semver_tag(ver: &str) -> bool {
+    if ver.is_empty() || ver.len() > 64 || ver.contains("..") {
+        return false;
+    }
+    let bytes = ver.as_bytes();
+    if !bytes[0].is_ascii_digit() {
+        return false;
+    }
+    if !bytes
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || *b == b'.' || *b == b'-' || *b == b'+')
+    {
+        return false;
+    }
+    let core = ver.split(['-', '+']).next().unwrap_or("");
+    let mut parts = core.split('.');
+    let Some(major) = parts.next() else { return false };
+    let Some(minor) = parts.next() else { return false };
+    let Some(patch) = parts.next() else { return false };
+    if parts.next().is_some() {
+        return false;
+    }
+    [major, minor, patch]
+        .iter()
+        .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+}
+
 pub(crate) fn format_release_url(version: Option<&str>) -> String {
     let clean = version
         .map(str::trim)
         .map(|v| v.strip_prefix('v').unwrap_or(v))
-        .filter(|v| !v.is_empty());
+        .filter(|v| is_safe_semver_tag(v));
     match clean {
         Some(ver) => format!("{GITHUB_URL}/releases/tag/v{ver}"),
         None => format!("{GITHUB_URL}/releases/latest"),
@@ -426,5 +453,31 @@ mod tests {
         assert!(friendly_updater_error("Permission denied (os error 13)")
             .contains("cannot replace the app"));
         assert_eq!(friendly_updater_error("custom detail"), "custom detail");
+    }
+
+    #[test]
+    fn format_release_url_rejects_traversal_and_malformed_versions() {
+        assert_eq!(
+            format_release_url(Some("1.2.3")),
+            "https://github.com/apogex/corbase/releases/tag/v1.2.3"
+        );
+        assert_eq!(
+            format_release_url(Some("v2.0.0-beta.1")),
+            "https://github.com/apogex/corbase/releases/tag/v2.0.0-beta.1"
+        );
+        for bad in [
+            "1.2.0/../../../../attacker/repo/releases/latest",
+            "1.2.0?redirect=https://evil.test",
+            "1.2.0#frag",
+            "1.2..3",
+            "../latest",
+            "",
+        ] {
+            assert_eq!(
+                format_release_url(Some(bad)),
+                "https://github.com/apogex/corbase/releases/latest",
+                "Expected fallback for {bad}"
+            );
+        }
     }
 }

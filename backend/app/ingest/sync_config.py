@@ -15,6 +15,7 @@ _PREFIX_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 _LEGACY_SYNC_SUBFOLDER = "Health Monitor/Sync Data"
 _DEFAULT_INBOX_DIR: Optional[Path] = None
 _DEFAULT_DOWNLOADS_DIR: Optional[Path] = None
+_DEFAULT_CORBASE_ICLOUD_DIR: Optional[Path] = None
 
 
 def _has_visible_files(directory: Path) -> bool:
@@ -161,6 +162,22 @@ def get_active_downloads_dir() -> Optional[Path]:
         return None
     dl = Path(cfg.downloads_dir)
     return dl if dl.exists() else None
+
+
+def get_active_corbase_icloud_dir() -> Optional[Path]:
+    """Return the Corbase Sync iOS iCloud Documents container when mounted and not isolated."""
+    cfg = get_settings()
+    default_inbox = _DEFAULT_INBOX_DIR if _DEFAULT_INBOX_DIR is not None else cfg.default_path("inbox_dir")
+    default_corbase_icloud = (
+        _DEFAULT_CORBASE_ICLOUD_DIR
+        if _DEFAULT_CORBASE_ICLOUD_DIR is not None
+        else cfg.default_path("corbase_icloud_dir")
+    )
+    # Isolate tests that only override inbox_dir unless corbase_icloud_dir is also overridden
+    if Path(cfg.inbox_dir) != default_inbox and Path(cfg.corbase_icloud_dir) == default_corbase_icloud:
+        return None
+    p = Path(cfg.corbase_icloud_dir)
+    return p if p.exists() else None
 
 
 def save_sync_settings(

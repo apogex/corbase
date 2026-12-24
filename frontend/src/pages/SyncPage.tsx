@@ -24,6 +24,7 @@ import {
   type StoragePreviewResponse,
   type StorageStatusResponse,
 } from '../api/client'
+import { Alert, Button, Select } from '../components/ui'
 import { useI18n } from '../i18n/context'
 import { formatDate, formatDateTime } from '../utils/format'
 import { isTauri, selectDirectory, subscribeFileDrop } from '../utils/platform'
@@ -121,10 +122,8 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
     }
     refresh()
     refreshStorage()
-    const timer = window.setInterval(refresh, 5000)
     return () => {
       active = false
-      window.clearInterval(timer)
     }
   }, [])
 
@@ -675,34 +674,30 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
 
         <div className="flex flex-wrap items-center gap-2">
           {onOpenOnboarding && (
-            <button
-              type="button"
-              onClick={onOpenOnboarding}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-orange-500/40 bg-orange-500/10 px-3 py-1.5 text-xs font-medium text-orange-200 transition hover:bg-orange-500/20"
-            >
+            <Button variant="secondary" size="md" onClick={onOpenOnboarding}>
               <BookOpen className="h-3.5 w-3.5 text-orange-400" />
               <span>{t('syncSetupGuideBtn')}</span>
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="md"
             disabled={scanning || busy}
             onClick={() => void handleScanNow()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-200 transition hover:bg-emerald-500/20 disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 text-emerald-400 ${scanning ? 'animate-spin' : ''}`} />
             <span>{scanning ? t('checkingNowBtn') : t('checkNowBtn')}</span>
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="md"
             onClick={() => void handleRecompute()}
             disabled={busy}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-700 disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
             <span>{t('recomputeAnalytics')}</span>
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -718,7 +713,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                 <span>{t('downloadsSyncTitle')}</span>
               </div>
               <span
-                className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
+                className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
                   downloadsActive
                     ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                     : status?.downloads_mounted === false
@@ -796,7 +791,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                 </span>
               </div>
               <span
-                className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
+                className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
                   status?.inbox_mounted !== false
                     ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                     : 'border border-amber-500/30 bg-amber-500/10 text-amber-300'
@@ -954,18 +949,19 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
 
                 <div className="flex items-center gap-1.5">
                   <span className="text-[11px] text-zinc-400">{t('xmlWindowDaysLabel')}:</span>
-                  <select
+                  <Select
+                    size="sm"
                     value={xmlWinDays}
                     disabled={!xmlReplaceWin || savingXmlCfg || Boolean(status?.xml_reimport?.running)}
                     onChange={(e) => void handleSaveXmlSettings(xmlReplaceWin, Number(e.target.value))}
-                    className="rounded-lg border border-zinc-700 bg-zinc-950/70 px-2 py-1.5 text-[11px] text-zinc-200 focus:outline-none disabled:opacity-45"
+                    wrapperClassName="w-32"
                   >
                     <option value={30}>{t('xmlWindow30d')}</option>
                     <option value={90}>{t('xmlWindow90d')}</option>
                     <option value={180}>{t('xmlWindow180d')}</option>
                     <option value={365}>{t('xmlWindow365d')}</option>
                     <option value={0}>{t('xmlWindowAll')}</option>
-                  </select>
+                  </Select>
                 </div>
               </div>
               <p className="mt-2 text-[11px] text-zinc-400">
@@ -1026,7 +1022,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
               <HardDrive className="h-4 w-4 shrink-0 text-violet-400" />
               <h3 className="text-xs font-semibold text-zinc-100">{t('storageSectionTitle')}</h3>
               {storageStatus?.active_display_path && (
-                <span className="rounded-full border border-violet-500/30 bg-violet-500/10 px-2.5 py-0.5 text-[10.5px] font-medium text-violet-200">
+                <span className="rounded-full border border-violet-500/30 bg-violet-500/10 px-2.5 py-0.5 text-[11px] font-medium text-violet-200">
                   {t('storageActiveLabel')}{' '}
                   <span className="font-mono">{storageStatus.active_display_path}</span>
                 </span>
@@ -1043,7 +1039,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
             {storageStatus.managed_files.map((f) => (
               <span
                 key={f.name}
-                className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-950/70 px-2 py-0.5 font-mono text-[10.5px] text-zinc-300"
+                className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-950/70 px-2 py-0.5 font-mono text-[11px] text-zinc-300"
               >
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
@@ -1125,7 +1121,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                   <span className="text-xs font-semibold text-zinc-100">
                     {syncRootLabel}
                   </span>
-                  <span className="rounded-full border border-sky-500/30 bg-sky-500/15 px-1.5 py-0.5 text-[9.5px] font-medium text-sky-300">
+                  <span className="rounded-full border border-sky-500/30 bg-sky-500/15 px-1.5 py-0.5 text-[11px] font-medium text-sky-300">
                     {t('storageOptPresetBadge')}
                   </span>
                 </div>
@@ -1140,7 +1136,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
               <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
                 {t('storageOptPresetDesc')}
               </p>
-              <div className="mt-2 space-y-1 rounded-lg bg-zinc-900/70 px-2.5 py-1.5 font-mono text-[10.5px] text-zinc-300">
+              <div className="mt-2 space-y-1 rounded-lg bg-zinc-900/70 px-2.5 py-1.5 font-mono text-[11px] text-zinc-300">
                 <div className="flex items-center gap-1.5">
                   <FolderOpen className="h-3 w-3 text-violet-400" />
                   <span>{defaultConfigsSubfolder}</span>
@@ -1172,7 +1168,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                 />
                 <span>{t('storageAlsoSetSyncData')}</span>
               </label>
-              <div className="rounded-lg border border-sky-500/20 bg-sky-500/5 px-2.5 py-1.5 text-[10.5px] leading-snug text-sky-200/80">
+              <div className="rounded-lg border border-sky-500/20 bg-sky-500/5 px-2.5 py-1.5 text-[11px] leading-snug text-sky-200/80">
                 {t('storageIcloudTip')}
               </div>
             </div>
@@ -1219,7 +1215,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                     {t('storageOptCustomTitle')}
                   </span>
                   {customStorageMounted && (
-                    <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.5 text-[9.5px] font-medium text-emerald-300">
+                    <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.5 text-[11px] font-medium text-emerald-300">
                       {customStorageLabel}
                     </span>
                   )}
@@ -1236,7 +1232,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                 {inTauri || customStorageMounted ? t('storageCustomMountedDesc') : t('storageOptCustomDesc')}
               </p>
               {!customStorageMounted && !inTauri && (
-                <p className="mt-1.5 text-[10.5px] leading-snug text-zinc-500">
+                <p className="mt-1.5 text-[11px] leading-snug text-zinc-500">
                   {t('storageCustomEnvHint')}
                 </p>
               )}
@@ -1246,7 +1242,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
               {customSelection ? (
                 <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-zinc-950/80 px-2.5 py-1.5">
                   <div className="min-w-0">
-                    <div className="text-[10px] text-zinc-500">{t('storageSelectedPathLabel')}</div>
+                    <div className="text-[11px] text-zinc-500">{t('storageSelectedPathLabel')}</div>
                     <div className="truncate font-mono text-[11px] text-emerald-300">
                       {customSelection.displayPath}
                     </div>
@@ -1255,7 +1251,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                     type="button"
                     disabled={!customCardEnabled || savingStorage}
                     onClick={() => void openFolderPicker()}
-                    className="shrink-0 rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1 text-[10.5px] font-medium text-zinc-200 transition hover:bg-zinc-700 disabled:opacity-50"
+                    className="shrink-0 rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1 text-[11px] font-medium text-zinc-200 transition hover:bg-zinc-700 disabled:opacity-50"
                   >
                     {t('storageChangeFolderBtn')}
                   </button>
@@ -1277,23 +1273,27 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
 
         {/* Not mounted warning */}
         {!syncRootMounted && (
-          <div className="mt-3 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-            <span>{t('storageNotMountedHint')}</span>
-          </div>
+          <Alert
+            tone="caution"
+            icon={<AlertTriangle className="h-3.5 w-3.5 text-amber-400" />}
+            className="mt-3 text-[11px]"
+          >
+            {t('storageNotMountedHint')}
+          </Alert>
         )}
 
         {/* iCloud stubs warning */}
         {(storageStatus?.icloud_stubs?.length ?? 0) > 0 && (
-          <div className="mt-3 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-            <span>
-              {t('storageIcloudStubsWarn')}{' '}
-              <span className="font-mono text-amber-100">
-                {(storageStatus?.icloud_stubs ?? []).join(', ')}
-              </span>
+          <Alert
+            tone="caution"
+            icon={<AlertTriangle className="h-3.5 w-3.5 text-amber-400" />}
+            className="mt-3 text-[11px]"
+          >
+            {t('storageIcloudStubsWarn')}{' '}
+            <span className="font-mono text-amber-100">
+              {(storageStatus?.icloud_stubs ?? []).join(', ')}
             </span>
-          </div>
+          </Alert>
         )}
 
         {/* Conflict / Restore resolution panel */}
@@ -1316,7 +1316,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                   {storageConflict.target_files.map((f) => (
                     <span
                       key={f.name}
-                      className="rounded-md border border-amber-500/30 bg-zinc-950/60 px-2 py-1 font-mono text-[10.5px] text-amber-100"
+                      className="rounded-md border border-amber-500/30 bg-zinc-950/60 px-2 py-1 font-mono text-[11px] text-amber-100"
                     >
                       {f.name}
                       {f.size_bytes != null ? ` · ${formatSize(f.size_bytes)}` : ''}
@@ -1326,29 +1326,29 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                   {storageConflict.icloud_stubs.map((stubName) => (
                     <span
                       key={stubName}
-                      className="rounded-md border border-amber-500/30 bg-zinc-950/60 px-2 py-1 font-mono text-[10.5px] text-amber-200"
+                      className="rounded-md border border-amber-500/30 bg-zinc-950/60 px-2 py-1 font-mono text-[11px] text-amber-200"
                     >
                       .{stubName}.icloud
                     </span>
                   ))}
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
+                  <Button
+                    variant="primary"
+                    size="md"
                     disabled={savingStorage}
                     onClick={() => void handleApplyStorage('use_existing')}
-                    className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50"
                   >
                     {savingStorage ? t('storageApplyingBtn') : t('storageRestoreBtn')}
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="md"
                     disabled={savingStorage}
                     onClick={() => void handleApplyStorage('overwrite_target')}
-                    className="rounded-lg border border-amber-500/40 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-amber-200 transition hover:bg-zinc-800 disabled:opacity-50"
                   >
                     {t('storageOverwriteBtn')}
-                  </button>
+                  </Button>
                   <button
                     type="button"
                     disabled={savingStorage}
@@ -1414,7 +1414,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-zinc-900/60 px-3 py-1.5 text-zinc-300"
               >
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-zinc-400">
+                  <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
                     {log.source_kind}
                   </span>
                   <span className="truncate font-mono text-[11px]">{log.filename}</span>
@@ -1527,15 +1527,16 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                   value={newFolderName}
                   onChange={(e) => setNewFolderName(e.target.value)}
                   placeholder={t('storagePickerNewFolderPlaceholder')}
-                  className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+                  className="min-w-0 flex-1 rounded-control border border-zinc-800 bg-surface-canvas px-2.5 py-1.5 text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
                 />
-                <button
+                <Button
                   type="submit"
+                  variant="secondary"
+                  size="md"
                   disabled={creatingFolder || !newFolderName.trim()}
-                  className="shrink-0 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-black hover:bg-emerald-400 disabled:opacity-45"
                 >
                   {creatingFolder ? '...' : t('storagePickerCreateBtn')}
-                </button>
+                </Button>
               </form>
             )}
 
@@ -1570,7 +1571,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       {folder.has_configs && (
-                        <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                        <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] text-emerald-300">
                           {t('storagePickerHasConfigsBadge')}
                         </span>
                       )}
@@ -1595,21 +1596,17 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                 {browseData && !browseData.can_select_current ? t('storagePickerRootSelectHint') : ''}
               </div>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPickerOpen(false)}
-                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
-                >
+                <Button variant="secondary" size="md" onClick={() => setPickerOpen(false)}>
                   {t('storageCancelBtn')}
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="primary"
+                  size="md"
                   disabled={browseLoading || !browseData?.can_select_current}
                   onClick={handleConfirmFolder}
-                  className="rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-black transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   {t('storagePickerSelectCurrentBtn')}
-                </button>
+                </Button>
               </div>
             </div>
           </div>

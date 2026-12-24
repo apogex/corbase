@@ -1,5 +1,10 @@
 import type { Lang } from '../i18n/translations'
 
+const EN_UNITS: Record<string, string> = {
+  fl_oz: 'fl oz',
+  ft_in: 'ft / in',
+}
+
 const RU_UNITS: Record<string, string> = {
   bpm: 'уд/мин',
   'br/min': 'вдох/мин',
@@ -8,17 +13,31 @@ const RU_UNITS: Record<string, string> = {
   hr: 'ч',
   h: 'ч',
   km: 'км',
+  mi: 'миль',
+  yd: 'ярд',
+  ft: 'фт',
+  in: 'дюйм',
   'km/h': 'км/ч',
+  mph: 'миль/ч',
+  'min/km': 'мин/км',
+  'min/mi': 'мин/миля',
   m: 'м',
   'm/s': 'м/с',
+  'ft/s': 'фт/с',
   cm: 'см',
   kg: 'кг',
+  lb: 'фунт',
+  st: 'ст',
+  oz: 'унц',
   'kg/m²': 'кг/м²',
   g: 'г',
   mg: 'мг',
   mL: 'мл',
+  L: 'л',
+  fl_oz: 'унц',
   'mL/kg·min': 'мл/кг·мин',
   kcal: 'ккал',
+  kJ: 'кДж',
   'kcal/hr·kg': 'ккал/ч·кг',
   W: 'Вт',
   mmHg: 'мм рт. ст.',
@@ -36,7 +55,7 @@ const RU_UNITS: Record<string, string> = {
 
 export function formatUnit(unit: string | null | undefined, lang: Lang = 'en'): string {
   if (!unit) return ''
-  if (lang !== 'ru') return unit
+  if (lang !== 'ru') return EN_UNITS[unit] ?? unit
   return RU_UNITS[unit] ?? unit
 }
 

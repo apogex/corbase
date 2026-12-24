@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { SafeMarkdown } from './ui/SafeMarkdown'
+import { Alert, Button } from './ui'
 import {
   AlertTriangle,
   Bot,
@@ -33,6 +34,7 @@ import {
   type SummaryResponse,
 } from '../api/client'
 import { useI18n } from '../i18n/context'
+import { useUnits } from '../units/context'
 import { translations } from '../i18n/translations'
 import { formatDateRange, formatDateTime, formatDurationHM } from '../utils/format'
 import { buildObsidianNote, downloadMarkdownFile } from '../utils/obsidianExport'
@@ -128,6 +130,7 @@ export function AiDrawer({
   onResizeReset,
 }: AiDrawerProps) {
   const { lang, t } = useI18n()
+  const { units } = useUnits()
   const [sessions, setSessions] = useState<ChatSession[]>([])
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -419,6 +422,7 @@ export function AiDrawer({
       summary,
       model: selectedModel,
       lang,
+      units,
     })
     downloadMarkdownFile(filename, content)
     setExportedIdx(idx)
@@ -434,6 +438,7 @@ export function AiDrawer({
       summary,
       model: selectedModel,
       lang,
+      units,
     })
     downloadMarkdownFile(filename, content)
     setExportedChat(true)
@@ -806,7 +811,7 @@ export function AiDrawer({
             <div className="text-xs font-semibold text-white">
               Gemini {context.view === 'plan' ? t('aiCoach') : t('aiAnalyst')}
             </div>
-            <div className="text-[10.5px] text-zinc-400">{t('aiSubtitle')}</div>
+            <div className="text-[11px] text-zinc-400">{t('aiSubtitle')}</div>
           </div>
         </div>
         <div className="flex items-center gap-1">
@@ -896,7 +901,7 @@ export function AiDrawer({
               <button
                 type="button"
                 onClick={() => void clearAllSessions()}
-                className="rounded px-1.5 py-0.5 text-[10.5px] text-rose-300 transition hover:bg-rose-500/15 hover:text-rose-200"
+                className="rounded px-1.5 py-0.5 text-[11px] text-rose-300 transition hover:bg-rose-500/15 hover:text-rose-200"
               >
                 {t('aiClearAllHistory')}
               </button>
@@ -924,7 +929,7 @@ export function AiDrawer({
                     <div className="line-clamp-2 text-[11.5px] leading-snug font-medium">
                       {s.title}
                     </div>
-                    <div className="mt-0.5 text-[10px] text-zinc-500">
+                    <div className="mt-0.5 text-[11px] text-zinc-500">
                       {formatDateTime(s.updated_at, lang)}
                     </div>
                   </button>
@@ -951,7 +956,7 @@ export function AiDrawer({
               <span>{t('aiSettingsTitle')}</span>
             </div>
             <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+              className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
                 isConfigured
                   ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                   : 'border border-amber-500/30 bg-amber-500/10 text-amber-300'
@@ -966,14 +971,14 @@ export function AiDrawer({
               <span>
                 {aiSettings.key_source === 'ui' ? t('aiApiKeySavedHint') : t('aiEnvKeyHint')}
               </span>
-              <code className="rounded bg-zinc-950/80 px-1.5 py-0.5 font-mono text-[10.5px] text-zinc-300">
+              <code className="rounded bg-zinc-950/80 px-1.5 py-0.5 font-mono text-[11px] text-zinc-300">
                 {aiSettings.key_masked}
               </code>
             </div>
           )}
 
           <div>
-            <label className="mb-1 block text-[10.5px] text-zinc-400">{t('aiApiKeyLabel')}</label>
+            <label className="mb-1 block text-[11px] text-zinc-400">{t('aiApiKeyLabel')}</label>
             <input
               type="password"
               autoComplete="off"
@@ -982,13 +987,13 @@ export function AiDrawer({
               placeholder={
                 aiSettings?.key_masked ? `${aiSettings.key_masked} (${t('aiApiKeyPlaceholder')})` : t('aiApiKeyPlaceholder')
               }
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950/80 px-2.5 py-1.5 font-mono text-[11.5px] text-zinc-100 placeholder-zinc-500 focus:border-orange-500/60 focus:outline-none"
+              className="w-full rounded-control border border-zinc-800 bg-surface-canvas px-2.5 py-1.5 font-mono text-[11.5px] text-zinc-100 placeholder-zinc-500 focus:border-zinc-500 focus:outline-none"
             />
           </div>
 
           <div>
             <div className="mb-1 flex items-center justify-between gap-2">
-              <label className="text-[10.5px] text-zinc-400">
+              <label className="text-[11px] text-zinc-400">
                 {t('aiModelLabel')}{' '}
                 <span className="text-zinc-500">
                   ({pinnedIds.length}/{allModels.length})
@@ -996,7 +1001,7 @@ export function AiDrawer({
               </label>
               <div className="flex items-center gap-1.5">
                 {modelsSource === 'live' && (
-                  <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[9.5px] text-emerald-300">
+                  <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[11px] text-emerald-300">
                     {t('aiLiveModelsHint')}
                   </span>
                 )}
@@ -1011,7 +1016,7 @@ export function AiDrawer({
                 </button>
               </div>
             </div>
-            <p className="mb-1.5 text-[10px] text-zinc-500">{t('aiModelsToggleHint')}</p>
+            <p className="mb-1.5 text-[11px] text-zinc-500">{t('aiModelsToggleHint')}</p>
             <div className="mb-1.5 flex max-h-36 flex-wrap gap-1 overflow-y-auto">
               {allModels.map((m) => {
                 const pinned = pinnedIds.includes(m.id)
@@ -1020,13 +1025,13 @@ export function AiDrawer({
                     key={m.id}
                     type="button"
                     onClick={() => void handleTogglePinnedModel(m.id)}
-                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] transition ${
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] transition ${
                       pinned
-                        ? 'border-orange-500/50 bg-orange-500/20 text-orange-200'
-                        : 'border-zinc-700/80 bg-zinc-950/50 text-zinc-400 hover:text-zinc-200'
+                        ? 'border-zinc-500 bg-[var(--color-segment-thumb)] text-zinc-100 shadow-[var(--shadow-segment-thumb)]'
+                        : 'border-zinc-800 bg-surface-canvas text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
                     }`}
                   >
-                    {pinned && <Check className="h-2.5 w-2.5 shrink-0 text-orange-300" />}
+                    {pinned && <Check className="h-2.5 w-2.5 shrink-0 text-orange-400" />}
                     <span>{m.label}</span>
                   </button>
                 )
@@ -1037,16 +1042,15 @@ export function AiDrawer({
               value={customModelInput}
               onChange={(e) => setCustomModelInput(e.target.value)}
               placeholder={t('aiCustomModelPlaceholder')}
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950/80 px-2.5 py-1 font-mono text-[11px] text-zinc-200 placeholder-zinc-500 focus:border-orange-500/60 focus:outline-none"
+              className="w-full rounded-control border border-zinc-800 bg-surface-canvas px-2.5 py-1 font-mono text-[11px] text-zinc-200 placeholder-zinc-500 focus:border-zinc-500 focus:outline-none"
             />
           </div>
 
           <div>
             <div className="mb-1 flex items-center justify-between gap-2">
-              <label className="text-[10.5px] text-zinc-400">{t('aiResponseStyleLabel')}</label>
+              <label className="text-[11px] text-zinc-400">{t('aiResponseStyleLabel')}</label>
               <SegmentedControl
                 size="sm"
-                accent="orange"
                 ariaLabel={t('aiResponseStyleLabel')}
                 value={aiSettings?.response_style ?? 'concise'}
                 onChange={(val) => void handleSelectResponseStyle(val)}
@@ -1056,7 +1060,7 @@ export function AiDrawer({
                 ]}
               />
             </div>
-            <p className="text-[10px] leading-snug text-zinc-500">{t('aiResponseStyleHint')}</p>
+            <p className="text-[11px] leading-snug text-zinc-500">{t('aiResponseStyleHint')}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
@@ -1112,22 +1116,24 @@ export function AiDrawer({
         {messages.length === 0 ? (
           <div className="space-y-3">
             {aiSettings && !isConfigured && !settingsOpen && (
-              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-amber-200">
-                <div className="mb-1 flex items-center gap-1.5 font-medium text-amber-100">
-                  <KeyRound className="h-3.5 w-3.5 text-amber-300" />
-                  <span>{t('aiNotConfiguredTitle')}</span>
-                </div>
+              <Alert
+                tone="caution"
+                icon={<KeyRound className="h-3.5 w-3.5 text-amber-300" />}
+                title={t('aiNotConfiguredTitle')}
+                className="p-3"
+              >
                 <p className="text-[11px] leading-relaxed text-amber-200/80">
                   {t('aiNotConfiguredDesc')}
                 </p>
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => setSettingsOpen(true)}
-                  className="mt-2 rounded-lg border border-amber-400/40 bg-amber-500/20 px-2.5 py-1 text-[11px] font-medium text-amber-100 transition hover:bg-amber-500/30"
+                  className="mt-2"
                 >
                   {t('aiConfigureNow')}
-                </button>
-              </div>
+                </Button>
+              </Alert>
             )}
 
             <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-3 text-zinc-300">
@@ -1138,7 +1144,7 @@ export function AiDrawer({
               <p className="text-[11.5px] leading-relaxed text-zinc-400">{t('aiIntroDesc')}</p>
             </div>
             <div className="space-y-1.5">
-              <div className="text-[10.5px] font-medium uppercase tracking-wider text-zinc-500">
+              <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
                 {t('quickPrompts')}
               </div>
               {quickPrompts.map((q) => (
@@ -1189,7 +1195,7 @@ export function AiDrawer({
                     {m.tool_calls.map((tc, idx) => (
                       <span
                         key={idx}
-                        className="inline-flex items-center gap-1 rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-orange-300"
+                        className="inline-flex items-center gap-1 rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[11px] text-orange-300"
                       >
                         <Wrench className="h-2.5 w-2.5" />
                         {tc.name}
@@ -1225,7 +1231,7 @@ export function AiDrawer({
                               <CalendarRange className="h-3.5 w-3.5 shrink-0" />
                               <span>{formatDateRange(planDraft.week_start, planDraft.week_end, lang)}</span>
                             </div>
-                            <div className="mt-0.5 text-[10.5px] tabular-nums text-zinc-400">
+                            <div className="mt-0.5 text-[11px] tabular-nums text-zinc-400">
                               {planDraft.sessions.length} {t('planSessionsUnit')} ·{' '}
                               {formatDurationHM(totalPlanMin, lang)} · {totalPlanTrimp} TRIMP
                             </div>
@@ -1262,7 +1268,7 @@ export function AiDrawer({
                               <button
                                 type="button"
                                 onClick={onOpenPlan}
-                                className="rounded-lg border border-zinc-700 bg-surface-card px-2 py-1 text-[10.5px] font-medium text-zinc-200 transition hover:border-orange-500/50 hover:text-white"
+                                className="rounded-lg border border-zinc-700 bg-surface-card px-2 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-orange-500/50 hover:text-white"
                               >
                                 {t('planOpenCalendarBtn')}
                               </button>
@@ -1282,7 +1288,7 @@ export function AiDrawer({
                                 return (
                                   <span
                                     key={dIso}
-                                    className="rounded border border-zinc-800/80 bg-surface-card px-1.5 py-0.5 text-[10px] text-zinc-500"
+                                    className="rounded border border-zinc-800/80 bg-surface-card px-1.5 py-0.5 text-[11px] text-zinc-500"
                                   >
                                     {wdLbl}: {t('planRestShort')}
                                   </span>
@@ -1291,7 +1297,7 @@ export function AiDrawer({
                               return (
                                 <span
                                   key={dIso}
-                                  className="inline-flex items-center gap-1 rounded border border-zinc-700/80 bg-surface-card px-1.5 py-0.5 text-[10px] text-zinc-200"
+                                  className="inline-flex items-center gap-1 rounded border border-zinc-700/80 bg-surface-card px-1.5 py-0.5 text-[11px] text-zinc-200"
                                 >
                                   <SportIcon sport={items[0].sport} className="h-2.5 w-2.5 shrink-0" />
                                   <span>
@@ -1307,12 +1313,12 @@ export function AiDrawer({
                         )}
 
                         {planApplyError && planApplyError.key === planMsgKey && (
-                          <div className="text-[10.5px] text-rose-400">{planApplyError.message}</div>
+                          <div className="text-[11px] text-rose-400">{planApplyError.message}</div>
                         )}
                       </div>
                     )}
                     {isLast && streaming && m.content && activeTool && (
-                      <div className="mt-1.5 inline-flex items-center gap-1.5 text-[10.5px] text-zinc-400">
+                      <div className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
                         <Loader2 className="h-3 w-3 animate-spin" />
                         <span>{`${t('queryingTool')} ${activeTool}...`}</span>
                       </div>
@@ -1320,7 +1326,7 @@ export function AiDrawer({
                     {isMsgDone && (
                       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/60 pt-2">
                         {m.usage ? (
-                          <span className="font-mono text-[9.5px] text-zinc-500">
+                          <span className="font-mono text-[11px] text-zinc-500">
                             {m.usage.api_calls} req ·{' '}
                             {m.usage.input_tokens >= 1000
                               ? `${(m.usage.input_tokens / 1000).toFixed(1)}k`
@@ -1346,7 +1352,7 @@ export function AiDrawer({
                             type="button"
                             onClick={() => exportMessageToObsidian(i)}
                             title={t('aiExportObsidianHint')}
-                            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] transition ${
+                            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] transition ${
                               exportedIdx === i
                                 ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
                                 : 'border-zinc-800 bg-zinc-950/60 text-zinc-300 hover:border-orange-500/40 hover:bg-zinc-800 hover:text-white'
@@ -1367,7 +1373,7 @@ export function AiDrawer({
                           <button
                             type="button"
                             onClick={() => void copyMessage(i, m.content)}
-                            className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950/60 px-2 py-0.5 text-[10.5px] text-zinc-300 transition hover:border-zinc-700 hover:bg-zinc-800 hover:text-white"
+                            className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950/60 px-2 py-0.5 text-[11px] text-zinc-300 transition hover:border-zinc-700 hover:bg-zinc-800 hover:text-white"
                           >
                             {copiedIdx === i ? (
                               <>
@@ -1407,7 +1413,7 @@ export function AiDrawer({
           className={`rounded-xl border bg-zinc-900/80 p-2.5 transition-colors ${
             listening
               ? 'border-rose-500/60 focus-within:border-rose-500/70'
-              : 'border-zinc-800 focus-within:border-orange-500/50'
+              : 'border-zinc-800 focus-within:border-zinc-500'
           }`}
         >
           <textarea

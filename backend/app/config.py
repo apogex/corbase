@@ -85,6 +85,7 @@ class ResolvedAppPaths:
     inbox_dir: Path
     downloads_dir: Path
     icloud_root_dir: Path
+    corbase_icloud_dir: Path
     sync_root_label: str
     export_xml_path: Path
     custom_storage_dir: Path
@@ -136,6 +137,7 @@ def resolve_os_paths(
         config_dir = Path(raw_config_dir).expanduser() if raw_config_dir else (data_dir / "config")
         downloads_dir = data_dir / "downloads"
         icloud_root_dir = data_dir / "icloud"
+        corbase_icloud_dir = data_dir / "corbase-sync"
         sync_root_label = "Sync Folder"
         custom_storage_dir = data_dir / "custom-storage"
         custom_storage_enabled = ""
@@ -145,6 +147,9 @@ def resolve_os_paths(
         config_dir = Path(raw_config_dir).expanduser() if raw_config_dir else (data_dir / "config")
         downloads_dir = home / "Downloads"
         icloud_root_dir = home / "Library" / "Mobile Documents" / "com~apple~CloudDocs"
+        corbase_icloud_dir = (
+            home / "Library" / "Mobile Documents" / "iCloud~com~apogex~corbase~companion" / "Documents"
+        )
         sync_root_label = "iCloud Drive"
         custom_storage_dir = home
         custom_storage_enabled = "true"
@@ -156,6 +161,7 @@ def resolve_os_paths(
         config_dir = Path(raw_config_dir).expanduser() if raw_config_dir else (data_dir / "config")
         downloads_dir = home / "Downloads"
         icloud_root_dir = data_dir / "icloud"
+        corbase_icloud_dir = data_dir / "corbase-sync"
         sync_root_label = "iCloud Drive"
         custom_storage_dir = home
         custom_storage_enabled = "true"
@@ -169,6 +175,7 @@ def resolve_os_paths(
         config_dir = Path(raw_config_dir).expanduser() if raw_config_dir else (config_base / "corbase")
         downloads_dir = home / "Downloads"
         icloud_root_dir = data_dir / "icloud"
+        corbase_icloud_dir = data_dir / "corbase-sync"
         sync_root_label = "iCloud Drive"
         custom_storage_dir = home
         custom_storage_enabled = "true"
@@ -182,6 +189,7 @@ def resolve_os_paths(
         inbox_dir=data_dir / "inbox",
         downloads_dir=downloads_dir,
         icloud_root_dir=icloud_root_dir,
+        corbase_icloud_dir=corbase_icloud_dir,
         sync_root_label=sync_root_label,
         export_xml_path=data_dir / "export.xml",
         custom_storage_dir=custom_storage_dir,
@@ -283,6 +291,7 @@ class Settings(BaseSettings):
     inbox_dir: Path = Path("inbox")
     downloads_dir: Path = Path("downloads")
     icloud_root_dir: Path = Path("icloud")
+    corbase_icloud_dir: Path = Path("corbase-sync")
     export_xml_path: Path = Path("export.xml")
     sync_config_path: Path = Path("sync.json")
     storage_config_path: Path = Path("storage.json")
@@ -340,6 +349,7 @@ class Settings(BaseSettings):
         "inbox_dir",
         "downloads_dir",
         "icloud_root_dir",
+        "corbase_icloud_dir",
         "export_xml_path",
         "sync_config_path",
         "storage_config_path",
@@ -373,6 +383,7 @@ class Settings(BaseSettings):
             "inbox_dir": resolved.inbox_dir,
             "downloads_dir": resolved.downloads_dir,
             "icloud_root_dir": resolved.icloud_root_dir,
+            "corbase_icloud_dir": resolved.corbase_icloud_dir,
             "export_xml_path": resolved.export_xml_path,
             "sync_config_path": resolved.config_dir / "sync.json",
             "storage_config_path": resolved.config_dir / "storage.json",

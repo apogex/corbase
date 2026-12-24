@@ -189,10 +189,10 @@ test('summary layout reorder, move, hide, add, and sanitize work cleanly', () =>
   })
 
   // Adding or dragging a 4th widget into hero bumps the overflow card to the front of kpi
-  const fourthAdded = addWidget(base, 'vo2max', 'hero')
+  const fourthAdded = addWidget(base, 'blood_pressure', 'hero')
   assert.equal(fourthAdded.hero.length, 3)
   assert.deepEqual(fourthAdded.hero, ['recovery', 'budget', 'marathon'])
-  assert.equal(fourthAdded.kpi[0], 'vo2max')
+  assert.equal(fourthAdded.kpi[0], 'blood_pressure')
 
   const draggedIntoFullHero = reorderWidgets(base, 'kpi', 'hrv', 'hero', 'budget')
   assert.equal(draggedIntoFullHero.hero.length, 3)
@@ -204,9 +204,9 @@ test('summary layout reorder, move, hide, add, and sanitize work cleanly', () =>
   assert.equal(movedEndSame.kpi[movedEndSame.kpi.length - 1], 'hrv')
   assert.equal(moveWidgetToGroupEnd(movedEndSame, 'kpi', 'hrv', 'kpi'), movedEndSame)
 
-  const movedEndExtra = moveWidgetToGroupEnd(base, 'kpi', 'steps', 'extra')
-  assert.deepEqual(movedEndExtra.extra, ['steps'])
-  assert.ok(!movedEndExtra.kpi.includes('steps'))
+  const movedEndExtra = moveWidgetToGroupEnd(base, 'kpi', 'vo2max', 'extra')
+  assert.deepEqual(movedEndExtra.extra, ['vo2max'])
+  assert.ok(!movedEndExtra.kpi.includes('vo2max'))
 
   const movedEndFullHero = moveWidgetToGroupEnd(base, 'kpi', 'sleep', 'hero')
   assert.equal(movedEndFullHero.hero.length, 3)

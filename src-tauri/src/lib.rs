@@ -25,7 +25,7 @@ use zoom::{ZoomState, ZOOM_STEP};
 const SIDECAR_READY_TIMEOUT: Duration = Duration::from_secs(30);
 const GITHUB_URL: &str = "https://github.com/apogex/corbase";
 const WIZARD_TARGET_WIDTH: f64 = 780.0;
-const WIZARD_TARGET_HEIGHT: f64 = 840.0;
+const WIZARD_TARGET_HEIGHT: f64 = 760.0;
 const WIZARD_MIN_WIDTH: f64 = 660.0;
 const WIZARD_MIN_HEIGHT: f64 = 600.0;
 const WIZARD_MARGIN: f64 = 16.0;

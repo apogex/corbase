@@ -181,7 +181,7 @@ xattr -cr "/Applications/Corbase.app"
 | `/` *(in Metrics)* | Focus the Metrics search box |
 | `D` `W` `M` `Y` `A` / `[` `]` *(in Metrics)* | Switch chart timeframe (`1D`, `1W`, `1M`, `1Y`, `ALL`) or step shorter / longer |
 | `I` *(in Metrics)* | Toggle metric description & methodology popover |
-| `N` *(in Journal)* | Open notes editor for selected day |
+| `⌘N` / `Ctrl+N` *(in Journal)* | Open notes editor for selected day |
 | `⌘B` / `⌘I` *(in Journal Notes modal)* | Bold / Italic Markdown formatting |
 
 ## Privacy & Cloud Boundary

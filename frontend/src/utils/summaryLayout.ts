@@ -18,12 +18,52 @@ export type SummaryWidgetId =
   | 'training_plan'
   | 'effort_cost'
 
+export type ProfilePresetId = 'wellness' | 'fitness' | 'endurance' | 'pro_lab'
+
+export type DashboardTabPresetKey =
+  | 'wellness_today'
+  | 'wellness_body'
+  | 'fitness_main'
+  | 'fitness_plan'
+  | 'endurance_overview'
+  | 'endurance_load'
+  | 'endurance_sleep'
+  | 'pro_command'
+  | 'pro_load'
+  | 'pro_sleep'
+
+export type WidgetComplexityGroup = 'base' | 'training' | 'pro'
+
 export interface SummaryLayoutConfig {
   hero: SummaryWidgetId[]
   kpi: SummaryWidgetId[]
   extra: SummaryWidgetId[]
   show_workouts: boolean
 }
+
+export interface DashboardTabConfig {
+  id: string
+  preset_key: DashboardTabPresetKey | null
+  name: string | null
+  layout: SummaryLayoutConfig
+}
+
+export const PRIMARY_PRESET_KEY: Record<ProfilePresetId, DashboardTabPresetKey> = {
+  wellness: 'wellness_today',
+  fitness: 'fitness_main',
+  endurance: 'endurance_overview',
+  pro_lab: 'pro_command',
+}
+
+export const MAX_DASHBOARD_TABS = 5
+export const MAX_TAB_NAME_LEN = 28
+
+export const PROFILE_PRESET_IDS: ProfilePresetId[] = [
+  'wellness',
+  'fitness',
+  'endurance',
+  'pro_lab',
+]
 
 export const ALL_SUMMARY_WIDGET_IDS: SummaryWidgetId[] = [
   'recovery',
@@ -43,6 +83,25 @@ export const ALL_SUMMARY_WIDGET_IDS: SummaryWidgetId[] = [
   'training_plan',
   'effort_cost',
 ]
+
+export const WIDGET_COMPLEXITY_GROUPS: Record<WidgetComplexityGroup, SummaryWidgetId[]> = {
+  base: [
+    'recovery',
+    'sleep',
+    'sleep_rhythm',
+    'hrv',
+    'rhr',
+    'steps',
+    'vitals',
+    'body_weight',
+    'blood_pressure',
+    'recent_journal',
+  ],
+  training: ['budget', 'training_plan', 'vo2max', 'marathon'],
+  pro: ['acwr', 'effort_cost'],
+}
+
+export const PRO_WIDGET_IDS = new Set<SummaryWidgetId>(WIDGET_COMPLEXITY_GROUPS.pro)
 
 const VALID_ID_SET = new Set<string>(ALL_SUMMARY_WIDGET_IDS)
 
@@ -65,6 +124,183 @@ export const WIDGET_DEFAULT_GROUP: Record<SummaryWidgetId, SummaryWidgetGroup> =
   effort_cost: 'extra',
 }
 
+export const TAB_PRESET_TRANSLATION_KEY: Record<DashboardTabPresetKey, string> = {
+  wellness_today: 'tabWellnessToday',
+  wellness_body: 'tabWellnessBody',
+  fitness_main: 'tabFitnessMain',
+  fitness_plan: 'tabFitnessPlan',
+  endurance_overview: 'tabEnduranceOverview',
+  endurance_load: 'tabEnduranceLoad',
+  endurance_sleep: 'tabEnduranceSleep',
+  pro_command: 'tabProCommand',
+  pro_load: 'tabProLoad',
+  pro_sleep: 'tabProSleep',
+}
+
+export interface BuildPresetOptions {
+  hasMarathonGoal?: boolean
+  hasGoal?: boolean
+  includeGoalHero?: boolean
+}
+
+export function buildPresetDashboards(
+  preset: ProfilePresetId,
+  options: BuildPresetOptions = {},
+): DashboardTabConfig[] {
+  const hasGoal = options.hasGoal ?? options.hasMarathonGoal ?? (preset === 'endurance')
+  const includeGoalHero = Boolean(options.includeGoalHero && hasGoal)
+
+  if (preset === 'wellness') {
+    return [
+      {
+        id: 'wellness_today',
+        preset_key: 'wellness_today',
+        name: null,
+        layout: {
+          hero: includeGoalHero
+            ? ['recovery', 'sleep_rhythm', 'marathon']
+            : ['recovery', 'sleep_rhythm', 'recent_journal'],
+          kpi: ['sleep', 'hrv', 'rhr', 'vitals', 'steps', 'body_weight'],
+          extra: includeGoalHero ? ['recent_journal'] : [],
+          show_workouts: false,
+        },
+      },
+    ]
+  }
+  if (preset === 'fitness') {
+    return [
+      {
+        id: 'fitness_main',
+        preset_key: 'fitness_main',
+        name: null,
+        layout: {
+          hero: includeGoalHero
+            ? ['recovery', 'budget', 'marathon']
+            : ['recovery', 'budget', 'sleep_rhythm'],
+          kpi: ['sleep', 'hrv', 'rhr', 'vitals', 'steps', 'body_weight'],
+          extra: includeGoalHero ? ['training_plan', 'sleep_rhythm'] : ['training_plan', 'vo2max'],
+          show_workouts: true,
+        },
+      },
+    ]
+  }
+  if (preset === 'endurance') {
+    return [
+      {
+        id: 'endurance_overview',
+        preset_key: 'endurance_overview',
+        name: null,
+        layout: {
+          hero: ['recovery', 'budget', hasGoal ? 'marathon' : 'vo2max'],
+          kpi: ['hrv', 'rhr', 'sleep', 'acwr', 'vitals', hasGoal ? 'vo2max' : 'body_weight'],
+          extra: ['training_plan', 'sleep_rhythm'],
+          show_workouts: true,
+        },
+      },
+    ]
+  }
+  return [
+    {
+      id: 'pro_command',
+      preset_key: 'pro_command',
+      name: null,
+      layout: {
+        hero: ['recovery', 'budget', hasGoal ? 'marathon' : 'sleep_rhythm'],
+        kpi: ['hrv', 'rhr', 'sleep', 'acwr', 'vitals', 'vo2max'],
+        extra: ['effort_cost', 'training_plan', 'recent_journal'],
+        show_workouts: true,
+      },
+    },
+  ]
+}
+
+export function buildDefaultOverviewDashboard(hasMarathonGoal = false): DashboardTabConfig {
+  return {
+    id: 'default',
+    preset_key: null,
+    name: null,
+    layout: getDefaultSummaryLayout(hasMarathonGoal),
+  }
+}
+
+export function normalizePresetName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+export function isDuplicatePresetName(candidate: string, existingNames: string[]): boolean {
+  const norm = normalizePresetName(candidate)
+  if (!norm) return false
+  return existingNames.some((existing) => normalizePresetName(existing) === norm)
+}
+
+export function generateUniquePresetName(baseName: string, existingNames: string[]): string {
+  const cleanBase = baseName.trim().replace(/\s+/g, ' ').slice(0, MAX_TAB_NAME_LEN)
+  if (!cleanBase) return 'Preset'
+  if (!isDuplicatePresetName(cleanBase, existingNames)) return cleanBase
+  for (let n = 2; n < 100; n += 1) {
+    const suffix = ` ${n}`
+    const candidate = `${cleanBase.slice(0, MAX_TAB_NAME_LEN - suffix.length).trimEnd()}${suffix}`
+    if (!isDuplicatePresetName(candidate, existingNames)) return candidate
+  }
+  return cleanBase
+}
+
+export function countTabWidgets(layout: SummaryLayoutConfig): number {
+  return layout.hero.length + layout.kpi.length + layout.extra.length
+}
+
+export function resolveDashboardsState(
+  cfg: {
+    dashboards?: DashboardTabConfig[] | null
+    active_dashboard_id?: string | null
+    summary_layout?: Partial<SummaryLayoutConfig> | null
+    customized?: boolean
+  } | null | undefined,
+  fallbackHasMarathonGoal: boolean,
+): { dashboards: DashboardTabConfig[]; activeDashboardId: string } {
+  if (cfg?.dashboards && Array.isArray(cfg.dashboards) && cfg.dashboards.length > 0) {
+    const cleanTabs: DashboardTabConfig[] = cfg.dashboards
+      .slice(0, MAX_DASHBOARD_TABS)
+      .map((tab) => ({
+        id: tab.id,
+        preset_key: tab.preset_key ?? null,
+        name: tab.name && tab.name.trim() ? tab.name.trim().slice(0, MAX_TAB_NAME_LEN) : null,
+        layout: sanitizeSummaryLayout(tab.layout, fallbackHasMarathonGoal),
+      }))
+    const validActive =
+      cfg.active_dashboard_id && cleanTabs.some((t) => t.id === cfg.active_dashboard_id)
+        ? cfg.active_dashboard_id
+        : cleanTabs[0].id
+    return { dashboards: cleanTabs, activeDashboardId: validActive }
+  }
+
+  if (cfg?.customized && cfg.summary_layout) {
+    return {
+      dashboards: [
+        {
+          id: 'default',
+          preset_key: null,
+          name: null,
+          layout: sanitizeSummaryLayout(cfg.summary_layout, fallbackHasMarathonGoal),
+        },
+      ],
+      activeDashboardId: 'default',
+    }
+  }
+
+  return {
+    dashboards: [
+      {
+        id: 'default',
+        preset_key: null,
+        name: null,
+        layout: getDefaultSummaryLayout(fallbackHasMarathonGoal),
+      },
+    ],
+    activeDashboardId: 'default',
+  }
+}
+
 /**
  * Default Summary layout:
  * - Runners keep Recovery + Weekly TRIMP Budget + Marathon Forecast in the hero row.
@@ -72,11 +308,17 @@ export const WIDGET_DEFAULT_GROUP: Record<SummaryWidgetId, SummaryWidgetGroup> =
  *   and swap Marathon Forecast for Sleep Rhythm & Debt in the hero row.
  */
 export function getDefaultSummaryLayout(hasMarathonGoal: boolean): SummaryLayoutConfig {
+  if (hasMarathonGoal) {
+    return {
+      hero: ['recovery', 'budget', 'marathon'],
+      kpi: ['hrv', 'rhr', 'sleep', 'acwr', 'vitals', 'vo2max'],
+      extra: [],
+      show_workouts: true,
+    }
+  }
   return {
-    hero: hasMarathonGoal
-      ? ['recovery', 'budget', 'marathon']
-      : ['recovery', 'budget', 'sleep_rhythm'],
-    kpi: ['hrv', 'rhr', 'sleep', 'acwr', 'vitals', 'steps'],
+    hero: ['recovery', 'budget', 'sleep_rhythm'],
+    kpi: ['hrv', 'rhr', 'sleep', 'steps', 'vitals', 'body_weight'],
     extra: [],
     show_workouts: true,
   }

@@ -1,6 +1,59 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { useI18n } from '../../i18n/context'
+
+export interface DatePopoverRect {
+  top: number
+  bottom: number
+  left: number
+  right: number
+}
+
+export interface DatePopoverPosition {
+  top: number
+  left: number
+  maxHeight: number
+}
+
+export function computeDatePopoverPosition(
+  anchor: DatePopoverRect,
+  viewport: { width: number; height: number },
+  popover: { width: number; height: number },
+  margin = 8,
+  gap = 6,
+): DatePopoverPosition {
+  const maxHeight = Math.max(120, viewport.height - margin * 2)
+  const effectiveH = Math.min(popover.height, maxHeight)
+  const spaceBelow = viewport.height - anchor.bottom - margin
+  const spaceAbove = anchor.top - margin
+
+  let top: number
+  if (spaceBelow >= effectiveH + gap) {
+    top = anchor.bottom + gap
+  } else if (spaceAbove >= effectiveH + gap) {
+    top = anchor.top - effectiveH - gap
+  } else {
+    const preferredTop =
+      spaceBelow >= spaceAbove ? anchor.bottom + gap : anchor.top - effectiveH - gap
+    top = Math.max(margin, Math.min(viewport.height - effectiveH - margin, preferredTop))
+  }
+
+  let preferredLeft = anchor.left
+  if (
+    anchor.left + popover.width > viewport.width - margin &&
+    anchor.right - popover.width >= margin
+  ) {
+    preferredLeft = anchor.right - popover.width
+  }
+  const left = Math.max(margin, Math.min(viewport.width - popover.width - margin, preferredLeft))
+
+  return {
+    top: Math.round(top),
+    left: Math.round(left),
+    maxHeight: Math.round(maxHeight),
+  }
+}
 
 interface DateInputProps {
   value: string
@@ -80,7 +133,9 @@ export function DateInput({
 }: DateInputProps) {
   const { lang, t } = useI18n()
   const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState<DatePopoverPosition | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
 
   const today = useMemo(() => new Date(), [])
   const todayIso = toIsoDate(today.getFullYear(), today.getMonth(), today.getDate())
@@ -99,10 +154,47 @@ export function DateInput({
     }
   }, [open, value])
 
+  useLayoutEffect(() => {
+    if (!open) {
+      setPos(null)
+      return
+    }
+    const updatePosition = () => {
+      const rect = rootRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const popoverW = popoverRef.current?.offsetWidth || 256
+      const popoverH = popoverRef.current?.offsetHeight || 336
+      setPos(
+        computeDatePopoverPosition(
+          {
+            top: rect.top,
+            bottom: rect.bottom,
+            left: rect.left,
+            right: rect.right,
+          },
+          { width: window.innerWidth, height: window.innerHeight },
+          { width: popoverW, height: popoverH },
+        ),
+      )
+    }
+    updatePosition()
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', updatePosition, true)
+    return () => {
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', updatePosition, true)
+    }
+  }, [open])
+
   useEffect(() => {
     if (!open) return
     const onDocDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+      const target = e.target as Node
+      if (
+        rootRef.current &&
+        !rootRef.current.contains(target) &&
+        (!popoverRef.current || !popoverRef.current.contains(target))
+      ) {
         setOpen(false)
       }
     }
@@ -132,7 +224,7 @@ export function DateInput({
   }, [locale])
 
   const yearOptions = useMemo(() => {
-    const maxY = today.getFullYear() + 2
+    const maxY = today.getFullYear() + 5
     const minY = Math.min(2015, parsedValue?.year ?? 2015)
     const out: number[] = []
     for (let y = minY; y <= maxY; y++) out.push(y)
@@ -160,11 +252,11 @@ export function DateInput({
   return (
     <div ref={rootRef} className={`relative ${className}`}>
       <div
-        className={`flex h-9 w-full items-center gap-2 rounded-control border bg-zinc-900/80 px-2.5 text-xs transition ${
+        className={`flex h-9 w-full items-center gap-2 rounded-control border bg-surface-canvas px-2.5 text-xs transition ${
           hasError
             ? 'border-rose-500/70'
             : open
-              ? 'border-orange-500/60'
+              ? 'border-zinc-500'
               : 'border-zinc-800 hover:border-zinc-700'
         }`}
       >
@@ -194,12 +286,20 @@ export function DateInput({
         )}
       </div>
 
-      {open && (
-        <div
-          role="dialog"
-          aria-label={ariaLabel}
-          className="absolute top-full left-0 z-40 mt-1.5 w-64 rounded-panel border border-zinc-700/90 bg-surface-elevated p-3 shadow-2xl"
-        >
+      {open &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            role="dialog"
+            aria-label={ariaLabel}
+            style={{
+              top: pos?.top ?? -9999,
+              left: pos?.left ?? -9999,
+              maxHeight: pos?.maxHeight,
+              visibility: pos ? 'visible' : 'hidden',
+            }}
+            className="fixed z-[9999] w-64 overflow-y-auto rounded-panel border border-zinc-700/90 bg-surface-elevated p-3 shadow-2xl"
+          >
           <div className="mb-2.5 flex items-center gap-1">
             <button
               type="button"
@@ -213,7 +313,7 @@ export function DateInput({
               <select
                 value={viewMonth}
                 onChange={(e) => setViewMonth(Number(e.target.value))}
-                className="h-7 w-full appearance-none rounded-control border border-zinc-800 bg-zinc-900/90 pl-2 pr-5 text-[11px] font-medium text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                className="h-7 w-full appearance-none rounded-control border border-zinc-800 bg-surface-canvas pl-2 pr-5 text-[11px] font-medium text-zinc-100 focus:border-zinc-500 focus:outline-none"
               >
                 {monthNames.map((name, idx) => (
                   <option key={name} value={idx}>
@@ -228,7 +328,7 @@ export function DateInput({
               <select
                 value={viewYear}
                 onChange={(e) => setViewYear(Number(e.target.value))}
-                className="h-7 w-full appearance-none rounded-control border border-zinc-800 bg-zinc-900/90 pl-1.5 pr-4 text-[11px] font-medium tabular-nums text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                className="h-7 w-full appearance-none rounded-control border border-zinc-800 bg-surface-canvas pl-1.5 pr-4 text-[11px] font-medium tabular-nums text-zinc-100 focus:border-zinc-500 focus:outline-none"
               >
                 {yearOptions.map((y) => (
                   <option key={y} value={y}>
@@ -306,8 +406,9 @@ export function DateInput({
               {t('datePickerClear')}
             </button>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </div>
   )
 }

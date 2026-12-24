@@ -23,7 +23,7 @@ help:
 
 install:
 	test -x $(PY) || python3.12 -m venv .venv
-	$(PY) -m pip install -r backend/requirements.txt
+	$(PY) -m pip install -r backend/requirements-dev.txt
 	cd frontend && npm ci
 
 frontend:

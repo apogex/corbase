@@ -67,7 +67,7 @@ export function TimeHMSInput({
       className={`flex h-9 w-full items-center gap-0.5 rounded-control border bg-surface-canvas px-1.5 text-xs tabular-nums transition focus-within:outline-none ${
         hasError
           ? 'border-rose-500/70 focus-within:border-rose-400'
-          : 'border-zinc-800 focus-within:border-orange-500/60'
+          : 'border-zinc-800 focus-within:border-zinc-500'
       } ${className}`}
     >
       <div className={selectWrapCls}>

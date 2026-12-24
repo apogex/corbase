@@ -56,7 +56,7 @@ export function SportCombobox({
         className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 transition ${inputBgClass} ${
           open
             ? 'border-orange-500/70'
-            : 'border-zinc-800 focus-within:border-orange-500/60'
+            : 'border-zinc-800 focus-within:border-zinc-500'
         }`}
       >
         <SportIcon sport={value} className="h-3.5 w-3.5 shrink-0" />

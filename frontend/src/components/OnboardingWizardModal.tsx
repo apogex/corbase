@@ -1,18 +1,17 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import {
+  Activity,
   AlertTriangle,
-  Award,
   BookOpen,
   Check,
   CheckCircle2,
-  ChevronDown,
   Cloud,
+  Dumbbell,
   ExternalLink,
   FolderOpen,
   HardDrive,
-  Heart,
-  Minus,
-  Plus,
+  LineChart,
+  Moon,
   ShieldCheck,
   UploadCloud,
 } from 'lucide-react'
@@ -20,10 +19,10 @@ import brandIcon from '../assets/brand-icon.png'
 import { api, type AthleteConfig, type StorageStatusResponse } from '../api/client'
 import { useI18n } from '../i18n/context'
 import type { Lang } from '../i18n/translations'
+import { useUnits } from '../units/context'
 import {
   sanitizeIntInput,
   tanakaMaxHr,
-  validateTimeHMS,
 } from '../utils/athleteValidation'
 import { formatDurationHM, formatUnit } from '../utils/format'
 import {
@@ -38,7 +37,22 @@ import {
   evaluateMarathonGoalCelebration,
   type MarathonCelebrationKind,
 } from '../utils/marathonCelebration'
-import { Modal, TimeHMSInput } from './ui'
+import {
+  PROFILE_PRESET_IDS,
+  buildDefaultOverviewDashboard,
+  buildPresetDashboards,
+  type ProfilePresetId,
+} from '../utils/summaryLayout'
+import {
+  createEmptyRaceGoalDraft,
+  raceGoalConfigToDraft,
+  raceGoalDraftToConfig,
+  validateRaceGoalDraft,
+  type RaceGoalDraft,
+} from '../utils/raceGoal'
+import type { TranslationKey } from '../i18n/translations'
+import { RaceGoalEditor } from './RaceGoalEditor'
+import { Button, FormField, Modal, NumericStepper, SegmentedControl, Select } from './ui'
 
 interface OnboardingWizardModalProps {
   open: boolean
@@ -60,72 +74,81 @@ export function OnboardingWizardModal({
   onCelebrateMarathonGoal,
 }: OnboardingWizardModalProps) {
   const { lang, setLang, t } = useI18n()
+  const { units, unitsPersisted, setPreset } = useUnits()
+  const [unitPresetChoice, setUnitPresetChoice] = useState<'metric' | 'imperial'>(() =>
+    unitsPersisted && units.preset === 'imperial' ? 'imperial' : 'metric',
+  )
   const [step, setStep] = useState(0)
   const [baseConfig, setBaseConfig] = useState<AthleteConfig | null>(null)
   const [storageStatus, setStorageStatus] = useState<StorageStatusResponse | null>(null)
 
-  // Step 1 fields
+  // Step 1 fields (Profile)
   const [ageStr, setAgeStr] = useState('35')
   const [gender, setGender] = useState<'male' | 'female'>('male')
   const [maxHrManual, setMaxHrManual] = useState(false)
   const [maxHrStr, setMaxHrStr] = useState('184')
   const [sleepGoalMin, setSleepGoalMin] = useState(480)
-  const [runnerMode, setRunnerMode] = useState(false)
-  const [marathonGoal, setMarathonGoal] = useState('3:30:00')
-  const [aiStyle, setAiStyle] = useState<'concise' | 'detailed'>('concise')
+  // Step 2 fields (Dashboard preset)
+  const [wizardPreset, setWizardPreset] = useState<ProfilePresetId>('wellness')
+  // Step 3 fields (Race Goal)
+  const [raceGoalDraft, setRaceGoalDraft] = useState<RaceGoalDraft>(() =>
+    createEmptyRaceGoalDraft('run_marathon'),
+  )
 
-  // Step 2 fields
+  // Step 4 fields (Storage)
   const [storageChoice, setStorageChoice] = useState<StorageChoice>('local')
   const [customPath, setCustomPath] = useState<string>('')
 
-  // Step 3 upload state
+  // Step 5 upload state (Import)
   const [dragging, setDragging] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadMsg, setUploadMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
-  // Step 4 downloads watcher toggle
+  // Step 6 downloads watcher toggle (Sync)
   const [watchDownloads, setWatchDownloads] = useState(true)
+
+const WIZARD_FIXED_HEIGHT = 760
 
   const [saving, setSaving] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
-  const headerRef = useRef<HTMLDivElement | null>(null)
-  const stepperRef = useRef<HTMLDivElement | null>(null)
   const bodyScrollRef = useRef<HTMLDivElement | null>(null)
-  const bodyInnerRef = useRef<HTMLDivElement | null>(null)
-  const footerRef = useRef<HTMLDivElement | null>(null)
-  const lastFittedHeightRef = useRef<number>(0)
-  const didInitialCenterRef = useRef<boolean>(false)
 
   useEffect(() => {
     if (!open) return
     setStep(0)
     setErrorMsg(null)
     setUploadMsg(null)
+    setUnitPresetChoice(unitsPersisted && units.preset === 'imperial' ? 'imperial' : 'metric')
     let active = true
 
     void Promise.all([
       api.getAthleteConfig().catch(() => null),
-      api.getAiSettings().catch(() => null),
       api.getStorageConfig().catch(() => null),
       api.getIngestStatus().catch(() => null),
-    ]).then(([cfgRes, aiRes, stRes, ingRes]) => {
+    ]).then(([cfgRes, stRes, ingRes]) => {
       if (!active) return
       if (cfgRes?.config) {
         setBaseConfig(cfgRes.config)
         setAgeStr(String(cfgRes.config.personal.age))
         setGender(cfgRes.config.personal.gender)
         const autoHr = tanakaMaxHr(cfgRes.config.personal.age)
-        setMaxHrStr(String(cfgRes.config.personal.max_hr))
-        setMaxHrManual(cfgRes.config.personal.max_hr !== autoHr)
-        setSleepGoalMin(cfgRes.config.personal.total_sleep_goal_min || 480)
-        const hasGoal = Boolean(cfgRes.config.personal.marathon_goal)
-        setRunnerMode(hasGoal)
-        if (cfgRes.config.personal.marathon_goal) {
-          setMarathonGoal(cfgRes.config.personal.marathon_goal)
+        const isFactoryDefaultMismatch =
+          cfgRes.config.personal.age === 35 && cfgRes.config.personal.max_hr === 185
+        if (standalone || isFactoryDefaultMismatch) {
+          setMaxHrStr(String(autoHr))
+          setMaxHrManual(false)
+        } else {
+          setMaxHrStr(String(cfgRes.config.personal.max_hr))
+          setMaxHrManual(cfgRes.config.personal.max_hr !== autoHr)
         }
-      }
-      if (aiRes?.response_style) {
-        setAiStyle(aiRes.response_style)
+        setSleepGoalMin(cfgRes.config.personal.total_sleep_goal_min || 480)
+        const initialGoalDraft = raceGoalConfigToDraft(
+          cfgRes.config.race_goal,
+          cfgRes.config.personal.marathon_goal,
+        )
+        setRaceGoalDraft(initialGoalDraft)
+        const initialPreset: ProfilePresetId = initialGoalDraft.enabled ? 'endurance' : 'wellness'
+        setWizardPreset(initialPreset)
       }
       if (stRes) {
         setStorageStatus(stRes)
@@ -140,7 +163,7 @@ export function OnboardingWizardModal({
     return () => {
       active = false
     }
-  }, [open])
+  }, [open, standalone])
 
   const ageNum = Number(ageStr)
   const validAge = Number.isInteger(ageNum) && ageNum >= 10 && ageNum <= 110
@@ -148,13 +171,9 @@ export function OnboardingWizardModal({
   const effectiveMaxHr = maxHrManual ? Number(maxHrStr) : autoMaxHr
   const maxHrValid =
     Number.isInteger(effectiveMaxHr) && effectiveMaxHr >= 120 && effectiveMaxHr <= 230
-  const marathonGoalError =
-    runnerMode && !validateTimeHMS(marathonGoal)
-      ? lang === 'ru'
-        ? 'Укажите время в формате Ч:ММ:СС (например, 3:30:00).'
-        : 'Enter a valid time in H:MM:SS format (e.g. 3:30:00).'
-      : null
-  const step1HasError = !validAge || !maxHrValid || Boolean(marathonGoalError)
+  const raceGoalErrors = validateRaceGoalDraft(raceGoalDraft, lang)
+  const step0HasError = !validAge || !maxHrValid
+  const step2HasError = Object.keys(raceGoalErrors).length > 0
 
   const handleUploadFile = async (file: File) => {
     setUploading(true)
@@ -218,7 +237,7 @@ export function OnboardingWizardModal({
   handleUploadPathRef.current = handleUploadPath
 
   useEffect(() => {
-    if (!open || step !== 2 || !isTauri()) return
+    if (!open || step !== 4 || !isTauri()) return
     let active = true
     let unlisten: (() => void) | null = null
     void subscribeFileDrop((ev) => {
@@ -259,7 +278,13 @@ export function OnboardingWizardModal({
   const handleSkip = async () => {
     setSaving(true)
     try {
-      await api.updateDashboardConfig({ onboarding_completed: true })
+      const overviewTab = buildDefaultOverviewDashboard(false)
+      await api.updateDashboardConfig({
+        profile_preset: null,
+        dashboards: [overviewTab],
+        active_dashboard_id: overviewTab.id,
+        onboarding_completed: true,
+      })
     } catch {
       // close anyway so user is never trapped
     } finally {
@@ -284,23 +309,20 @@ export function OnboardingWizardModal({
       )
       return
     }
-    if (runnerMode && !validateTimeHMS(marathonGoal)) {
-      setStep(0)
-      setErrorMsg(
-        lang === 'ru'
-          ? 'Укажите цель на марафон в формате Ч:ММ:СС (например, 3:30:00).'
-          : 'Enter marathon goal as H:MM:SS (e.g. 3:30:00).',
-      )
+    if (step2HasError) {
+      setStep(2)
+      setErrorMsg(Object.values(raceGoalErrors)[0] || (lang === 'ru' ? 'Проверьте поля цели старта.' : 'Check race goal fields.'))
       return
     }
 
     setSaving(true)
     try {
       let celebrationKind: MarathonCelebrationKind | null = null
+      const nextRaceGoal = raceGoalDraftToConfig(raceGoalDraft)
       if (baseConfig) {
-        const prevGoal = baseConfig.personal.marathon_goal ?? null
-        const nextGoal = runnerMode ? marathonGoal.trim() : null
-        celebrationKind = evaluateMarathonGoalCelebration(prevGoal, nextGoal)
+        const nextMarathonGoal =
+          nextRaceGoal?.kind === 'run_marathon' ? (nextRaceGoal.target_time ?? null) : null
+        celebrationKind = evaluateMarathonGoalCelebration(null, nextMarathonGoal)
         const nextCfg: AthleteConfig = {
           ...baseConfig,
           personal: {
@@ -309,14 +331,15 @@ export function OnboardingWizardModal({
             gender,
             max_hr: effectiveMaxHr,
             total_sleep_goal_min: sleepGoalMin,
-            marathon_goal: nextGoal,
+            marathon_goal: nextMarathonGoal,
           },
+          race_goal: nextRaceGoal,
         }
         await api.updateAthleteConfig(nextCfg, false)
       }
 
-      await api.updateAiSettings({ response_style: aiStyle }).catch(() => {})
       await api.updateSyncSettings({ watch_downloads: watchDownloads }).catch(() => {})
+      setPreset(unitPresetChoice)
 
       if (storageStatus && storageChoice !== storageStatus.mode) {
         if (storageChoice === 'local') {
@@ -341,7 +364,16 @@ export function OnboardingWizardModal({
         }
       }
 
-      await api.updateDashboardConfig({ onboarding_completed: true })
+      const generatedDashboards = buildPresetDashboards(wizardPreset, {
+        hasGoal: Boolean(nextRaceGoal),
+        includeGoalHero: Boolean(nextRaceGoal),
+      })
+      await api.updateDashboardConfig({
+        profile_preset: wizardPreset,
+        dashboards: generatedDashboards,
+        active_dashboard_id: generatedDashboards[0].id,
+        onboarding_completed: true,
+      })
       if (celebrationKind) {
         onCelebrateMarathonGoal?.(celebrationKind)
       }
@@ -353,13 +385,20 @@ export function OnboardingWizardModal({
     }
   }
 
-  const steps = [t('onbStep1'), t('onbStep2'), t('onbStep3'), t('onbStep4')]
+  const steps = [
+    t('onbStep1'),
+    t('onbStepDashboard'),
+    t('onbStepGoal'),
+    t('onbStep2'),
+    t('onbStep3'),
+    t('onbStep4'),
+  ]
   const syncMounted = Boolean(storageStatus?.sync_root_mounted)
 
   const cardCls = (active: boolean) =>
     `flex flex-col gap-1 rounded-panel border p-2.5 text-left transition ${
       active
-        ? 'border-orange-500/60 bg-orange-500/10 text-zinc-100'
+        ? 'border-orange-500/75 bg-surface-elevated text-zinc-100 shadow-sm'
         : 'border-zinc-800 bg-surface-canvas text-zinc-300 hover:border-zinc-700'
     }`
 
@@ -367,109 +406,20 @@ export function OnboardingWizardModal({
   const isFullBleed = standalone && inTauri
 
   useEffect(() => {
-    if (!open) {
-      lastFittedHeightRef.current = 0
-      didInitialCenterRef.current = false
-      return
-    }
-    if (!isFullBleed || !windowReady) return
-
-    let cancelled = false
-    let raf1 = 0
-    let raf2 = 0
-    let verifyTimer = 0
-    let revealFallbackTimer = 0
-    let lastViewportH = 0
-
-    const scheduleVerify = (attempt: number) => {
-      window.clearTimeout(verifyTimer)
-      if (attempt >= 3) return
-      verifyTimer = window.setTimeout(() => {
-        if (cancelled) return
-        const scrollEl = bodyScrollRef.current
-        if (!scrollEl) return
-        const overflow = scrollEl.scrollHeight - scrollEl.clientHeight
-        if (overflow <= 1) return
-
-        const currentViewportH = window.innerHeight
-        if (attempt > 0 && Math.abs(currentViewportH - lastViewportH) < 2) {
-          // Reached OS/work-area height ceiling; stop retrying.
-          return
-        }
-        lastViewportH = currentViewportH
-        const nextHeight = Math.ceil(
-          (lastFittedHeightRef.current || currentViewportH) + overflow + 8,
-        )
-        lastFittedHeightRef.current = nextHeight
-        void fitWizardHeight(nextHeight, false)
-        scheduleVerify(attempt + 1)
-      }, 90)
-    }
-
-    const runInitialFit = () => {
-      if (cancelled) return
-      const scrollEl = bodyScrollRef.current
-      const headerH = headerRef.current?.getBoundingClientRect().height ?? 0
-      const stepperH = stepperRef.current?.getBoundingClientRect().height ?? 0
-      const bodyInnerH = bodyInnerRef.current?.getBoundingClientRect().height ?? 0
-      const footerH = footerRef.current?.getBoundingClientRect().height ?? 0
-      if (headerH <= 0 || bodyInnerH <= 0 || !scrollEl) return
-
-      let padY = 28
-      const st = window.getComputedStyle(scrollEl)
-      const parsed = parseFloat(st.paddingTop) + parseFloat(st.paddingBottom)
-      if (Number.isFinite(parsed) && parsed >= 0) padY = parsed
-
-      const neededBodyH = Math.max(scrollEl.scrollHeight, Math.ceil(bodyInnerH + padY))
-      const desired = Math.ceil(headerH + stepperH + neededBodyH + footerH + 12)
-      const hasOverflow = scrollEl.scrollHeight - scrollEl.clientHeight > 1
-
-      if (Math.abs(desired - lastFittedHeightRef.current) >= 2 || hasOverflow) {
-        lastViewportH = window.innerHeight
-        lastFittedHeightRef.current = desired
-        const shouldCenter = !didInitialCenterRef.current
-        didInitialCenterRef.current = true
-        window.clearTimeout(revealFallbackTimer)
-        void fitWizardHeight(desired, shouldCenter, shouldCenter)
-        scheduleVerify(0)
-      }
-    }
-
-    revealFallbackTimer = window.setTimeout(() => {
-      if (cancelled || didInitialCenterRef.current) return
-      didInitialCenterRef.current = true
+    if (!open || !isFullBleed || !windowReady) return
+    void fitWizardHeight(WIZARD_FIXED_HEIGHT, true, true).catch(() => {
       void setWindowMode('wizard')
-    }, 400)
-
-    raf1 = window.requestAnimationFrame(() => {
-      raf2 = window.requestAnimationFrame(runInitialFit)
     })
+  }, [open, isFullBleed, windowReady])
 
-    const observer =
-      typeof ResizeObserver !== 'undefined' && bodyInnerRef.current
-        ? new ResizeObserver(() => {
-            window.requestAnimationFrame(runInitialFit)
-          })
-        : null
-    if (observer && bodyInnerRef.current) {
-      observer.observe(bodyInnerRef.current)
-    }
-
-    return () => {
-      cancelled = true
-      window.cancelAnimationFrame(raf1)
-      window.cancelAnimationFrame(raf2)
-      window.clearTimeout(verifyTimer)
-      window.clearTimeout(revealFallbackTimer)
-      observer?.disconnect()
-    }
-  }, [open, isFullBleed, windowReady, step, runnerMode, lang, storageChoice, uploadMsg, errorMsg, baseConfig])
+  useEffect(() => {
+    bodyScrollRef.current?.scrollTo({ top: 0 })
+  }, [step])
 
   const wizardContent = (
     <>
       {/* Header */}
       <div
-        ref={headerRef}
         className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-3"
       >
         <div className="flex min-w-0 items-center gap-3">
@@ -478,27 +428,26 @@ export function OnboardingWizardModal({
             alt=""
             aria-hidden="true"
             draggable={false}
-            className="h-9 w-9 shrink-0 select-none drop-shadow-[0_4px_10px_rgba(255,159,10,0.32)]"
+            className="h-9 w-9 shrink-0 select-none corbase-brand-glow"
           />
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-white">{t('onbTitle')}</h2>
             <p className="mt-0.5 text-xs text-zinc-400">{t('onbSubtitle')}</p>
           </div>
         </div>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
           disabled={saving}
           onClick={() => void handleSkip()}
-          className="rounded-control px-2.5 py-1 text-xs font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
         >
           {t('onbSkip')}
-        </button>
+        </Button>
       </div>
 
       {/* Stepper */}
       <div
-        ref={stepperRef}
-        className="grid shrink-0 grid-cols-4 gap-2 border-b border-zinc-800/80 bg-surface-rail px-5 py-2.5"
+        className="grid shrink-0 grid-cols-6 gap-1.5 border-b border-zinc-800/80 bg-surface-rail px-4 py-2.5"
       >
         {steps.map((label, idx) => {
           const active = idx === step
@@ -532,13 +481,9 @@ export function OnboardingWizardModal({
       {/* Body */}
       <div
         ref={bodyScrollRef}
-        className={
-          isFullBleed
-            ? 'flex-1 overflow-y-auto px-5 py-3.5'
-            : 'max-h-[calc(100vh-11rem)] overflow-y-auto px-5 py-3.5'
-        }
+        className="min-h-0 flex-1 overflow-y-auto px-5 py-3.5"
       >
-        <div ref={bodyInnerRef} className="space-y-3">
+        <div className="space-y-3">
         {errorMsg && (
           <div className="flex items-start gap-2 rounded-panel border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -549,86 +494,62 @@ export function OnboardingWizardModal({
         {step === 0 && (
           <div className="space-y-3">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <label className="block space-y-1 text-xs">
-                <span className="block font-medium text-zinc-400">{t('interfaceLanguage')}</span>
-                <div className="relative">
-                  <select
-                    value={lang}
-                    onChange={(e) => setLang(e.target.value as Lang)}
-                    className="h-9 w-full appearance-none rounded-control border border-zinc-800 bg-surface-canvas pl-3 pr-8 text-xs text-zinc-100 focus:border-orange-500/60 focus:outline-none"
-                  >
-                    <option value="ru">Русский</option>
-                    <option value="en">English</option>
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
-                </div>
-              </label>
-              <div className="block space-y-1 text-xs">
-                <span className="block font-medium text-zinc-400">{t('age')}</span>
-                <div
-                  className={`flex h-9 w-full items-center overflow-hidden rounded-control border bg-surface-canvas ${
-                    validAge ? 'border-zinc-800 focus-within:border-orange-500/60' : 'border-rose-500/70'
-                  }`}
+              <FormField label={t('interfaceLanguage')}>
+                <Select
+                  aria-label={t('interfaceLanguage')}
+                  value={lang}
+                  onChange={(e) => setLang(e.target.value as Lang)}
                 >
-                  <button
-                    type="button"
-                    aria-label="Decrease age"
-                    disabled={validAge && ageNum <= 10}
-                    onClick={() => {
-                      const base = validAge ? ageNum : 35
-                      const next = Math.max(10, Math.min(110, base - 1))
-                      setAgeStr(String(next))
-                      if (!maxHrManual) setMaxHrStr(String(tanakaMaxHr(next)))
-                    }}
-                    className="flex h-full w-8 shrink-0 items-center justify-center border-r border-zinc-800 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35"
-                  >
-                    <Minus className="h-3.5 w-3.5" />
-                  </button>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    aria-label={t('age')}
-                    value={ageStr}
-                    onChange={(e) => {
-                      const nextAge = sanitizeIntInput(e.target.value)
-                      setAgeStr(nextAge)
-                      const n = Number(nextAge)
-                      if (!maxHrManual && Number.isInteger(n) && n >= 10 && n <= 110) {
-                        setMaxHrStr(String(tanakaMaxHr(n)))
-                      }
-                    }}
-                    className="min-w-0 flex-1 bg-transparent px-1 text-center text-xs tabular-nums text-zinc-100 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    aria-label="Increase age"
-                    disabled={validAge && ageNum >= 110}
-                    onClick={() => {
-                      const base = validAge ? ageNum : 35
-                      const next = Math.max(10, Math.min(110, base + 1))
-                      setAgeStr(String(next))
-                      if (!maxHrManual) setMaxHrStr(String(tanakaMaxHr(next)))
-                    }}
-                    className="flex h-full w-8 shrink-0 items-center justify-center border-l border-zinc-800 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-              <label className="block space-y-1 text-xs">
-                <span className="block font-medium text-zinc-400">{t('sex')}</span>
-                <div className="relative">
-                  <select
-                    value={gender}
-                    onChange={(e) => setGender(e.target.value as 'male' | 'female')}
-                    className="h-9 w-full appearance-none rounded-control border border-zinc-800 bg-surface-canvas pl-3 pr-8 text-xs text-zinc-100 focus:border-orange-500/60 focus:outline-none"
-                  >
-                    <option value="male">{t('male')}</option>
-                    <option value="female">{t('female')}</option>
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
-                </div>
-              </label>
+                  <option value="ru">Русский</option>
+                  <option value="en">English</option>
+                </Select>
+              </FormField>
+              <FormField label={t('age')}>
+                <NumericStepper
+                  ariaLabel={t('age')}
+                  value={ageStr}
+                  min={10}
+                  max={110}
+                  fallback={35}
+                  hasError={!validAge}
+                  onChange={(nextAge) => {
+                    setAgeStr(nextAge)
+                    const n = Number(nextAge)
+                    if (!maxHrManual && Number.isInteger(n) && n >= 10 && n <= 110) {
+                      setMaxHrStr(String(tanakaMaxHr(n)))
+                    }
+                  }}
+                />
+              </FormField>
+              <FormField label={t('sex')}>
+                <Select
+                  aria-label={t('sex')}
+                  value={gender}
+                  onChange={(e) => setGender(e.target.value as 'male' | 'female')}
+                >
+                  <option value="male">{t('male')}</option>
+                  <option value="female">{t('female')}</option>
+                </Select>
+              </FormField>
+            </div>
+
+            {/* Display Units preset (metric by default) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-zinc-800 bg-surface-canvas px-3.5 py-2.5">
+              <div className="min-w-0 text-xs font-medium text-zinc-200">{t('unitsTitle')}</div>
+              <SegmentedControl<'metric' | 'imperial'>
+                ariaLabel={t('unitsTitle')}
+                size="md"
+                className="shrink-0"
+                value={unitPresetChoice}
+                onChange={(presetOpt) => {
+                  setUnitPresetChoice(presetOpt)
+                  setPreset(presetOpt)
+                }}
+                options={[
+                  { value: 'metric', label: t('unitsPresetMetric') },
+                  { value: 'imperial', label: t('unitsPresetImperial') },
+                ]}
+              />
             </div>
 
             {/* Auto Max HR (Tanaka) - unified editable field with bpm unit inside */}
@@ -645,9 +566,9 @@ export function OnboardingWizardModal({
                 </div>
                 <div className="flex w-44 shrink-0 flex-col gap-1.5">
                   <div
-                    className={`flex h-9 w-full items-center justify-between gap-1.5 rounded-control border bg-zinc-900 px-3 transition focus-within:outline-none ${
+                    className={`flex h-9 w-full items-center justify-between gap-1.5 rounded-control border bg-surface-card px-3 transition focus-within:outline-none ${
                       maxHrValid
-                        ? 'border-zinc-700 focus-within:border-orange-500/60'
+                        ? 'border-zinc-800 focus-within:border-zinc-500'
                         : 'border-rose-500/70 focus-within:border-rose-400'
                     }`}
                   >
@@ -669,21 +590,22 @@ export function OnboardingWizardModal({
                     </span>
                   </div>
                   {maxHrManual && Number(maxHrStr) !== autoMaxHr && (
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="w-full"
                       onClick={() => {
                         setMaxHrManual(false)
                         setMaxHrStr(String(autoMaxHr))
                       }}
-                      className="h-8 w-full whitespace-nowrap rounded-control border border-zinc-700 bg-zinc-900 px-2 text-[11px] font-medium text-zinc-300 hover:bg-zinc-800"
                     >
                       {t('onbMaxHrResetAuto')} ({autoMaxHr})
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>
               {!maxHrValid && (
-                <p className="mt-1.5 text-[10.5px] text-rose-400">
+                <p className="mt-1.5 text-left text-[11px] text-rose-400">
                   {lang === 'ru' ? 'Введите число от 120 до 230.' : 'Enter a value from 120 to 230.'}
                 </p>
               )}
@@ -707,88 +629,101 @@ export function OnboardingWizardModal({
                 className="mt-2 w-full accent-orange-500"
               />
             </div>
-
-            {/* Tracking Mode */}
-            <div className="space-y-2">
-              <div className="text-xs font-medium text-zinc-400">{t('onbModeLabel')}</div>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => setRunnerMode(false)}
-                  className={cardCls(!runnerMode)}
-                >
-                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-white">
-                    <Heart className="h-4 w-4 text-orange-400" />
-                    <span>{t('onbModeHealth')}</span>
-                  </span>
-                  <span className="text-[11px] leading-relaxed text-zinc-400">
-                    {t('onbModeHealthDesc')}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRunnerMode(true)}
-                  className={cardCls(runnerMode)}
-                >
-                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-white">
-                    <Award className="h-4 w-4 text-orange-400" />
-                    <span>{t('onbModeRunner')}</span>
-                  </span>
-                  <span className="text-[11px] leading-relaxed text-zinc-400">
-                    {t('onbModeRunnerDesc')}
-                  </span>
-                </button>
-              </div>
-              {runnerMode && (
-                <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
-                  <div className="space-y-1 text-xs sm:col-start-2">
-                    <span className="block font-medium text-zinc-400">
-                      {t('marathonGoal')} ({t('timeFormatHMS')})
-                    </span>
-                    <TimeHMSInput
-                      value={marathonGoal}
-                      onChange={setMarathonGoal}
-                      hasError={Boolean(marathonGoalError)}
-                      ariaLabel={t('marathonGoal')}
-                    />
-                    {marathonGoalError && (
-                      <p className="text-[10.5px] leading-snug text-rose-400">{marathonGoalError}</p>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* AI Response Style */}
-            <div className="space-y-2">
-              <div className="text-xs font-medium text-zinc-400">{t('aiResponseStyleLabel')}</div>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => setAiStyle('concise')}
-                  className={cardCls(aiStyle === 'concise')}
-                >
-                  <span className="text-xs font-semibold text-white">{t('aiStyleConcise')}</span>
-                  <span className="text-[11px] leading-relaxed text-zinc-400">
-                    {t('aiStyleConciseDesc')}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAiStyle('detailed')}
-                  className={cardCls(aiStyle === 'detailed')}
-                >
-                  <span className="text-xs font-semibold text-white">{t('aiStyleDetailed')}</span>
-                  <span className="text-[11px] leading-relaxed text-zinc-400">
-                    {t('aiStyleDetailedDesc')}
-                  </span>
-                </button>
-              </div>
-            </div>
           </div>
         )}
 
         {step === 1 && (
+          <div className="space-y-4">
+            <div>
+              <div className="text-base font-semibold text-white">{t('onbPresetHeading')}</div>
+              <p className="mt-1 text-[13px] text-zinc-400">{t('onbPresetSub')}</p>
+            </div>
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              {PROFILE_PRESET_IDS.map((key) => {
+                const active = wizardPreset === key
+                const titleKey: TranslationKey =
+                  key === 'wellness'
+                    ? 'presetWellnessTitle'
+                    : key === 'fitness'
+                      ? 'presetFitnessTitle'
+                      : key === 'endurance'
+                        ? 'presetEnduranceTitle'
+                        : 'presetProLabTitle'
+                const descKey: TranslationKey =
+                  key === 'wellness'
+                    ? 'presetWellnessDesc'
+                    : key === 'fitness'
+                      ? 'presetFitnessDesc'
+                      : key === 'endurance'
+                        ? 'presetEnduranceDesc'
+                        : 'presetProLabDesc'
+                const chipsKey: TranslationKey =
+                  key === 'wellness'
+                    ? 'presetWellnessChips'
+                    : key === 'fitness'
+                      ? 'presetFitnessChips'
+                      : key === 'endurance'
+                        ? 'presetEnduranceChips'
+                        : 'presetProLabChips'
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setWizardPreset(key)}
+                    className={`flex flex-col justify-start gap-2 rounded-panel border p-4 text-left transition ${
+                      active
+                        ? 'border-orange-500/75 bg-surface-elevated text-zinc-100 shadow-sm'
+                        : 'border-zinc-800 bg-surface-canvas text-zinc-300 hover:border-zinc-700'
+                    }`}
+                  >
+                    <span className="flex w-full items-center justify-between gap-2 text-[15px] font-semibold text-white">
+                      <span className="inline-flex items-center gap-2.5">
+                        {key === 'wellness' ? (
+                          <Moon className="h-5 w-5 text-emerald-400" />
+                        ) : key === 'fitness' ? (
+                          <Dumbbell className="h-5 w-5 text-sky-400" />
+                        ) : key === 'endurance' ? (
+                          <Activity className="h-5 w-5 text-orange-400" />
+                        ) : (
+                          <LineChart className="h-5 w-5 text-amber-400" />
+                        )}
+                        <span>{t(titleKey)}</span>
+                      </span>
+                      {active && <Check className="h-4 w-4 shrink-0 text-orange-400" />}
+                    </span>
+                    <span className="text-[13px] leading-relaxed text-zinc-300">{t(descKey)}</span>
+                    <span className="mt-auto flex flex-wrap gap-1 pt-1">
+                      {t(chipsKey)
+                        .split(' · ')
+                        .map((chip) => (
+                          <span
+                            key={chip}
+                            className="rounded-md border border-zinc-800 bg-surface-canvas px-1.5 py-0.5 text-[11px] text-zinc-400"
+                          >
+                            {chip}
+                          </span>
+                        ))}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        {step === 2 && (
+          <RaceGoalEditor
+            value={raceGoalDraft}
+            onChange={setRaceGoalDraft}
+            errors={raceGoalErrors}
+            showPreview
+            headerTitle={t('goalHeading')}
+            preset={wizardPreset}
+            distanceUnitOverride={unitPresetChoice === 'imperial' ? 'mi' : 'km'}
+          />
+        )}
+
+        {step === 3 && (
           <div className="space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
               {t('onbStorageTitle')}
@@ -799,10 +734,13 @@ export function OnboardingWizardModal({
               onClick={() => setStorageChoice('local')}
               className={`w-full ${cardCls(storageChoice === 'local')}`}
             >
-              <span className="inline-flex items-center gap-2 text-xs font-semibold text-white">
-                <HardDrive className="h-4 w-4 text-orange-400" />
-                <span>{t('onbStorageLocal')}</span>
-              </span>
+              <div className="flex w-full items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2 text-xs font-semibold text-white">
+                  <HardDrive className="h-4 w-4 text-orange-400" />
+                  <span>{t('onbStorageLocal')}</span>
+                </span>
+                {storageChoice === 'local' && <Check className="h-4 w-4 shrink-0 text-orange-400" />}
+              </div>
               <span className="text-[11px] text-zinc-400">{t('onbStorageLocalDesc')}</span>
             </button>
 
@@ -817,11 +755,14 @@ export function OnboardingWizardModal({
                   <Cloud className="h-4 w-4 text-sky-400" />
                   <span>{t('onbStorageSync')}</span>
                 </span>
-                {!syncMounted && (
-                  <span className="rounded-pill border border-zinc-700 px-2 py-0.5 text-[10px] text-zinc-400">
-                    {t('onbStorageSyncUnavailable')}
-                  </span>
-                )}
+                <span className="inline-flex items-center gap-2">
+                  {!syncMounted && (
+                    <span className="rounded-pill border border-zinc-700 px-2 py-0.5 text-[10px] text-zinc-400">
+                      {t('onbStorageSyncUnavailable')}
+                    </span>
+                  )}
+                  {storageChoice === 'sync_root' && <Check className="h-4 w-4 shrink-0 text-orange-400" />}
+                </span>
               </div>
               <span className="text-[11px] text-zinc-400">{t('onbStorageSyncDesc')}</span>
             </button>
@@ -836,15 +777,14 @@ export function OnboardingWizardModal({
                   <FolderOpen className="h-4 w-4 text-zinc-300" />
                   <span>{t('onbStorageCustom')}</span>
                 </button>
-                {isTauri() && (
-                  <button
-                    type="button"
-                    onClick={() => void handlePickCustomFolder()}
-                    className="rounded-control border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800"
-                  >
-                    {t('onbStorageChooseBtn')}
-                  </button>
-                )}
+                <div className="inline-flex items-center gap-2">
+                  {isTauri() && (
+                    <Button variant="secondary" size="sm" onClick={() => void handlePickCustomFolder()}>
+                      {t('onbStorageChooseBtn')}
+                    </Button>
+                  )}
+                  {storageChoice === 'custom_root' && <Check className="h-4 w-4 shrink-0 text-orange-400" />}
+                </div>
               </div>
               <span className="text-[11px] text-zinc-400">
                 {customPath || t('onbStorageCustomDesc')}
@@ -864,7 +804,7 @@ export function OnboardingWizardModal({
           </div>
         )}
 
-        {step === 2 && (
+        {step === 4 && (
           <div className="space-y-3.5">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
               {t('onbExTitle')}
@@ -939,7 +879,7 @@ export function OnboardingWizardModal({
           </div>
         )}
 
-        {step === 3 && (
+        {step === 5 && (
           <div className="space-y-3.5">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
               {t('onbHsTitle')}
@@ -954,14 +894,14 @@ export function OnboardingWizardModal({
                   </span>
                   <span className="leading-relaxed">{t('onbHs1')}</span>
                 </div>
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => void openExternalUrl('https://healthsave.app')}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-control border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800"
                 >
                   <ExternalLink className="h-3 w-3 text-zinc-400" />
                   <span>{t('onbHsDownloadBtn')}</span>
-                </button>
+                </Button>
               </li>
               {[t('onbHs2'), t('onbHs3'), t('onbHs4')].map((txt, idx) => (
                 <li
@@ -1006,36 +946,36 @@ export function OnboardingWizardModal({
 
       {/* Footer */}
       <div
-        ref={footerRef}
         className="flex shrink-0 items-center justify-between gap-3 border-t border-zinc-800/80 bg-surface-rail px-5 py-3"
       >
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="md"
           onClick={() => setStep((s) => Math.max(0, s - 1))}
           disabled={step === 0 || saving}
-          className="rounded-control border border-zinc-700 bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 disabled:invisible"
+          className="disabled:invisible"
         >
           {t('onbBack')}
-        </button>
-        <span className="text-xs tabular-nums text-zinc-500">{step + 1} / 4</span>
-        {step < 3 ? (
-          <button
-            type="button"
-            disabled={saving || (step === 0 && step1HasError)}
-            onClick={() => setStep((s) => Math.min(3, s + 1))}
-            className="rounded-control bg-orange-500 px-4 py-1.5 text-xs font-semibold text-black hover:bg-orange-400 disabled:opacity-50"
+        </Button>
+        <span className="text-xs tabular-nums text-zinc-500">{step + 1} / 6</span>
+        {step < 5 ? (
+          <Button
+            variant="primary"
+            size="md"
+            disabled={saving || (step === 0 && step0HasError) || (step === 2 && step2HasError)}
+            onClick={() => setStep((s) => Math.min(5, s + 1))}
           >
             {t('onbNext')}
-          </button>
+          </Button>
         ) : (
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="md"
             disabled={saving}
             onClick={() => void handleFinish()}
-            className="rounded-control bg-orange-500 px-4 py-1.5 text-xs font-semibold text-black hover:bg-orange-400 disabled:opacity-50"
           >
             {saving ? t('onbSaving') : t('onbFinish')}
-          </button>
+          </Button>
         )}
       </div>
     </>
@@ -1061,7 +1001,7 @@ export function OnboardingWizardModal({
           role="dialog"
           aria-modal="true"
           aria-label={t('onbTitle')}
-          className="flex w-full max-w-2xl flex-col overflow-hidden rounded-modal border border-zinc-800 bg-surface-card shadow-2xl"
+          className="flex h-[760px] max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-modal border border-zinc-800 bg-surface-card shadow-2xl"
         >
           {wizardContent}
         </div>
@@ -1077,7 +1017,7 @@ export function OnboardingWizardModal({
       ariaLabel={t('onbTitle')}
       closeOnBackdrop={false}
       closeOnEscape={false}
-      className="overflow-hidden p-0"
+      className="flex h-[760px] max-h-[90vh] flex-col overflow-hidden p-0"
     >
       {wizardContent}
     </Modal>

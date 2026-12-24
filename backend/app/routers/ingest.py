@@ -17,6 +17,11 @@ from pydantic import BaseModel
 from app.analytics.scheduler import analytics_scheduler
 from app.config import get_settings
 from app.db import get_ro_pool
+from app.ingest.corbase_zip import (
+    get_corbase_zip_uncompressed_bytes,
+    ingest_corbase_zip_path,
+    is_corbase_ios_zip,
+)
 from app.ingest.healthsave import ingest_csv_bytes
 from app.ingest.normalize import MAX_INGEST_LOG_ENTRIES
 from app.ingest.sync_config import (
@@ -37,6 +42,7 @@ _CHUNK_BYTES = 1024 * 1024
 _MAX_CSV_UPLOAD_BYTES = 100 * 1024 * 1024
 _MAX_ZIP_CSV_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
 _MAX_ZIP_XML_UNCOMPRESSED_BYTES = 4 * 1024 * 1024 * 1024
+_CORBASE_ASYNC_THRESHOLD_BYTES = 5 * 1024 * 1024
 
 _xml_import_lock = asyncio.Lock()
 _xml_import_state: dict[str, Any] = {
@@ -128,7 +134,11 @@ async def update_ingest_settings(req: SyncSettingsUpdate) -> dict[str, Any]:
     results = await asyncio.to_thread(watcher.scan_once)
     if any(
         r.get("status") == "success"
-        and (r.get("rows_inserted", 0) > 0 or r.get("workouts_upserted", 0) > 0)
+        and (
+            r.get("rows_inserted", 0) > 0
+            or r.get("workouts_upserted", 0) > 0
+            or r.get("activity_summaries_upserted", 0) > 0
+        )
         for r in results
     ):
         analytics_scheduler.schedule(delay_seconds=5.0)
@@ -143,7 +153,11 @@ async def scan_ingest_now() -> dict[str, Any]:
     total_workouts = sum(int(r.get("workouts_upserted", 0) or 0) for r in results)
     if any(
         r.get("status") == "success"
-        and (r.get("rows_inserted", 0) > 0 or r.get("workouts_upserted", 0) > 0)
+        and (
+            r.get("rows_inserted", 0) > 0
+            or r.get("workouts_upserted", 0) > 0
+            or r.get("activity_summaries_upserted", 0) > 0
+        )
         for r in results
     ):
         await analytics_scheduler.run_now()
@@ -342,9 +356,103 @@ def _xml_started_response(display_filename: str, replace_days: Optional[int]) ->
     }
 
 
+async def _run_corbase_zip_import(
+    zip_path: Path,
+    *,
+    display_filename: str,
+    source_kind: str = "corbase_ios",
+    cleanup_dir: Optional[Path] = None,
+) -> None:
+    async with _xml_import_lock:
+        try:
+            res = await asyncio.to_thread(
+                ingest_corbase_zip_path,
+                zip_path,
+                filename=display_filename,
+                source_kind=source_kind,
+            )
+            if res.get("status") == "success":
+                await analytics_scheduler.run_now()
+            _xml_import_state["last_result"] = res
+            _xml_import_state["last_error"] = None
+        except Exception as exc:
+            logger.exception("Background Corbase ZIP import failed: %s", exc)
+            _xml_import_state["last_error"] = str(exc)
+        finally:
+            _xml_import_state["running"] = False
+            _xml_import_state["finished_at"] = datetime.now(timezone.utc).isoformat()
+            if cleanup_dir is not None:
+                shutil.rmtree(cleanup_dir, ignore_errors=True)
+
+
+def _start_corbase_zip_import(
+    zip_path: Path,
+    *,
+    display_filename: str,
+    source_kind: str = "corbase_ios",
+    cleanup_dir: Optional[Path] = None,
+) -> None:
+    _xml_import_state.update(
+        {
+            "running": True,
+            "started_at": datetime.now(timezone.utc).isoformat(),
+            "finished_at": None,
+            "replace_window_days": None,
+            "filename": display_filename,
+            "last_result": None,
+            "last_error": None,
+        }
+    )
+    task = asyncio.create_task(
+        _run_corbase_zip_import(
+            zip_path,
+            display_filename=display_filename,
+            source_kind=source_kind,
+            cleanup_dir=cleanup_dir,
+        )
+    )
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
+
+
+def _corbase_started_response(display_filename: str) -> dict[str, Any]:
+    return {
+        "ingest": {
+            "status": "started",
+            "kind": "corbase_ios",
+            "format": "corbase-ios",
+            "filename": display_filename,
+        },
+        "analytics": None,
+    }
+
+
 async def _ingest_csv_payload(raw: bytes, fname: str) -> dict[str, Any]:
     try:
         res = await asyncio.to_thread(ingest_csv_bytes, raw, fname, "upload")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Failed to parse export: {exc}") from exc
+
+    recompute_res = None
+    if res.get("status") == "success":
+        recompute_res = await analytics_scheduler.run_now()
+    return {"ingest": res, "analytics": recompute_res}
+
+
+async def _ingest_corbase_zip(
+    zip_path: Path,
+    fname: str,
+    source_kind: str = "corbase_ios",
+) -> dict[str, Any]:
+    try:
+        res = await asyncio.to_thread(
+            ingest_corbase_zip_path,
+            zip_path,
+            filename=fname,
+            source_kind=source_kind,
+        )
     except HTTPException:
         raise
     except Exception as exc:
@@ -442,8 +550,14 @@ async def upload_health_export(
                 chunk = await file.read(_CHUNK_BYTES)
                 if not chunk:
                     break
-                dst.write(chunk)
                 total_bytes += len(chunk)
+                if total_bytes > _MAX_ZIP_XML_UNCOMPRESSED_BYTES:
+                    await file.close()
+                    raise HTTPException(
+                        status_code=413,
+                        detail="Uploaded export file exceeds maximum allowed size (4 GiB).",
+                    )
+                dst.write(chunk)
         await file.close()
 
         if total_bytes == 0:
@@ -456,11 +570,25 @@ async def upload_health_export(
             task_dispatched = True
             return _xml_started_response(fname, effective_days)
 
-        # .zip: inspect entries (HealthSave .csv archive vs Apple Health export.zip)
+        # .zip: inspect entries (Corbase Sync manifest vs HealthSave .csv vs Apple Health export.zip)
         try:
             csv_entries, xml_entry = await asyncio.to_thread(_pick_zip_entries, upload_path)
         except zipfile.BadZipFile as exc:
             raise HTTPException(status_code=400, detail="Uploaded file is not a valid ZIP archive.") from exc
+
+        if await asyncio.to_thread(is_corbase_ios_zip, upload_path):
+            uncompressed = await asyncio.to_thread(get_corbase_zip_uncompressed_bytes, upload_path)
+            if uncompressed >= _CORBASE_ASYNC_THRESHOLD_BYTES:
+                _ensure_xml_import_idle("An export import is already running.")
+                _start_corbase_zip_import(
+                    upload_path,
+                    display_filename=fname,
+                    source_kind="corbase_ios",
+                    cleanup_dir=tmp_dir,
+                )
+                task_dispatched = True
+                return _corbase_started_response(fname)
+            return await _ingest_corbase_zip(upload_path, fname, source_kind="corbase_ios")
 
         # .zip: prefer Apple Health export.xml over CSVs (export.zip may include ECG CSVs)
         if xml_entry is not None:
@@ -539,6 +667,19 @@ async def upload_health_export_path(req: LocalPathImportRequest) -> dict[str, An
         csv_entries, xml_entry = await asyncio.to_thread(_pick_zip_entries, local_path)
     except zipfile.BadZipFile as exc:
         raise HTTPException(status_code=400, detail="Selected file is not a valid ZIP archive.") from exc
+
+    if await asyncio.to_thread(is_corbase_ios_zip, local_path):
+        uncompressed = await asyncio.to_thread(get_corbase_zip_uncompressed_bytes, local_path)
+        if uncompressed >= _CORBASE_ASYNC_THRESHOLD_BYTES:
+            _ensure_xml_import_idle("An export import is already running.")
+            _start_corbase_zip_import(
+                local_path,
+                display_filename=fname,
+                source_kind="corbase_ios",
+                cleanup_dir=None,
+            )
+            return _corbase_started_response(fname)
+        return await _ingest_corbase_zip(local_path, fname, source_kind="corbase_ios")
 
     if xml_entry is not None:
         _ensure_xml_import_idle()

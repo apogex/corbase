@@ -273,6 +273,7 @@ fn sidecar_binary_name() -> &'static str {
     }
 }
 
+#[cfg(debug_assertions)]
 fn find_repo_root_from(start: &Path) -> Option<PathBuf> {
     for ancestor in start.ancestors() {
         if ancestor.join("backend").join("app").join("server.py").is_file() {
@@ -295,6 +296,7 @@ pub fn find_sidecar_near_dir(dir: &Path, bin_name: &str) -> Option<PathBuf> {
 pub fn resolve_sidecar_command(resource_dir: Option<&Path>) -> Result<SidecarCommand, String> {
     let bin_name = sidecar_binary_name();
 
+    #[cfg(debug_assertions)]
     if let Some(override_bin) = env::var_os("CORBASE_SIDECAR_BIN")
         .filter(|v| !v.is_empty())
         .or_else(|| env::var_os("HEALTH_MONITOR_SIDECAR_BIN").filter(|v| !v.is_empty()))
@@ -346,50 +348,53 @@ pub fn resolve_sidecar_command(resource_dir: Option<&Path>) -> Result<SidecarCom
         }
     }
 
-    let mut search_roots = Vec::new();
-    if let Some(parent) = exe_dir {
-        search_roots.push(parent);
-    }
-    if let Ok(cwd) = env::current_dir() {
-        search_roots.push(cwd);
-    }
-    if let Some(manifest_dir) = option_env!("CARGO_MANIFEST_DIR") {
-        search_roots.push(PathBuf::from(manifest_dir));
-    }
+    #[cfg(debug_assertions)]
+    {
+        let mut search_roots = Vec::new();
+        if let Some(parent) = exe_dir {
+            search_roots.push(parent);
+        }
+        if let Ok(cwd) = env::current_dir() {
+            search_roots.push(cwd);
+        }
+        if let Some(manifest_dir) = option_env!("CARGO_MANIFEST_DIR") {
+            search_roots.push(PathBuf::from(manifest_dir));
+        }
 
-    let dev_python_override = env::var_os("CORBASE_DEV_PYTHON")
-        .filter(|v| !v.is_empty())
-        .or_else(|| env::var_os("HEALTH_MONITOR_DEV_PYTHON").filter(|v| !v.is_empty()));
+        let dev_python_override = env::var_os("CORBASE_DEV_PYTHON")
+            .filter(|v| !v.is_empty())
+            .or_else(|| env::var_os("HEALTH_MONITOR_DEV_PYTHON").filter(|v| !v.is_empty()));
 
-    for root_hint in search_roots {
-        if let Some(repo_root) = find_repo_root_from(&root_hint) {
-            let dist_bin = repo_root
-                .join("dist")
-                .join("sidecar")
-                .join("corbase-backend")
-                .join(bin_name);
-            if dist_bin.is_file() && dev_python_override.is_none() {
-                let working_dir = dist_bin
-                    .parent()
-                    .map(Path::to_path_buf)
-                    .unwrap_or_else(|| repo_root.clone());
-                return Ok(SidecarCommand::Binary {
-                    executable: dist_bin,
-                    working_dir,
-                });
-            }
+        for root_hint in search_roots {
+            if let Some(repo_root) = find_repo_root_from(&root_hint) {
+                let dist_bin = repo_root
+                    .join("dist")
+                    .join("sidecar")
+                    .join("corbase-backend")
+                    .join(bin_name);
+                if dist_bin.is_file() && dev_python_override.is_none() {
+                    let working_dir = dist_bin
+                        .parent()
+                        .map(Path::to_path_buf)
+                        .unwrap_or_else(|| repo_root.clone());
+                    return Ok(SidecarCommand::Binary {
+                        executable: dist_bin,
+                        working_dir,
+                    });
+                }
 
-            let venv_python = if cfg!(windows) {
-                repo_root.join(".venv").join("Scripts").join("python.exe")
-            } else {
-                repo_root.join(".venv").join("bin").join("python")
-            };
-            if venv_python.is_file() {
-                return Ok(SidecarCommand::PythonDev {
-                    python: venv_python,
-                    backend_dir: repo_root.join("backend"),
-                    repo_root,
-                });
+                let venv_python = if cfg!(windows) {
+                    repo_root.join(".venv").join("Scripts").join("python.exe")
+                } else {
+                    repo_root.join(".venv").join("bin").join("python")
+                };
+                if venv_python.is_file() {
+                    return Ok(SidecarCommand::PythonDev {
+                        python: venv_python,
+                        backend_dir: repo_root.join("backend"),
+                        repo_root,
+                    });
+                }
             }
         }
     }

@@ -146,24 +146,26 @@ def build_compact_snapshot(context: Optional[dict[str, Any]] = None) -> str:
         body_fat_pct: Optional[float] = None
         try:
             with get_ro_pool().connection() as conn:
-                h_row = conn.execute(
+                rows_bio = conn.execute(
                     """
-                    SELECT value_num FROM health_samples
-                    WHERE metric_code = 'HKQuantityTypeIdentifierHeight' AND value_num IS NOT NULL
-                    ORDER BY start_at DESC LIMIT 1
+                    SELECT DISTINCT ON (metric_code) metric_code, avg_val
+                    FROM samples_daily
+                    WHERE metric_code IN (
+                        'HKQuantityTypeIdentifierHeight',
+                        'HKQuantityTypeIdentifierBodyFatPercentage'
+                    )
+                      AND avg_val IS NOT NULL
+                    ORDER BY metric_code, bucket DESC
                     """
-                ).fetchone()
-                if h_row and h_row[0] is not None:
-                    height_cm = float(h_row[0])
-                bf_row = conn.execute(
-                    """
-                    SELECT value_num FROM health_samples
-                    WHERE metric_code = 'HKQuantityTypeIdentifierBodyFatPercentage' AND value_num IS NOT NULL
-                    ORDER BY start_at DESC LIMIT 1
-                    """
-                ).fetchone()
-                if bf_row and bf_row[0] is not None:
-                    body_fat_pct = float(bf_row[0])
+                ).fetchall()
+                for row in rows_bio:
+                    val = row.get("avg_val")
+                    if val is None:
+                        continue
+                    if row.get("metric_code") == "HKQuantityTypeIdentifierHeight":
+                        height_cm = float(val)
+                    elif row.get("metric_code") == "HKQuantityTypeIdentifierBodyFatPercentage":
+                        body_fat_pct = float(val)
         except Exception:
             pass
         if height_cm is not None:
@@ -439,12 +441,41 @@ def get_training_load_history(days: Optional[int] = 30) -> dict[str, Any]:
     return _json_safe({"days": len(rows), "history": [_strip_nulls(r) for r in reversed(rows)]})
 
 
+def _has_balanced_parens(sql: str) -> bool:
+    """Ensure parentheses stay balanced outside single-quoted string literals."""
+    depth = 0
+    in_single = False
+    i = 0
+    n = len(sql)
+    while i < n:
+        ch = sql[i]
+        if in_single:
+            if ch == "'":
+                if i + 1 < n and sql[i + 1] == "'":
+                    i += 2
+                    continue
+                in_single = False
+        else:
+            if ch == "'":
+                in_single = True
+            elif ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth < 0:
+                    return False
+        i += 1
+    return not in_single and depth == 0
+
+
 def run_readonly_sql(sql: str) -> dict[str, Any]:
     """
     Execute an ad-hoc read-only DuckDB SELECT/WITH query against the health database
     (tables: metric_catalog, daily_analytics, workout_analytics, workouts, sleep_segments,
     samples_daily, samples_hourly, activity_summaries). Limited to 50 rows.
     """
+    import threading
+
     cleaned = sql.strip().rstrip(";").strip()
     if ";" in cleaned:
         return {"error": "Multiple SQL statements are not permitted."}
@@ -452,12 +483,19 @@ def run_readonly_sql(sql: str) -> dict[str, Any]:
         return {"error": "SQL comments are not permitted."}
     if not re.match(r"^(SELECT|WITH)\b", cleaned, re.IGNORECASE):
         return {"error": "Only SELECT or WITH queries are permitted."}
+    if not _has_balanced_parens(cleaned):
+        return {"error": "Unbalanced parentheses or quotes in SQL query."}
     if re.search(
         r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE|COPY|EXECUTE|CALL|"
-        r"ATTACH|DETACH|PRAGMA|SET|LOAD|INSTALL|EXPORT|IMPORT|MERGE|"
+        r"ATTACH|DETACH|PRAGMA|SET|LOAD|INSTALL|EXPORT|IMPORT|MERGE|RECURSIVE|"
+        r"nextval|currval|setval|"
         r"read_csv|read_csv_auto|read_parquet|read_json|read_json_auto|read_ndjson|read_ndjson_auto|"
         r"read_text|read_blob|sniff_csv|glob|"
-        r"duckdb_settings|duckdb_secrets|duckdb_extensions|pragma_database_list|current_setting|httpfs|"
+        r"duckdb_settings|duckdb_secrets|duckdb_extensions|duckdb_databases|duckdb_tables|"
+        r"duckdb_columns|duckdb_views|duckdb_functions|duckdb_memory|duckdb_logs|duckdb_temporary_files|"
+        r"pragma_database_list|pragma_version|pragma_storage_info|pragma_table_info|"
+        r"chat_messages|chat_sessions|ingest_log|"
+        r"current_setting|httpfs|"
         r"pg_read_file|pg_read_binary_file|pg_ls_dir|pg_stat_file|lo_import|lo_export|"
         r"dblink|pg_sleep|pg_terminate_backend|pg_cancel_backend|set_config)\b",
         cleaned,
@@ -467,12 +505,27 @@ def run_readonly_sql(sql: str) -> dict[str, Any]:
 
     pool = get_ro_pool()
     with pool.connection() as conn:
+        raw_conn = getattr(conn, "_raw", None)
+        timer: Optional[threading.Timer] = None
+        if raw_conn is not None and hasattr(raw_conn, "interrupt"):
+            timer = threading.Timer(10.0, raw_conn.interrupt)
+            timer.daemon = True
+            timer.start()
         conn.execute("BEGIN TRANSACTION")
         try:
             cur = conn.execute(f"SELECT * FROM ({cleaned}) AS _sub LIMIT 50")
             rows = [_strip_nulls(r) for r in cur.fetchall()]
+        except Exception as exc:
+            if "interrupt" in type(exc).__name__.lower() or "interrupted" in str(exc).lower():
+                return {"error": "Query timed out after 10 seconds."}
+            raise
         finally:
-            conn.execute("ROLLBACK")
+            if timer is not None:
+                timer.cancel()
+            try:
+                conn.execute("ROLLBACK")
+            except Exception:
+                pass
     payload = _json_safe({"row_count": len(rows), "rows": rows})
     serialized = json.dumps(payload, default=str)
     if len(serialized) > 4000:

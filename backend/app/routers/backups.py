@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import shutil
 import tempfile
@@ -133,7 +134,8 @@ async def upload_and_restore_db_backup(
         if total_bytes == 0:
             raise HTTPException(status_code=400, detail="Uploaded backup file is empty.")
 
-        return restore_backup_from_file(
+        return await asyncio.to_thread(
+            restore_backup_from_file,
             tmp_path,
             create_safety_backup=create_safety_backup,
             password=password,

@@ -22,6 +22,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Ruler,
   Settings,
   Sun,
   Trash2,
@@ -33,6 +34,8 @@ import brandIcon from '../assets/brand-icon.png'
 import { SUPPORTED_LANGUAGES, useI18n } from '../i18n/context'
 import type { Lang } from '../i18n/translations'
 import { useTheme } from '../theme/context'
+import { useUnits } from '../units/context'
+import type { DistanceUnit, EnergyUnit, LengthSystem, TempUnit, VolumeUnit, WeightUnit } from '../utils/units'
 import {
   DEFAULT_GITHUB_URL,
   DEFAULT_SUPPORT_URL,
@@ -55,7 +58,7 @@ import {
   type UpdateCheckResult,
   type UpdateProgressEvent,
 } from '../utils/platform'
-import { Modal, SafeMarkdown, SegmentedControl } from './ui'
+import { Badge, Button, Modal, SafeMarkdown, SegmentedControl, Select } from './ui'
 
 export type AppSettingsTab = 'interface' | 'folders' | 'shortcuts' | 'about'
 
@@ -99,6 +102,7 @@ export function AppSettingsModal({
 }: AppSettingsModalProps) {
   const { lang, setLang, t } = useI18n()
   const { theme, setTheme } = useTheme()
+  const { units, setPreset, setDimension, resetAllOverrides } = useUnits()
   const [info, setInfo] = useState<DesktopAppInfo | null>(null)
   const [zoom, setZoom] = useState<number>(1)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -332,7 +336,7 @@ export function AppSettingsModal({
 
   const handleCreateBackup = async () => {
     const trimmed = backupPassword.trim()
-    if (trimmed.length > 0 && trimmed.length < 4) {
+    if (trimmed.length > 0 && trimmed.length < 8) {
       setBackupErrorMsg(t('backupsPasswordTooShort'))
       return
     }
@@ -395,7 +399,7 @@ export function AppSettingsModal({
   const modKey = isAppleOs ? '⌘' : 'Ctrl+'
   const themeShortcut = isAppleOs ? '⌘⇧L' : 'Ctrl+Shift+L'
   const zoomPct = Math.round(zoom * 100)
-  const version = info?.version ?? '1.1.1'
+  const version = info?.version ?? '2.0.0'
   const githubUrl = info?.githubUrl ?? DEFAULT_GITHUB_URL
 
   const handleOpenFolder = async (subfolder?: 'backups' | 'config') => {
@@ -492,6 +496,13 @@ export function AppSettingsModal({
       ],
     },
     {
+      title: t('shortcutsGroupSummary'),
+      items: [
+        { label: t('shortcutSummaryEdit'), keys: `${modKey}E` },
+        { label: t('shortcutSummarySwitchPreset'), keys: '[ / ]' },
+      ],
+    },
+    {
       title: t('shortcutsGroupMetrics'),
       items: [
         { label: t('shortcutMetricRanges'), keys: 'D · W · M · Y · A' },
@@ -502,7 +513,7 @@ export function AppSettingsModal({
     {
       title: t('shortcutsGroupJournal'),
       items: [
-        { label: t('shortcutJournalNotes'), keys: 'N' },
+        { label: t('shortcutJournalNotes'), keys: `${modKey}N` },
         { label: t('shortcutJournalBold'), keys: `${modKey}B` },
         { label: t('shortcutJournalItalic'), keys: `${modKey}I` },
       ],
@@ -564,7 +575,6 @@ export function AppSettingsModal({
           ariaLabel={t('appSettings')}
           size="lg"
           fullWidth
-          accent="active"
           value={activeTab}
           onChange={onTabChange}
           options={[
@@ -602,19 +612,12 @@ export function AppSettingsModal({
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-sky-500/15 text-sky-400">
                   <Globe className="h-4 w-4" />
                 </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-medium text-zinc-200">{t('interfaceLanguage')}</div>
-                  <div className="mt-0.5 text-[11px] text-zinc-400">
-                    {t('interfaceLanguageDesc')}{' '}
-                    <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
-                      {modKey}T
-                    </kbd>
-                  </div>
-                </div>
+                <div className="min-w-0 text-xs font-medium text-zinc-200">{t('interfaceLanguage')}</div>
               </div>
-              <select
+              <Select
                 aria-label={t('interfaceLanguage')}
-                className="h-[34px] min-w-[132px] shrink-0 rounded-control border border-zinc-800 bg-zinc-900/90 px-3 text-xs font-medium text-zinc-100 focus:border-sky-500/60 focus:outline-none"
+                size="md"
+                wrapperClassName="min-w-[132px] shrink-0"
                 value={lang}
                 onChange={(e) => setLang(e.target.value as Lang)}
               >
@@ -623,7 +626,7 @@ export function AppSettingsModal({
                     {item.label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             {/* Theme */}
@@ -632,20 +635,11 @@ export function AppSettingsModal({
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-orange-500/15 text-orange-400">
                   {theme === 'dark' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
                 </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-medium text-zinc-200">{t('interfaceTheme')}</div>
-                  <div className="mt-0.5 text-[11px] text-zinc-400">
-                    {t('interfaceAppearanceDesc')}{' '}
-                    <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
-                      {themeShortcut}
-                    </kbd>
-                  </div>
-                </div>
+                <div className="min-w-0 text-xs font-medium text-zinc-200">{t('interfaceTheme')}</div>
               </div>
               <SegmentedControl<'dark' | 'light'>
                 ariaLabel={t('interfaceTheme')}
                 size="md"
-                accent="active"
                 className="shrink-0"
                 value={theme}
                 onChange={setTheme}
@@ -665,22 +659,14 @@ export function AppSettingsModal({
             </div>
 
             {/* UI Scale */}
-            <div className="flex items-center justify-between gap-4 rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-3.5">
-              <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-violet-500/15 text-violet-400">
-                  <ZoomIn className="h-4 w-4" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-medium text-zinc-200">{t('interfaceScale')}</div>
-                  <div className="mt-0.5 text-[11px] text-zinc-400">
-                    {inTauri ? t('interfaceScaleDesc') : t('interfaceScaleWebHint')}{' '}
-                    <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
-                      {modKey}+ / − / 0
-                    </kbd>
+            {inTauri && (
+              <div className="flex items-center justify-between gap-4 rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-3.5">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-violet-500/15 text-violet-400">
+                    <ZoomIn className="h-4 w-4" />
                   </div>
+                  <div className="min-w-0 text-xs font-medium text-zinc-200">{t('interfaceScale')}</div>
                 </div>
-              </div>
-              {inTauri && (
                 <div className="flex shrink-0 items-center gap-1.5">
                   <div className="inline-flex h-[34px] items-center gap-0.5 rounded-control border border-zinc-800 bg-zinc-900/90 p-0.5">
                     <button
@@ -688,7 +674,7 @@ export function AppSettingsModal({
                       onClick={() => void handleZoomStep('out')}
                       disabled={zoom <= MIN_ZOOM + 0.01}
                       aria-label={t('zoomOutLabel')}
-                      title={`${t('zoomOutLabel')} (${modKey}-)`}
+                      title={t('zoomOutLabel')}
                       className="flex h-7 w-7 items-center justify-center rounded-control-sm text-zinc-300 transition hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <Minus className="h-3.5 w-3.5" />
@@ -701,7 +687,7 @@ export function AppSettingsModal({
                       onClick={() => void handleZoomStep('in')}
                       disabled={zoom >= MAX_ZOOM - 0.01}
                       aria-label={t('zoomInLabel')}
-                      title={`${t('zoomInLabel')} (${modKey}+)`}
+                      title={t('zoomInLabel')}
                       className="flex h-7 w-7 items-center justify-center rounded-control-sm text-zinc-300 transition hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <Plus className="h-3.5 w-3.5" />
@@ -711,12 +697,138 @@ export function AppSettingsModal({
                     type="button"
                     onClick={() => void handleZoomStep('reset')}
                     disabled={Math.abs(zoom - 1) < 0.01}
-                    title={`${t('zoomResetLabel')} (${modKey}0)`}
+                    title={t('zoomResetLabel')}
                     className="inline-flex h-[34px] items-center gap-1 rounded-control border border-zinc-800 bg-zinc-900/90 px-2.5 text-xs font-medium text-zinc-300 transition hover:border-zinc-700 hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <RotateCcw className="h-3 w-3" />
                     <span>100%</span>
                   </button>
+                </div>
+              </div>
+            )}
+
+            {/* Display Units */}
+            <div className="space-y-3 rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-emerald-500/15 text-emerald-400">
+                    <Ruler className="h-4 w-4" />
+                  </div>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="text-xs font-medium text-zinc-200">{t('unitsTitle')}</span>
+                    {units.preset === 'custom' && (
+                      <Badge tone="neutral">{t('unitsPresetCustom')}</Badge>
+                    )}
+                  </div>
+                </div>
+                <SegmentedControl<'metric' | 'imperial'>
+                  ariaLabel={t('unitsTitle')}
+                  size="md"
+                  className="shrink-0"
+                  value={units.preset === 'imperial' ? 'imperial' : 'metric'}
+                  onChange={setPreset}
+                  options={[
+                    { value: 'metric', label: t('unitsPresetMetric') },
+                    { value: 'imperial', label: t('unitsPresetImperial') },
+                  ]}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 border-t border-zinc-800/80 pt-3 sm:grid-cols-2">
+                <div className="flex items-center justify-between gap-2 rounded-control border border-zinc-800/70 bg-surface-card/70 px-2.5 py-2">
+                  <span className="text-[11.5px] font-medium text-zinc-300">{t('unitsDimTemperature')}</span>
+                  <SegmentedControl<TempUnit>
+                    ariaLabel={t('unitsDimTemperature')}
+                    size="sm"
+                    value={units.temperature}
+                    onChange={(v) => setDimension('temperature', v)}
+                    options={[
+                      { value: '°C', label: '°C' },
+                      { value: '°F', label: '°F' },
+                    ]}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded-control border border-zinc-800/70 bg-surface-card/70 px-2.5 py-2">
+                  <span className="text-[11.5px] font-medium text-zinc-300">{t('unitsDimDistance')}</span>
+                  <SegmentedControl<DistanceUnit>
+                    ariaLabel={t('unitsDimDistance')}
+                    size="sm"
+                    value={units.distance}
+                    onChange={(v) => setDimension('distance', v)}
+                    options={[
+                      { value: 'km', label: lang === 'ru' ? 'км' : 'km' },
+                      { value: 'mi', label: lang === 'ru' ? 'миль' : 'mi' },
+                    ]}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded-control border border-zinc-800/70 bg-surface-card/70 px-2.5 py-2">
+                  <span className="text-[11.5px] font-medium text-zinc-300">{t('unitsDimWeight')}</span>
+                  <SegmentedControl<WeightUnit>
+                    ariaLabel={t('unitsDimWeight')}
+                    size="sm"
+                    value={units.weight}
+                    onChange={(v) => setDimension('weight', v)}
+                    options={[
+                      { value: 'kg', label: lang === 'ru' ? 'кг' : 'kg' },
+                      { value: 'lb', label: lang === 'ru' ? 'фунт' : 'lb' },
+                      { value: 'st', label: lang === 'ru' ? 'ст' : 'st' },
+                    ]}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded-control border border-zinc-800/70 bg-surface-card/70 px-2.5 py-2">
+                  <span className="text-[11.5px] font-medium text-zinc-300">{t('unitsDimLength')}</span>
+                  <SegmentedControl<LengthSystem>
+                    ariaLabel={t('unitsDimLength')}
+                    size="sm"
+                    value={units.length}
+                    onChange={(v) => setDimension('length', v)}
+                    options={[
+                      { value: 'metric', label: lang === 'ru' ? 'см/м' : 'cm/m' },
+                      { value: 'imperial', label: lang === 'ru' ? 'фт/дюйм' : 'ft/in' },
+                    ]}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded-control border border-zinc-800/70 bg-surface-card/70 px-2.5 py-2">
+                  <span className="text-[11.5px] font-medium text-zinc-300">{t('unitsDimEnergy')}</span>
+                  <SegmentedControl<EnergyUnit>
+                    ariaLabel={t('unitsDimEnergy')}
+                    size="sm"
+                    value={units.energy}
+                    onChange={(v) => setDimension('energy', v)}
+                    options={[
+                      { value: 'kcal', label: lang === 'ru' ? 'ккал' : 'kcal' },
+                      { value: 'kJ', label: lang === 'ru' ? 'кДж' : 'kJ' },
+                    ]}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded-control border border-zinc-800/70 bg-surface-card/70 px-2.5 py-2">
+                  <span className="text-[11.5px] font-medium text-zinc-300">{t('unitsDimVolume')}</span>
+                  <SegmentedControl<VolumeUnit>
+                    ariaLabel={t('unitsDimVolume')}
+                    size="sm"
+                    value={units.volume}
+                    onChange={(v) => setDimension('volume', v)}
+                    options={[
+                      { value: 'mL', label: lang === 'ru' ? 'мл' : 'mL' },
+                      { value: 'L', label: lang === 'ru' ? 'л' : 'L' },
+                      { value: 'fl_oz', label: lang === 'ru' ? 'унц' : 'fl oz' },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              {Object.keys(units.metric_overrides).length > 0 && (
+                <div className="flex items-center justify-between gap-2 border-t border-zinc-800/80 pt-2.5 text-[11px] text-zinc-400">
+                  <span>
+                    {t('unitsOverridesCount')}{' '}
+                    <span className="font-semibold tabular-nums text-zinc-200">
+                      {Object.keys(units.metric_overrides).length}
+                    </span>
+                  </span>
+                  <Button variant="secondary" size="sm" onClick={resetAllOverrides}>
+                    <RotateCcw className="h-3 w-3" />
+                    <span>{t('unitsResetOverrides')}</span>
+                  </Button>
                 </div>
               )}
             </div>
@@ -741,14 +853,14 @@ export function AppSettingsModal({
                           {row.key === 'backups' && <FolderOpen className="h-3.5 w-3.5 text-emerald-400" />}
                           <span>{row.label}</span>
                         </div>
-                        <button
-                          type="button"
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           onClick={() => void handleOpenFolder(row.subfolder)}
-                          className="inline-flex items-center gap-1 rounded-control-sm border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800"
                         >
                           <FolderOpen className={`h-3 w-3 ${row.accent}`} />
                           <span>{row.openLabel}</span>
-                        </button>
+                        </Button>
                       </div>
                       <div className="mt-1.5 flex items-center gap-1.5 rounded-control-sm border border-zinc-800/60 bg-zinc-900/60 py-1 pr-1 pl-2.5">
                         <div
@@ -789,14 +901,22 @@ export function AppSettingsModal({
                   <span className="text-[11.5px] font-semibold text-zinc-200">
                     {t('backupsSectionTitle')}
                   </span>
-                  {backupsData && (
-                    <span className="rounded bg-zinc-800/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
-                      {t('backupsCurrentDbSize')}: {formatBytes(backupsData.db_size_bytes)}
-                    </span>
-                  )}
                 </div>
-                <p className="mt-1 text-[11px] text-zinc-400">
-                  {t('backupsSectionSubtitle')}
+                <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+                  {backupsData
+                    ? (() => {
+                        const [before, after = ''] = t('backupsSectionSubtitleWithSize').split('{size}')
+                        return (
+                          <>
+                            {before}
+                            <code className="rounded bg-zinc-800/80 px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-zinc-200">
+                              {t('backupsCurrentSizePrefix')}: {formatBytes(backupsData.db_size_bytes)}
+                            </code>
+                            {after}
+                          </>
+                        )
+                      })()
+                    : t('backupsSectionSubtitle')}
                 </p>
               </div>
 
@@ -817,14 +937,14 @@ export function AppSettingsModal({
                       }
                     }}
                     placeholder={t('backupsPasswordPlaceholder')}
-                    className="h-8 w-full rounded-control border border-zinc-800 bg-surface-canvas pr-2.5 pl-8 text-xs text-zinc-100 placeholder-zinc-500 focus:border-orange-500/60 focus:outline-none disabled:opacity-50"
+                    className="h-8 w-full rounded-control border border-zinc-800 bg-surface-canvas pr-2.5 pl-8 text-xs text-zinc-100 placeholder-zinc-500 focus:border-zinc-500 focus:outline-none disabled:opacity-50"
                   />
                 </div>
-                <button
-                  type="button"
+                <Button
+                  variant="primary"
+                  size="md"
                   disabled={creatingBackup || restoringFilename !== null}
                   onClick={() => void handleCreateBackup()}
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-control bg-orange-500 px-3 text-xs font-semibold text-black transition hover:bg-orange-400 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {creatingBackup ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -832,11 +952,11 @@ export function AppSettingsModal({
                     <Plus className="h-3.5 w-3.5" />
                   )}
                   <span>{creatingBackup ? t('backupsCreatingBtn') : t('backupsCreateBtn')}</span>
-                </button>
+                </Button>
               </div>
 
               {backupPassword.trim().length > 0 &&
-                (backupPassword.trim().length < 4 ? (
+                (backupPassword.trim().length < 8 ? (
                   <div className="mt-2 flex items-center gap-1.5 px-0.5 text-[11px] text-amber-300">
                     <AlertTriangle className="h-3 w-3 shrink-0" />
                     <span>{t('backupsPasswordTooShort')}</span>
@@ -919,21 +1039,19 @@ export function AppSettingsModal({
                               {!isConfirming && (
                                 <div className="mr-1.5 flex shrink-0 items-center">
                                   {isEncrypted && (
-                                    <span className="inline-flex shrink-0 items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[9.5px] font-medium leading-none text-emerald-300">
+                                    <Badge tone="positive">
                                       <Lock className="h-2.5 w-2.5 shrink-0" />
                                       <span>{t('backupsEncryptedBadge')}</span>
-                                    </span>
+                                    </Badge>
                                   )}
                                   {!isEncrypted && !isLegacyDb && (
-                                    <span className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[9.5px] font-medium leading-none text-amber-300">
+                                    <Badge tone="caution">
                                       <LockOpen className="h-2.5 w-2.5 shrink-0" />
                                       <span>{t('backupsUnencryptedBadge')}</span>
-                                    </span>
+                                    </Badge>
                                   )}
                                   {isLegacyDb && (
-                                    <span className="inline-flex shrink-0 items-center gap-1 rounded border border-zinc-700/70 bg-zinc-800/80 px-1.5 py-0.5 text-[9.5px] font-medium leading-none text-zinc-400">
-                                      {t('backupsLegacyDbBadge')}
-                                    </span>
+                                    <Badge tone="neutral">{t('backupsLegacyDbBadge')}</Badge>
                                   )}
                                 </div>
                               )}
@@ -968,33 +1086,35 @@ export function AppSettingsModal({
                                 </>
                               ) : (
                                 <>
-                                  <button
-                                    type="button"
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
                                     disabled={busy}
                                     onClick={() => {
                                       setConfirmRestoreFilename(item.filename)
                                       setRestorePassword('')
                                       setBackupErrorMsg(null)
                                     }}
-                                    className="inline-flex items-center gap-1 rounded-control-sm border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-orange-500/50 hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                                   >
                                     <RotateCcw className="h-3 w-3 text-orange-400" />
                                     <span>{t('backupsRestoreBtn')}</span>
-                                  </button>
-                                  <button
-                                    type="button"
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    iconOnly
                                     disabled={busy}
                                     onClick={() => void handleDeleteBackup(item.filename)}
                                     title={t('backupsDeleteTitle')}
                                     aria-label={t('backupsDeleteTitle')}
-                                    className="inline-flex items-center justify-center rounded-control-sm border border-transparent p-1 text-zinc-400 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-40"
+                                    className="hover:bg-rose-500/10 hover:text-rose-300"
                                   >
                                     {isDeleting ? (
                                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                     ) : (
                                       <Trash2 className="h-3.5 w-3.5" />
                                     )}
-                                  </button>
+                                  </Button>
                                 </>
                               )}
                             </div>
@@ -1017,7 +1137,7 @@ export function AppSettingsModal({
                                   }
                                 }}
                                 placeholder={t('backupsRestorePasswordPlaceholder')}
-                                className="h-8 w-full rounded-control-sm border border-amber-500/40 bg-surface-canvas pr-2.5 pl-8 text-xs text-zinc-100 placeholder-zinc-500 focus:border-amber-400 focus:outline-none disabled:opacity-50"
+                                className="h-8 w-full rounded-control border border-zinc-800 bg-surface-canvas pr-2.5 pl-8 text-xs text-zinc-100 placeholder-zinc-500 focus:border-zinc-500 focus:outline-none disabled:opacity-50"
                               />
                             </div>
                           )}
@@ -1039,19 +1159,19 @@ export function AppSettingsModal({
                   </div>
                   <p className="mt-1 text-[11px] text-zinc-400">{t('dangerZoneDesc')}</p>
                 </div>
-                <button
-                  type="button"
+                <Button
+                  variant="danger"
+                  size="md"
                   onClick={() => {
                     setIncludeBackups(false)
                     setIncludeSyncedConfigs(false)
                     setResetErrorMsg(null)
                     setConfirmResetOpen(true)
                   }}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-control border border-rose-500/45 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-200 transition hover:border-rose-400/60 hover:bg-rose-500/25 hover:text-white"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   <span>{t('dangerZoneBtn')}</span>
-                </button>
+                </Button>
               </div>
             </div>
           </>
@@ -1091,7 +1211,7 @@ export function AppSettingsModal({
                   alt=""
                   aria-hidden="true"
                   draggable={false}
-                  className="h-11 w-11 shrink-0 select-none drop-shadow-[0_4px_10px_rgba(255,159,10,0.32)]"
+                  className="h-11 w-11 shrink-0 select-none corbase-brand-glow"
                 />
                 <div className="flex flex-wrap items-center gap-1.5">
                   <h3 className="text-sm font-semibold text-white">Corbase</h3>
@@ -1124,30 +1244,30 @@ export function AppSettingsModal({
               </p>
 
               <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-800/80 pt-3.5">
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="md"
                   onClick={() => void openExternalUrl(DEFAULT_WEBSITE_URL)}
-                  className="inline-flex items-center gap-1.5 rounded-control border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-800"
                 >
                   <Globe className="h-3.5 w-3.5 text-zinc-400" />
                   <span>{t('aboutWebsite')}</span>
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="md"
                   onClick={() => void openExternalUrl(githubUrl)}
-                  className="inline-flex items-center gap-1.5 rounded-control border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-800"
                 >
                   <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
                   <span>{t('aboutGitHub')}</span>
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="md"
                   onClick={() => void openExternalUrl(DEFAULT_SUPPORT_URL)}
-                  className="inline-flex items-center gap-1.5 rounded-control border border-orange-500/30 bg-orange-500/10 px-3 py-1.5 text-xs font-medium text-orange-200 transition hover:border-orange-500/50 hover:bg-orange-500/20"
                 >
                   <Heart className="h-3.5 w-3.5 text-orange-400" />
                   <span>{t('aboutSupport')}</span>
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -1312,14 +1432,14 @@ export function AppSettingsModal({
 
       {/* Footer */}
       <div className="mt-4 flex items-center justify-end border-t border-zinc-800/80 pt-3">
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="md"
           disabled={updateBusy}
           onClick={onClose}
-          className="rounded-control bg-zinc-800 px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {t('aboutClose')}
-        </button>
+        </Button>
       </div>
     </Modal>
 
@@ -1348,8 +1468,9 @@ export function AppSettingsModal({
       </p>
 
       <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="md"
           disabled={creatingBackup}
           onClick={() => {
             setConfirmUnencryptedBackupOpen(false)
@@ -1357,21 +1478,20 @@ export function AppSettingsModal({
               backupPasswordInputRef.current?.focus()
             })
           }}
-          className="rounded-control border border-zinc-700 bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800 disabled:opacity-50"
         >
           {t('backupsUnencryptedModalNo')}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="primary"
+          size="md"
           disabled={creatingBackup}
           onClick={() => {
             setConfirmUnencryptedBackupOpen(false)
             void executeCreateBackup(undefined)
           }}
-          className="inline-flex items-center gap-1.5 rounded-control bg-amber-500 px-3.5 py-1.5 text-xs font-semibold text-black transition hover:bg-amber-400 disabled:opacity-50"
         >
           <span>{t('backupsUnencryptedModalYes')}</span>
-        </button>
+        </Button>
       </div>
     </Modal>
 
@@ -1462,20 +1582,20 @@ export function AppSettingsModal({
         </div>
       )}
 
-      <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-        <button
-          type="button"
+      <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+        <Button
+          variant="secondary"
+          size="md"
           disabled={resettingData}
           onClick={() => setConfirmResetOpen(false)}
-          className="rounded-control border border-zinc-700 bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800 disabled:opacity-50"
         >
           {t('backupsCancelBtn')}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="danger-solid"
+          size="md"
           disabled={resettingData}
           onClick={() => void handleConfirmResetAllData()}
-          className="inline-flex items-center gap-1.5 rounded-control bg-rose-600 px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-500 disabled:opacity-50"
         >
           {resettingData ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1483,7 +1603,7 @@ export function AppSettingsModal({
             <Trash2 className="h-3.5 w-3.5" />
           )}
           <span>{resettingData ? t('resetDeletingBtn') : t('resetConfirmBtn')}</span>
-        </button>
+        </Button>
       </div>
     </Modal>
     </>

@@ -28,10 +28,34 @@ import pandas as pd
 _VDOT_MIN, _VDOT_MAX = 30.0, 85.0
 MARATHON_M = 42195.0
 
-# ── WMA 2015 age-grading factors for marathon ─────────────────────────────────
+STANDARD_RACE_DISTANCES_KM: dict[str, float] = {
+    "run_5k": 5.0,
+    "run_10k": 10.0,
+    "run_half": 21.0975,
+    "run_marathon": 42.195,
+}
+
+RACE_GOAL_KINDS: tuple[str, ...] = (
+    "run_5k",
+    "run_10k",
+    "run_half",
+    "run_marathon",
+    "run_custom",
+    "ironman_70_3",
+    "ironman",
+    "custom_event",
+)
+
+# ── WMA 2015 age-grading factors for road running ─────────────────────────────
 # Source: World Masters Athletics open-standard tables (2015 edition)
 # Factor = age-group WR / open WR.  1.0 = peak performance age (~27–28).
-# Open marathon WR reference: 2:00:35 (Kiptum, Chicago 2023) = 120.58 min
+# Open WR references (male, female) in decimal minutes:
+_WR_OPEN_BY_KM: dict[float, tuple[float, float]] = {
+    5.0: (12.59, 14.00),
+    10.0: (26.18, 28.90),
+    21.0975: (57.52, 62.87),
+    42.195: (120.58, 127.83),
+}
 _WR_OPEN_MIN = 120.58   # men's open marathon world record in decimal minutes
 _WR_OPEN_MIN_F = 127.83  # women's open: 2:07:50 (Assefa 2023)
 
@@ -66,24 +90,133 @@ def age_grade_factor(age: int, gender: str = "male") -> float:
     return float(np.interp(age, ages, factors))
 
 
-def age_graded_pct(predicted_min: float, age: int, gender: str = "male") -> float:
-    """
-    World Masters Athletics age-graded performance percentage.
+def _match_open_wr_min(distance_m: float, gender: str = "male") -> Optional[float]:
+    dist_km = distance_m / 1000.0
+    is_female = gender.lower() == "female"
+    for std_km, (wr_m, wr_f) in _WR_OPEN_BY_KM.items():
+        if abs(dist_km - std_km) <= 0.25:
+            return wr_f if is_female else wr_m
+    return None
 
-    Interpretation:
-      > 90%  World class
-      80–90% National class
-      70–80% Regional / competitive
-      60–70% Good club level
-      < 60%  Recreational
 
-    Formula: age_group_standard_time / your_predicted_time × 100
-    where age_group_standard_time = open_WR / wma_factor
+def age_graded_pct(
+    predicted_min: float,
+    age: int,
+    gender: str = "male",
+    distance_m: float = MARATHON_M,
+) -> Optional[float]:
     """
-    wr = _WR_OPEN_MIN_F if gender.lower() == "female" else _WR_OPEN_MIN
+    World Masters Athletics age-graded performance percentage for standard
+    road distances (5K / 10K / Half Marathon / Marathon).
+
+    Returns None for non-standard distances where open WR tables are unavailable.
+    """
+    wr = _match_open_wr_min(distance_m, gender)
+    if wr is None or predicted_min <= 0:
+        return None
     factor = age_grade_factor(age, gender)
     age_group_standard = wr / factor
     return age_group_standard / predicted_min * 100
+
+
+def resolve_active_race_goal(config: Optional[dict]) -> Optional[dict]:
+    """Normalize `race_goal` (or migrate legacy `personal.marathon_goal`) into a resolved dict."""
+    if not isinstance(config, dict):
+        return None
+
+    personal = config.get("personal") if isinstance(config.get("personal"), dict) else {}
+
+    def _clean_time(raw) -> Optional[str]:
+        if raw is None:
+            return None
+        s = str(raw).strip()
+        if not s or s in ("0", "0:00", "0:00:00"):
+            return None
+        return s
+
+    if "race_goal" in config:
+        raw_rg = config.get("race_goal")
+        if raw_rg is None or not isinstance(raw_rg, dict):
+            return None
+        kind = str(raw_rg.get("kind") or "run_marathon").strip()
+        if kind not in RACE_GOAL_KINDS:
+            return None
+        name_raw = raw_rg.get("name")
+        name = str(name_raw).strip()[:60] or None if name_raw is not None else None
+        date_raw = raw_rg.get("race_date")
+        race_date = str(date_raw).strip()[:10] or None if date_raw is not None else None
+        target_time = _clean_time(raw_rg.get("target_time"))
+        raw_dist = raw_rg.get("distance_km")
+        try:
+            distance_km = float(raw_dist) if raw_dist is not None and str(raw_dist).strip() != "" else None
+        except (TypeError, ValueError):
+            distance_km = None
+        raw_hrs = raw_rg.get("weekly_hours_target")
+        try:
+            weekly_hours = float(raw_hrs) if raw_hrs is not None and str(raw_hrs).strip() != "" else None
+        except (TypeError, ValueError):
+            weekly_hours = None
+
+        if kind in STANDARD_RACE_DISTANCES_KM:
+            distance_km = STANDARD_RACE_DISTANCES_KM[kind]
+            weekly_hours = None
+            mode = "run_vdot"
+            is_ultra = False
+            is_triathlon = False
+        elif kind == "run_custom":
+            if distance_km is None or distance_km < 1.0:
+                distance_km = 50.0
+            is_ultra = distance_km > 42.2
+            is_triathlon = False
+            if is_ultra:
+                target_time = None
+                mode = "event_readiness"
+            else:
+                weekly_hours = None
+                mode = "run_vdot"
+        elif kind == "custom_event":
+            is_triathlon = False
+            if distance_km is not None and 1.0 <= distance_km <= 42.2:
+                is_ultra = False
+                weekly_hours = None
+                mode = "run_vdot"
+            else:
+                is_ultra = distance_km is not None and distance_km > 42.2
+                target_time = None
+                mode = "event_readiness"
+        else:
+            distance_km = None
+            target_time = None
+            is_ultra = False
+            is_triathlon = kind in ("ironman_70_3", "ironman")
+            mode = "event_readiness"
+
+        return {
+            "kind": kind,
+            "name": name,
+            "distance_km": round(distance_km, 4) if distance_km is not None else None,
+            "target_time": target_time,
+            "race_date": race_date,
+            "weekly_hours_target": round(weekly_hours, 1) if weekly_hours is not None else None,
+            "mode": mode,
+            "is_triathlon": is_triathlon,
+            "is_ultra": is_ultra,
+        }
+
+    legacy_goal = _clean_time(personal.get("marathon_goal"))
+    if not legacy_goal:
+        return None
+    return {
+        "kind": "run_marathon",
+        "name": None,
+        "distance_km": 42.195,
+        "target_time": legacy_goal,
+        "race_date": None,
+        "weekly_hours_target": None,
+        "mode": "run_vdot",
+        "is_triathlon": False,
+        "is_ultra": False,
+    }
 
 
 def vdot_to_minutes(vo2max: float, distance_m: float = MARATHON_M) -> float:
@@ -116,10 +249,12 @@ def compute_vo2max_trend(
     age: int | None = None,
     gender: str = "male",
     calibration_factor: float = 1.0,
+    distance_m: float = MARATHON_M,
 ) -> pd.DataFrame:
     """
-    Extract VO2Max readings, de-duplicate by day, and compute predicted marathon
-    times and WMA age-graded performance percentage for each data point.
+    Extract VO2Max readings, de-duplicate by day, and compute predicted race
+    times for `distance_m` and WMA age-graded performance percentage (for
+    standard road distances: 5K, 10K, Half Marathon, Marathon).
 
     Parameters
     ----------
@@ -151,7 +286,9 @@ def compute_vo2max_trend(
     vo2["date"] = pd.to_datetime(vo2["date"])
     vo2 = vo2.sort_values("date").reset_index(drop=True)
 
-    vo2["predicted_min"] = vo2["vo2max"].apply(vdot_to_minutes) * calibration_factor
+    vo2["predicted_min"] = (
+        vo2["vo2max"].apply(lambda v: vdot_to_minutes(v, distance_m)) * calibration_factor
+    )
     vo2["predicted_str"] = vo2["predicted_min"].apply(minutes_to_hms)
 
     goal_clean = marathon_goal.strip() if isinstance(marathon_goal, str) else ""
@@ -165,7 +302,9 @@ def compute_vo2max_trend(
 
     if age is not None:
         vo2["age_graded_pct"] = vo2["predicted_min"].apply(
-            lambda m: age_graded_pct(m, age, gender)
+            lambda m: (
+                val if (val := age_graded_pct(m, age, gender, distance_m=distance_m)) is not None else float("nan")
+            )
         )
     else:
         vo2["age_graded_pct"] = float("nan")
@@ -193,7 +332,7 @@ def daniels_race_minutes(vdot: float, distance_m: float = 42195.0) -> float:
     VO2(distance / t) / pct_max(t) = VDOT for t by bisection.
     (VDOT 50 → marathon ≈ 3:10:49, matching Daniels' published table.)
     """
-    lo, hi = 60.0, 600.0 * distance_m / 42195.0 + 60
+    lo, hi = 2.0, max(60.0, 600.0 * distance_m / 42195.0 + 60.0)
     for _ in range(80):
         mid = (lo + hi) / 2
         if daniels_vo2_cost(distance_m / mid) / daniels_pct_max(mid) > vdot:
@@ -242,6 +381,7 @@ def compute_run_vdot(
     min_distance_km: float = 3.0,
     min_duration_min: float = 15.0,
     calibration_factor: float = 1.0,
+    distance_m: float = MARATHON_M,
 ) -> Optional[dict]:
     """
     Median run-based VDOT over the last `window_days` days (outdoor runs with HR,
@@ -287,11 +427,12 @@ def compute_run_vdot(
         return None
 
     vdot = float(np.median(vdots)) * calibration_factor
-    pred = daniels_race_minutes(vdot)
+    pred = daniels_race_minutes(vdot, distance_m)
     return {
         "vdot": round(vdot, 1),
         "predicted_min": pred,
         "predicted_str": minutes_to_hms(pred),
+        "distance_km": round(distance_m / 1000.0, 4),
         "n_runs": len(vdots),
         "window_start": start,
         "window_end": end,

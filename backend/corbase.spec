@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import importlib.util
+import sys
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
@@ -34,16 +36,12 @@ hiddenimports = sorted(
             "zoneinfo",
             "multipart",
             "python_multipart",
-            "uvloop",
-            "httptools",
-            "websockets",
-            "watchfiles",
             "h11",
             "anyio",
             "sniffio",
-            "httpx",
-            "httpcore",
             "truststore",
+            "lxml.etree",
+            "lxml._elementpath",
             "google.genai",
             "google.genai.types",
             "pydantic",
@@ -52,13 +50,57 @@ hiddenimports = sorted(
             "_cffi_backend",
         ]
         + collect_submodules("app")
-        + collect_submodules("uvicorn")
-        + collect_submodules("lxml")
+        + collect_submodules(
+            "uvicorn",
+            filter=lambda name: not any(
+                tok in name
+                for tok in (
+                    "watchfilesreload",
+                    ".websockets",
+                    ".uvloop",
+                    ".zuvloop",
+                    ".httptools_impl",
+                )
+            ),
+        )
         + collect_submodules("cryptography")
-        + collect_submodules("google.genai")
-        + collect_submodules("google.auth")
+        + collect_submodules(
+            "google.genai",
+            filter=lambda name: ".tests" not in name and not name.endswith(".tests"),
+        )
     )
 )
+
+excludes = [
+    "pytest",
+    "_pytest",
+    "tkinter",
+    "_tkinter",
+    "pygments",
+    "setuptools",
+    "pkg_resources",
+    "_distutils_hack",
+    "unittest",
+    "doctest",
+    "pydoc",
+    "pydoc_data",
+    "watchfiles",
+    "uvloop",
+    "httptools",
+    "lxml.html",
+    "lxml.objectify",
+    "lxml.sax",
+    "lxml.isoschematron",
+    "lxml.cssselect",
+    "google.genai.tests",
+    "IPython",
+    "matplotlib",
+    "scipy",
+]
+if importlib.util.find_spec("httpx2") is not None:
+    excludes.extend(["httpx", "httpcore"])
+
+_STRIP_BINARIES = sys.platform.startswith("linux")
 
 a = Analysis(
     [str(backend_dir / "app" / "server.py")],
@@ -69,9 +111,9 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["pytest", "_pytest", "tkinter", "_tkinter"],
+    excludes=excludes,
     noarchive=False,
-    optimize=0,
+    optimize=1,
 )
 
 pyz = PYZ(a.pure)
@@ -84,7 +126,7 @@ exe = EXE(
     name="corbase-backend",
     debug=False,
     bootloader_ignore_signals=False,
-    strip=False,
+    strip=_STRIP_BINARIES,
     upx=False,
     console=True,
     disable_windowed_traceback=False,
@@ -98,7 +140,7 @@ coll = COLLECT(
     exe,
     a.binaries,
     a.datas,
-    strip=False,
+    strip=_STRIP_BINARIES,
     upx=False,
     upx_exclude=[],
     name="corbase-backend",

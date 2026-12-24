@@ -19,6 +19,7 @@ class AnalyticsScheduler:
     def __init__(self) -> None:
         self._lock: Optional[asyncio.Lock] = None
         self._timer_task: Optional[asyncio.Task] = None
+        self._drain_task: Optional[asyncio.Task] = None
         self.running: bool = False
         self.pending: bool = False
         self.last_started_at: Optional[datetime] = None
@@ -44,6 +45,7 @@ class AnalyticsScheduler:
         )
         self.pending = True
 
+        # Only cancel the sleep debounce timer; never cancel an in-flight worker thread.
         if self._timer_task is not None and not self._timer_task.done():
             self._timer_task.cancel()
 
@@ -60,7 +62,11 @@ class AnalyticsScheduler:
         except asyncio.CancelledError:
             return
 
-        await self._drain_pending()
+        if self._drain_task is None or self._drain_task.done():
+            self._drain_task = asyncio.create_task(
+                self._drain_pending(),
+                name="analytics-recompute-worker",
+            )
 
     async def _drain_pending(self) -> Optional[dict[str, Any]]:
         result: Optional[dict[str, Any]] = None
@@ -115,6 +121,12 @@ class AnalyticsScheduler:
             except asyncio.CancelledError:
                 pass
             self._timer_task = None
+        if self._drain_task is not None and not self._drain_task.done():
+            try:
+                await self._drain_task
+            except Exception:
+                pass
+        self._drain_task = None
         self.pending = False
 
     def status(self) -> dict[str, Any]:

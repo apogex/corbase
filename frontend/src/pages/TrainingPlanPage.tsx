@@ -19,7 +19,11 @@ import {
 } from '../api/client'
 import { SportCombobox } from '../components/SportCombobox'
 import { SportIcon } from '../components/SportIcon'
+import { SegmentedControl } from '../components/ui'
 import { useI18n } from '../i18n/context'
+import { useUnits } from '../units/context'
+import { formatUnit } from '../utils/format'
+import { KM_TO_MI } from '../utils/units'
 import { translations } from '../i18n/translations'
 import { formatDate, formatDateRange, formatDurationHM } from '../utils/format'
 import { getSportStyle } from '../utils/sportStyle'
@@ -58,6 +62,7 @@ export function TrainingPlanPage({
   onClearFocusWeek,
 }: TrainingPlanPageProps) {
   const { lang, t } = useI18n()
+  const { units } = useUnits()
   const [data, setData] = useState<TrainingPlanResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -196,7 +201,10 @@ export function TrainingPlanPage({
     const a = s.actual
     if (!a) return ''
     const parts: string[] = []
-    if (a.distance_km && a.distance_km > 0) parts.push(`${a.distance_km.toFixed(1)} km`)
+    if (a.distance_km && a.distance_km > 0) {
+      const distVal = units.distance === 'mi' ? a.distance_km * KM_TO_MI : a.distance_km
+      parts.push(`${distVal.toFixed(1)} ${formatUnit(units.distance, lang)}`)
+    }
     if (a.power_avg && a.power_avg > 0) parts.push(`${Math.round(a.power_avg)}W`)
     if (a.hr_avg && a.hr_avg > 0) parts.push(`${Math.round(a.hr_avg)} bpm`)
     return parts.join(' · ')
@@ -413,30 +421,16 @@ export function TrainingPlanPage({
           </div>
 
           {/* 2 Weeks | 3 Weeks toggle */}
-          <div className="inline-flex items-center gap-0.5 rounded-lg border border-zinc-800 bg-zinc-900/90 p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setWeeksToShow(2)}
-              className={`h-6 rounded-md px-2.5 font-medium transition ${
-                weeksToShow === 2
-                  ? 'bg-orange-500 font-semibold text-black'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              {t('planTwoWeeks')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setWeeksToShow(3)}
-              className={`h-6 rounded-md px-2.5 font-medium transition ${
-                weeksToShow === 3
-                  ? 'bg-orange-500 font-semibold text-black'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              {t('planThreeWeeks')}
-            </button>
-          </div>
+          <SegmentedControl<'2' | '3'>
+            ariaLabel={`${t('planTwoWeeks')} / ${t('planThreeWeeks')}`}
+            size="sm"
+            value={String(weeksToShow) as '2' | '3'}
+            onChange={(v) => setWeeksToShow(Number(v) as 2 | 3)}
+            options={[
+              { value: '2', label: t('planTwoWeeks') },
+              { value: '3', label: t('planThreeWeeks') },
+            ]}
+          />
         </div>
       </div>
 
@@ -569,33 +563,17 @@ export function TrainingPlanPage({
           <span className="font-medium text-zinc-200">{t('planDragHint')}</span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setSportFilter('all')}
-            className={`rounded-md px-2.5 py-1 font-medium transition ${
-              sportFilter === 'all'
-                ? 'bg-orange-500 font-semibold text-black'
-                : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-white'
-            }`}
-          >
-            {t('planFilterAll')}
-          </button>
-          {availableSports.map((sp) => (
-            <button
-              key={sp}
-              type="button"
-              onClick={() => setSportFilter(sp)}
-              className={`rounded-md px-2.5 py-1 font-medium transition ${
-                sportFilter === sp
-                  ? 'bg-orange-500 font-semibold text-black'
-                  : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-white'
-              }`}
-            >
-              {sp}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl<string>
+          ariaLabel={t('planFilterAll')}
+          size="sm"
+          wrap
+          value={sportFilter}
+          onChange={setSportFilter}
+          options={[
+            { value: 'all', label: t('planFilterAll') },
+            ...availableSports.map((sp) => ({ value: sp, label: sp })),
+          ]}
+        />
       </div>
 
       {/* Calendar Weeks */}
@@ -931,7 +909,7 @@ export function TrainingPlanPage({
                             value={editTitle}
                             onChange={(e) => setEditTitle(e.target.value)}
                             required
-                            className="rounded-lg border border-zinc-800 bg-surface-canvas px-2.5 py-1.5 text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                            className="rounded-lg border border-zinc-800 bg-surface-canvas px-2.5 py-1.5 text-zinc-100 focus:border-zinc-500 focus:outline-none"
                           />
                         </label>
                         <label className="flex flex-col gap-1">
@@ -943,7 +921,7 @@ export function TrainingPlanPage({
                             value={editMin}
                             onChange={(e) => setEditMin(e.target.value)}
                             required
-                            className="rounded-lg border border-zinc-800 bg-surface-canvas px-2.5 py-1.5 tabular-nums text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                            className="rounded-lg border border-zinc-800 bg-surface-canvas px-2.5 py-1.5 tabular-nums text-zinc-100 focus:border-zinc-500 focus:outline-none"
                           />
                         </label>
                         <label className="flex flex-col gap-1">
@@ -955,7 +933,7 @@ export function TrainingPlanPage({
                             value={editTrimp}
                             onChange={(e) => setEditTrimp(e.target.value)}
                             required
-                            className="rounded-lg border border-zinc-800 bg-surface-canvas px-2.5 py-1.5 tabular-nums text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                            className="rounded-lg border border-zinc-800 bg-surface-canvas px-2.5 py-1.5 tabular-nums text-zinc-100 focus:border-zinc-500 focus:outline-none"
                           />
                         </label>
                         <label className="flex flex-col gap-1">
@@ -964,7 +942,7 @@ export function TrainingPlanPage({
                             type="text"
                             value={editDetail}
                             onChange={(e) => setEditDetail(e.target.value)}
-                            className="rounded-lg border border-zinc-800 bg-surface-canvas px-2.5 py-1.5 text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                            className="rounded-lg border border-zinc-800 bg-surface-canvas px-2.5 py-1.5 text-zinc-100 focus:border-zinc-500 focus:outline-none"
                           />
                         </label>
                         <label className="flex flex-col gap-1 sm:col-span-2 lg:col-span-4">
@@ -973,7 +951,7 @@ export function TrainingPlanPage({
                             type="text"
                             value={editNote}
                             onChange={(e) => setEditNote(e.target.value)}
-                            className="rounded-lg border border-zinc-800 bg-surface-canvas px-2.5 py-1.5 text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                            className="rounded-lg border border-zinc-800 bg-surface-canvas px-2.5 py-1.5 text-zinc-100 focus:border-zinc-500 focus:outline-none"
                           />
                         </label>
                         <div className="flex items-end gap-2 sm:col-span-2">
@@ -1081,7 +1059,7 @@ export function TrainingPlanPage({
                 onChange={(e) => setNewTitle(e.target.value)}
                 placeholder={lang === 'ru' ? 'Напр. 45 мин база Z2' : 'e.g. 45m Aerobic Base'}
                 required
-                className="rounded-lg border border-zinc-800 bg-surface-card px-2.5 py-1.5 text-zinc-100 placeholder-zinc-600 focus:border-orange-500/60 focus:outline-none"
+                className="rounded-lg border border-zinc-800 bg-surface-card px-2.5 py-1.5 text-zinc-100 placeholder-zinc-600 focus:border-zinc-500 focus:outline-none"
               />
             </label>
             <label className="flex flex-col gap-1 lg:col-span-1">
@@ -1093,7 +1071,7 @@ export function TrainingPlanPage({
                 value={newMin}
                 onChange={(e) => setNewMin(e.target.value)}
                 required
-                className="rounded-lg border border-zinc-800 bg-surface-card px-2.5 py-1.5 tabular-nums text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                className="rounded-lg border border-zinc-800 bg-surface-card px-2.5 py-1.5 tabular-nums text-zinc-100 focus:border-zinc-500 focus:outline-none"
               />
             </label>
             <label className="flex flex-col gap-1 lg:col-span-1">
@@ -1105,7 +1083,7 @@ export function TrainingPlanPage({
                 value={newTrimp}
                 onChange={(e) => setNewTrimp(e.target.value)}
                 required
-                className="rounded-lg border border-zinc-800 bg-surface-card px-2.5 py-1.5 tabular-nums text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                className="rounded-lg border border-zinc-800 bg-surface-card px-2.5 py-1.5 tabular-nums text-zinc-100 focus:border-zinc-500 focus:outline-none"
               />
             </label>
             <label className="flex flex-col gap-1 lg:col-span-2">
@@ -1115,7 +1093,7 @@ export function TrainingPlanPage({
                 value={newDetail}
                 onChange={(e) => setNewDetail(e.target.value)}
                 placeholder={lang === 'ru' ? '185 Вт · Z2' : '185W · Z2'}
-                className="rounded-lg border border-zinc-800 bg-surface-card px-2.5 py-1.5 text-zinc-100 placeholder-zinc-600 focus:border-orange-500/60 focus:outline-none"
+                className="rounded-lg border border-zinc-800 bg-surface-card px-2.5 py-1.5 text-zinc-100 placeholder-zinc-600 focus:border-zinc-500 focus:outline-none"
               />
             </label>
             <label className="flex flex-col gap-1 lg:col-span-2">
@@ -1124,7 +1102,7 @@ export function TrainingPlanPage({
                 type="text"
                 value={newNote}
                 onChange={(e) => setNewNote(e.target.value)}
-                className="rounded-lg border border-zinc-800 bg-surface-card px-2.5 py-1.5 text-zinc-100 focus:border-orange-500/60 focus:outline-none"
+                className="rounded-lg border border-zinc-800 bg-surface-card px-2.5 py-1.5 text-zinc-100 focus:border-zinc-500 focus:outline-none"
               />
             </label>
             <div className="flex items-end lg:col-span-1">

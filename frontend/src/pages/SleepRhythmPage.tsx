@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import * as echarts from 'echarts'
+import { echarts, type EChartsCoreOption } from '../utils/echarts'
 import {
   Check,
   ChevronLeft,
@@ -11,8 +11,10 @@ import {
 } from 'lucide-react'
 import { api, type SleepRhythmNight, type SleepRhythmResponse } from '../api/client'
 import { EChartBox } from '../components/MetricChart'
+import { SegmentedControl } from '../components/ui'
 import { useI18n } from '../i18n/context'
 import { useTheme } from '../theme/context'
+import { SLEEP_DEBT_Y_SCALE, computeYAxisBounds, formatAxisValue } from '../utils/chartScale'
 import { formatDate, formatDateRange, formatUnit } from '../utils/format'
 import {
   computeAlignedMarkerPositions,
@@ -35,6 +37,8 @@ interface SleepRhythmPageProps {
 
 type TimelineMode = 'stages' | 'window'
 type WindowDays = 14 | 30
+
+const EMPTY_NIGHTS: SleepRhythmNight[] = []
 
 const STAGE_COLORS: Record<string, string> = {
   Deep: '#6366f1',
@@ -111,9 +115,18 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
     return () => {
       cancelled = true
     }
-  }, [days, endDate, t])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [days, endDate])
 
-  const nights = data?.nights ?? []
+  const nights = data?.nights ?? EMPTY_NIGHTS
+  const goalSavedTimerRef = useRef<number | null>(null)
+  useEffect(() => {
+    return () => {
+      if (goalSavedTimerRef.current !== null) {
+        window.clearTimeout(goalSavedTimerRef.current)
+      }
+    }
+  }, [])
 
   // Keep selectedDay pinned to a valid recorded night in the current window
   useEffect(() => {
@@ -161,7 +174,13 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
       setConfigGoalMin(goalMin)
       setGoalSaved(true)
       onConfigSaved?.()
-      window.setTimeout(() => setGoalSaved(false), 2400)
+      if (goalSavedTimerRef.current !== null) {
+        window.clearTimeout(goalSavedTimerRef.current)
+      }
+      goalSavedTimerRef.current = window.setTimeout(() => {
+        goalSavedTimerRef.current = null
+        setGoalSaved(false)
+      }, 2400)
       await fetchRhythm(days, endDate)
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : t('sleepGoalSaveError'))
@@ -171,7 +190,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
   }
 
   // Embedded ECharts Hypnogram for the selected night
-  const hypnogramOption = useMemo<echarts.EChartsCoreOption | null>(() => {
+  const hypnogramOption = useMemo<EChartsCoreOption | null>(() => {
     if (!selectedNight || selectedNight.segments.length === 0) return null
     const segs = selectedNight.segments
     const hasUnspecified = segs.some((s) => s.stage === 'Sleep')
@@ -262,7 +281,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
     }
   }, [selectedNight, lang, t, isLight])
 
-  const debtChartOption = useMemo<echarts.EChartsCoreOption | null>(() => {
+  const debtChartOption = useMemo<EChartsCoreOption | null>(() => {
     if (stats.debtSeries.length === 0) return null
     const finalBal = stats.cumulativeDebtMin
     const lineColor = finalBal >= 0 ? '#10b981' : '#f43f5e'
@@ -270,6 +289,13 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
     const fillBot = finalBal >= 0 ? 'rgba(16, 185, 129, 0.0)' : 'rgba(244, 63, 94, 0.0)'
     const labels = stats.debtSeries.map((pt) => formatDate(pt.day, lang))
     const hrSuffix = lang === 'ru' ? 'ч' : 'h'
+    const debtVals = stats.debtSeries.map((pt) => pt.cumulative_min)
+    const debtBounds = computeYAxisBounds(
+      Math.min(...debtVals),
+      Math.max(...debtVals),
+      SLEEP_DEBT_Y_SCALE,
+      [0],
+    )
 
     return {
       tooltip: {
@@ -301,14 +327,17 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
       },
       yAxis: {
         type: 'value',
+        min: debtBounds.min,
+        max: debtBounds.max,
+        interval: debtBounds.interval,
         axisLabel: {
           color: isLight ? '#495264' : '#a4a4b0',
           fontSize: 11,
           formatter: (v: number) => {
             const hrs = v / 60
-            const rounded = Math.abs(hrs) < 0.05 ? 0 : Number(hrs.toFixed(1))
+            const rounded = Math.abs(hrs) < 0.05 ? 0 : hrs
             const sign = rounded > 0 ? '+' : ''
-            return `${sign}${rounded}${hrSuffix}`
+            return `${sign}${formatAxisValue(rounded, 0.5)}${hrSuffix}`
           },
         },
         splitLine: { lineStyle: { color: isLight ? 'rgba(15,23,42,0.08)' : 'rgba(163,163,163,0.1)' } },
@@ -510,7 +539,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
               {formatSignedDurationMin(goalMin, lang, { alwaysShowHours: true })}
             </span>
             {!isGoalModified && goalSaved && (
-              <span className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10.5px] text-emerald-400">
+              <span className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] text-emerald-400">
                 <Check className="h-3 w-3" />
                 {t('sleepGoalSaved')}
               </span>
@@ -543,48 +572,28 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
           </div>
 
           {/* Stages vs Window Toggle */}
-          <div className="inline-flex rounded-xl border border-zinc-800 bg-surface-canvas p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setMode('stages')}
-              className={`rounded-lg px-2.5 py-1 font-medium transition ${
-                mode === 'stages'
-                  ? 'bg-orange-500 font-semibold text-black shadow'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              {t('sleepModeStages')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('window')}
-              className={`rounded-lg px-2.5 py-1 font-medium transition ${
-                mode === 'window'
-                  ? 'bg-orange-500 font-semibold text-black shadow'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              {t('sleepModeWindow')}
-            </button>
-          </div>
+          <SegmentedControl<TimelineMode>
+            ariaLabel={`${t('sleepModeStages')} / ${t('sleepModeWindow')}`}
+            size="sm"
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: 'stages', label: t('sleepModeStages') },
+              { value: 'window', label: t('sleepModeWindow') },
+            ]}
+          />
 
           {/* 14 days / 30 days Window Selector */}
-          <div className="inline-flex rounded-xl border border-zinc-800 bg-surface-canvas p-0.5 text-xs">
-            {([14, 30] as WindowDays[]).map((dVal) => (
-              <button
-                key={dVal}
-                type="button"
-                onClick={() => setDays(dVal)}
-                className={`rounded-lg px-2.5 py-1 font-medium transition ${
-                  days === dVal
-                    ? 'bg-orange-500 font-semibold text-black shadow'
-                    : 'text-zinc-400 hover:text-white'
-                }`}
-              >
-                {dVal === 14 ? t('sleepWindow14d') : t('sleepWindow30d')}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl<'14' | '30'>
+            ariaLabel={`${t('sleepWindow14d')} / ${t('sleepWindow30d')}`}
+            size="sm"
+            value={String(days) as '14' | '30'}
+            onChange={(v) => setDays(Number(v) as WindowDays)}
+            options={[
+              { value: '14', label: t('sleepWindow14d') },
+              { value: '30', label: t('sleepWindow30d') },
+            ]}
+          />
         </div>
 
         {/* Date Stepping */}
@@ -771,7 +780,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                         className="absolute top-0 -translate-x-1/2 text-center whitespace-nowrap"
                         style={{ left: `${item.pos.toFixed(2)}%` }}
                       >
-                        <div className="text-[9.5px] leading-tight text-zinc-400">
+                        <div className="text-[11px] leading-tight text-zinc-400">
                           {item.label}
                         </div>
                         <div className={`text-[11px] leading-tight font-semibold tabular-nums ${item.valClass}`}>

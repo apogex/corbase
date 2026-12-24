@@ -58,37 +58,127 @@ def test_get_and_update_ui_preferences(tmp_path):
         ui_file = tmp_path / "config" / "ui.json"
         assert not ui_file.exists()
 
+        default_units = {
+            "preset": "metric",
+            "temperature": "°C",
+            "distance": "km",
+            "weight": "kg",
+            "length": "metric",
+            "energy": "kcal",
+            "volume": "mL",
+            "metric_overrides": {},
+        }
+
         # Default when ui.json does not exist
         r_default = client.get("/api/config/ui")
         assert r_default.status_code == 200
-        assert r_default.json() == {"theme": "dark", "lang": "en", "persisted": False}
+        assert r_default.json() == {
+            "theme": "dark",
+            "lang": "en",
+            "persisted": False,
+            "units": default_units,
+            "units_persisted": False,
+        }
 
-        # Invalid theme or lang rejected with 422
+        # Invalid theme, lang, or units rejected with 422
         assert client.put("/api/config/ui", json={"theme": "sepia"}).status_code == 422
         assert client.put("/api/config/ui", json={"lang": "de"}).status_code == 422
+        assert client.put("/api/config/ui", json={"units": {"temperature": "K"}}).status_code == 422
+        assert client.put(
+            "/api/config/ui",
+            json={"units": {"metric_overrides": {"weight": "stone_bad"}}},
+        ).status_code == 422
 
-        # Partial update persists theme and preserves default lang
+        # Partial update persists theme and preserves default lang without persisting units
         r_theme = client.put("/api/config/ui", json={"theme": "light"})
         assert r_theme.status_code == 200
-        assert r_theme.json() == {"theme": "light", "lang": "en", "persisted": True}
+        assert r_theme.json() == {
+            "theme": "light",
+            "lang": "en",
+            "persisted": True,
+            "units": default_units,
+            "units_persisted": False,
+        }
         assert ui_file.is_file()
         assert stat.S_IMODE(os.stat(ui_file).st_mode) == 0o600
 
         # Subsequent partial update preserves theme and updates lang
         r_lang = client.put("/api/config/ui", json={"lang": "ru"})
         assert r_lang.status_code == 200
-        assert r_lang.json() == {"theme": "light", "lang": "ru", "persisted": True}
+        assert r_lang.json() == {
+            "theme": "light",
+            "lang": "ru",
+            "persisted": True,
+            "units": default_units,
+            "units_persisted": False,
+        }
+
+        # Persist imperial/custom units with metric override
+        custom_units = {
+            "preset": "imperial",
+            "temperature": "°F",
+            "distance": "mi",
+            "weight": "lb",
+            "length": "imperial",
+            "energy": "kcal",
+            "volume": "fl_oz",
+            "metric_overrides": {"running-speed": "min/mi"},
+        }
+        r_units = client.put("/api/config/ui", json={"units": custom_units})
+        assert r_units.status_code == 200
+        assert r_units.json()["units"] == custom_units
+        assert r_units.json()["units_persisted"] is True
+
+        # Partial theme update must NOT wipe previously saved units
+        r_theme2 = client.put("/api/config/ui", json={"theme": "dark"})
+        assert r_theme2.status_code == 200
+        assert r_theme2.json()["units"] == custom_units
+        assert r_theme2.json()["units_persisted"] is True
+
+        # AI system prompt reflects saved display units
+        from app.ai.gemini import _build_system_prompt
+
+        prompt_txt = _build_system_prompt("en")
+        assert "temperature=°F" in prompt_txt
+        assert "distance=mi" in prompt_txt
+        assert "running-speed=min/mi" in prompt_txt
 
         # Subsequent GET restores persisted settings
         r_reloaded = client.get("/api/config/ui")
         assert r_reloaded.status_code == 200
-        assert r_reloaded.json() == {"theme": "light", "lang": "ru", "persisted": True}
+        assert r_reloaded.json() == {
+            "theme": "dark",
+            "lang": "ru",
+            "persisted": True,
+            "units": custom_units,
+            "units_persisted": True,
+        }
+
+        # Legacy ui.json (only theme & lang) loads cleanly with units_persisted=False
+        import json as _json
+
+        ui_file.write_text(_json.dumps({"theme": "light", "lang": "en"}), encoding="utf-8")
+        r_legacy = client.get("/api/config/ui")
+        assert r_legacy.status_code == 200
+        assert r_legacy.json() == {
+            "theme": "light",
+            "lang": "en",
+            "persisted": True,
+            "units": default_units,
+            "units_persisted": False,
+        }
 
         # Corrupt ui.json falls back cleanly to defaults
         ui_file.write_text("{not valid json", encoding="utf-8")
         r_corrupt = client.get("/api/config/ui")
         assert r_corrupt.status_code == 200
-        assert r_corrupt.json() == {"theme": "dark", "lang": "en", "persisted": False}
+        assert r_corrupt.json() == {
+            "theme": "dark",
+            "lang": "en",
+            "persisted": False,
+            "units": default_units,
+            "units_persisted": False,
+        }
 
 
 def test_optional_marathon_goal_validation_and_vo2_trend(tmp_path):
@@ -144,6 +234,10 @@ def test_dashboard_config_and_summary_widgets(tmp_path):
         r0 = client.get("/api/config/dashboard")
         assert r0.status_code == 200
         assert r0.json() == {
+            "version": 2,
+            "profile_preset": None,
+            "active_dashboard_id": None,
+            "dashboards": [],
             "summary_layout": None,
             "customized": False,
             "onboarding_completed": False,
@@ -161,8 +255,11 @@ def test_dashboard_config_and_summary_widgets(tmp_path):
         )
         assert r1.status_code == 200
         body = r1.json()
+        assert body["version"] == 2
         assert body["customized"] is True
         assert body["onboarding_completed"] is True
+        assert body["active_dashboard_id"] == "default"
+        assert len(body["dashboards"]) == 1
         assert body["summary_layout"] == {
             "hero": ["recovery", "budget", "sleep_rhythm"],
             "kpi": ["sleep", "hrv", "rhr"],
@@ -174,6 +271,8 @@ def test_dashboard_config_and_summary_widgets(tmp_path):
         assert r_reset.status_code == 200
         assert r_reset.json()["customized"] is False
         assert r_reset.json()["summary_layout"] is None
+        assert r_reset.json()["dashboards"] == []
+        assert r_reset.json()["active_dashboard_id"] is None
         assert r_reset.json()["onboarding_completed"] is True
 
         r_sum = client.get("/api/summary?lang=en")
@@ -191,6 +290,99 @@ def test_dashboard_config_and_summary_widgets(tmp_path):
                 "effort_cost",
             ):
                 assert key in sbody["widgets"]
+
+
+def test_dashboard_v2_migration_and_multitab_validation(tmp_path):
+    """Auto-migrates legacy v1 dashboard.json -> v2 and validates 1..5 tabs, active id, preset & names."""
+    import json
+
+    cfg = get_settings()
+    storage_file = tmp_path / "config" / "storage.json"
+    dash_file = tmp_path / "config" / "dashboard.json"
+    dash_file.parent.mkdir(parents=True, exist_ok=True)
+    dash_file.write_text(
+        json.dumps(
+            {
+                "summary_layout": {
+                    "hero": ["recovery", "sleep_rhythm"],
+                    "kpi": ["sleep", "hrv"],
+                    "extra": [],
+                    "show_workouts": False,
+                },
+                "onboarding_completed": True,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with (
+        patch.object(cfg, "storage_config_path", storage_file),
+        TestClient(app) as client,
+    ):
+        migrated = client.get("/api/config/dashboard").json()
+        assert migrated["version"] == 2
+        assert migrated["customized"] is True
+        assert migrated["active_dashboard_id"] == "default"
+        assert len(migrated["dashboards"]) == 1
+        assert migrated["dashboards"][0]["id"] == "default"
+        assert migrated["dashboards"][0]["layout"]["show_workouts"] is False
+        assert migrated["summary_layout"] == migrated["dashboards"][0]["layout"]
+
+        tabs = [
+            {
+                "id": "wellness_today",
+                "preset_key": "wellness_today",
+                "name": "   ",  # blank -> normalized to None
+                "layout": {"hero": ["recovery"], "kpi": ["sleep"], "extra": [], "show_workouts": False},
+            },
+            {
+                "id": "custom_2",
+                "preset_key": None,
+                "name": "A" * 40,  # truncated to 28 chars
+                "layout": {"hero": ["budget"], "kpi": ["acwr"], "extra": ["effort_cost"], "show_workouts": True},
+            },
+        ]
+        r_ok = client.put(
+            "/api/config/dashboard",
+            json={
+                "profile_preset": "wellness",
+                "dashboards": tabs,
+                "active_dashboard_id": "custom_2",
+            },
+        )
+        assert r_ok.status_code == 200
+        b = r_ok.json()
+        assert b["version"] == 2
+        assert b["profile_preset"] == "wellness"
+        assert b["active_dashboard_id"] == "custom_2"
+        assert b["dashboards"][0]["name"] is None
+        assert b["dashboards"][1]["name"] == "A" * 28
+        # summary_layout mirrors active tab
+        assert b["summary_layout"] == b["dashboards"][1]["layout"]
+
+        # Reject 0 tabs
+        assert client.put("/api/config/dashboard", json={"dashboards": []}).status_code == 400
+        # Reject 6 tabs
+        six_tabs = [
+            {
+                "id": f"t_{i}",
+                "preset_key": None,
+                "name": f"Tab {i}",
+                "layout": {"hero": ["recovery"], "kpi": [], "extra": [], "show_workouts": False},
+            }
+            for i in range(6)
+        ]
+        assert client.put("/api/config/dashboard", json={"dashboards": six_tabs}).status_code == 400
+        # Reject invalid active_dashboard_id
+        assert (
+            client.put("/api/config/dashboard", json={"active_dashboard_id": "does_not_exist"}).status_code
+            == 400
+        )
+        # Reject invalid profile_preset
+        assert (
+            client.put("/api/config/dashboard", json={"profile_preset": "ultra_secret"}).status_code
+            == 400
+        )
 
 
 def test_compute_effort_cost_widget_statuses():

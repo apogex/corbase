@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import ipaddress
 import os
 import socket
 import sys
@@ -100,8 +101,35 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _is_loopback_host(host: str) -> bool:
+    cleaned = host.strip()
+    if cleaned.startswith("[") and cleaned.endswith("]"):
+        cleaned = cleaned[1:-1]
+    if cleaned.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(cleaned).is_loopback
+    except ValueError:
+        return False
+
+
+def validate_bind_security(host: str, token: Optional[str] = None) -> None:
+    """Refuse to bind a non-loopback interface without an API authentication token."""
+    effective_token = (
+        token
+        if token is not None
+        else (os.environ.get("CORBASE_TOKEN") or os.environ.get("HEALTH_MONITOR_TOKEN") or "")
+    )
+    if not _is_loopback_host(host) and not effective_token.strip():
+        raise SystemExit(
+            f"Refusing to bind non-loopback host {host!r} without CORBASE_TOKEN / --token. "
+            "Set a token or bind to 127.0.0.1."
+        )
+
+
 def main(argv: Optional[list[str]] = None) -> None:
     args = parse_args(argv)
+    validate_bind_security(args.host, args.token)
 
     if args.data_dir is not None:
         os.environ["CORBASE_DATA_DIR"] = args.data_dir
@@ -124,6 +152,9 @@ def main(argv: Optional[list[str]] = None) -> None:
         log_level=args.log_level,
         access_log=not args.no_access_log,
         timeout_graceful_shutdown=5,
+        loop="asyncio",
+        http="h11",
+        ws="none",
     )
     server = CorbaseServer(config)
     try:

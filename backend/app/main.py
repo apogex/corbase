@@ -103,13 +103,67 @@ class TokenAuthMiddleware:
             return
 
         expected = (get_settings().corbase_token or "").strip()
-        if not expected:
-            await self.app(scope, receive, send)
-            return
+        host_header = ""
+        origin_header = ""
+        sec_fetch_site = ""
+        for k, v in scope.get("headers", ()):
+            low = k.lower()
+            if low == b"host":
+                host_header = v.decode("latin-1").strip()
+            elif low == b"origin":
+                origin_header = v.decode("latin-1").strip()
+            elif low == b"sec-fetch-site":
+                sec_fetch_site = v.decode("latin-1").strip().lower()
+
+        if host_header:
+            if host_header.startswith("["):
+                host_only = host_header.split("]", 1)[0].lstrip("[").lower()
+            else:
+                host_only = host_header.split(":", 1)[0].lower()
+            if host_only not in ("127.0.0.1", "localhost", "::1", "testserver"):
+                body = json.dumps({"detail": "Invalid Host header."}).encode("utf-8")
+                await send(
+                    {
+                        "type": "http.response.start",
+                        "status": 403,
+                        "headers": [
+                            (b"content-type", b"application/json"),
+                            (b"content-length", str(len(body)).encode("ascii")),
+                            (b"cache-control", b"no-store"),
+                        ],
+                    }
+                )
+                await send({"type": "http.response.body", "body": body})
+                return
 
         method = str(scope.get("method", "GET")).upper()
         path = str(scope.get("path", "/"))
-        if method == "OPTIONS" or not (path == "/api" or path.startswith("/api/")):
+        is_api = path == "/api" or path.startswith("/api/")
+        is_docs = path in ("/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc")
+
+        if not expected:
+            # In local web mode without CORBASE_TOKEN, block cross-site mutating CSRF requests
+            if is_api and method in ("POST", "PUT", "DELETE", "PATCH"):
+                evil_origin = bool(origin_header) and origin_header not in allowed_origins
+                if evil_origin or sec_fetch_site == "cross-site":
+                    body = json.dumps({"detail": "Cross-site mutating request blocked."}).encode("utf-8")
+                    await send(
+                        {
+                            "type": "http.response.start",
+                            "status": 403,
+                            "headers": [
+                                (b"content-type", b"application/json"),
+                                (b"content-length", str(len(body)).encode("ascii")),
+                                (b"cache-control", b"no-store"),
+                            ],
+                        }
+                    )
+                    await send({"type": "http.response.body", "body": body})
+                    return
+            await self.app(scope, receive, send)
+            return
+
+        if method == "OPTIONS" or (not is_api and not is_docs):
             await self.app(scope, receive, send)
             return
 
@@ -185,7 +239,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="Corbase API",
-    version="1.1.1",
+    version="2.0.0",
     lifespan=lifespan,
 )
 
