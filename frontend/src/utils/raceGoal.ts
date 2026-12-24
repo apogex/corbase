@@ -8,8 +8,6 @@ export type RaceGoalKind =
   | 'run_half'
   | 'run_marathon'
   | 'run_custom'
-  | 'ironman_70_3'
-  | 'ironman'
   | 'custom_event'
 
 export interface RaceGoalConfig {
@@ -64,11 +62,6 @@ export const RUN_GOAL_KINDS: RaceGoalKind[] = [
   'custom_event',
 ]
 
-export const MULTI_GOAL_KINDS: RaceGoalKind[] = [
-  'ironman_70_3',
-  'ironman',
-]
-
 export const STANDARD_DISTANCE_KM: Partial<Record<RaceGoalKind, number>> = {
   run_5k: 5.0,
   run_10k: 10.0,
@@ -82,8 +75,6 @@ export const DEFAULT_TARGET_TIME: Record<RaceGoalKind, string> = {
   run_half: '1:40:00',
   run_marathon: '3:30:00',
   run_custom: '1:10:00',
-  ironman_70_3: '',
-  ironman: '',
   custom_event: '',
 }
 
@@ -93,13 +84,7 @@ export const DEFAULT_WEEKLY_HOURS: Record<RaceGoalKind, number> = {
   run_half: 6,
   run_marathon: 7,
   run_custom: 8,
-  ironman_70_3: 10,
-  ironman: 14,
   custom_event: 8,
-}
-
-export function isTriathlonKind(kind: RaceGoalKind): boolean {
-  return kind === 'ironman_70_3' || kind === 'ironman'
 }
 
 export function isCustomDistanceKind(kind: RaceGoalKind): boolean {
@@ -236,10 +221,6 @@ export function getRaceGoalKindLabel(
         return formatDistanceKmLabel(distanceKm, lang, distUnit)
       }
       return ru ? 'Своя дистанция' : 'Custom distance'
-    case 'ironman_70_3':
-      return 'Ironman 70.3'
-    case 'ironman':
-      return 'Ironman'
     case 'custom_event':
       if (distanceKm && Number.isFinite(distanceKm)) {
         return formatDistanceKmLabel(distanceKm, lang)
@@ -265,18 +246,30 @@ export function raceGoalConfigToDraft(
   legacyMarathonGoal?: string | null,
 ): RaceGoalDraft {
   if (cfg && cfg.kind) {
-    const normalizedKind: RaceGoalKind = cfg.kind === 'run_custom' ? 'custom_event' : cfg.kind
+    const rawKind = String(cfg.kind)
+    const isLegacyRemoved =
+      rawKind === 'ironman' ||
+      rawKind === 'ironman_70_3' ||
+      !['run_5k', 'run_10k', 'run_half', 'run_marathon', 'run_custom', 'custom_event'].includes(rawKind)
+    const normalizedKind: RaceGoalKind =
+      rawKind === 'run_custom' || isLegacyRemoved ? 'custom_event' : (rawKind as RaceGoalKind)
     const isCustom = isCustomDistanceKind(normalizedKind)
     return {
       enabled: true,
       kind: normalizedKind,
       name: cfg.name ? String(cfg.name).trim() : '',
-      distance_km: isCustom
-        ? cfg.distance_km != null && Number.isFinite(cfg.distance_km)
-          ? String(cfg.distance_km)
-          : ''
-        : String(STANDARD_DISTANCE_KM[normalizedKind] ?? ''),
-      target_time: cfg.target_time ? String(cfg.target_time).trim() : (DEFAULT_TARGET_TIME[normalizedKind] || ''),
+      distance_km: isLegacyRemoved
+        ? ''
+        : isCustom
+          ? cfg.distance_km != null && Number.isFinite(cfg.distance_km)
+            ? String(cfg.distance_km)
+            : ''
+          : String(STANDARD_DISTANCE_KM[normalizedKind] ?? ''),
+      target_time: isLegacyRemoved
+        ? ''
+        : cfg.target_time
+          ? String(cfg.target_time).trim()
+          : (DEFAULT_TARGET_TIME[normalizedKind] || ''),
       race_date: cfg.race_date ? String(cfg.race_date).slice(0, 10) : '',
       weekly_hours_target:
         cfg.weekly_hours_target != null && Number.isFinite(cfg.weekly_hours_target)

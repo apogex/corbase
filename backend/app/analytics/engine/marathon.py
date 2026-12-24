@@ -41,10 +41,13 @@ RACE_GOAL_KINDS: tuple[str, ...] = (
     "run_half",
     "run_marathon",
     "run_custom",
-    "ironman_70_3",
-    "ironman",
     "custom_event",
 )
+
+LEGACY_REMOVED_RACE_GOAL_KINDS: frozenset[str] = frozenset({
+    "ironman_70_3",
+    "ironman",
+})
 
 # ── WMA 2015 age-grading factors for road running ─────────────────────────────
 # Source: World Masters Athletics open-standard tables (2015 edition)
@@ -139,6 +142,9 @@ def resolve_active_race_goal(config: Optional[dict]) -> Optional[dict]:
         if raw_rg is None or not isinstance(raw_rg, dict):
             return None
         kind = str(raw_rg.get("kind") or "run_marathon").strip()
+        legacy_removed = kind in LEGACY_REMOVED_RACE_GOAL_KINDS
+        if legacy_removed:
+            kind = "custom_event"
         if kind not in RACE_GOAL_KINDS:
             return None
         name_raw = raw_rg.get("name")
@@ -176,7 +182,12 @@ def resolve_active_race_goal(config: Optional[dict]) -> Optional[dict]:
                 mode = "run_vdot"
         elif kind == "custom_event":
             is_triathlon = False
-            if distance_km is not None and 1.0 <= distance_km <= 42.2:
+            if legacy_removed:
+                distance_km = None
+                target_time = None
+                is_ultra = False
+                mode = "event_readiness"
+            elif distance_km is not None and 1.0 <= distance_km <= 42.2:
                 is_ultra = False
                 weekly_hours = None
                 mode = "run_vdot"
@@ -188,7 +199,7 @@ def resolve_active_race_goal(config: Optional[dict]) -> Optional[dict]:
             distance_km = None
             target_time = None
             is_ultra = False
-            is_triathlon = kind in ("ironman_70_3", "ironman")
+            is_triathlon = False
             mode = "event_readiness"
 
         return {

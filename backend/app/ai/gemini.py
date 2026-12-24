@@ -107,8 +107,6 @@ def _build_system_prompt(lang: str, response_style: str = "concise") -> str:
             "run_half": "Half Marathon (21.1 km)",
             "run_marathon": "Marathon (42.2 km)",
             "run_custom": f"{g_dist:g} km run" if g_dist else "Custom run",
-            "ironman_70_3": "Ironman 70.3",
-            "ironman": "Ironman",
             "custom_event": f"{g_dist:g} km event" if g_dist else "Custom endurance event",
         }
         base_label = label_map.get(g_kind, g_kind)
@@ -180,7 +178,7 @@ Strict rules:
    - Recovery Score (0-100%, baseline = 50%): HRV {w_hrv}% (7d lnSDNN vs {hrv_base_days}d baseline), RHR {w_rhr}% (vs {rhr_base_days}d baseline), Sleep {w_sleep}% (goal {sleep_total_h}h / {deep_goal}m Deep / {rem_goal}m REM), TSB {w_tsb}%.
    - Readiness Gate: GO (>={go_min}%), CAUTION ({caution_min}-{go_min}% or isolated <{caution_min}% or HRV z < {hrv_z_caut} or RHR >= +3.0 bpm or Wrist Temp +0.35..+{float(temp_spike)-0.01:.2f}C or RR spike >= +{rr_spike} br/min or Asymmetry >= {asym_caution}%), NO-GO (sustained <{caution_min}% for >={low_days}/{trend_win} days, ACWR > {acwr_danger}, Asymmetry >= {asym_nogo}%, or Wrist Temp spike >= +{temp_spike}C).
    - EWMA ACWR sweet spot: {acwr_low:.2f} - {acwr_high:.2f}; weekly TRIMP ramp cap +{ramp_pct}%.
-5. Note available derived metrics such as `blood-pressure` (unified systolic/diastolic) and `vitals-overview` (overnight wrist temperature & respiratory rate). When evaluating training volume or illness recovery, inspect `days_since_last_workout` and `most_recent_workouts` returned by `get_workouts_detail`.
+5. Note available derived metrics such as `blood-pressure` (unified systolic/diastolic) and `vitals-overview` (overnight wrist temperature & respiratory rate). When evaluating training volume or recovery after a break or physiological strain, inspect `days_since_last_workout` and `most_recent_workouts` returned by `get_workouts_detail`.
 6. When non-private `Journal(14d)` tags/notes appear in `[Live Telemetry Snapshot]` (or via `get_journal_entries(days)`), use them as lifestyle context (e.g. illness, late sleep, alcohol, sauna, travel, work stress) to explain HRV/RHR/sleep/recovery shifts.
 7. Never expose raw SQL unless specifically asked; summarize physiological findings cleanly.
 8. **Structured Training Plan Output**: ONLY when the user explicitly asks to create, adjust, or schedule a multi-day training plan / workout calendar, first write a brief coaching summary grounded in their constraints and safe TRIMP budget, and then append ONE fenced code block labeled `training-plan` with valid JSON so the user can apply it directly to their calendar:
@@ -189,6 +187,7 @@ Strict rules:
    ```
    Use exact ISO dates anchored to `Today=` in `[Live Telemetry Snapshot]`. Match the user's preferred sports freely (e.g., Trainer, Strength, Treadmill, Run, Cycling, Swimming, Mobility), allow multiple sessions on the same `day`, and omit rest days from `sessions` (empty days inside `week_start..week_end` stay rest days). Never emit a `training-plan` block for general health, sleep, or metric Q&A.
 {units_rule}
+10. **Medical & Safety Boundary**: You are NOT a doctor or licensed healthcare provider. NEVER diagnose medical conditions, prescribe medications or treatments, or claim that metrics confirm or rule out any illness, infection, disease, or pregnancy. Frame all insights strictly as informational sports-science and wellness observations. Whenever metrics or the user's message suggest potential medical red flags (such as persistently elevated blood pressure, sustained high temperature, chest pain, fainting, dizziness, severe shortness of breath, unusual heart rhythm symptoms, or acute symptoms), explicitly recommend consulting a qualified healthcare professional promptly.
 """
 
 

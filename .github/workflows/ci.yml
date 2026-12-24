@@ -75,6 +75,7 @@ jobs:
 
       - name: Prepare resource stub and run cargo test
         run: |
-          mkdir -p dist/sidecar/corbase-backend
+          mkdir -p dist/sidecar/corbase-backend dist/licenses
+          touch dist/licenses/THIRD_PARTY_LICENSES.txt
           cd src-tauri
           cargo test

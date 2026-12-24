@@ -96,9 +96,14 @@ elif [[ ! -f "${REPO_ROOT}/frontend/dist/index.html" ]]; then
   echo "Warning: frontend/dist/index.html not found; sidecar will start in API-only mode unless CORBASE_STATIC_DIR is provided." >&2
 fi
 
-mkdir -p "${OUT_DIR}" "${WORK_DIR}"
+mkdir -p "${OUT_DIR}" "${WORK_DIR}" "${REPO_ROOT}/dist/licenses"
 export PYINSTALLER_CONFIG_DIR="${PYINSTALLER_CONFIG_DIR:-${WORK_DIR}/pyinstaller-cache}"
 mkdir -p "${PYINSTALLER_CONFIG_DIR}"
+
+echo "==> Generating THIRD_PARTY_LICENSES.txt..."
+"${PYTHON_BIN}" "${REPO_ROOT}/scripts/generate_third_party_licenses.py" \
+  --repo-root "${REPO_ROOT}" \
+  --output "${REPO_ROOT}/dist/licenses/THIRD_PARTY_LICENSES.txt"
 
 echo "==> Packaging Python sidecar (--onedir) for ${OS_NAME}/${ARCH_NAME}..."
 PYINSTALLER_ARGS=(

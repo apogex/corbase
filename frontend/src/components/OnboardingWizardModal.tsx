@@ -944,6 +944,11 @@ const WIZARD_FIXED_HEIGHT = 760
         </div>
       </div>
 
+      {/* Medical Disclaimer */}
+      <div className="shrink-0 border-t border-zinc-800/60 bg-surface-canvas/50 px-5 py-1.5 text-[11px] leading-snug text-zinc-500">
+        {t('medicalDisclaimerCompact')}
+      </div>
+
       {/* Footer */}
       <div
         className="flex shrink-0 items-center justify-between gap-3 border-t border-zinc-800/80 bg-surface-rail px-5 py-3"

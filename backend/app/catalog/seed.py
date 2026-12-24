@@ -68,7 +68,7 @@ METRICS_CATALOG: list[MetricDef] = [
             "Computed using rolling personal baselines excluding the scored day. "
             "Values ≥45% indicate GO readiness; 35–45% indicates CAUTION; sustained <35% (≥3 of 4 days) or "
             "vital spikes trigger NO-GO. Elevated Resting HR (+3 bpm), mild wrist temp rise (+0.35°C), or "
-            "respiratory rate spikes add illness warnings (RR spikes also apply a 20% recovery penalty)."
+            "respiratory rate spikes add physiological strain warnings (RR spikes also apply a 20% recovery penalty)."
         ),
         is_derived=True,
         sort_order=10,
@@ -140,7 +140,7 @@ METRICS_CATALOG: list[MetricDef] = [
         chart_type="composite",
         description=(
             "Foster's 7-day Training Monotony (daily mean load / SD) and Strain (weekly TRIMP × Monotony) "
-            "capturing lack of easy/hard day contrast and upper-respiratory illness risk."
+            "capturing lack of easy/hard day contrast and overreaching risk."
         ),
         methodology=(
             "High monotony (>2.0) combined with high weekly load elevates Strain and signals the need for "
@@ -254,7 +254,7 @@ METRICS_CATALOG: list[MetricDef] = [
         chart_type="line_baseline",
         description=(
             "Lowest sustained heart rate measured during rest/sleep. Acute elevations above baseline often "
-            "signal accumulated fatigue, dehydration, or immune stress."
+            "signal accumulated fatigue, dehydration, or elevated physiological strain."
         ),
         methodology="Compared against your 30-day rolling baseline and used as HRrest in Banister TRIMP.",
         extractor_type="RestingHR",
@@ -356,7 +356,7 @@ METRICS_CATALOG: list[MetricDef] = [
         chart_type="line_baseline",
         description=(
             "Overnight wrist skin temperature captured by Apple Watch during sleep. Sustained spikes "
-            "≥ +0.5 °C above your 30-day baseline are an early illness/fever signal."
+            "≥ +0.5 °C above your 30-day baseline signal elevated physiological strain."
         ),
         methodology="Aligned to morning wake-up date; ≥ +0.5 °C delta triggers NO-GO in Readiness Gate.",
         extractor_type="WristTemp",
@@ -419,7 +419,7 @@ METRICS_CATALOG: list[MetricDef] = [
         chart_type="line_baseline",
         description=(
             "Consolidated overnight Apple Vitals panel tracking Wrist Temperature deviation and "
-            "Respiratory Rate baseline spikes for early illness detection."
+            "Respiratory Rate baseline spikes for elevated physiological strain awareness."
         ),
         is_derived=True,
         sort_order=10,

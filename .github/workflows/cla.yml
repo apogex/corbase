@@ -35,7 +35,7 @@ jobs:
             const { owner, repo } = context.repo;
             const SIGNATURES_BRANCH = 'cla-signatures';
             const SIGNATURES_PATH = 'cla-signatures.json';
-            const CLA_VERSION = '1.0';
+            const CLA_VERSION = '1.1';
             const DEFAULT_BRANCH = context.payload.repository?.default_branch || 'main';
             const BOT_MARKER = '<!-- corbase-cla-check -->';
             const SIGN_PHRASE = 'I have read the CLA Document and I hereby sign the CLA';
@@ -59,10 +59,10 @@ jobs:
               const trimmedBody = (context.payload.comment?.body || '').trim();
               const lowerBody = trimmedBody.toLowerCase();
               if (
-                !lowerBody.includes(SIGN_PHRASE.toLowerCase()) &&
+                trimmedBody !== SIGN_PHRASE &&
                 lowerBody !== 'recheck'
               ) {
-                core.info('Comment does not contain the CLA signing phrase or exact "recheck"; skipping.');
+                core.info('Comment does not exactly match the CLA signing phrase or "recheck"; skipping.');
                 return;
               }
             }
@@ -175,7 +175,7 @@ jobs:
                 commenter &&
                 commenterType !== 'Bot' &&
                 !isExempt(commenter) &&
-                body.toLowerCase().includes(SIGN_PHRASE.toLowerCase()) &&
+                body === SIGN_PHRASE &&
                 !hasSigned(ledger, commenter)
               ) {
                 await ensureSignaturesBranch();

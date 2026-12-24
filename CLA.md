@@ -1,6 +1,6 @@
 # Corbase Contributor License Agreement (CLA)
 
-Version 1.0 - Based on the [Harmony Individual Contributor License Agreement](https://harmonyagreements.org/)
+Version 1.1 - Based on the [Harmony Individual Contributor License Agreement](https://harmonyagreements.org/)
 
 Thank you for your interest in contributing to **Corbase** (the "Project"). This Contributor License Agreement ("Agreement") documents the rights granted by contributors to the Project maintainer (**apogex**, the "Maintainer").
 
@@ -22,13 +22,13 @@ This summary is provided for convenience only and does not modify the legally bi
 
 ### 2. Grant of Copyright License
 
-Subject to the terms and conditions of this Agreement, You hereby grant to the Maintainer and to recipients of software distributed by the Maintainer a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Your Contributions and such derivative works.
+Subject to the terms and conditions of this Agreement, You hereby grant to the Maintainer, its affiliates, successors, and assigns, and to recipients of software distributed by them, a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and distribute Your Contributions and such derivative works.
 
-This license includes the right for the Maintainer to distribute Your Contributions under the Project's public license (**GNU AGPLv3**) as well as under alternative or commercial licenses (including for distribution through the Apple App Store, Microsoft Store, and future commercial editions such as Corbase Coach).
+This license includes the right for the Maintainer, its affiliates, successors, and assigns to distribute Your Contributions under the Project's public license (**GNU AGPLv3**) as well as under alternative or commercial licenses (including for distribution through the Apple App Store, Microsoft Store, and future commercial editions such as Corbase Coach).
 
 ### 3. Grant of Patent License
 
-Subject to the terms and conditions of this Agreement, You hereby grant to the Maintainer and to recipients of software distributed by the Maintainer a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable (except as stated in this section) patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by You that are necessarily infringed by Your Contribution(s) alone or by combination of Your Contribution(s) with the Work to which such Contribution(s) was Submitted.
+Subject to the terms and conditions of this Agreement, You hereby grant to the Maintainer, its affiliates, successors, and assigns, and to recipients of software distributed by them, a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable (except as stated in this section) patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by You that are necessarily infringed by Your Contribution(s) alone or by combination of Your Contribution(s) with the Work to which such Contribution(s) was Submitted.
 
 ### 4. Representations
 
@@ -45,6 +45,18 @@ You are not expected to provide support for Your Contributions, except to the ex
 ### 6. Notification
 
 You agree to notify the Maintainer of any facts or circumstances of which You become aware that would make these representations inaccurate in any respect.
+
+### 7. Moral Rights Waiver
+
+To the fullest extent permitted by applicable law, You hereby waive and agree not to assert any moral rights (including rights of attribution and integrity) in Your Contributions against the Maintainer, its affiliates, successors, assigns, or recipients of the Project, to the extent such assertion would interfere with exercising the licenses granted under this Agreement.
+
+### 8. Assignment
+
+The Maintainer may assign or transfer this Agreement and all rights and licenses granted hereunder to any affiliate or successor in connection with a transfer of the Project, merger, acquisition, or change of stewardship.
+
+### 9. Governing Law & Severability
+
+This Agreement is governed by applicable laws excluding conflict-of-law rules. If any provision of this Agreement is held invalid or unenforceable by a court of competent jurisdiction, the remaining provisions shall remain in full force and effect.
 
 ## How to Sign
 

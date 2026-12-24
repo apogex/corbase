@@ -81,3 +81,35 @@ def test_extract_changelog_missing_version_returns_nonzero(tmp_path: Path):
     )
     assert proc.returncode != 0
     assert not out_file.exists()
+
+
+def test_generate_third_party_licenses(tmp_path: Path):
+    out_file = tmp_path / "THIRD_PARTY_LICENSES.txt"
+    script = REPO_ROOT / "scripts" / "generate_third_party_licenses.py"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--repo-root",
+            str(REPO_ROOT),
+            "--output",
+            str(out_file),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    text = out_file.read_text(encoding="utf-8")
+    assert "PYTHON RUNTIME & BUNDLED DEPENDENCIES" in text
+    assert "PSF-2.0" in text
+    assert "PyInstaller Bootloader Exception" in text
+    assert "MPL-2.0" in text
+    assert "certifi" in text
+    assert "fastapi" in text.lower()
+    assert "duckdb" in text.lower()
+    assert "FRONTEND PRODUCTION DEPENDENCIES (npm)" in text
+    assert "react" in text.lower()
+    assert "echarts" in text.lower()
+    assert "RUST / TAURI DEPENDENCIES (Cargo)" in text
+    assert "tauri" in text.lower()

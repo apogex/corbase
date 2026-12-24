@@ -38,6 +38,9 @@ import { useUnits } from '../units/context'
 import type { DistanceUnit, EnergyUnit, LengthSystem, TempUnit, VolumeUnit, WeightUnit } from '../utils/units'
 import {
   DEFAULT_GITHUB_URL,
+  DEFAULT_LICENSE_URL,
+  DEFAULT_PRIVACY_URL,
+  DEFAULT_PRIVACY_URL_RU,
   DEFAULT_SUPPORT_URL,
   DEFAULT_WEBSITE_URL,
   checkForUpdate,
@@ -124,7 +127,6 @@ export function AppSettingsModal({
   const [restorePassword, setRestorePassword] = useState('')
   const [storageStatus, setStorageStatus] = useState<StorageStatusResponse | null>(null)
   const [confirmResetOpen, setConfirmResetOpen] = useState(false)
-  const [confirmUnencryptedBackupOpen, setConfirmUnencryptedBackupOpen] = useState(false)
   const [includeSyncedConfigs, setIncludeSyncedConfigs] = useState(false)
   const [includeBackups, setIncludeBackups] = useState(false)
   const [resettingData, setResettingData] = useState(false)
@@ -269,7 +271,6 @@ export function AppSettingsModal({
     setBackupStatus(null)
     setBackupErrorMsg(null)
     setConfirmRestoreFilename(null)
-    setConfirmUnencryptedBackupOpen(false)
     setBackupPassword('')
     setRestorePassword('')
     void loadBackups()
@@ -336,13 +337,11 @@ export function AppSettingsModal({
 
   const handleCreateBackup = async () => {
     const trimmed = backupPassword.trim()
-    if (trimmed.length > 0 && trimmed.length < 8) {
+    if (trimmed.length < 8) {
       setBackupErrorMsg(t('backupsPasswordTooShort'))
-      return
-    }
-    if (trimmed.length === 0) {
-      setBackupErrorMsg(null)
-      setConfirmUnencryptedBackupOpen(true)
+      window.requestAnimationFrame(() => {
+        backupPasswordInputRef.current?.focus()
+      })
       return
     }
     await executeCreateBackup(trimmed)
@@ -541,8 +540,8 @@ export function AppSettingsModal({
       }}
       ariaLabel={t('appSettings')}
       maxWidthClass="max-w-[680px]"
-      closeOnBackdrop={!confirmResetOpen && !confirmUnencryptedBackupOpen && !updateBusy}
-      closeOnEscape={!confirmResetOpen && !confirmUnencryptedBackupOpen && !updateBusy}
+      closeOnBackdrop={!confirmResetOpen && !updateBusy}
+      closeOnEscape={!confirmResetOpen && !updateBusy}
       className="p-5"
     >
       {/* Header */}
@@ -943,7 +942,7 @@ export function AppSettingsModal({
                 <Button
                   variant="primary"
                   size="md"
-                  disabled={creatingBackup || restoringFilename !== null}
+                  disabled={creatingBackup || restoringFilename !== null || backupPassword.trim().length < 8}
                   onClick={() => void handleCreateBackup()}
                 >
                   {creatingBackup ? (
@@ -973,7 +972,7 @@ export function AppSettingsModal({
                   <Check className="h-3.5 w-3.5 shrink-0" />
                   <span className="min-w-0 truncate">
                     {backupStatus.kind === 'created'
-                      ? `${t('backupsCreatedMsg')} (${backupStatus.encrypted ? t('backupsCreatedEncryptedSuffix') : t('backupsCreatedUnencryptedSuffix')}): ${backupStatus.filename}`
+                      ? `${t('backupsCreatedMsg')} (${t('backupsCreatedEncryptedSuffix')}): ${backupStatus.filename}`
                       : `${t('backupsRestoredMsg')}: ${backupStatus.filename}${backupStatus.safety ? ` (${backupStatus.safety})` : ''}`}
                   </span>
                 </div>
@@ -1268,7 +1267,32 @@ export function AppSettingsModal({
                   <Heart className="h-3.5 w-3.5 text-orange-400" />
                   <span>{t('aboutSupport')}</span>
                 </Button>
+                <Button
+                  variant="secondary"
+                  size="md"
+                  onClick={() => void openExternalUrl(DEFAULT_LICENSE_URL)}
+                >
+                  <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
+                  <span>{t('aboutLicense')}</span>
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="md"
+                  onClick={() =>
+                    void openExternalUrl(lang === 'ru' ? DEFAULT_PRIVACY_URL_RU : DEFAULT_PRIVACY_URL)
+                  }
+                >
+                  <Globe className="h-3.5 w-3.5 text-zinc-400" />
+                  <span>{t('aboutPrivacyPolicy')}</span>
+                </Button>
               </div>
+            </div>
+
+            <div className="space-y-2 rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-3.5 text-[11px] leading-relaxed text-zinc-400">
+              <div className="font-semibold text-zinc-200">{t('aboutLegalNoticesTitle')}</div>
+              <p>{t('aboutLegalCopyrightNotice')}</p>
+              <p>{t('aboutMedicalDisclaimer')}</p>
+              <p>{t('aboutTrademarksNotice')}</p>
             </div>
 
             {inTauri && (
@@ -1439,58 +1463,6 @@ export function AppSettingsModal({
           onClick={onClose}
         >
           {t('aboutClose')}
-        </Button>
-      </div>
-    </Modal>
-
-    <Modal
-      open={confirmUnencryptedBackupOpen}
-      onClose={() => {
-        if (!creatingBackup) setConfirmUnencryptedBackupOpen(false)
-      }}
-      maxWidthClass="max-w-sm"
-      ariaLabel={t('backupsUnencryptedModalTitle')}
-      closeOnBackdrop={!creatingBackup}
-      closeOnEscape={!creatingBackup}
-      className="p-5"
-    >
-      <div className="flex items-center gap-2.5">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-panel bg-amber-500/15 text-amber-400">
-          <AlertTriangle className="h-4 w-4" />
-        </div>
-        <h3 className="text-sm font-semibold text-white">
-          {t('backupsUnencryptedModalTitle')}
-        </h3>
-      </div>
-
-      <p className="mt-3 text-xs leading-relaxed text-zinc-300">
-        {t('backupsUnencryptedModalBody')}
-      </p>
-
-      <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
-        <Button
-          variant="secondary"
-          size="md"
-          disabled={creatingBackup}
-          onClick={() => {
-            setConfirmUnencryptedBackupOpen(false)
-            window.requestAnimationFrame(() => {
-              backupPasswordInputRef.current?.focus()
-            })
-          }}
-        >
-          {t('backupsUnencryptedModalNo')}
-        </Button>
-        <Button
-          variant="primary"
-          size="md"
-          disabled={creatingBackup}
-          onClick={() => {
-            setConfirmUnencryptedBackupOpen(false)
-            void executeCreateBackup(undefined)
-          }}
-        >
-          <span>{t('backupsUnencryptedModalYes')}</span>
         </Button>
       </div>
     </Modal>

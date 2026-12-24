@@ -14,6 +14,7 @@ from app.analytics.scheduler import analytics_scheduler
 from app.config import get_settings
 from app.ingest.corbase_zip import ingest_corbase_zip_path, is_corbase_ios_zip
 from app.ingest.healthsave import extract_csv_payloads_from_zip, ingest_csv_bytes
+from app.ingest.trash import move_to_trash
 from app.ingest.sync_config import (
     get_active_corbase_icloud_dir,
     get_active_downloads_dir,
@@ -209,8 +210,8 @@ class InboxWatcher:
                             )
                             results.append(res)
                             if res.get("status") in ("success", "skipped"):
-                                path.unlink(missing_ok=True)
-                                logger.info("Deleted processed %s file: %s", corbase_kind, path.name)
+                                move_to_trash(path)
+                                logger.info("Moved processed %s file to Trash: %s", corbase_kind, path.name)
                                 self._size_cache.pop(cache_key, None)
                             continue
                         file_size = path.stat().st_size
@@ -224,8 +225,8 @@ class InboxWatcher:
                         if not payloads:
                             logger.warning("ZIP archive %s contained no .csv files", path.name)
                             if source_kind != "downloads":
-                                path.unlink(missing_ok=True)
-                                logger.info("Deleted processed inbox file: %s", path.name)
+                                move_to_trash(path)
+                                logger.info("Moved processed inbox file to Trash: %s", path.name)
                                 self._size_cache.pop(cache_key, None)
                             continue
                         all_ok = True
@@ -235,8 +236,8 @@ class InboxWatcher:
                             if res.get("status") not in ("success", "skipped"):
                                 all_ok = False
                         if all_ok:
-                            path.unlink(missing_ok=True)
-                            logger.info("Deleted processed %s file: %s", source_kind, path.name)
+                            move_to_trash(path)
+                            logger.info("Moved processed %s file to Trash: %s", source_kind, path.name)
                             self._size_cache.pop(cache_key, None)
                     else:
                         file_size = path.stat().st_size
@@ -249,8 +250,8 @@ class InboxWatcher:
                         res = ingest_csv_bytes(raw, filename=path.name, source_kind=source_kind)
                         results.append(res)
                         if res.get("status") in ("success", "skipped"):
-                            path.unlink(missing_ok=True)
-                            logger.info("Deleted processed %s file: %s", source_kind, path.name)
+                            move_to_trash(path)
+                            logger.info("Moved processed %s file to Trash: %s", source_kind, path.name)
                             self._size_cache.pop(cache_key, None)
                 except Exception as exc:
                     logger.exception("Failed to ingest %s (%s): %s", path.name, source_kind, exc)

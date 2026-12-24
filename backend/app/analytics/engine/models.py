@@ -171,20 +171,20 @@ def compute_readiness_gate(
             reasons.append(f"🟡 Gait Asymmetry {asymmetry_7d_avg:.2f}% ≥ {max_asym}% - Monitor running mechanics")
             flags_caution += 1
 
-    # 5. Illness / Vitals spikes (Apple Vitals signals)
+    # 5. Vitals spikes (Apple Vitals signals)
     if rhr is not None and rhr_baseline is not None and not pd.isna(rhr) and not pd.isna(rhr_baseline):
         rhr_delta = float(rhr) - float(rhr_baseline)
         if rhr_delta >= rhr_caution_delta:
             reasons.append(
                 f"🟡 Resting HR elevated: {float(rhr):.0f} bpm (+{rhr_delta:.1f} vs {float(rhr_baseline):.1f} baseline) "
-                f"- possible illness or incomplete recovery"
+                f"- elevated physiological strain or incomplete recovery"
             )
             flags_caution += 1
     effective_temp_caution = temp_caution_delta + (
         LUTEAL_TEMP_FALLBACK_OFFSET if temp_baseline_mode == "rolling_luteal_fallback" else 0.0
     )
     if temp_spike:
-        reasons.append("🔴 Wrist temperature spike above baseline - possible fever/illness (rest recommended)")
+        reasons.append("🔴 Wrist temperature spike above baseline - elevated physiological strain (consider rest and monitor how you feel)")
         flags_nogo += 1
     elif (
         wrist_temp_delta is not None
@@ -193,11 +193,11 @@ def compute_readiness_gate(
     ):
         reasons.append(
             f"🟡 Wrist temperature mildly elevated (+{float(wrist_temp_delta):.2f}°C vs baseline) "
-            f"- monitor for early illness"
+            f"- monitor recovery and how you feel"
         )
         flags_caution += 1
     if rr_spike:
-        reasons.append("🟡 Respiratory rate spike above baseline - possible illness or high fatigue")
+        reasons.append("🟡 Respiratory rate spike above baseline - elevated physiological strain or high fatigue")
         flags_caution += 1
 
     if (
@@ -545,7 +545,7 @@ def build_readiness_signals(
             g_max = max(8.0, round(rhr_delta + 1.5, 1))
             detail = (
                 f"Resting HR elevated: {rhr_val:.0f} bpm (+{rhr_delta:.1f} vs {rhr_base:.1f} baseline) "
-                f"- possible illness or incomplete recovery"
+                f"- elevated physiological strain or incomplete recovery"
             )
             signals.append(
                 {
@@ -584,11 +584,11 @@ def build_readiness_signals(
         sev = "danger" if temp_spike else "caution"
         state_key = "temp_spike" if temp_spike else "temp_elevated"
         if temp_spike:
-            detail = "Wrist temperature spike above baseline - possible fever/illness (rest recommended)"
+            detail = "Wrist temperature spike above baseline - elevated physiological strain (consider rest and monitor how you feel)"
         else:
             detail = (
                 f"Wrist temperature mildly elevated (+{temp_delta:.2f}°C vs baseline) "
-                f"- monitor for early illness"
+                f"- monitor recovery and how you feel"
             )
         gauge = None
         if temp_delta is not None:
@@ -646,7 +646,7 @@ def build_readiness_signals(
                 "value": round(rr_val, 1) if rr_val is not None else None,
                 "delta": rr_delta,
                 "state_key": "rr_spike",
-                "detail": _loc("Respiratory rate spike above baseline - possible illness or high fatigue"),
+                "detail": _loc("Respiratory rate spike above baseline - elevated physiological strain or high fatigue"),
                 "target_metric": "vitals-overview",
                 "widget_id": "vitals",
                 "thresholds": {

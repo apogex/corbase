@@ -14,6 +14,14 @@ repo_root = backend_dir.parent
 
 datas: list[tuple[str, str]] = []
 
+license_file = repo_root / "LICENSE"
+if license_file.is_file():
+    datas.append((str(license_file), "."))
+
+third_party_file = repo_root / "dist" / "licenses" / "THIRD_PARTY_LICENSES.txt"
+if third_party_file.is_file():
+    datas.append((str(third_party_file), "."))
+
 migrations_dir = repo_root / "db" / "duckdb_migrations"
 for sql_file in sorted(migrations_dir.glob("*.sql")):
     datas.append((str(sql_file), "db/duckdb_migrations"))

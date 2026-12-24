@@ -261,7 +261,7 @@ def detect_respiratory_spike(
             today_spike = True
             msg = (
                 f"⚠️ Respiratory rate spike detected: {last_row['rr']:.1f} br/min "
-                f"vs baseline {last_row['baseline']:.1f} (+{last_row['delta']:.1f}). Possible illness or infection."
+                f"vs baseline {last_row['baseline']:.1f} (+{last_row['delta']:.1f}). Elevated physiological strain - consider rest and monitor how you feel."
             )
 
     return today_spike, msg, spike_dates
@@ -360,7 +360,7 @@ def detect_wrist_temp_spike(
 ) -> Tuple[bool, str, set[date], pd.DataFrame]:
     """
     Detect nights where sleeping wrist temperature is > `spike_threshold` °C above
-    the rolling (or phase-matched) baseline (Apple Vitals illness / fever signal).
+    the rolling (or phase-matched) baseline (elevated vitals signal).
     Returns (is_latest_spiking, message, spike_dates, df_temp).
     """
     daily = compute_daily_wrist_temp_features(
@@ -396,7 +396,7 @@ def detect_wrist_temp_spike(
             msg = (
                 f"🌡️ Wrist temperature spike detected: {last['wrist_temp']:.2f}°C "
                 f"vs baseline {last['wrist_temp_baseline']:.2f}°C ({last['wrist_temp_delta']:+.2f}°C). "
-                f"Possible fever or immune stress."
+                f"Elevated physiological strain - consider rest and monitor how you feel."
             )
 
     return today_spike, msg, spike_dates, daily

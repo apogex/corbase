@@ -14,7 +14,6 @@ import {
   History,
   KeyRound,
   Loader2,
-  Mic,
   Plus,
   RefreshCw,
   Send,
@@ -37,6 +36,7 @@ import { useI18n } from '../i18n/context'
 import { useUnits } from '../units/context'
 import { translations } from '../i18n/translations'
 import { formatDateRange, formatDateTime, formatDurationHM } from '../utils/format'
+import { DEFAULT_PRIVACY_URL, DEFAULT_PRIVACY_URL_RU, openExternalUrl } from '../utils/platform'
 import { buildObsidianNote, downloadMarkdownFile } from '../utils/obsidianExport'
 import {
   enumeratePlanDays,
@@ -68,52 +68,6 @@ const FALLBACK_MODELS = [
   { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', tier: 'flash' },
   { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', tier: 'lite' },
 ]
-
-interface BrowserSpeechRecognitionAlternative {
-  transcript: string
-}
-
-interface BrowserSpeechRecognitionResult {
-  isFinal: boolean
-  length: number
-  [index: number]: BrowserSpeechRecognitionAlternative
-}
-
-interface BrowserSpeechRecognitionResultList {
-  length: number
-  [index: number]: BrowserSpeechRecognitionResult
-}
-
-interface BrowserSpeechRecognitionEvent {
-  resultIndex: number
-  results: BrowserSpeechRecognitionResultList
-}
-
-interface BrowserSpeechRecognitionErrorEvent {
-  error: string
-}
-
-interface BrowserSpeechRecognition {
-  lang: string
-  continuous: boolean
-  interimResults: boolean
-  onresult: ((event: BrowserSpeechRecognitionEvent) => void) | null
-  onerror: ((event: BrowserSpeechRecognitionErrorEvent) => void) | null
-  onend: (() => void) | null
-  start: () => void
-  stop: () => void
-}
-
-type BrowserSpeechRecognitionCtor = new () => BrowserSpeechRecognition
-
-function getSpeechRecognitionCtor(): BrowserSpeechRecognitionCtor | null {
-  if (typeof window === 'undefined') return null
-  const win = window as Window & {
-    SpeechRecognition?: BrowserSpeechRecognitionCtor
-    webkitSpeechRecognition?: BrowserSpeechRecognitionCtor
-  }
-  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null
-}
 
 export function AiDrawer({
   open,
@@ -158,8 +112,6 @@ export function AiDrawer({
   const [settingsMsg, setSettingsMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [modelMenuOpen, setModelMenuOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
-  const [listening, setListening] = useState(false)
-  const [voiceError, setVoiceError] = useState<string | null>(null)
 
   const endRef = useRef<HTMLDivElement | null>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
@@ -167,10 +119,6 @@ export function AiDrawer({
   const modelMenuRef = useRef<HTMLDivElement | null>(null)
   const historyRef = useRef<HTMLDivElement | null>(null)
   const historyBtnRef = useRef<HTMLButtonElement | null>(null)
-  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null)
-  const voiceBaseInputRef = useRef('')
-  const voiceFinalTextRef = useRef('')
-  const voiceSupported = Boolean(getSpeechRecognitionCtor())
 
   const refreshSessions = async () => {
     try {
@@ -217,16 +165,8 @@ export function AiDrawer({
     if (open) {
       void refreshSessions()
       void refreshAiSettings()
-    } else {
-      stopVoiceInput()
     }
   }, [open])
-
-  useEffect(() => {
-    return () => {
-      stopVoiceInput()
-    }
-  }, [])
 
   useEffect(() => {
     if (!open || (!settingsOpen && !modelMenuOpen && !historyOpen)) return
@@ -311,95 +251,6 @@ export function AiDrawer({
 
   const stopStreaming = () => {
     abortControllerRef.current?.abort()
-  }
-
-  const stopVoiceInput = () => {
-    const rec = recognitionRef.current
-    recognitionRef.current = null
-    if (rec) {
-      rec.onresult = null
-      rec.onerror = null
-      rec.onend = null
-      try {
-        rec.stop()
-      } catch {
-        // ignore stop errors when already inactive
-      }
-    }
-    setListening(false)
-  }
-
-  const toggleVoiceInput = () => {
-    if (listening) {
-      stopVoiceInput()
-      return
-    }
-    const Ctor = getSpeechRecognitionCtor()
-    if (!Ctor) {
-      setVoiceError(t('aiVoiceUnsupported'))
-      return
-    }
-
-    setVoiceError(null)
-    voiceBaseInputRef.current = input
-    voiceFinalTextRef.current = ''
-
-    const rec = new Ctor()
-    rec.lang = lang === 'ru' ? 'ru-RU' : 'en-US'
-    rec.continuous = true
-    rec.interimResults = true
-
-    rec.onresult = (event) => {
-      let interim = ''
-      for (let idx = event.resultIndex; idx < event.results.length; idx += 1) {
-        const res = event.results[idx]
-        const transcript = res[0]?.transcript ?? ''
-        if (res.isFinal) {
-          const piece = transcript.trim()
-          if (piece) {
-            voiceFinalTextRef.current = voiceFinalTextRef.current
-              ? `${voiceFinalTextRef.current} ${piece}`
-              : piece
-          }
-        } else {
-          interim += transcript
-        }
-      }
-
-      const spoken = [voiceFinalTextRef.current, interim.trim()].filter(Boolean).join(' ')
-      const base = voiceBaseInputRef.current
-      if (!spoken) {
-        setInput(base)
-        return
-      }
-      const needsSpace = base.length > 0 && !/\s$/.test(base)
-      setInput(needsSpace ? `${base} ${spoken}` : `${base}${spoken}`)
-    }
-
-    rec.onerror = (event) => {
-      recognitionRef.current = null
-      setListening(false)
-      if (event.error !== 'aborted' && event.error !== 'no-speech') {
-        const denied = event.error === 'not-allowed' || event.error === 'service-not-allowed'
-        setVoiceError(denied ? t('aiVoicePermissionDenied') : t('aiVoiceError'))
-      }
-    }
-
-    rec.onend = () => {
-      recognitionRef.current = null
-      setListening(false)
-    }
-
-    try {
-      recognitionRef.current = rec
-      rec.start()
-      setListening(true)
-      inputRef.current?.focus()
-    } catch {
-      recognitionRef.current = null
-      setListening(false)
-      setVoiceError(t('aiVoiceError'))
-    }
   }
 
   const copyMessage = async (idx: number, content: string) => {
@@ -574,7 +425,6 @@ export function AiDrawer({
   }
 
   const sendMessage = async (textOverride?: string) => {
-    if (listening) stopVoiceInput()
     const text = (textOverride ?? input).trim()
     if (!text || streaming) return
     if (!textOverride) setInput('')
@@ -1063,6 +913,17 @@ export function AiDrawer({
             <p className="text-[11px] leading-snug text-zinc-500">{t('aiResponseStyleHint')}</p>
           </div>
 
+          <div className="rounded-panel border border-zinc-800 bg-surface-canvas p-2.5 text-[11px] leading-relaxed text-zinc-400">
+            <p>{t('aiPrivacyNoticeBody')}</p>
+            <button
+              type="button"
+              onClick={() => void openExternalUrl(lang === 'ru' ? DEFAULT_PRIVACY_URL_RU : DEFAULT_PRIVACY_URL)}
+              className="mt-1 inline-flex items-center font-medium text-orange-400 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500/70"
+            >
+              {t('aboutPrivacyPolicy')}
+            </button>
+          </div>
+
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
             <button
               type="button"
@@ -1409,13 +1270,7 @@ export function AiDrawer({
         }}
         className="border-t border-zinc-800/80 p-3"
       >
-        <div
-          className={`rounded-xl border bg-zinc-900/80 p-2.5 transition-colors ${
-            listening
-              ? 'border-rose-500/60 focus-within:border-rose-500/70'
-              : 'border-zinc-800 focus-within:border-zinc-500'
-          }`}
-        >
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-2.5 transition-colors focus-within:border-zinc-500">
           <textarea
             ref={inputRef}
             rows={5}
@@ -1431,21 +1286,6 @@ export function AiDrawer({
             placeholder={t('aiPlaceholder')}
             className="block w-full min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words bg-transparent text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 focus:outline-none"
           />
-
-          {(listening || voiceError) && (
-            <div className="mt-1.5 flex items-center gap-1.5 text-[11px]">
-              {listening ? (
-                <>
-                  <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-rose-400" />
-                  <span className="text-rose-300">
-                    {t('aiVoiceListening')} ({lang.toUpperCase()})
-                  </span>
-                </>
-              ) : (
-                <span className="text-rose-400">{voiceError}</span>
-              )}
-            </div>
-          )}
 
           <div className="mt-2 flex items-center justify-between gap-2 border-t border-zinc-800/70 pt-2">
             <div ref={modelMenuRef} className="relative min-w-0">
@@ -1508,28 +1348,6 @@ export function AiDrawer({
             </div>
 
             <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={toggleVoiceInput}
-                disabled={!voiceSupported || streaming}
-                aria-label={listening ? t('aiVoiceStop') : t('aiVoiceStart')}
-                aria-pressed={listening}
-                title={
-                  !voiceSupported
-                    ? t('aiVoiceUnsupported')
-                    : listening
-                      ? t('aiVoiceStop')
-                      : t('aiVoiceStart')
-                }
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                  listening
-                    ? 'border-rose-500/70 bg-rose-500/20 text-rose-300 hover:bg-rose-500/30'
-                    : 'border-zinc-800 bg-zinc-950/70 text-zinc-300 hover:border-zinc-700 hover:text-white'
-                }`}
-              >
-                <Mic className={`h-3.5 w-3.5 ${listening ? 'animate-pulse' : ''}`} />
-              </button>
-
               {streaming ? (
                 <button
                   type="button"
@@ -1551,6 +1369,9 @@ export function AiDrawer({
             </div>
           </div>
         </div>
+        <p className="mt-1.5 text-[11px] leading-snug text-zinc-500">
+          {t('medicalDisclaimerCompact')}
+        </p>
       </form>
     </aside>
   )

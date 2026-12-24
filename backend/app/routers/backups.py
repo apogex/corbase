@@ -65,7 +65,7 @@ def get_backups_list() -> dict[str, Any]:
 
 @router.post("")
 def create_db_backup(req: CreateBackupRequest | None = None) -> dict[str, Any]:
-    """Create a full Corbase snapshot (DuckDB + all configs), optionally encrypted with a password."""
+    """Create a full AES-256-GCM encrypted Corbase snapshot (.corbase: DuckDB + all configs)."""
     keep_count = req.keep_count if req is not None else DEFAULT_BACKUP_KEEP_COUNT
     password = req.password if req is not None else None
     try:

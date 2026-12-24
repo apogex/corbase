@@ -9,7 +9,7 @@
     <a href="https://github.com/apogex/corbase/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/apogex/corbase/ci.yml?branch=main&label=CI" alt="CI" height="20" /></a>&nbsp;<a href="https://github.com/apogex/corbase/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-AGPLv3-orange.svg" alt="GNU AGPLv3 License" height="20" /></a>&nbsp;<a href="https://github.com/apogex/corbase/releases"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-52525b.svg" alt="macOS and Linux" height="20" /></a>
   </p>
   <p>
-    <a href="https://corbase.app"><strong>corbase.app</strong></a> · <a href="https://corbase.app/docs/"><strong>Docs</strong></a> · <strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="#installation">Install</a> · <a href="#screenshots">Screenshots</a> · <a href="CHANGELOG.md">Changelog</a>
+    <a href="https://corbase.app"><strong>corbase.app</strong></a> · <a href="https://corbase.app/docs/"><strong>Docs</strong></a> · <a href="https://corbase.app/privacy/"><strong>Privacy</strong></a> · <strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="#installation">Install</a> · <a href="#screenshots">Screenshots</a> · <a href="CHANGELOG.md">Changelog</a>
   </p>
 </div>
 
@@ -33,10 +33,10 @@ If you wear an Apple Watch to track sleep, recovery, running, or endurance train
 - **Smart Dashboards, Quiet Precision UI & Refreshed Icon**: 4 built-in presets (`Health & Sleep`, `Active Fitness`, `Running & Endurance`, `Pro Lab`), up to 5 customizable Summary tabs (`[` / `]` switching, drag-and-drop cards, reset to default), redesigned 16-card 4-zone anatomy with unified status badges, and a calm 90/8/2 Quiet Precision visual system (`docs/DESIGN_SYSTEM.md`).
 - **Recovery Score, Readiness Gate & Cycle-Aware Baselines**: Transparent physiological weighting (`HRV 45%`, `Resting HR 30%`, `Sleep 25%`, `baseline 50%`) paired with a daily `GO` / `CAUTION` / `NO-GO` gate watching HRV z-score, elevated RHR, wrist temperature spikes (with Cycle Tracking luteal-phase awareness), respiratory rate, and walking asymmetry.
 - **Sleep Rhythm & Sleep Debt**: Dedicated Gantt timeline for sleep stages (`Deep`, `Core`, `REM`, `Awake`) or sleep windows, live sleep goal slider (`6h-10h`), cumulative sleep debt curve, bedtime consistency (`SD`), weekday vs weekend social jetlag, and side-by-side night inspector.
-- **Training Load & Expandable Race Goals (`5K`..`Ironman`)**: Banister TRIMP, `CTL` / `ATL` / `TSB`, EWMA `ACWR`, Monotony & Strain, weekly Mon-Sun safe TRIMP budget, Run-VDOT predictions for `5K`, `10K`, `Half Marathon`, `Marathon`, and custom distances up to 42.2 km, plus Event Readiness & Countdown for ultra and triathlon (`Ironman 70.3`, `Ironman`) targets.
+- **Training Load & Expandable Running Race Goals (`5K`..`Marathon` & Custom)**: Banister TRIMP, `CTL` / `ATL` / `TSB`, EWMA `ACWR`, Monotony & Strain, weekly Mon-Sun safe TRIMP budget, Run-VDOT predictions for `5K`, `10K`, `Half Marathon`, `Marathon`, and custom distances up to 42.2 km, plus Event Readiness & Countdown for ultra (`> 42.2 km`) and custom endurance targets.
 - **Display Units (`Metric` / `Imperial` / `Custom`) & Smart Y-Axis Scales**: Instant client-side unit conversion across 25 convertible metrics, Summary KPIs, workouts, training plan, settings, AI context, and Obsidian exports (with inverted running pace Y-axis), plus physiological Y-axis bounds across all 76 catalog metrics with non-destructive outlier badges.
 - **Deep Telemetry Explorer & Multi-Sport Training Plan**: Full Apple Health catalog across `1D`..`1Y` + `ALL` with rolling personal baselines, deduplicated steps/sleep, unified Blood Pressure charts, keyboard tree navigation (`↑` `↓` `←` `→` `Enter`), and a drag-and-drop weekly workout calendar matched against real workouts (`Done`, `Partial / Over`, `Missed`, `Bonus`).
-- **Daily Journal, `corbase-*.zip` Ingest & Encrypted Backups**: Plain JSON logs outside DuckDB with per-tag privacy locks (`private`), Markdown notes (`⌘N` / `Ctrl+N`), native `corbase-*.zip` sync archive ingestion (plus `export.zip` and HealthSave), and unified full `.zip` snapshots (DuckDB + all configs, optional **AES-256-GCM** encryption) alongside `.hmjournal` exports.
+- **Daily Journal, `corbase-*.zip` Ingest & Encrypted Backups**: Plain JSON logs outside DuckDB with per-tag privacy locks (`private`), Markdown notes (`⌘N` / `Ctrl+N`), native `corbase-*.zip` sync archive ingestion (plus `export.zip` and HealthSave), and unified full **AES-256-GCM** encrypted `.corbase` snapshots (DuckDB + all configs, password required; backward-compatible restore for legacy `.zip`, `.duckdb`, and `.hmjournal`).
 - **Optional Gemini AI Analyst (`⌘K` / `Ctrl+K`) & Signed Notarized Builds**: Compact physiological snapshot + read-only DuckDB query tools (`ROLLBACK`-sandboxed), streaming answers, Obsidian `.md` export, guided first-run onboarding, manual signed in-app updates in **App Settings → About**, and Developer ID signed + Apple notarized macOS releases.
 
 > Full setup guides, sports-science formulas, and privacy details live at [**corbase.app/docs**](https://corbase.app/docs/) ([Methodology](https://corbase.app/docs/methodology/), [Import & Sync](https://corbase.app/docs/import-and-sync/), [AI & Privacy](https://corbase.app/docs/ai-and-privacy/)).
@@ -146,7 +146,7 @@ brew install --cask apogex/tap/corbase
 
 - **Initial full history:** On iPhone, go to **Health app → Profile → Export All Health Data** (`export.zip`) and drop the archive right into Corbase.
 - **Ongoing automatic sync:** Corbase works seamlessly with **HealthSave: Export Health Data** (iOS):
-  - **Downloads watcher:** Drop `healthsave*.csv` / `.zip` files into `~/Downloads` via AirDrop, LocalSend, or Taildrop - Corbase imports and cleans them up automatically.
+  - **Downloads watcher:** Drop `healthsave*.csv` / `.zip` files into `~/Downloads` via AirDrop, LocalSend, or Taildrop - Corbase imports and moves them to Trash automatically.
   - **Cloud folder watcher:** Drop exports into `<Sync Root>/Corbase/Sync Data` (**iCloud Drive** on macOS, or any custom folder configured in Settings).
 - **Syncing settings & journal across machines:** In **Import & Sync → User Configs & Backup Location**, keep `athlete.yaml`, `training_plan.json`, `journal.json`, and `journal_tags.json` in `Corbase/Configs` inside iCloud Drive or any custom folder you choose while keeping `ai.json` (your Gemini key), `sync.json`, `storage.json`, `ui.json`, and `dashboard.json` strictly local.
 
@@ -181,8 +181,10 @@ brew install --cask apogex/tap/corbase
 ## Privacy & Cloud Boundary
 
 - The local FastAPI sidecar binds exclusively to `127.0.0.1` on an ephemeral port and requires a per-launch cryptographic `X-Corbase-Token` header on `/api/*`.
-- If you enable Gemini AI, only a compact physiological summary and **non-private** journal entries (days with *Share with AI* enabled and unlocked tags) are sent to Google's Gemini API during chat. Read-only AI SQL queries run inside a strict keyword blocklist and an explicit `BEGIN ... ROLLBACK` transaction.
-- **Disclaimer:** Corbase is an informational sports-science and telemetry tool, not medical advice.
+- If you enable Gemini AI, health telemetry, chat messages, and **non-private** journal entries (days with *Share with AI* enabled and unlocked tags) are sent directly to Google LLC's Gemini API. Through the read-only SQL tool (`run_readonly_sql`), the model can query any analytical table/metric in your local DuckDB database (private journal tags and unshared days are excluded). Queries run inside a strict keyword blocklist and an explicit `BEGIN ... ROLLBACK` transaction. Note that on **Google AI Studio Free Tier**, Google may use submitted data to improve its models.
+- Full details: [**Privacy Policy**](https://corbase.app/privacy/) · [**Security Policy**](SECURITY.md).
+- **Disclaimer:** Corbase is an informational sports-science and wellness telemetry tool, not a medical device and not medical advice, diagnosis, or treatment. Cycle-Aware Baselines must not be used for contraception or fertility planning.
+- **Trademarks:** Corbase is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Apple Inc., Google LLC, or other trademark holders. Apple Health, Apple Watch, iCloud, and Gemini are trademarks of their respective owners.
 
 ## Building from Source
 
@@ -202,7 +204,7 @@ See [`.env.example`](.env.example) for optional overrides (no `.env` file is req
 
 ## Support
 
-Corbase is free, open-source (GNU AGPLv3), and has no subscriptions or telemetry. If it helps your training, you can optionally support development via [**GitHub Sponsors**](https://github.com/sponsors/apogex) or [**Ko-fi**](https://ko-fi.com/apogex) - community support goes directly toward ongoing Apple Developer program renewals (macOS notarization and the free iPhone companion) and a future Windows / Microsoft Store release (Linux stays free forever).
+Corbase is free, open-source (GNU AGPLv3), and has no subscriptions or telemetry. If it helps your training, you can optionally make a voluntary donation to support development via [**GitHub Sponsors**](https://github.com/sponsors/apogex) or [**Ko-fi**](https://ko-fi.com/apogex) - donations carry no goods, services, or guaranteed timelines/features in return, and help cover ongoing Apple Developer program renewals and future platform builds (including Linux and Windows).
 
 ## License
 

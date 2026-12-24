@@ -673,18 +673,27 @@ def test_watcher_catches_corbase_prefix_in_downloads_and_inbox(tmp_path):
         )
     )
 
+    trashed_names: list[str] = []
+
+    def _fake_trash(p: Path) -> Path:
+        trashed_names.append(p.name)
+        p.unlink(missing_ok=True)
+        return p
+
     try:
         with (
             patch.object(cfg, "inbox_dir", inbox_dir),
             patch.object(cfg, "downloads_dir", dl_dir),
             patch.object(cfg, "sync_config_path", sync_file),
+            patch("app.ingest.watcher.move_to_trash", side_effect=_fake_trash),
         ):
             w = InboxWatcher()
             results = w.scan_once(force_immediate=True)
             assert len(results) == 3
             assert all(r["status"] == "success" and r["rows_inserted"] == 1 for r in results)
 
-            # Processed files deleted; temp & unrelated files preserved
+            # Processed files moved to Trash; temp & unrelated files preserved
+            assert set(trashed_names) == {cb_dl_name, hs_dl_name, cb_inbox_name}
             assert not (dl_dir / cb_dl_name).exists()
             assert not (dl_dir / hs_dl_name).exists()
             assert not (inbox_dir / cb_inbox_name).exists()
@@ -900,6 +909,7 @@ def test_watcher_catches_corbase_icloud_container_and_stubs(tmp_path):
             patch.object(cfg, "downloads_dir", dl_dir),
             patch.object(cfg, "corbase_icloud_dir", cb_icloud_dir),
             patch.object(cfg, "sync_config_path", sync_file),
+            patch("app.ingest.watcher.move_to_trash", side_effect=lambda p: p.unlink(missing_ok=True)),
         ):
             w = InboxWatcher()
             results = w.scan_once(force_immediate=True)

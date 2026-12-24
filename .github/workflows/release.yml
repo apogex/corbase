@@ -123,6 +123,7 @@ jobs:
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: |
+          (cd src-tauri && cargo fetch)
           ./scripts/build_sidecar.sh --clean --python "$(which python)"
           if [[ "${{ steps.apple_sign.outputs.enabled }}" == "true" ]]; then
             ./scripts/sign_macos_sidecar.sh \
@@ -201,6 +202,8 @@ jobs:
           ditto dist/sidecar/corbase-backend "$APP_SRC/Contents/Resources/sidecar/corbase-backend"
 
           ls -la "$APP_SRC/Contents/Resources/sidecar/corbase-backend/_internal/" | grep -i python || true
+          test -f "$APP_SRC/Contents/Resources/LICENSE"
+          test -f "$APP_SRC/Contents/Resources/THIRD_PARTY_LICENSES.txt"
           codesign --verify --strict --verbose=2 "$APP_SRC/Contents/Resources/sidecar/corbase-backend/corbase-backend"
 
           echo "==> Signing and verifying Corbase.app..."
@@ -232,6 +235,8 @@ jobs:
           rm -rf "$DMG_STAGE" "$DMG_OUT"
           mkdir -p "$DMG_STAGE" "$(dirname "$DMG_OUT")"
           ditto "$APP_SRC" "$DMG_STAGE/Corbase.app"
+          cp LICENSE "$DMG_STAGE/LICENSE"
+          cp dist/licenses/THIRD_PARTY_LICENSES.txt "$DMG_STAGE/THIRD_PARTY_LICENSES.txt"
           ln -s /Applications "$DMG_STAGE/Applications"
           hdiutil create -volname "Corbase" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_OUT"
           rm -rf "$DMG_STAGE"
@@ -336,6 +341,7 @@ jobs:
 
       - name: Build Python sidecar and run smoke test
         run: |
+          (cd src-tauri && cargo fetch)
           ./scripts/build_sidecar.sh --clean --python "$(which python)"
           python scripts/smoke_test_sidecar.py
 
@@ -370,6 +376,7 @@ jobs:
           chmod +x "$PKG_DIR/corbase.sh"
           cp packaging/linux/corbase.desktop "$PKG_DIR/corbase.desktop"
           cp LICENSE "$PKG_DIR/LICENSE"
+          cp dist/licenses/THIRD_PARTY_LICENSES.txt "$PKG_DIR/THIRD_PARTY_LICENSES.txt"
           cp -a dist/sidecar/corbase-backend "$PKG_DIR/sidecar/corbase-backend"
 
           cp src-tauri/icons/32x32.png "$PKG_DIR/icons/32x32.png"

@@ -1,4 +1,3 @@
-import { IconBike, IconRun, IconSwimming } from '@tabler/icons-react'
 import { Flag, Info, Minus, Plus } from 'lucide-react'
 import { useI18n } from '../i18n/context'
 import { useUnits } from '../units/context'
@@ -7,7 +6,6 @@ import { KM_TO_MI, MI_TO_KM } from '../utils/units'
 import {
   DEFAULT_TARGET_TIME,
   DEFAULT_WEEKLY_HOURS,
-  MULTI_GOAL_KINDS,
   RUN_GOAL_KINDS,
   computeDaysUntil,
   formatDistanceKmLabel,
@@ -16,7 +14,6 @@ import {
   getRaceGoalKindLabel,
   isCustomDistanceKind,
   isRunVdotKind,
-  isTriathlonKind,
   isUltraRunGoal,
   parseHmsToMinutes,
   type RaceGoalDraft,
@@ -24,16 +21,6 @@ import {
 } from '../utils/raceGoal'
 import type { ProfilePresetId } from '../utils/summaryLayout'
 import { DateInput, NumericStepper, SegmentedControl, TimeHMSInput } from './ui'
-
-function TriathlonEmblem() {
-  return (
-    <span className="inline-flex shrink-0 items-center gap-0.5" aria-hidden="true">
-      <IconSwimming className="h-3.5 w-3.5 text-sky-400" stroke={2} />
-      <IconBike className="h-3.5 w-3.5 text-orange-400" stroke={2} />
-      <IconRun className="h-3.5 w-3.5 text-emerald-400" stroke={2} />
-    </span>
-  )
-}
 
 interface RaceGoalEditorProps {
   value: RaceGoalDraft
@@ -67,7 +54,6 @@ export function RaceGoalEditor({
   const isCustom = isCustomDistanceKind(value.kind)
   const isUltra = isUltraRunGoal(value.kind, value.distance_km)
   const isRunVdot = isRunVdotKind(value.kind, value.distance_km)
-  const isTri = isTriathlonKind(value.kind)
   const parsedGoalMin = parseHmsToMinutes(value.target_time)
   const paceStr = formatPaceForUnit(parsedGoalMin, activeDistKm, distUnit)
   const displayCustomDist = (() => {
@@ -168,119 +154,31 @@ export function RaceGoalEditor({
 
       {value.enabled && (
         <div className="space-y-3 rounded-xl border border-zinc-800 bg-surface-canvas p-3.5">
-          {/* Balanced single-row segmented bar: Running + Triathlon */}
-          <div className="flex flex-wrap items-end gap-3.5">
-            <div className="max-w-full shrink-0 space-y-1.5">
-              <div className="text-xs font-medium text-zinc-400">{t('goalGroupRun')}</div>
-              <SegmentedControl<RaceGoalKind>
-                ariaLabel={t('goalGroupRun')}
-                size="md"
-                wrap
-                value={isTri ? null : isCustom ? 'custom_event' : value.kind}
-                onChange={selectKind}
-                options={RUN_GOAL_KINDS.map((gk) => ({
-                  value: gk,
-                  label:
-                    gk === 'custom_event'
-                      ? ru
-                        ? 'Свой старт'
-                        : 'Custom event'
-                      : getRaceGoalKindLabel(gk, lang),
-                }))}
-              />
-            </div>
-
-            <div className="min-w-[200px] flex-1 space-y-1.5 sm:border-l sm:border-zinc-800 sm:pl-3.5">
-              <div className="text-xs font-medium text-zinc-400">{t('goalGroupMulti')}</div>
-              <SegmentedControl<RaceGoalKind>
-                ariaLabel={t('goalGroupMulti')}
-                size="md"
-                fullWidth
-                value={isTri ? value.kind : null}
-                onChange={selectKind}
-                options={MULTI_GOAL_KINDS.map((gk) => ({
-                  value: gk,
-                  label: getRaceGoalKindLabel(gk, lang),
-                }))}
-              />
-            </div>
+          {/* Running goal segmented bar */}
+          <div className="max-w-full space-y-1.5">
+            <div className="text-xs font-medium text-zinc-400">{t('goalGroupRun')}</div>
+            <SegmentedControl<RaceGoalKind>
+              ariaLabel={t('goalGroupRun')}
+              size="md"
+              fullWidth
+              wrap
+              value={isCustom ? 'custom_event' : value.kind}
+              onChange={selectKind}
+              options={RUN_GOAL_KINDS.map((gk) => ({
+                value: gk,
+                label:
+                  gk === 'custom_event'
+                    ? ru
+                      ? 'Свой старт'
+                      : 'Custom event'
+                    : getRaceGoalKindLabel(gk, lang),
+              }))}
+            />
           </div>
 
           {/* Dynamic inputs */}
           <div className="space-y-2.5 border-t border-zinc-800 pt-2.5">
-            {isTri ? (
-              <>
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                  <div className="space-y-1 text-xs">
-                    <label className="block font-medium text-zinc-400">{t('goalEventNameLabel')}</label>
-                    <input
-                      type="text"
-                      maxLength={60}
-                      value={value.name}
-                      onChange={(e) => onChange({ ...value, name: e.target.value })}
-                      placeholder={t('goalMultiPlaceholder')}
-                      className={inputCls}
-                    />
-                  </div>
-                  <div className="space-y-1 text-xs">
-                    <label className="block font-medium text-zinc-400">{t('goalDateLabel')}</label>
-                    <DateInput
-                      value={value.race_date}
-                      onChange={(iso) => onChange({ ...value, race_date: iso })}
-                      ariaLabel={t('goalDateLabel')}
-                      hasError={Boolean(errors['race_goal.race_date'])}
-                    />
-                  </div>
-                  <div className="space-y-1 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-zinc-400">{t('goalWeeklyVolLabel')}</span>
-                      {value.weekly_hours_target.trim() && (
-                        <button
-                          type="button"
-                          onClick={() => onChange({ ...value, weekly_hours_target: '' })}
-                          className="text-[10.5px] text-zinc-500 hover:text-zinc-300"
-                        >
-                          {ru ? 'Сбросить' : 'Clear'}
-                        </button>
-                      )}
-                    </div>
-                    <div
-                      className={`flex h-9 items-center overflow-hidden rounded-lg border bg-surface-card ${
-                        errors['race_goal.weekly_hours_target'] ? 'border-rose-500/70' : 'border-zinc-800'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        aria-label="Decrease weekly hours"
-                        onClick={() => stepWeeklyHours(-1)}
-                        className="flex h-full w-8 shrink-0 items-center justify-center border-r border-zinc-800 text-zinc-400 transition hover:text-zinc-100"
-                      >
-                        <Minus className="h-3.5 w-3.5" />
-                      </button>
-                      <span className="flex-1 text-center text-xs font-semibold tabular-nums text-zinc-100">
-                        {effectiveWeeklyVol > 0
-                          ? `${effectiveWeeklyVol} ${t('goalHrsPerWeek')}`
-                          : ru ? 'Не задан' : 'Not set'}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label="Increase weekly hours"
-                        onClick={() => stepWeeklyHours(1)}
-                        className="flex h-full w-8 shrink-0 items-center justify-center border-l border-zinc-800 text-zinc-400 transition hover:text-zinc-100"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-                <p className="inline-flex items-start gap-1.5 text-xs text-zinc-400">
-                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-400" />
-                  <span>{t('goalHonestNote')}</span>
-                </p>
-              </>
-            ) : (
-              <>
-                <div className={`grid grid-cols-1 gap-2.5 ${isCustom ? 'sm:grid-cols-2' : ''}`}>
+              <div className={`grid grid-cols-1 gap-2.5 ${isCustom ? 'sm:grid-cols-2' : ''}`}>
                   <div className="space-y-1 text-xs">
                     <label className="block font-medium text-zinc-400">{t('goalEventNameLabel')}</label>
                     <input
@@ -459,8 +357,6 @@ export function RaceGoalEditor({
                     </p>
                   </>
                 )}
-              </>
-            )}
           </div>
         </div>
       )}
@@ -546,11 +442,7 @@ export function RaceGoalEditor({
             <div className="space-y-2.5 rounded-xl border border-zinc-800 bg-surface-canvas p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-zinc-100">
-                  {isTri ? (
-                    <TriathlonEmblem />
-                  ) : (
-                    <Flag className="h-3.5 w-3.5 text-orange-400" />
-                  )}
+                  <Flag className="h-3.5 w-3.5 text-orange-400" />
                   <span>{previewTitle}</span>
                   {value.name.trim() && distPillText && (
                     <span className="rounded-full border border-zinc-800 bg-surface-card px-2 py-0.5 text-[11px] font-medium tabular-nums text-zinc-400">
@@ -571,22 +463,10 @@ export function RaceGoalEditor({
                 </span>
               </div>
               <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-surface-card">
-                {isTri ? (
-                  <>
-                    <div className="w-[18%] bg-sky-400" />
-                    <div className="w-[52%] bg-orange-500" />
-                    <div className="w-[30%] bg-emerald-400" />
-                  </>
-                ) : (
-                  <div className="h-full w-2/3 rounded-full bg-orange-500" />
-                )}
+                <div className="h-full w-2/3 rounded-full bg-orange-500" />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums text-zinc-400">
-                <span>
-                  {isTri
-                    ? `${t('goalSwimLabel')} · ${t('goalBikeLabel')} · ${t('goalRunLabel')}`
-                    : t('goalEventReadinessLabel')}
-                </span>
+                <span>{t('goalEventReadinessLabel')}</span>
                 <span className="font-medium text-emerald-400">ACWR · {t('goalEventReadinessLabel')}</span>
               </div>
             </div>

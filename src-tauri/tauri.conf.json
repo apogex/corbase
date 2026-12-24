@@ -41,7 +41,9 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "../dist/sidecar/corbase-backend": "sidecar/corbase-backend"
+      "../dist/sidecar/corbase-backend": "sidecar/corbase-backend",
+      "../LICENSE": "LICENSE",
+      "../dist/licenses/THIRD_PARTY_LICENSES.txt": "THIRD_PARTY_LICENSES.txt"
     },
     "macOS": {
       "minimumSystemVersion": "12.0"

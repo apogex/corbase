@@ -67,11 +67,30 @@ test('raceGoalConfigToDraft and raceGoalDraftToConfig round-trip all goal modes'
   assert.equal(dUltra.kind, 'custom_event')
   assert.equal(dUltra.distance_km, '60')
 
-  // Running and Triathlon labels
+  // Running labels
   assert.equal(getRaceGoalKindLabel('run_half', 'en'), '21.1K')
   assert.equal(getRaceGoalKindLabel('run_marathon', 'en'), '42.2K')
-  assert.equal(getRaceGoalKindLabel('ironman', 'en'), 'Ironman')
-  assert.equal(getRaceGoalKindLabel('ironman', 'ru'), 'Ironman')
+
+  // Legacy removed Ironman kinds safely degrade to custom_event
+  const dLegacyIm = raceGoalConfigToDraft({
+    kind: 'ironman' as never,
+    name: 'Legacy Endurance',
+    race_date: '2027-06-27',
+    weekly_hours_target: 14,
+  })
+  assert.equal(dLegacyIm.kind, 'custom_event')
+  assert.equal(dLegacyIm.distance_km, '')
+  assert.equal(dLegacyIm.target_time, '')
+  assert.equal(dLegacyIm.name, 'Legacy Endurance')
+  assert.equal(dLegacyIm.weekly_hours_target, '14')
+
+  const dLegacyIm70 = raceGoalConfigToDraft({
+    kind: 'ironman_70_3' as never,
+    name: 'Legacy 70.3',
+    weekly_hours_target: 10,
+  })
+  assert.equal(dLegacyIm70.kind, 'custom_event')
+  assert.equal(dLegacyIm70.distance_km, '')
 })
 
 test('formatPaceMinPerKm and validateRaceGoalDraft work cleanly', () => {

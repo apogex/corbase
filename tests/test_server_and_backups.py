@@ -25,6 +25,7 @@ import httpx
 import uvicorn
 from fastapi.testclient import TestClient
 
+import pytest
 from app.backup import create_backup, list_backups
 from app.config import get_settings
 from app.db import open_ro_connection, open_writer_connection
@@ -257,12 +258,22 @@ def test_native_duckdb_backup_restore_validation_and_rotation(tmp_path: Path):
             patch.object(cfg, "backups_dir", backups_dir),
             TestClient(app) as client,
         ):
-            # 1. Create clean baseline backup
-            r_create = client.post("/api/backups", json={"keep_count": 14})
+            # 1. Unencrypted backup creation is rejected
+            assert client.post("/api/backups", json={"keep_count": 14}).status_code == 400
+            assert client.post("/api/backups", json={"keep_count": 14, "password": ""}).status_code == 400
+            assert client.post("/api/backups", json={"keep_count": 14, "password": "short"}).status_code == 400
+            with pytest.raises(ValueError):
+                create_backup(backup_dir=backups_dir, keep_count=3)
+
+            # Create clean encrypted baseline backup
+            test_pw = "strong-test-pass-123"
+            r_create = client.post("/api/backups", json={"keep_count": 14, "password": test_pw})
             assert r_create.status_code == 200
             b1 = r_create.json()["backup"]
             b1_name = b1["filename"]
             b1_path = backups_dir / b1_name
+            assert b1_name.endswith(".corbase")
+            assert b1["encrypted"] is True
             assert b1_path.is_file()
             assert stat.S_IMODE(os.stat(b1_path).st_mode) == 0o600
             assert not (Path(str(cfg.duckdb_path) + ".wal")).exists()
@@ -310,15 +321,16 @@ def test_native_duckdb_backup_restore_validation_and_rotation(tmp_path: Path):
             wc.close()
             assert client.post("/api/backups/restore", json={"filename": "wrong_schema.duckdb"}).status_code == 400
 
-            # 4. Restore baseline backup -> creates safety backup & removes post-backup mutation
+            # 4. Restore encrypted baseline backup -> creates encrypted safety backup & removes post-backup mutation
             r_restore = client.post(
                 "/api/backups/restore",
-                json={"filename": b1_name, "create_safety_backup": True},
+                json={"filename": b1_name, "create_safety_backup": True, "password": test_pw},
             )
             assert r_restore.status_code == 200
             res_body = r_restore.json()
             assert res_body["restored"] is True
             assert res_body["safety_backup"] is not None
+            assert res_body["safety_backup"].endswith(".corbase")
             assert (backups_dir / res_body["safety_backup"]).is_file()
             assert res_body["sample_rows"] > 0
 
@@ -335,6 +347,7 @@ def test_native_duckdb_backup_restore_validation_and_rotation(tmp_path: Path):
             r_up_restore = client.post(
                 "/api/backups/upload-restore",
                 files={"file": (b1_name, r_dl.content, "application/octet-stream")},
+                data={"password": test_pw},
             )
             assert r_up_restore.status_code == 200
             assert r_up_restore.json()["restored"] is True
@@ -345,7 +358,7 @@ def test_native_duckdb_backup_restore_validation_and_rotation(tmp_path: Path):
             assert client.delete("/api/backups/..%5Cevil.duckdb").status_code == 400
 
             for _ in range(4):
-                create_backup(backup_dir=backups_dir, keep_count=3)
+                create_backup(backup_dir=backups_dir, keep_count=3, password=test_pw)
             remaining = list_backups(backup_dir=backups_dir)
             # Only 3 backups remain after rotation (plus wrong_schema/corrupt removed? wait: wrong_schema/corrupt also *.duckdb)
             assert len(remaining) == 3
@@ -479,13 +492,22 @@ def test_full_backup_and_encrypted_backup_restore_with_configs(tmp_path: Path):
                 )
                 conn.commit()
 
-            # 2. Create unencrypted full .zip backup
-            r_zip = client.post("/api/backups", json={})
-            assert r_zip.status_code == 200
-            zip_meta = r_zip.json()["backup"]
-            assert zip_meta["filename"].endswith(".zip")
-            assert zip_meta["encrypted"] is False
-            assert zip_meta["kind"] == "full"
+            # 2. Unencrypted full .zip creation is rejected (missing/empty/short password)
+            assert client.post("/api/backups", json={}).status_code == 400
+            assert client.post("/api/backups", json={"password": ""}).status_code == 400
+
+            # Build a legacy unencrypted .zip backup fixture to test backward-compatible restore
+            from app.db import checkpoint_and_copy
+            legacy_zip_name = "legacy_full_backup.zip"
+            legacy_zip_path = backups_dir / legacy_zip_name
+            legacy_db_tmp = tmp_path / "legacy_health.duckdb"
+            checkpoint_and_copy(legacy_db_tmp)
+            with zipfile.ZipFile(legacy_zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.write(legacy_db_tmp, arcname="health.duckdb")
+                zf.writestr("configs/local/ai.json", (local_cfg_dir / "ai.json").read_text(encoding="utf-8"))
+                zf.writestr("configs/local/dashboard.json", (local_cfg_dir / "dashboard.json").read_text(encoding="utf-8"))
+                zf.writestr("configs/managed/athlete.yaml", (local_cfg_dir / "athlete.yaml").read_text(encoding="utf-8"))
+                zf.writestr("configs/managed/journal.json", (local_cfg_dir / "journal.json").read_text(encoding="utf-8"))
 
             # 3. Short password rejected
             r_short = client.post("/api/backups", json={"password": "123"})
@@ -512,12 +534,17 @@ def test_full_backup_and_encrypted_backup_restore_with_configs(tmp_path: Path):
                 conn.execute("DELETE FROM ingest_log")
                 conn.commit()
 
-            # 6. Restore unencrypted .zip -> restores DB + all configs
+            # 6. Restore legacy unencrypted .zip -> restores DB + all configs without creating unencrypted safety backup
             r_restore_zip = client.post(
                 "/api/backups/restore",
-                json={"filename": zip_meta["filename"], "create_safety_backup": False},
+                json={"filename": legacy_zip_name, "create_safety_backup": True},
             )
             assert r_restore_zip.status_code == 200
+            assert r_restore_zip.json()["safety_backup"] is None
+            assert not any(
+                p.name.startswith("corbase_") and p.suffix == ".zip"
+                for p in backups_dir.iterdir()
+            )
             assert "ai.json" in r_restore_zip.json()["restored_configs"]
             assert json.loads((local_cfg_dir / "ai.json").read_text())["api_key"] == secret_key
             assert "age: 33" in (local_cfg_dir / "athlete.yaml").read_text()
@@ -560,7 +587,7 @@ def test_full_backup_and_encrypted_backup_restore_with_configs(tmp_path: Path):
             assert "great" in (local_cfg_dir / "journal.json").read_text()
 
             # 8. Oversized config member inside archive is rejected before anything is replaced
-            src_zip = backups_dir / zip_meta["filename"]
+            src_zip = backups_dir / legacy_zip_name
             bomb_zip = backups_dir / "corbase_20990101_000000_bomb.zip"
             with zipfile.ZipFile(src_zip) as zin, zipfile.ZipFile(bomb_zip, "w", zipfile.ZIP_DEFLATED) as zout:
                 for info in zin.infolist():

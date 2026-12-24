@@ -152,9 +152,19 @@ def test_watcher_deletes_processed_file(tmp_path):
         encoding="utf-8",
     )
 
+    trashed_paths: list[Path] = []
+
+    def _fake_trash(p: Path) -> Path:
+        trashed_paths.append(p)
+        p.unlink(missing_ok=True)
+        return p
+
     try:
         watcher = InboxWatcher()
-        with patch.object(cfg, "inbox_dir", tmp_path):
+        with (
+            patch.object(cfg, "inbox_dir", tmp_path),
+            patch("app.ingest.watcher.move_to_trash", side_effect=_fake_trash),
+        ):
             first = watcher.scan_once()
             assert first == []
             assert sample_file.exists()
@@ -163,6 +173,7 @@ def test_watcher_deletes_processed_file(tmp_path):
             assert len(second) == 1
             assert second[0]["status"] == "success"
             assert second[0]["rows_inserted"] == 1
+            assert trashed_paths == [sample_file]
             assert not sample_file.exists()
             assert not (tmp_path / "archive").exists()
     finally:
@@ -282,6 +293,7 @@ def test_active_inbox_fallback_and_samefile_dedup(tmp_path):
         patch.object(cfg, "sync_config_path", sync_file),
         patch("app.ingest.watcher.os.path.samefile", return_value=True),
         patch("app.ingest.watcher.ingest_csv_bytes", return_value={"status": "skipped"}) as mock_ingest,
+        patch("app.ingest.watcher.move_to_trash", side_effect=lambda p: p.unlink(missing_ok=True)),
     ):
         results = watcher.scan_once(force_immediate=True)
         assert len(results) == 1
@@ -313,6 +325,7 @@ def test_downloads_watcher_filters_prefix_and_preserves_other_files(tmp_path):
             patch.object(cfg, "downloads_dir", dl_dir),
             patch.object(cfg, "icloud_root_dir", icloud_dir),
             patch.object(cfg, "sync_config_path", sync_file),
+            patch("app.ingest.watcher.move_to_trash", side_effect=lambda p: p.unlink(missing_ok=True)),
         ):
             watcher = InboxWatcher()
             first = watcher.scan_once()

@@ -1,4 +1,4 @@
-"""Full Corbase backup (DuckDB + all configs), optional AES-256-GCM encryption, rotation, and restore."""
+"""Full Corbase backup (DuckDB + all configs), mandatory AES-256-GCM encryption, rotation, and legacy restore."""
 
 from __future__ import annotations
 
@@ -368,16 +368,16 @@ def create_backup(
     password: Optional[str] = None,
     _allow_legacy_password: bool = False,
 ) -> dict[str, Any]:
-    """Create a full Corbase snapshot (DuckDB + all configs), optionally AES-256-GCM encrypted."""
+    """Create a full AES-256-GCM encrypted Corbase snapshot (.corbase: DuckDB + all configs)."""
     clean_password = password.strip() if isinstance(password, str) else ""
     min_len = 4 if _allow_legacy_password else _MIN_PASSWORD_LEN
-    if clean_password and len(clean_password) < min_len:
-        raise ValueError(f"Password must be at least {min_len} characters.")
-    encrypted = bool(clean_password)
+    if not clean_password or len(clean_password) < min_len:
+        raise ValueError(f"Encryption password is required and must be at least {min_len} characters.")
+    encrypted = True
 
     target_dir = get_backups_dir(backup_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
-    dest = _next_backup_path(target_dir, tag=tag, encrypted=encrypted)
+    dest = _next_backup_path(target_dir, tag=tag, encrypted=True)
 
     local_cfg_dir = get_local_config_dir()
     active_cfg_dir = get_active_config_dir()
@@ -415,32 +415,12 @@ def create_backup(
             }
             zf.writestr("manifest.json", json.dumps(manifest, indent=2) + "\n")
 
-        if encrypted:
-            _encrypt_file_streaming(
-                tmp_zip,
-                dest,
-                clean_password,
-                _allow_legacy_password=_allow_legacy_password,
-            )
-        else:
-            fd, tmp_name = tempfile.mkstemp(
-                prefix=f".{dest.stem}_",
-                suffix=f"{dest.suffix}.tmp",
-                dir=str(dest.parent),
-            )
-            try:
-                with tmp_zip.open("rb") as src_fh, os.fdopen(fd, "wb") as dst_fh:
-                    shutil.copyfileobj(src_fh, dst_fh, length=1024 * 1024)
-                    dst_fh.flush()
-                    os.fsync(dst_fh.fileno())
-                safe_chmod(tmp_name, 0o600)
-                os.replace(tmp_name, dest)
-            except Exception:
-                try:
-                    os.unlink(tmp_name)
-                except OSError:
-                    pass
-                raise
+        _encrypt_file_streaming(
+            tmp_zip,
+            dest,
+            clean_password,
+            _allow_legacy_password=_allow_legacy_password,
+        )
 
     pruned = _rotate_backups(target_dir, keep_count, preserve=dest)
     meta = _backup_metadata(dest)
@@ -511,14 +491,8 @@ def _restore_duckdb_only(
     validate_duckdb_backup(source_path)
 
     safety_filename: Optional[str] = None
-    active_db = Path(get_settings().duckdb_path)
-    if create_safety_backup and active_db.is_file():
-        safety = create_backup(
-            backup_dir=backup_dir,
-            keep_count=max(keep_count, 2),
-            tag="pre_restore",
-        )
-        safety_filename = safety["filename"]
+    if create_safety_backup:
+        logger.info("Skipping pre-restore safety backup for legacy unencrypted .duckdb restore (no password provided).")
 
     replace_database_file(source_path)
     with open_writer_connection() as wconn:
@@ -617,14 +591,19 @@ def restore_backup_from_file(
         safety_filename: Optional[str] = None
         active_db = Path(get_settings().duckdb_path)
         if create_safety_backup and active_db.is_file():
-            safety = create_backup(
-                backup_dir=backup_dir,
-                keep_count=max(keep_count, 2),
-                tag="pre_restore",
-                password=password if is_encrypted else None,
-                _allow_legacy_password=True,
-            )
-            safety_filename = safety["filename"]
+            if is_encrypted and password:
+                safety = create_backup(
+                    backup_dir=backup_dir,
+                    keep_count=max(keep_count, 2),
+                    tag="pre_restore",
+                    password=password,
+                    _allow_legacy_password=True,
+                )
+                safety_filename = safety["filename"]
+            else:
+                logger.info(
+                    "Skipping pre-restore safety backup for legacy unencrypted backup restore (no password provided)."
+                )
 
         # Validate any restored storage.json / sync.json BEFORE writing configs so a crafted
         # backup cannot redirect managed config writes to an arbitrary OS directory.
@@ -853,9 +832,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Corbase full backup and restore utility")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_create = sub.add_parser("create", help="Create a full Corbase snapshot (DB + configs)")
+    p_create = sub.add_parser("create", help="Create an encrypted full Corbase snapshot (DB + configs)")
     p_create.add_argument("--keep", type=int, default=DEFAULT_BACKUP_KEEP_COUNT)
-    p_create.add_argument("--encrypt", action="store_true", help="Prompt for an encryption password")
+    p_create.add_argument(
+        "--encrypt",
+        action="store_true",
+        help="Deprecated compatibility flag (backups are always encrypted)",
+    )
 
     sub.add_parser("list", help="List available Corbase backups")
 
@@ -865,7 +848,7 @@ def main() -> None:
 
     args = parser.parse_args()
     if args.command == "create":
-        res = create_backup(keep_count=args.keep, password=_cli_password(confirm=True) if args.encrypt else None)
+        res = create_backup(keep_count=args.keep, password=_cli_password(confirm=True))
         print(f"Backup written to {res['path']} ({res['size_bytes']} bytes)")
     elif args.command == "list":
         for item in list_backups():

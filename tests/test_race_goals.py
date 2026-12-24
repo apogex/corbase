@@ -107,13 +107,27 @@ def test_resolve_active_race_goal_unified_custom_and_legacy():
     assert custom_bike["is_ultra"] is False
     assert custom_bike["distance_km"] is None
 
-    # Ironman
+    # Legacy removed Ironman kinds safely degrade to custom_event (event_readiness, non-triathlon)
     im = resolve_active_race_goal(
         {"race_goal": {"kind": "ironman", "name": "IM Frankfurt", "race_date": "2027-06-27", "weekly_hours_target": 14}}
     )
+    assert im is not None
+    assert im["kind"] == "custom_event"
     assert im["mode"] == "event_readiness"
-    assert im["is_triathlon"] is True
+    assert im["is_triathlon"] is False
+    assert im["distance_km"] is None
     assert im["target_time"] is None
+    assert im["name"] == "IM Frankfurt"
+    assert im["race_date"] == "2027-06-27"
+    assert im["weekly_hours_target"] == 14.0
+
+    im70 = resolve_active_race_goal(
+        {"race_goal": {"kind": "ironman_70_3", "name": "Tallinn 70.3", "race_date": "2027-08-21", "weekly_hours_target": 11}}
+    )
+    assert im70 is not None
+    assert im70["kind"] == "custom_event"
+    assert im70["mode"] == "event_readiness"
+    assert im70["is_triathlon"] is False
 
 
 def test_athlete_config_api_persists_race_goals_and_summary_returns_readiness(tmp_path):
@@ -144,20 +158,20 @@ def test_athlete_config_api_persists_race_goals_and_summary_returns_readiness(tm
         assert rg1["target_time"] == "0:21:30"
         assert r1.json()["config"]["personal"]["marathon_goal"] is None
 
-        # Ironman 70.3 goal
-        p_im = {
+        # Legacy removed ironman_70_3 safely degrades to custom_event on PUT
+        p_legacy_im = {
             **base,
             "race_goal": {
                 "kind": "ironman_70_3",
-                "name": "IRONMAN 70.3 Tallinn",
+                "name": "Tallinn Endurance",
                 "race_date": "2027-08-21",
                 "weekly_hours_target": 11.5,
             },
         }
-        r2 = client.put("/api/config/athlete", json={"config": p_im, "recompute": False})
+        r2 = client.put("/api/config/athlete", json={"config": p_legacy_im, "recompute": False})
         assert r2.status_code == 200
         rg2 = r2.json()["config"]["race_goal"]
-        assert rg2["kind"] == "ironman_70_3"
+        assert rg2["kind"] == "custom_event"
         assert rg2["target_time"] is None
         assert rg2["weekly_hours_target"] == 11.5
 
@@ -166,11 +180,10 @@ def test_athlete_config_api_persists_race_goals_and_summary_returns_readiness(tm
         assert rs.status_code == 200
         body = rs.json()
         if body.get("has_data"):
-            assert body["marathon"]["race_goal"]["kind"] == "ironman_70_3"
+            assert body["marathon"]["race_goal"]["kind"] == "custom_event"
+            assert body["marathon"]["race_goal"]["is_triathlon"] is False
             er = body["marathon"]["event_readiness"]
             assert er["weekly_hours_target"] == 11.5
-            assert "avg_weekly_swim_hours" in er
-            assert "avg_weekly_bike_hours" in er
             assert "avg_weekly_run_hours" in er
             assert er["days_until_race"] is not None
 

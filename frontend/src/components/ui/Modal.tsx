@@ -32,6 +32,7 @@ export function Modal({
 }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLElement | null>(null)
+  const backdropMouseDownRef = useRef(false)
   const onCloseRef = useRef(onClose)
   const closeOnEscapeRef = useRef(closeOnEscape)
   onCloseRef.current = onClose
@@ -106,7 +107,16 @@ export function Modal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-      onClick={closeOnBackdrop ? onClose : undefined}
+      onMouseDown={(e) => {
+        backdropMouseDownRef.current = e.target === e.currentTarget
+      }}
+      onClick={(e) => {
+        const startedOnBackdrop = backdropMouseDownRef.current
+        backdropMouseDownRef.current = false
+        if (closeOnBackdrop && startedOnBackdrop && e.target === e.currentTarget) {
+          onClose()
+        }
+      }}
     >
       <div
         ref={dialogRef}

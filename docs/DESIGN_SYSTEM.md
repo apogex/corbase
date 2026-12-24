@@ -68,7 +68,7 @@ Outer containers must always have a radius equal to or larger than `inner_radius
 - **`Button`**: 4 standard variants (`primary`, `secondary`, `ghost`, `danger`) plus modal-only `danger-solid`. Fixed heights `sm` (`h-7`), `md` (`h-8`), `lg` (`h-9`), with `iconOnly` support. Max 1 `primary` button per view/modal; add semantic cue on `secondary` buttons by coloring only the leading icon.
 - **`SegmentedControl`**: single neutral elevated-thumb style everywhere (`--color-segment-thumb`), single-line `whitespace-nowrap`, sizes `sm` (`h-6`), `md` (`h-7`), `lg` (`h-8`). No orange accent fills.
   - **Single-select rule:** any mutually exclusive single-select control (mode switch, time window, race distance, single-value filter) must use `<SegmentedControl />` rather than custom orange pills or bordered buttons.
-  - Use `value: T | null` when two sibling segmented controls represent mutually exclusive halves of one choice (e.g., Running vs Triathlon).
+  - Use `value: T | null` when two sibling segmented controls represent mutually exclusive halves of one choice.
   - Use `wrap` when the option count can exceed one row.
   - Individual bordered chips/buttons with checkmarks are reserved strictly for **multi-select** tag clouds (e.g., journal symptom or recovery tags).
 - **`FormField`**: left-aligned label + optional `InfoTooltip`, optional right-aligned `hint`, and left-aligned validation `error` below the control.

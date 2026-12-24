@@ -186,8 +186,6 @@ RaceGoalKind = Literal[
     "run_half",
     "run_marathon",
     "run_custom",
-    "ironman_70_3",
-    "ironman",
     "custom_event",
 ]
 
@@ -199,6 +197,13 @@ class RaceGoalConfig(BaseModel):
     target_time: Optional[str] = None
     race_date: Optional[DateType] = None
     weekly_hours_target: Optional[float] = Field(default=None, ge=1.0, le=50.0)
+
+    @field_validator("kind", mode="before")
+    @classmethod
+    def check_kind(cls, v: Any) -> Any:
+        if isinstance(v, str) and v.strip() in ("ironman_70_3", "ironman"):
+            return "custom_event"
+        return v
 
     @field_validator("name", mode="before")
     @classmethod
