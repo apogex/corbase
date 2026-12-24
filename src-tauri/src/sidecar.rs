@@ -1,5 +1,5 @@
 use std::collections::VecDeque;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
@@ -55,7 +55,7 @@ impl SidecarManager {
 
     pub fn spawn(self: &Arc<Self>, spec: &SidecarCommand) -> Result<(), String> {
         let token = generate_token()?;
-        let mut cmd = build_command(spec, &token);
+        let mut cmd = build_command(spec);
 
         #[cfg(unix)]
         unsafe {
@@ -72,6 +72,17 @@ impl SidecarManager {
         let mut child = cmd
             .spawn()
             .map_err(|err| format!("Failed to spawn Corbase backend sidecar: {err}"))?;
+
+        if let Some(mut stdin) = child.stdin.take() {
+            let line = format!("{token}\n");
+            if let Err(err) = stdin.write_all(line.as_bytes()).and_then(|()| stdin.flush()) {
+                // Ignore BrokenPipe if child exited early so stderr diagnostics still surface.
+                if err.kind() != std::io::ErrorKind::BrokenPipe {
+                    return Err(format!("Failed to write API token to sidecar stdin: {err}"));
+                }
+            }
+            // Drop stdin immediately so the sidecar sees EOF.
+        }
 
         #[cfg(unix)]
         let pgid = Some(child.id() as libc::pid_t);
@@ -270,7 +281,7 @@ pub fn parse_ready_port(line: &str) -> Option<u16> {
     }
 }
 
-fn build_command(spec: &SidecarCommand, token: &str) -> Command {
+fn build_command(spec: &SidecarCommand) -> Command {
     let mut cmd = match spec {
         SidecarCommand::Binary {
             executable,
@@ -301,10 +312,10 @@ fn build_command(spec: &SidecarCommand, token: &str) -> Command {
         "--log-level",
         "info",
         "--no-access-log",
+        "--token-stdin",
     ]);
-    cmd.env("CORBASE_TOKEN", token);
     cmd.env("PYTHONUNBUFFERED", "1");
-    cmd.stdin(Stdio::null());
+    cmd.stdin(Stdio::piped());
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
     cmd
@@ -496,7 +507,7 @@ mod tests {
         let token_out = tmp.join("seen_token.txt");
 
         let script = format!(
-            "#!/bin/sh\nprintf '%s' \"$CORBASE_TOKEN\" > \"{}\"\ntrap 'exit 0' TERM\necho 'CORBASE_READY port=45678'\nwhile true; do sleep 0.05; done\n",
+            "#!/bin/sh\nif [ -n \"${{CORBASE_TOKEN:-}}\" ]; then echo 'CORBASE_TOKEN env leaked' >&2; exit 2; fi\nIFS= read -r STDIN_TOK\nprintf '%s' \"$STDIN_TOK\" > \"{}\"\ntrap 'exit 0' TERM\necho 'CORBASE_READY port=45678'\nwhile true; do sleep 0.05; done\n",
             token_out.display()
         );
         std::fs::write(&script_path, script).unwrap();

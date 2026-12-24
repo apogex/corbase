@@ -541,3 +541,48 @@ def test_stream_gemini_reply_handles_multi_round_period_report():
     assert "get_period_report" in joined
     assert "Three-month health report ready." in joined
     assert "event: done" in joined
+
+
+def test_ai_share_journal_global_toggle_blocks_entries(tmp_path):
+    from datetime import date
+    from fastapi.testclient import TestClient
+    from app.config import get_settings
+    from app.journal.store import format_ai_journal_block, get_ai_safe_entries, upsert_entry
+    from app.main import app
+    from app.ai.tools import get_journal_entries
+
+    cfg = get_settings()
+    ai_cfg = tmp_path / "ai.json"
+    entries_file = tmp_path / "journal.json"
+    tags_file = tmp_path / "journal_tags.json"
+
+    with (
+        patch.object(cfg, "ai_config_path", ai_cfg),
+        patch("app.journal.store.get_journal_entries_path", return_value=entries_file),
+        patch("app.journal.store.get_journal_tags_path", return_value=tags_file),
+        TestClient(app) as client,
+    ):
+        today = date.today().isoformat()
+        upsert_entry(today, tags=["sauna"], note="Great sauna session", share_with_ai=True)
+
+        # Default is enabled
+        r_get = client.get("/api/ai/settings")
+        assert r_get.status_code == 200
+        assert r_get.json()["share_journal_with_ai"] is True
+        assert len(get_ai_safe_entries(days=7)) == 1
+        assert "Great sauna session" in format_ai_journal_block(days=7)
+        assert get_journal_entries(days=7)["count"] == 1
+
+        # Global disable blocks every AI journal entry point even when per-day share_with_ai=True
+        r_off = client.put("/api/ai/settings", json={"share_journal_with_ai": False})
+        assert r_off.status_code == 200
+        assert r_off.json()["share_journal_with_ai"] is False
+        assert get_ai_safe_entries(days=7) == []
+        assert format_ai_journal_block(days=7) == ""
+        assert get_journal_entries(days=7)["count"] == 0
+
+        # Re-enabling restores non-private entries
+        r_on = client.put("/api/ai/settings", json={"share_journal_with_ai": True})
+        assert r_on.status_code == 200
+        assert r_on.json()["share_journal_with_ai"] is True
+        assert len(get_ai_safe_entries(days=7)) == 1

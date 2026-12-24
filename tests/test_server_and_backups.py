@@ -602,3 +602,75 @@ def test_full_backup_and_encrypted_backup_restore_with_configs(tmp_path: Path):
                 )
             assert r_bomb.status_code == 400
             assert json.loads((local_cfg_dir / "ai.json").read_text())["api_key"] == secret_key
+
+
+def test_server_accepts_token_via_stdin_without_env(tmp_path: Path):
+    data_dir = tmp_path / "stdin_server_data"
+    static_dir = _make_static_bundle(tmp_path)
+    token = f"stdin_{uuid.uuid4().hex}"
+    backend_dir = Path(__file__).resolve().parents[1] / "backend"
+
+    env = dict(os.environ)
+    env.pop("CORBASE_TOKEN", None)
+    env.pop("HEALTH_MONITOR_TOKEN", None)
+    env["PYTHONPATH"] = str(backend_dir)
+    env["CORBASE_DATA_DIR"] = str(data_dir)
+    env["CORBASE_STATIC_DIR"] = str(static_dir)
+    env["USER_TZ"] = "UTC"
+
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "app.server",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "0",
+            "--log-level",
+            "warning",
+            "--no-access-log",
+            "--token-stdin",
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+        cwd=str(tmp_path),
+    )
+
+    port = None
+    try:
+        assert proc.stdin is not None
+        proc.stdin.write(f"{token}\n")
+        proc.stdin.flush()
+        proc.stdin.close()
+
+        assert proc.stdout is not None
+        deadline = time.monotonic() + 20.0
+        while time.monotonic() < deadline:
+            line = proc.stdout.readline()
+            if not line:
+                if proc.poll() is not None:
+                    err_out = proc.stderr.read() if proc.stderr else ""
+                    raise AssertionError(f"Server exited early ({proc.returncode}): {err_out}")
+                continue
+            m = re.match(r"^CORBASE_READY port=(\d+)\s*$", line.strip())
+            if m:
+                port = int(m.group(1))
+                break
+
+        assert port is not None and port > 0
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=10.0) as client:
+            assert client.get("/api/health").status_code == 401
+            assert client.get("/api/health", headers={"X-Corbase-Token": token}).status_code == 200
+    finally:
+        if proc.poll() is None:
+            proc.send_signal(signal.SIGTERM)
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
+    assert proc.returncode == 0

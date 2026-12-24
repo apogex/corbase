@@ -245,7 +245,7 @@ export function SettingsPage({
         <span className="inline-flex items-center gap-1.5">
           <span>{t('settingsTabBasic')}</span>
           {tabErrorCounts.basic > 0 && (
-            <span className="rounded-pill bg-rose-500/20 px-1.5 py-0.5 text-[9.5px] font-semibold tabular-nums text-rose-300">
+            <span className="rounded-pill bg-rose-500/20 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-rose-300">
               {tabErrorCounts.basic}
             </span>
           )}
@@ -258,7 +258,7 @@ export function SettingsPage({
         <span className="inline-flex items-center gap-1.5">
           <span>{t('settingsTabAdvanced')}</span>
           {tabErrorCounts.advanced > 0 && (
-            <span className="rounded-pill bg-rose-500/20 px-1.5 py-0.5 text-[9.5px] font-semibold tabular-nums text-rose-300">
+            <span className="rounded-pill bg-rose-500/20 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-rose-300">
               {tabErrorCounts.advanced}
             </span>
           )}

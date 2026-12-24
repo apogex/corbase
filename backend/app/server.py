@@ -94,6 +94,11 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         help="Override CORBASE_TOKEN for X-Corbase-Token API auth",
     )
     parser.add_argument(
+        "--token-stdin",
+        action="store_true",
+        help="Read CORBASE_TOKEN from stdin (one line) before binding",
+    )
+    parser.add_argument(
         "--no-access-log",
         action="store_true",
         help="Disable Uvicorn HTTP access logs",
@@ -127,16 +132,29 @@ def validate_bind_security(host: str, token: Optional[str] = None) -> None:
         )
 
 
+def _read_token_from_stdin() -> str:
+    """Read a single-line API token from stdin and reject empty input."""
+    raw = sys.stdin.readline()
+    token = raw.rstrip("\r\n").strip()
+    if not token:
+        raise SystemExit("Expected a non-empty CORBASE_TOKEN line on stdin for --token-stdin.")
+    return token
+
+
 def main(argv: Optional[list[str]] = None) -> None:
     args = parse_args(argv)
-    validate_bind_security(args.host, args.token)
+    if args.token_stdin and args.token is not None:
+        raise SystemExit("Cannot combine --token and --token-stdin.")
+
+    resolved_token = _read_token_from_stdin() if args.token_stdin else args.token
+    validate_bind_security(args.host, resolved_token)
 
     if args.data_dir is not None:
         os.environ["CORBASE_DATA_DIR"] = args.data_dir
     if args.static_dir is not None:
         os.environ["CORBASE_STATIC_DIR"] = args.static_dir
-    if args.token is not None:
-        os.environ["CORBASE_TOKEN"] = args.token
+    if resolved_token is not None:
+        os.environ["CORBASE_TOKEN"] = resolved_token
 
     from app.config import get_settings
 

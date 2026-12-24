@@ -462,6 +462,7 @@ export interface AiSettingsResponse {
   has_env_key: boolean
   model: string
   response_style: 'concise' | 'detailed'
+  share_journal_with_ai?: boolean
   enabled_models: string[]
   available_models: AiModelOption[]
 }
@@ -1049,6 +1050,7 @@ export const api = {
     model?: string
     enabled_models?: string[]
     response_style?: 'concise' | 'detailed'
+    share_journal_with_ai?: boolean
   }) =>
     fetchJson<AiSettingsResponse>('/api/ai/settings', {
       method: 'PUT',

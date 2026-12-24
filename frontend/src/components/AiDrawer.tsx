@@ -331,6 +331,20 @@ export function AiDrawer({
     }
   }
 
+  const handleSelectShareJournal = async (val: 'on' | 'off') => {
+    const enabled = val === 'on'
+    setAiSettings((prev) => (prev ? { ...prev, share_journal_with_ai: enabled } : prev))
+    try {
+      const saved = await api.updateAiSettings({ share_journal_with_ai: enabled })
+      setAiSettings(saved)
+    } catch (err) {
+      setSettingsMsg({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Failed to save journal sharing setting',
+      })
+    }
+  }
+
   const handleSelectModel = async (nextModel: string) => {
     setSelectedModel(nextModel)
     setCustomModelInput(nextModel)
@@ -911,6 +925,23 @@ export function AiDrawer({
               />
             </div>
             <p className="text-[11px] leading-snug text-zinc-500">{t('aiResponseStyleHint')}</p>
+          </div>
+
+          <div>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label className="text-[11px] text-zinc-400">{t('aiShareJournalLabel')}</label>
+              <SegmentedControl
+                size="sm"
+                ariaLabel={t('aiShareJournalLabel')}
+                value={aiSettings?.share_journal_with_ai === false ? 'off' : 'on'}
+                onChange={(val) => void handleSelectShareJournal(val)}
+                options={[
+                  { value: 'off' as const, label: t('aiShareJournalOff') },
+                  { value: 'on' as const, label: t('aiShareJournalOn') },
+                ]}
+              />
+            </div>
+            <p className="text-[11px] leading-snug text-zinc-500">{t('aiShareJournalHint')}</p>
           </div>
 
           <div className="rounded-panel border border-zinc-800 bg-surface-canvas p-2.5 text-[11px] leading-relaxed text-zinc-400">

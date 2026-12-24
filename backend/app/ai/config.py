@@ -124,6 +124,9 @@ def load_ai_settings() -> dict[str, Any]:
     else:
         response_style = "concise"
 
+    raw_share_journal = file_data.get("share_journal_with_ai")
+    share_journal_with_ai = raw_share_journal if isinstance(raw_share_journal, bool) else True
+
     return {
         "api_key": api_key,
         "key_source": key_source,
@@ -131,6 +134,7 @@ def load_ai_settings() -> dict[str, Any]:
         "has_env_key": bool(env_key_clean),
         "model": model,
         "response_style": response_style,
+        "share_journal_with_ai": share_journal_with_ai,
         "enabled_models": enabled_models,
     }
 
@@ -146,6 +150,7 @@ def get_public_ai_settings() -> dict[str, Any]:
         "has_env_key": resolved["has_env_key"],
         "model": resolved["model"],
         "response_style": resolved["response_style"],
+        "share_journal_with_ai": resolved["share_journal_with_ai"],
         "enabled_models": resolved["enabled_models"],
         "available_models": AVAILABLE_MODELS,
     }
@@ -157,6 +162,7 @@ def save_ai_settings(
     model: Optional[str] = None,
     enabled_models: Optional[list[str]] = None,
     response_style: Optional[str] = None,
+    share_journal_with_ai: Optional[bool] = None,
 ) -> dict[str, Any]:
     """Persist AI settings atomically to config/ai.json with 0o600 permissions."""
     cfg = get_settings()
@@ -188,6 +194,9 @@ def save_ai_settings(
 
     if response_style is not None:
         payload["response_style"] = sanitize_response_style(response_style)
+
+    if share_journal_with_ai is not None:
+        payload["share_journal_with_ai"] = bool(share_journal_with_ai)
 
     ai_path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=".ai_", suffix=".json.tmp", dir=str(ai_path.parent))

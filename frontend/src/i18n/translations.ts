@@ -392,6 +392,10 @@ export const translations = {
     aiStyleConcise: 'Concise',
     aiStyleDetailed: 'Detailed',
     aiResponseStyleHint: 'Concise is best for quick daily questions and uses fewer tokens. Switch to Detailed when analyzing months of data or long-term trends.',
+    aiShareJournalLabel: 'Share Journal with AI',
+    aiShareJournalHint: 'Include non-private journal tags and notes in Gemini context and tools. Off blocks all journal entries globally.',
+    aiShareJournalOn: 'On',
+    aiShareJournalOff: 'Off',
 
     // Customizable Summary Dashboard (FEAT-03)
     sumCustomizeBtn: 'Customize',
@@ -1434,6 +1438,10 @@ export const translations = {
     aiStyleConcise: 'Кратко',
     aiStyleDetailed: 'Подробно',
     aiResponseStyleHint: '«Кратко» подходит для быстрых ежедневных вопросов и экономит токены. Для анализа данных за несколько месяцев или длительных трендов выбирайте «Подробно».',
+    aiShareJournalLabel: 'Передавать дневник в ИИ',
+    aiShareJournalHint: 'Включать открытые теги и заметки дневника в контекст и инструменты Gemini. Выключение блокирует все записи глобально.',
+    aiShareJournalOn: 'Вкл',
+    aiShareJournalOff: 'Выкл',
 
     // Customizable Summary Dashboard (FEAT-03)
     sumCustomizeBtn: 'Настроить',

@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import test from 'node:test'
+
+const FRONTEND_ROOT = path.resolve(process.cwd())
+const SRC_DIR = path.join(FRONTEND_ROOT, 'src')
+const INDEX_CSS_PATH = path.join(SRC_DIR, 'index.css')
+
+function walkSourceFiles(dir: string): string[] {
+  const results: string[] = []
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) {
+      results.push(...walkSourceFiles(full))
+    } else if (/\.(ts|tsx)$/.test(entry.name)) {
+      results.push(full)
+    }
+  }
+  return results.sort()
+}
+
+function relSrcPath(absPath: string): string {
+  return path.relative(SRC_DIR, absPath).replace(/\\/g, '/')
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const cleaned = hex.replace('#', '').trim()
+  assert.match(cleaned, /^[0-9a-fA-F]{6}$/, `Invalid 6-digit hex color: ${hex}`)
+  return [
+    parseInt(cleaned.slice(0, 2), 16),
+    parseInt(cleaned.slice(2, 4), 16),
+    parseInt(cleaned.slice(4, 6), 16),
+  ]
+}
+
+function relativeLuminance(hex: string): number {
+  const [r, g, b] = hexToRgb(hex).map((v) => {
+    const s = v / 255
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+function contrastRatio(hexA: string, hexB: string): number {
+  const l1 = relativeLuminance(hexA)
+  const l2 = relativeLuminance(hexB)
+  const [lighter, darker] = l1 >= l2 ? [l1, l2] : [l2, l1]
+  return (lighter + 0.05) / (darker + 0.05)
+}
+
+function extractCssTokens(block: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  const re = /(--color-[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(block)) !== null) {
+    out[m[1]] = m[2].toLowerCase()
+  }
+  return out
+}
+
+// Existing ratchet ceiling for legacy text-[10.5px] usages; new files/occurrences must not increase this.
+const LEGACY_10_5PX_CEILING: Record<string, number> = {
+  'components/AppSettingsModal.tsx': 8,
+  'components/JournalNotesModal.tsx': 1,
+  'components/RaceGoalEditor.tsx': 6,
+  'pages/JournalPage.tsx': 1,
+  'pages/SleepRhythmPage.tsx': 1,
+  'pages/SummaryPage.tsx': 1,
+  'pages/TrainingPlanPage.tsx': 3,
+  'pages/settings/AdvancedCalibrationColumn.tsx': 1,
+  'pages/settings/BasicSettingsTab.tsx': 1,
+}
+
+test('Quiet Precision static invariants: no orange accents, colored focus rings, or sub-11px 9.5px text', () => {
+  const files = walkSourceFiles(SRC_DIR)
+  assert.ok(files.length > 0, 'Expected frontend/src files')
+
+  const orangeAccentHits: string[] = []
+  const coloredFocusHits: string[] = []
+  const orangeFocusRingHits: string[] = []
+  const text95Hits: string[] = []
+  const text105Counts: Record<string, number> = {}
+
+  for (const file of files) {
+    const content = fs.readFileSync(file, 'utf8')
+    const rel = relSrcPath(file)
+    const lines = content.split('\n')
+
+    lines.forEach((line, idx) => {
+      const loc = `${rel}:${idx + 1}`
+      if (line.includes('accent="orange"')) orangeAccentHits.push(loc)
+      if (/focus(?:-within)?:border-(sky|emerald|orange|cyan)/.test(line)) coloredFocusHits.push(loc)
+      if (line.includes('focus-visible:ring-orange-')) orangeFocusRingHits.push(loc)
+      if (line.includes('text-[9.5px]')) text95Hits.push(loc)
+      const m105 = line.match(/text-\[10\.5px\]/g)
+      if (m105) {
+        text105Counts[rel] = (text105Counts[rel] ?? 0) + m105.length
+      }
+    })
+  }
+
+  assert.deepEqual(orangeAccentHits, [], `Forbidden accent="orange": ${orangeAccentHits.join(', ')}`)
+  assert.deepEqual(coloredFocusHits, [], `Forbidden colored focus border: ${coloredFocusHits.join(', ')}`)
+  assert.deepEqual(orangeFocusRingHits, [], `Forbidden orange focus ring: ${orangeFocusRingHits.join(', ')}`)
+  assert.deepEqual(text95Hits, [], `Forbidden text-[9.5px]: ${text95Hits.join(', ')}`)
+
+  for (const [rel, count] of Object.entries(text105Counts)) {
+    const allowed = LEGACY_10_5PX_CEILING[rel] ?? 0
+    assert.ok(
+      count <= allowed,
+      `New text-[10.5px] usage in ${rel}: found ${count}, ratchet ceiling is ${allowed}. Use text-[11px] or larger.`,
+    )
+  }
+})
+
+test('Quiet Precision WCAG contrast invariants hold in Dark and Light themes', () => {
+  const css = fs.readFileSync(INDEX_CSS_PATH, 'utf8')
+  const themeMatch = css.match(/@theme\s*\{([\s\S]*?)\}/)
+  const lightMatch = css.match(/:root\[data-theme="light"\]\s*\{([\s\S]*?)\}/)
+  assert.ok(themeMatch, 'Missing @theme block in index.css')
+  assert.ok(lightMatch, 'Missing :root[data-theme="light"] block in index.css')
+
+  const dark = extractCssTokens(themeMatch[1])
+  const light = extractCssTokens(lightMatch[1])
+
+  // Dark muted text on card surface >= 4.5:1
+  assert.ok(
+    contrastRatio(dark['--color-zinc-500'], dark['--color-surface-card']) >= 4.5,
+    `Dark --color-zinc-500 contrast too low: ${contrastRatio(dark['--color-zinc-500'], dark['--color-surface-card']).toFixed(2)}`,
+  )
+
+  // Light muted text on white card >= 4.5:1
+  assert.ok(
+    contrastRatio(light['--color-zinc-500'], light['--color-surface-card']) >= 4.5,
+    `Light --color-zinc-500 contrast too low: ${contrastRatio(light['--color-zinc-500'], light['--color-surface-card']).toFixed(2)}`,
+  )
+
+  // Light accent link text on white card >= 4.5:1
+  assert.ok(
+    contrastRatio(light['--color-accent-text'], light['--color-surface-card']) >= 4.5,
+    `Light --color-accent-text contrast too low: ${contrastRatio(light['--color-accent-text'], light['--color-surface-card']).toFixed(2)}`,
+  )
+
+  // Light amber-300 caution badge text on white card >= 4.5:1
+  assert.ok(
+    contrastRatio(light['--color-amber-300'], light['--color-surface-card']) >= 4.5,
+    `Light --color-amber-300 contrast too low: ${contrastRatio(light['--color-amber-300'], light['--color-surface-card']).toFixed(2)}`,
+  )
+
+  // danger-solid white text on Tailwind rose-600 (#e11d48) >= 4.5:1
+  assert.ok(
+    contrastRatio(dark['--color-on-danger'], '#e11d48') >= 4.5,
+    `danger-solid contrast too low: ${contrastRatio(dark['--color-on-danger'], '#e11d48').toFixed(2)}`,
+  )
+  assert.ok(
+    contrastRatio(light['--color-on-danger'], '#e11d48') >= 4.5,
+    `Light danger-solid contrast too low: ${contrastRatio(light['--color-on-danger'], '#e11d48').toFixed(2)}`,
+  )
+})

@@ -31,6 +31,7 @@ class AiSettingsUpdate(BaseModel):
     model: Optional[str] = None
     enabled_models: Optional[list[str]] = None
     response_style: Optional[Literal["concise", "detailed"]] = None
+    share_journal_with_ai: Optional[bool] = None
 
 
 class AiTestRequest(BaseModel):
@@ -52,6 +53,7 @@ def update_ai_settings(req: AiSettingsUpdate) -> dict[str, Any]:
             model=req.model,
             enabled_models=req.enabled_models,
             response_style=req.response_style,
+            share_journal_with_ai=req.share_journal_with_ai,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

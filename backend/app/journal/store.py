@@ -811,8 +811,14 @@ def get_ai_safe_entries(
 ) -> list[dict[str, Any]]:
     """
     Return AI-safe journal entries within the requested trailing window.
-    Strictly excludes days marked share_with_ai=False and omits private or unknown tags.
+    Strictly respects the global share_journal_with_ai toggle, excludes days
+    marked share_with_ai=False, and omits private or unknown tags.
     """
+    from app.ai.config import load_ai_settings
+
+    if load_ai_settings().get("share_journal_with_ai", True) is False:
+        return []
+
     with _LOCK:
         tags = load_tags()
         entries = load_entries()
