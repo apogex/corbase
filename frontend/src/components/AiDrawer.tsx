@@ -687,16 +687,13 @@ export function AiDrawer({
               setHistoryOpen((prev) => !prev)
             }}
             title={t('aiHistory')}
-            className={`relative rounded-lg p-1.5 transition ${
+            className={`rounded-lg p-1.5 transition ${
               historyOpen
                 ? 'bg-orange-500/20 text-orange-200'
                 : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'
             }`}
           >
             <History className="h-4 w-4" />
-            {sessions.length > 0 && !historyOpen && (
-              <span className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-zinc-500" />
-            )}
           </button>
           <button
             type="button"
