@@ -86,7 +86,7 @@ export function renderHeroWidget(
               )}
             </div>
             <div className="grid grid-cols-1 items-center gap-2 @[280px]/card:grid-cols-2">
-              <RecoveryGauge score={readiness.recovery_score} />
+              <RecoveryGauge score={readiness.recovery_score} ariaLabel={t('recoveryScore')} />
               <div className="min-w-0 space-y-2.5">
                 {comps.map((c) => (
                   <div key={c.label}>

@@ -1,4 +1,4 @@
-import { BarChart, CustomChart, GaugeChart, LineChart, ScatterChart } from 'echarts/charts'
+import { BarChart, CustomChart, LineChart, ScatterChart } from 'echarts/charts'
 import {
   DataZoomComponent,
   GridComponent,
@@ -14,7 +14,6 @@ echarts.use([
   LineChart,
   BarChart,
   ScatterChart,
-  GaugeChart,
   CustomChart,
   GridComponent,
   TooltipComponent,

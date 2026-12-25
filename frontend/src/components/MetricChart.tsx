@@ -256,7 +256,13 @@ function gaugeArcPath(fromPct: number, toPct: number): string {
   return `M ${p1.x.toFixed(2)} ${p1.y.toFixed(2)} A ${GAUGE_R} ${GAUGE_R} 0 ${largeArc} 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`
 }
 
-export const RecoveryGauge = memo(function RecoveryGauge({ score }: { score: number | null }) {
+export const RecoveryGauge = memo(function RecoveryGauge({
+  score,
+  ariaLabel,
+}: {
+  score: number | null
+  ariaLabel?: string
+}) {
   const { theme } = useTheme()
   const isLight = theme === 'light'
   const wrapRef = useRef<HTMLDivElement | null>(null)
@@ -314,6 +320,8 @@ export const RecoveryGauge = memo(function RecoveryGauge({ score }: { score: num
   const effectiveSize = Math.min(boxWidth, 175)
   const height = Math.max(120, Math.min(172, Math.round(effectiveSize * 0.92)))
   const valueFill = isLight ? '#10141c' : '#f7f7fa'
+  const formattedScore = clampedScore !== null ? `${clampedScore.toFixed(1)}%` : '-'
+  const computedAriaLabel = ariaLabel ? `${ariaLabel}: ${formattedScore}` : formattedScore
 
   return (
     <div ref={wrapRef} className="flex w-full min-w-0 items-center justify-center">
@@ -322,7 +330,7 @@ export const RecoveryGauge = memo(function RecoveryGauge({ score }: { score: num
         style={{ width: '100%', maxWidth: `${effectiveSize}px`, height: `${height}px` }}
         className="overflow-visible"
         role="img"
-        aria-label={clampedScore !== null ? `${clampedScore.toFixed(1)}%` : '-'}
+        aria-label={computedAriaLabel}
       >
         <g opacity={isLight ? 0.23 : 0.28}>
           <circle

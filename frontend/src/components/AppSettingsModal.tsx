@@ -62,7 +62,8 @@ import {
   type UpdateCheckResult,
   type UpdateProgressEvent,
 } from '../utils/platform'
-import { Badge, Button, Modal, SafeMarkdown, SegmentedControl, Select } from './ui'
+import { Badge, Button, Modal, SegmentedControl, Select } from './ui'
+import { SafeMarkdown } from './ui/SafeMarkdown'
 
 export type AppSettingsTab = 'interface' | 'folders' | 'shortcuts' | 'about'
 
@@ -311,14 +312,22 @@ export function AppSettingsModal({
     }
   }
 
-  const executeCreateBackup = async (password?: string) => {
+  const handleCreateBackup = async () => {
+    const trimmed = backupPassword.trim()
+    if (trimmed.length < 8) {
+      setBackupErrorMsg(t('backupsPasswordTooShort'))
+      window.requestAnimationFrame(() => {
+        backupPasswordInputRef.current?.focus()
+      })
+      return
+    }
     setCreatingBackup(true)
     setBackupStatus(null)
     setBackupErrorMsg(null)
     setConfirmRestoreFilename(null)
     setRestorePassword('')
     try {
-      const res = await api.createBackup(password)
+      const res = await api.createBackup(trimmed)
       setBackupPassword('')
       setBackupsData((prev) =>
         prev ? { ...prev, backups: res.backups } : prev,
@@ -334,18 +343,6 @@ export function AppSettingsModal({
     } finally {
       setCreatingBackup(false)
     }
-  }
-
-  const handleCreateBackup = async () => {
-    const trimmed = backupPassword.trim()
-    if (trimmed.length < 8) {
-      setBackupErrorMsg(t('backupsPasswordTooShort'))
-      window.requestAnimationFrame(() => {
-        backupPasswordInputRef.current?.focus()
-      })
-      return
-    }
-    await executeCreateBackup(trimmed)
   }
 
   const handleRestoreBackup = async (filename: string, encrypted = false) => {
@@ -952,6 +949,7 @@ export function AppSettingsModal({
                       }
                     }}
                     placeholder={t('backupsPasswordPlaceholder')}
+                    aria-label={t('backupsPasswordPlaceholder')}
                     className="h-8 w-full rounded-control border border-zinc-800 bg-surface-canvas pr-2.5 pl-8 text-xs text-zinc-100 placeholder-zinc-500 focus:border-zinc-500 focus:outline-none disabled:opacity-50"
                   />
                 </div>

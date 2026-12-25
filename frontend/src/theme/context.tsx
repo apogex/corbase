@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type ThemeMode, type ThemePreference } from '../api/client'
 import { setWindowTheme } from '../utils/platform'
 
@@ -86,6 +86,8 @@ export function ThemeProvider({
     () => initialPreference ?? initialTheme ?? readStoredThemePreference(),
   )
   const [systemTheme, setSystemTheme] = useState<ThemeMode>(() => detectSystemTheme())
+  const lastAppliedThemeRef = useRef<ThemeMode | null>(null)
+  const lastAppliedPrefRef = useRef<ThemePreference | null>(null)
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
@@ -105,13 +107,22 @@ export function ThemeProvider({
   const theme: ThemeMode = themePreference === 'system' ? systemTheme : themePreference
 
   useEffect(() => {
-    applyDocumentTheme(theme)
-    void setWindowTheme(themePreference)
+    if (lastAppliedThemeRef.current !== theme) {
+      lastAppliedThemeRef.current = theme
+      applyDocumentTheme(theme)
+    }
+    if (lastAppliedPrefRef.current !== themePreference) {
+      lastAppliedPrefRef.current = themePreference
+      void setWindowTheme(themePreference)
+    }
   }, [theme, themePreference])
 
   const setThemePreference = useCallback((next: ThemePreference) => {
+    const resolved = resolveTheme(next)
     setThemePreferenceState(next)
-    applyDocumentTheme(resolveTheme(next))
+    lastAppliedThemeRef.current = resolved
+    lastAppliedPrefRef.current = next
+    applyDocumentTheme(resolved)
     writeStoredThemePreference(next)
     void setWindowTheme(next)
     void api.updateUiPreferences({ theme: next }).catch(() => {

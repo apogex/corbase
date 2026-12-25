@@ -223,7 +223,7 @@ export function getRaceGoalKindLabel(
       return ru ? 'Своя дистанция' : 'Custom distance'
     case 'custom_event':
       if (distanceKm && Number.isFinite(distanceKm)) {
-        return formatDistanceKmLabel(distanceKm, lang)
+        return formatDistanceKmLabel(distanceKm, lang, distUnit)
       }
       return ru ? 'Свой старт' : 'Custom event'
   }

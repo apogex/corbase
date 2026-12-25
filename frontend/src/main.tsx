@@ -40,6 +40,7 @@ async function bootstrap() {
         writeStoredThemePreference(initialPreference)
       } else {
         initialPreference = 'system'
+        writeStoredThemePreference('system')
       }
       if (prefs.persisted) {
         initialLang = prefs.lang === 'ru' ? 'ru' : 'en'

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen, Check, Loader2, NotebookPen, Plus, Sparkles } from 'lucide-react'
 import {
   api,
@@ -8,15 +8,25 @@ import {
   type JournalTag,
   type SummaryResponse,
 } from '../../../api/client'
-import { JournalNotesModal } from '../../../components/JournalNotesModal'
 import { FOCUS_RING_CLS } from '../../../components/ui'
-import { SafeMarkdown } from '../../../components/ui/SafeMarkdown'
 import { useI18n } from '../../../i18n/context'
 import { formatDate } from '../../../utils/format'
 import {
   computeQuickCheckinSuggestions,
   localTodayIso,
 } from '../../../utils/quickCheckin'
+
+const LazyJournalNotesModal = lazy(() =>
+  import('../../../components/JournalNotesModal').then((m) => ({
+    default: m.JournalNotesModal,
+  })),
+)
+
+const LazySafeMarkdown = lazy(() =>
+  import('../../../components/ui/SafeMarkdown').then((m) => ({
+    default: m.SafeMarkdown,
+  })),
+)
 
 interface RecentJournalWidgetProps {
   data: SummaryResponse
@@ -374,7 +384,9 @@ export function RecentJournalWidget({ data, editing }: RecentJournalWidgetProps)
             {/* Row 3: Note preview or quiet check-in prompt */}
             {todayNoteTrimmed ? (
               <div className="max-h-14 overflow-hidden text-[11px] leading-relaxed text-zinc-300 [&_a]:text-orange-400 [&_a]:underline [&_code]:rounded [&_code]:bg-zinc-800 [&_code]:px-1 [&_code]:text-[11px] [&_em]:italic [&_ol]:list-decimal [&_ol]:pl-4 [&_p]:mb-0.5 [&_p:last-child]:mb-0 [&_strong]:font-semibold [&_strong]:text-zinc-100 [&_ul]:list-disc [&_ul]:pl-4">
-                <SafeMarkdown>{draftNote}</SafeMarkdown>
+                <Suspense fallback={<div className="whitespace-pre-wrap">{draftNote}</div>}>
+                  <LazySafeMarkdown>{draftNote}</LazySafeMarkdown>
+                </Suspense>
               </div>
             ) : !hasAnyTodayLog ? (
               <div className="text-[11px] text-zinc-500">{t('wJournalCheckinHint')}</div>
@@ -384,21 +396,25 @@ export function RecentJournalWidget({ data, editing }: RecentJournalWidgetProps)
       </div>
 
       {/* Stop bubbling clicks/keys from modal back to outer widget card */}
-      <div
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
-      >
-        <JournalNotesModal
-          open={notesModalOpen}
-          dayLabel={`${t('wJournalTodayLabel')} · ${formatDate(todayIso, lang)}`}
-          value={draftNote}
-          saving={saving}
-          savedIndicator={savedIndicator}
-          onChange={handleNoteChange}
-          onFlush={flushNoteSave}
-          onClose={() => setNotesModalOpen(false)}
-        />
-      </div>
+      {notesModalOpen && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <Suspense fallback={null}>
+            <LazyJournalNotesModal
+              open={notesModalOpen}
+              dayLabel={`${t('wJournalTodayLabel')} · ${formatDate(todayIso, lang)}`}
+              value={draftNote}
+              saving={saving}
+              savedIndicator={savedIndicator}
+              onChange={handleNoteChange}
+              onFlush={flushNoteSave}
+              onClose={() => setNotesModalOpen(false)}
+            />
+          </Suspense>
+        </div>
+      )}
     </>
   )
 }

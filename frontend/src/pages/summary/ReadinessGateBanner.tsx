@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import {
   Activity,
   Footprints,
@@ -112,7 +113,7 @@ export function severityStateTextCls(sev: ReadinessSignalSeverity): string {
   }
 }
 
-export function ReadinessGateBanner({
+export const ReadinessGateBanner = memo(function ReadinessGateBanner({
   readiness,
   onSelectMetric,
   onAskAi,
@@ -492,4 +493,4 @@ export function ReadinessGateBanner({
       </div>
     </div>
   )
-}
+})

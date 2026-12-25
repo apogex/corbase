@@ -70,6 +70,9 @@ test('raceGoalConfigToDraft and raceGoalDraftToConfig round-trip all goal modes'
   // Running labels
   assert.equal(getRaceGoalKindLabel('run_half', 'en'), '21.1K')
   assert.equal(getRaceGoalKindLabel('run_marathon', 'en'), '42.2K')
+  assert.equal(getRaceGoalKindLabel('custom_event', 'en', 50, 'km'), '50 km')
+  assert.equal(getRaceGoalKindLabel('custom_event', 'en', 50, 'mi'), '31.1 mi')
+  assert.equal(getRaceGoalKindLabel('custom_event', 'ru', 50, 'mi'), '31.1 миль')
 
   // Legacy removed Ironman kinds safely degrade to custom_event
   const dLegacyIm = raceGoalConfigToDraft({
