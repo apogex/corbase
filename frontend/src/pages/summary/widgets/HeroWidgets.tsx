@@ -2,9 +2,11 @@ import { Award, Flag, Flame, Gauge } from 'lucide-react'
 import { RecoveryGauge } from '../../../components/MetricChart'
 import { InfoTooltip } from '../../../components/ui'
 import {
+  formatDaysCount,
   formatDurationHMS,
   formatUnit,
   formatWeekRange,
+  formatWeeksCount,
   normalizeHMS,
 } from '../../../utils/format'
 import {
@@ -199,7 +201,7 @@ export function renderHeroWidget(
                 )}
               </div>
 
-              <div className="mt-1.5 truncate text-[11px] tabular-nums text-zinc-400">
+              <div className="mt-1.5 text-[11px] leading-snug tabular-nums text-zinc-400">
                 {t('budgetSafeLabel')}{' '}
                 <span className="text-zinc-200">
                   {safeMin?.toFixed(0) ?? '-'}–{safeMax?.toFixed(0) ?? '-'}
@@ -316,7 +318,7 @@ export function renderHeroWidget(
                 </span>
                 {hasCountdown && daysLeft! > 0 && weeksLeft !== null && (
                   <span className="text-xs tabular-nums text-zinc-400">
-                    {t('goalDaysToGo')} · {weeksLeft} {t('goalWeeksShort')}
+                    {t('goalDaysToGo')} · {formatWeeksCount(weeksLeft, lang)}
                   </span>
                 )}
               </div>
@@ -404,7 +406,7 @@ export function renderHeroWidget(
                 <span className="whitespace-nowrap rounded-full border border-zinc-800 bg-surface-canvas px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-zinc-300">
                   {daysLeft === 0
                     ? t('goalRaceDay')
-                    : `T-${daysLeft} ${t('goalDaysShort')} (${weeksLeft} ${t('goalWeeksShort')})`}
+                    : `T-${formatDaysCount(daysLeft!, lang)} (${formatWeeksCount(weeksLeft, lang)})`}
                 </span>
               ) : (
                 goalStr && (

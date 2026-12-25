@@ -1,7 +1,7 @@
 import { Flag, Info, Minus, Plus } from 'lucide-react'
 import { useI18n } from '../i18n/context'
 import { useUnits } from '../units/context'
-import { formatUnit } from '../utils/format'
+import { formatDaysCount, formatUnit, formatWeeksCount } from '../utils/format'
 import { KM_TO_MI, MI_TO_KM } from '../utils/units'
 import {
   DEFAULT_TARGET_TIME,
@@ -115,7 +115,7 @@ export function RaceGoalEditor({
 
   const countdownBadge =
     daysLeft !== null && daysLeft > 0
-      ? `T-${daysLeft} ${t('goalDaysShort')} (${Math.ceil(daysLeft / 7)} ${t('goalWeeksShort')})`
+      ? `T-${formatDaysCount(daysLeft, lang)} (${formatWeeksCount(Math.ceil(daysLeft / 7), lang)})`
       : daysLeft === 0
         ? t('goalRaceDay')
         : t('goalNoDateBadge')
@@ -428,10 +428,10 @@ export function RaceGoalEditor({
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 pt-2 text-[11px] text-zinc-400">
-                  <span>{ru ? 'Оценка на основе последних 42 дн. пробежек' : 'Based on outdoor runs over the last 42 days'}</span>
+                  <span>{ru ? 'Оценка на основе пробежек за последние 42 дня' : 'Based on outdoor runs over the last 42 days'}</span>
                   <span className="tabular-nums text-zinc-300">
                     {hasCountdown && weeksLeft !== null
-                      ? `${weeksLeft} ${t('goalWeeksShort')}`
+                      ? formatWeeksCount(weeksLeft, lang)
                       : t('goalNoDateBadge')}
                   </span>
                 </div>

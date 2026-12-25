@@ -171,3 +171,31 @@ export function formatWeekRange(
   const formatted = formatDateRange(startIso, endIso, lang)
   return formatted || null
 }
+
+export function pluralRu(count: number, one: string, few: string, many: string): string {
+  const n = Math.abs(Math.trunc(count))
+  const mod100 = n % 100
+  if (mod100 >= 11 && mod100 <= 14) return many
+  const mod10 = n % 10
+  if (mod10 === 1) return one
+  if (mod10 >= 2 && mod10 <= 4) return few
+  return many
+}
+
+export function formatDaysCount(count: number, lang: Lang = 'en'): string {
+  const n = Math.round(count)
+  if (lang === 'ru') return `${n} ${pluralRu(n, 'день', 'дня', 'дней')}`
+  return `${n} ${Math.abs(n) === 1 ? 'day' : 'days'}`
+}
+
+export function formatWeeksCount(count: number, lang: Lang = 'en'): string {
+  const n = Math.round(count)
+  if (lang === 'ru') return `${n} ${pluralRu(n, 'неделя', 'недели', 'недель')}`
+  return `${n} ${Math.abs(n) === 1 ? 'week' : 'weeks'}`
+}
+
+export function formatSessionsCount(count: number, lang: Lang = 'en'): string {
+  const n = Math.round(count)
+  if (lang === 'ru') return `${n} ${pluralRu(n, 'тренировка', 'тренировки', 'тренировок')}`
+  return `${n} ${Math.abs(n) === 1 ? 'session' : 'sessions'}`
+}

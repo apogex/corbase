@@ -62,7 +62,8 @@ export function renderKpiWidget(
             <div className="mt-1 min-h-[16px] text-[11px] tabular-nums text-zinc-400">
               {kpis.hrv.z_score !== null && kpis.hrv.z_score !== undefined ? (
                 <>
-                  7d z {kpis.hrv.z_score >= 0 ? '+' : ''}
+                  {lang === 'ru' ? 'z за 7 дней ' : '7-day z '}
+                  {kpis.hrv.z_score >= 0 ? '+' : ''}
                   {kpis.hrv.z_score.toFixed(2)} · CV {kpis.hrv.cv_7d?.toFixed(1) ?? '-'}%
                 </>
               ) : null}
@@ -345,7 +346,7 @@ export function renderKpiWidget(
                   style={{ width: `${progressWidth}%` }}
                 />
               </div>
-              <div className="truncate text-[11px] tabular-nums text-zinc-400">
+              <div className="text-[11px] leading-snug tabular-nums text-zinc-400">
                 {kpis.activity.steps_yesterday !== null && kpis.activity.steps_yesterday !== undefined && (
                   <>
                     {t('stepsYesterday')} {kpis.activity.steps_yesterday.toLocaleString()} ·{' '}

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { ReadinessSignal } from '../src/api/client'
 import { translations } from '../src/i18n/translations'
+import { formatDaysCount, formatSessionsCount, formatWeeksCount } from '../src/utils/format'
 import {
   severityDotCls,
   severityIconTextCls,
@@ -362,4 +363,72 @@ test('RU Recovery translations have no English Recovery duplicate (UI-27)', () =
     translations.ru.aiPlanQuickPrompts.some((p) => p.includes('Recovery')),
     false,
   )
+})
+
+test('UI-29 replaces abbreviated labels with full readable words and pluralizes counts', () => {
+  assert.equal(formatDaysCount(1, 'ru'), '1 день')
+  assert.equal(formatDaysCount(2, 'ru'), '2 дня')
+  assert.equal(formatDaysCount(4, 'ru'), '4 дня')
+  assert.equal(formatDaysCount(5, 'ru'), '5 дней')
+  assert.equal(formatDaysCount(11, 'ru'), '11 дней')
+  assert.equal(formatDaysCount(21, 'ru'), '21 день')
+  assert.equal(formatDaysCount(22, 'ru'), '22 дня')
+  assert.equal(formatDaysCount(1, 'en'), '1 day')
+  assert.equal(formatDaysCount(5, 'en'), '5 days')
+
+  assert.equal(formatWeeksCount(1, 'ru'), '1 неделя')
+  assert.equal(formatWeeksCount(2, 'ru'), '2 недели')
+  assert.equal(formatWeeksCount(4, 'ru'), '4 недели')
+  assert.equal(formatWeeksCount(5, 'ru'), '5 недель')
+  assert.equal(formatWeeksCount(11, 'ru'), '11 недель')
+  assert.equal(formatWeeksCount(21, 'ru'), '21 неделя')
+  assert.equal(formatWeeksCount(22, 'ru'), '22 недели')
+  assert.equal(formatWeeksCount(1, 'en'), '1 week')
+  assert.equal(formatWeeksCount(5, 'en'), '5 weeks')
+
+  assert.equal(formatSessionsCount(1, 'ru'), '1 тренировка')
+  assert.equal(formatSessionsCount(2, 'ru'), '2 тренировки')
+  assert.equal(formatSessionsCount(4, 'ru'), '4 тренировки')
+  assert.equal(formatSessionsCount(5, 'ru'), '5 тренировок')
+  assert.equal(formatSessionsCount(11, 'ru'), '11 тренировок')
+  assert.equal(formatSessionsCount(21, 'ru'), '21 тренировка')
+  assert.equal(formatSessionsCount(22, 'ru'), '22 тренировки')
+  assert.equal(formatSessionsCount(1, 'en'), '1 session')
+  assert.equal(formatSessionsCount(5, 'en'), '5 sessions')
+
+  assert.equal(translations.ru.readinessSigTemp, 'Температура')
+  assert.equal(translations.en.readinessSigTemp, 'Temperature')
+  assert.equal(translations.ru.readinessSigHrv, 'HRV (7 дней)')
+  assert.equal(translations.en.readinessSigHrv, 'HRV (7 days)')
+  assert.equal(translations.en.readinessSigGait, 'Asymmetry')
+  assert.equal(translations.en.readinessSigRr, 'Respiration')
+  assert.equal(translations.ru.readinessStateCycleFollicular, 'Фолликулярная')
+  assert.equal(translations.ru.readinessStateCycleLuteal, 'Лютеиновая')
+  assert.equal(translations.ru.budgetRemShort, 'Осталось')
+  assert.equal(translations.en.budgetRemShort, 'Left')
+  assert.equal(translations.ru.steps7dAvg, 'Среднее за 7 дней')
+  assert.equal(translations.en.steps7dAvg, '7-day average')
+  assert.equal(translations.ru.wDebtLabel, 'Долг за 14 ночей')
+  assert.equal(translations.en.wDebtLabel, '14-night debt')
+  assert.equal(translations.ru.wEffortRpeAvg, 'Средний RPE')
+  assert.equal(translations.en.wEffortRpeAvg, 'Average RPE')
+  assert.equal(translations.ru.sleepRhythmSocialJetlag, 'Социальный джетлаг')
+  assert.equal(translations.ru.colHrAvgMax, 'Пульс (средний / максимум)')
+  assert.equal(translations.en.colHrAvgMax, 'HR (Average / Maximum)')
+  assert.equal(translations.en.planPrevDay, '← Previous Day')
+
+  for (const [locale, dict] of [
+    ['en', translations.en],
+    ['ru', translations.ru],
+  ] as const) {
+    for (const [k, v] of Object.entries(dict)) {
+      if (typeof v === 'string') {
+        assert.equal(v.includes('—'), false, `${locale}.${k} contains em-dash`)
+      } else if (Array.isArray(v)) {
+        for (const item of v) {
+          assert.equal(item.includes('—'), false, `${locale}.${k} array item contains em-dash`)
+        }
+      }
+    }
+  }
 })

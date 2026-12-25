@@ -1,7 +1,7 @@
 import { CalendarRange, Gauge, HeartPulse, Moon, Scale, Wind } from 'lucide-react'
 import { Sparkline } from '../../../components/MetricChart'
 import { SPARKLINE_Y_SCALES } from '../../../utils/chartScale'
-import { formatDate, formatDurationHM, formatUnit } from '../../../utils/format'
+import { formatDate, formatDurationHM, formatSessionsCount, formatUnit } from '../../../utils/format'
 import { localTodayIso } from '../../../utils/quickCheckin'
 import { formatNightsCount } from '../../../utils/sleepRhythm'
 import { KM_TO_MI, convertValue, getConversionSpec, transformYScale } from '../../../utils/units'
@@ -63,7 +63,7 @@ export function renderExtraWidget(
                 <div className="my-2 grid grid-cols-1 gap-2.5 @[280px]/card:grid-cols-2">
                   <div className="min-w-0 rounded-xl border border-zinc-800 bg-surface-canvas p-3">
                     <div className="text-[11px] text-zinc-400">
-                      {t('wAvgLabel')} ({lang === 'ru' ? '14 дней' : '14d'})
+                      {t('wAvgLabel')} ({lang === 'ru' ? '14 дней' : '14 days'})
                     </div>
                     <div className="mt-1 text-[clamp(1.05rem,5.5cqi,1.25rem)] font-bold tabular-nums text-white">
                       {formatDurationHM(sr.avg_duration_min, lang)}
@@ -189,7 +189,7 @@ export function renderExtraWidget(
                   </span>
                 </div>
                 <div className="mt-1 min-h-[16px] text-[11px] tabular-nums text-zinc-400">
-                  {t('wAvgLabel')} 30d: {bp.avg_sys_30d.toFixed(0)}/{bp.avg_dia_30d.toFixed(0)}
+                  {t('wAvgLabel')} ({lang === 'ru' ? '30 дней' : '30 days'}): {bp.avg_sys_30d.toFixed(0)}/{bp.avg_dia_30d.toFixed(0)}
                   {pulsePressure !== null && pulsePressure > 0
                     ? ` · ${t('bpPulsePressureShort')} ${pulsePressure}`
                     : ''}
@@ -215,8 +215,8 @@ export function renderExtraWidget(
       const deltaLabel =
         bw?.delta_30d !== null && bw?.delta_30d !== undefined
           ? wSpec
-            ? `${wSpec.formatValue(bw.delta_30d, lang, { signed: true })} · 30d`
-            : `${bw.delta_30d >= 0 ? '+' : ''}${bw.delta_30d.toFixed(1)} ${formatUnit('kg', lang)} · 30d`
+            ? `${wSpec.formatValue(bw.delta_30d, lang, { signed: true })} · ${lang === 'ru' ? '30 дней' : '30 days'}`
+            : `${bw.delta_30d >= 0 ? '+' : ''}${bw.delta_30d.toFixed(1)} ${formatUnit('kg', lang)} · ${lang === 'ru' ? '30 дней' : '30 days'}`
           : null
       return {
         onClick: () => openSummaryExtraMetric('body_weight', onSelectMetric),
@@ -393,7 +393,7 @@ export function renderExtraWidget(
                   {t('base60d')}: {ec.baseline_60d.toFixed(2)}
                   {ec.workouts_14d > 0 && (
                     <>
-                      {' '}· {ec.workouts_14d} {t('wEffortWorkoutsShort')} (14d)
+                      {' '}· {formatSessionsCount(ec.workouts_14d, lang)} ({lang === 'ru' ? '14 дней' : '14 days'})
                       {ec.avg_effort_14d !== null && (
                         <> · {t('wEffortRpeAvg')} {ec.avg_effort_14d.toFixed(1)}</>
                       )}
