@@ -36,9 +36,9 @@ LOCAL_ONLY_CONFIG_FILES: tuple[str, ...] = (
     "ui.json",
 )
 
-DEFAULT_UI_THEME = "dark"
+DEFAULT_UI_THEME = "system"
 DEFAULT_UI_LANG = "en"
-VALID_UI_THEMES = ("dark", "light")
+VALID_UI_THEMES = ("system", "dark", "light")
 VALID_UI_LANGS = ("en", "ru")
 
 VALID_UNIT_PRESETS = ("metric", "imperial", "custom")
@@ -179,12 +179,13 @@ def get_ui_preferences_path() -> Path:
 
 
 def load_ui_preferences() -> dict[str, Any]:
-    """Load persisted UI preferences from ui.json, falling back to dark + English + metric."""
+    """Load persisted UI preferences from ui.json, tracking whether theme and units are explicit."""
     default_units = {**DEFAULT_UI_UNITS, "metric_overrides": {}}
     path = get_ui_preferences_path()
     if not path.is_file():
         return {
             "theme": DEFAULT_UI_THEME,
+            "theme_persisted": False,
             "lang": DEFAULT_UI_LANG,
             "persisted": False,
             "units": default_units,
@@ -195,6 +196,7 @@ def load_ui_preferences() -> dict[str, Any]:
         if not isinstance(data, dict):
             return {
                 "theme": DEFAULT_UI_THEME,
+                "theme_persisted": False,
                 "lang": DEFAULT_UI_LANG,
                 "persisted": False,
                 "units": default_units,
@@ -202,7 +204,12 @@ def load_ui_preferences() -> dict[str, Any]:
             }
         raw_theme = data.get("theme")
         raw_lang = data.get("lang")
-        theme = raw_theme if raw_theme in VALID_UI_THEMES else DEFAULT_UI_THEME
+        if raw_theme in VALID_UI_THEMES:
+            theme = raw_theme
+            theme_persisted = True
+        else:
+            theme = DEFAULT_UI_THEME
+            theme_persisted = False
         lang = raw_lang if raw_lang in VALID_UI_LANGS else DEFAULT_UI_LANG
         raw_units = data.get("units")
         if isinstance(raw_units, dict):
@@ -213,6 +220,7 @@ def load_ui_preferences() -> dict[str, Any]:
             units_persisted = False
         return {
             "theme": theme,
+            "theme_persisted": theme_persisted,
             "lang": lang,
             "persisted": True,
             "units": units,
@@ -221,6 +229,7 @@ def load_ui_preferences() -> dict[str, Any]:
     except Exception:
         return {
             "theme": DEFAULT_UI_THEME,
+            "theme_persisted": False,
             "lang": DEFAULT_UI_LANG,
             "persisted": False,
             "units": default_units,
@@ -237,6 +246,7 @@ def save_ui_preferences(
     """Persist UI preferences atomically in local-only ui.json."""
     current = load_ui_preferences()
     next_theme = current["theme"]
+    next_theme_persisted = bool(current["theme_persisted"])
     next_lang = current["lang"]
     next_units = current["units"]
     next_units_persisted = bool(current["units_persisted"])
@@ -245,6 +255,7 @@ def save_ui_preferences(
         if theme not in VALID_UI_THEMES:
             raise ValueError(f"Unsupported theme: {theme!r}")
         next_theme = theme
+        next_theme_persisted = True
     if lang is not None:
         if lang not in VALID_UI_LANGS:
             raise ValueError(f"Unsupported language: {lang!r}")
@@ -255,7 +266,9 @@ def save_ui_preferences(
 
     path = get_ui_preferences_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    payload: dict[str, Any] = {"theme": next_theme, "lang": next_lang}
+    payload: dict[str, Any] = {"lang": next_lang}
+    if next_theme_persisted:
+        payload["theme"] = next_theme
     if next_units_persisted:
         payload["units"] = next_units
     raw = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
@@ -276,6 +289,7 @@ def save_ui_preferences(
 
     return {
         "theme": next_theme,
+        "theme_persisted": next_theme_persisted,
         "lang": next_lang,
         "persisted": True,
         "units": next_units,

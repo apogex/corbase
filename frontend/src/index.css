@@ -554,6 +554,7 @@
 }
 
 .readiness-flip-front {
+  justify-content: flex-start;
   opacity: 1;
   transform: translateY(0);
 }

@@ -398,14 +398,19 @@ pub fn run() {
         .setup(move |app| {
             let initial_zoom = app.state::<AppState>().zoom.current();
             let initial_theme = ui_prefs::load_initial_theme();
-            let initial_bg = ui_prefs::theme_background_color(initial_theme);
             if let Some(window) = app.get_webview_window("main") {
                 if let Err(err) = window.set_zoom(initial_zoom) {
                     eprintln!("[tauri] warning: failed to restore zoom {initial_zoom}: {err}");
                 }
-                if let Err(err) = window.set_theme(Some(initial_theme)) {
-                    eprintln!("[tauri] warning: failed to restore theme: {err}");
+                if let Some(explicit_theme) = initial_theme {
+                    if let Err(err) = window.set_theme(Some(explicit_theme)) {
+                        eprintln!("[tauri] warning: failed to restore theme: {err}");
+                    }
                 }
+                let bg_theme = initial_theme
+                    .or_else(|| window.theme().ok())
+                    .unwrap_or(tauri::Theme::Dark);
+                let initial_bg = ui_prefs::theme_background_color(bg_theme);
                 if let Err(err) = window.set_background_color(Some(initial_bg)) {
                     eprintln!("[tauri] warning: failed to restore background color: {err}");
                 }
@@ -486,12 +491,14 @@ pub fn run() {
 
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { .. } = event {
-                if window.label() == "main" {
-                    window.app_handle().exit(0);
-                }
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { .. } if window.label() == "main" => {
+                window.app_handle().exit(0);
             }
+            WindowEvent::ThemeChanged(new_theme) if window.label() == "main" => {
+                let _ = window.set_background_color(Some(ui_prefs::theme_background_color(*new_theme)));
+            }
+            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("error while building Corbase application");

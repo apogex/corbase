@@ -686,9 +686,11 @@ import type { UnitPreferences } from '../utils/units'
 export type { UnitPreferences }
 
 export type ThemeMode = 'dark' | 'light'
+export type ThemePreference = 'system' | 'dark' | 'light'
 
 export interface UiPreferencesResponse {
-  theme: ThemeMode
+  theme: ThemePreference
+  theme_persisted?: boolean
   lang: Lang
   persisted: boolean
   units?: UnitPreferences
@@ -1088,7 +1090,7 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
-  updateUiPreferences: (payload: { theme?: ThemeMode; lang?: Lang; units?: UnitPreferences }) =>
+  updateUiPreferences: (payload: { theme?: ThemePreference; lang?: Lang; units?: UnitPreferences }) =>
     fetchJson<UiPreferencesResponse>('/api/config/ui', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },

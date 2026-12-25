@@ -1,5 +1,6 @@
-import { Award, Flag, Flame } from 'lucide-react'
+import { Award, Flag, Flame, Gauge } from 'lucide-react'
 import { RecoveryGauge } from '../../../components/MetricChart'
+import { InfoTooltip } from '../../../components/ui'
 import {
   formatDurationHMS,
   formatUnit,
@@ -13,7 +14,7 @@ import {
   parseHmsToMinutes,
 } from '../../../utils/raceGoal'
 import { KM_TO_MI } from '../../../utils/units'
-import { classifyBudgetStatus, parseStatusDot } from '../helpers'
+import { classifyBudgetStatus, classifyRecoveryStatus, parseStatusDot } from '../helpers'
 import { SummaryBadge } from './SummaryBadge'
 import type { SummaryWidgetContext, SummaryWidgetRenderResult } from './types'
 
@@ -32,43 +33,77 @@ export function renderHeroWidget(
     case 'recovery': {
       const weights = readiness.weights ?? { hrv: 0.45, rhr: 0.30, sleep: 0.25, stress: 0.0 }
       const comps = [
-        { label: t('compHrv'), weight: weights.hrv ?? 0, val: readiness.components.hrv_comp, color: 'bg-sky-400' },
-        { label: t('compRhr'), weight: weights.rhr ?? 0, val: readiness.components.rhr_comp, color: 'bg-rose-400' },
-        { label: t('compSleep'), weight: weights.sleep ?? 0, val: readiness.components.sleep_comp, color: 'bg-indigo-400' },
-        { label: t('compTsb'), weight: weights.stress ?? 0, val: readiness.components.tsb_comp, color: 'bg-emerald-400' },
-      ]
-        .filter((c) => c.weight > 0)
-        .map((c) => ({
-          ...c,
-          label: `${c.label} (${Math.round(c.weight * 100)}%)`,
-        }))
+        { label: t('compHrv'), weight: weights.hrv ?? 0, val: readiness.components.hrv_comp, color: 'bg-sky-400', textColor: 'text-sky-400' },
+        { label: t('compRhr'), weight: weights.rhr ?? 0, val: readiness.components.rhr_comp, color: 'bg-rose-400', textColor: 'text-rose-400' },
+        { label: t('compSleep'), weight: weights.sleep ?? 0, val: readiness.components.sleep_comp, color: 'bg-indigo-400', textColor: 'text-indigo-400' },
+        { label: t('compTsb'), weight: weights.stress ?? 0, val: readiness.components.tsb_comp, color: 'bg-emerald-400', textColor: 'text-emerald-400' },
+      ].filter((c) => c.weight > 0)
+
+      const recStatus = classifyRecoveryStatus(readiness.recovery_score)
+      const gaugeIconCls =
+        recStatus?.tone === 'danger'
+          ? 'text-rose-400'
+          : recStatus?.tone === 'positive'
+            ? 'text-emerald-400'
+            : recStatus?.tone === 'caution'
+              ? 'text-amber-400'
+              : 'text-zinc-500'
+      const recoveryTooltip = (
+        <div>
+          <div className="mb-1 font-semibold text-zinc-100">{t('recoveryTooltipTitle')}</div>
+          <div className="mb-2 text-zinc-300">{t('recoveryTooltipBody')}</div>
+          <div className="mb-1 font-medium text-zinc-400">{t('recoveryTooltipWeightsLabel')}:</div>
+          <div className="mb-2 space-y-1">
+            {comps.map((c) => (
+              <div key={c.label} className="flex items-center justify-between gap-3">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${c.color}`} />
+                  <span className={`truncate ${c.textColor}`}>{c.label}</span>
+                </span>
+                <span className="shrink-0 font-mono tabular-nums text-zinc-200">
+                  {Math.round(c.weight * 100)}%
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="text-zinc-400">{t('recoveryTooltipNote')}</div>
+        </div>
+      )
 
       return {
         onClick: () => onSelectMetric('recovery-score'),
         hoverCls: 'hover:border-zinc-700',
         body: (
           <>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-              <span className="text-xs font-semibold text-zinc-200">{t('recoveryScore')}</span>
-              <span className="text-[11px] text-zinc-400">
-                {readiness.recovery_inputs ?? comps.length}/{comps.length} {t('inputsBaseline')}
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-zinc-200">
+                <Gauge className={`h-3.5 w-3.5 shrink-0 ${gaugeIconCls}`} />
+                <span className="truncate">{t('recoveryScore')}</span>
+                <InfoTooltip text={recoveryTooltip} width={256} />
               </span>
+              {recStatus && (
+                <SummaryBadge tone={recStatus.tone}>{t(recStatus.labelKey)}</SummaryBadge>
+              )}
             </div>
             <div className="grid grid-cols-1 items-center gap-2 @[280px]/card:grid-cols-2">
               <RecoveryGauge score={readiness.recovery_score} />
               <div className="min-w-0 space-y-2.5">
                 {comps.map((c) => (
                   <div key={c.label}>
-                    <div className="mb-0.5 flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+                    <div className="mb-1 flex items-center justify-between gap-2 text-[11px] text-zinc-400">
                       <span className="truncate">{c.label}</span>
                       <span className="shrink-0 tabular-nums text-zinc-200">
                         {c.val !== null && c.val !== undefined ? `${c.val.toFixed(0)}%` : '-'}
                       </span>
                     </div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+                    <div className="relative h-1.5 rounded-full bg-zinc-800">
                       <div
                         className={`h-full rounded-full ${c.color}`}
                         style={{ width: `${Math.min(100, Math.max(0, c.val ?? 0))}%` }}
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-1/2 left-1/2 h-[10px] w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-zinc-300/80 shadow-[0_0_0_1px_var(--color-surface-card)]"
                       />
                     </div>
                   </div>

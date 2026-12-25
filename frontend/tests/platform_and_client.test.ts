@@ -376,6 +376,9 @@ test('UI preferences API and setWindowTheme use auth token and Tauri IPC safely'
     await setWindowTheme('light')
     assert.deepEqual(env.ipcCalls[0], { cmd: 'set_window_theme', args: { theme: 'light' } })
 
+    await setWindowTheme('system')
+    assert.deepEqual(env.ipcCalls[1], { cmd: 'set_window_theme', args: { theme: 'system' } })
+
     await api.getUiPreferences()
     assert.equal(env.fetchCalls[2].url, 'http://127.0.0.1:56789/api/config/ui')
     assert.equal(env.fetchCalls[2].headers.get('X-Corbase-Token'), 'ui-tok')

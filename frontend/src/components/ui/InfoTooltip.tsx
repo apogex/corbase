@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Info } from 'lucide-react'
 import { FOCUS_RING_CLS } from './Button'
@@ -7,11 +7,11 @@ import { computeDatePopoverPosition, type DatePopoverPosition } from './DateInpu
 const TOOLTIP_WIDTH = 240
 const TOOLTIP_EST_HEIGHT = 88
 
-export function InfoTooltip({ text }: { text: string }) {
+export function InfoTooltip({ text, width = TOOLTIP_WIDTH }: { text: ReactNode; width?: number }) {
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState<DatePopoverPosition | null>(null)
   const btnRef = useRef<HTMLButtonElement>(null)
-  const tipRef = useRef<HTMLSpanElement>(null)
+  const tipRef = useRef<HTMLDivElement>(null)
   const tooltipId = useId()
 
   useLayoutEffect(() => {
@@ -22,7 +22,7 @@ export function InfoTooltip({ text }: { text: string }) {
     const update = () => {
       if (!btnRef.current) return
       const rect = btnRef.current.getBoundingClientRect()
-      const tipW = tipRef.current?.offsetWidth || TOOLTIP_WIDTH
+      const tipW = tipRef.current?.offsetWidth || width
       const tipH = tipRef.current?.offsetHeight || TOOLTIP_EST_HEIGHT
       const computed = computeDatePopoverPosition(
         { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
@@ -40,7 +40,7 @@ export function InfoTooltip({ text }: { text: string }) {
       window.removeEventListener('resize', update)
       window.removeEventListener('scroll', update, true)
     }
-  }, [open, text])
+  }, [open, text, width])
 
   useEffect(() => {
     if (!open) return
@@ -85,7 +85,7 @@ export function InfoTooltip({ text }: { text: string }) {
       {open &&
         typeof document !== 'undefined' &&
         createPortal(
-          <span
+          <div
             ref={tipRef}
             id={tooltipId}
             role="tooltip"
@@ -94,12 +94,12 @@ export function InfoTooltip({ text }: { text: string }) {
               top: pos ? `${pos.top}px` : -9999,
               left: pos ? `${pos.left}px` : -9999,
               maxHeight: pos ? `${pos.maxHeight}px` : undefined,
-              width: `${TOOLTIP_WIDTH}px`,
+              width: `${width}px`,
             }}
-            className="z-[90] overflow-y-auto rounded-panel border border-zinc-700/80 bg-surface-elevated p-2.5 text-left text-[11px] font-normal normal-case leading-relaxed tracking-normal text-zinc-300 shadow-xl"
+            className="z-[90] overflow-y-auto whitespace-pre-line rounded-panel border border-zinc-700/80 bg-surface-elevated p-2.5 text-left text-[11px] font-normal normal-case leading-relaxed tracking-normal text-zinc-300 shadow-xl"
           >
             {text}
-          </span>,
+          </div>,
           document.body,
         )}
     </span>

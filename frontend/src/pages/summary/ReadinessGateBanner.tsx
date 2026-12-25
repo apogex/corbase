@@ -1,6 +1,5 @@
 import {
   Activity,
-  Check,
   Footprints,
   Gauge,
   HeartPulse,
@@ -29,7 +28,6 @@ import {
   formatReadinessSignalShortValue,
   formatReadinessSignalState,
   formatReadinessSignalValue,
-  formatReadinessThresholdCaption,
   getSignalLabelKey,
   partitionReadinessSignals,
   resolveReadinessVerdictKey,
@@ -131,7 +129,7 @@ export function ReadinessGateBanner({
           text: 'text-emerald-300',
           glow: 'var(--readiness-glow-emerald)',
           label: t('readinessGo'),
-          pulse: false,
+          pulse: true,
         }
       : readiness.status === 'CAUTION'
         ? {
@@ -217,7 +215,7 @@ export function ReadinessGateBanner({
     )
   }
 
-  const { primary, footerOk, footerMeta } = partitionReadinessSignals(signals)
+  const { primary, footerMeta } = partitionReadinessSignals(signals)
   const verdict = t(resolveReadinessVerdictKey(readiness.status, signals))
 
   return (
@@ -246,19 +244,40 @@ export function ReadinessGateBanner({
                 {t('readinessGate')}
               </span>
               <div className="readiness-verdict-status-row mt-1.5">
-                <span className="inline-flex items-center gap-2">
-                  <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center">
-                    {gateTone.pulse && (
-                      <span
-                        className={`readiness-pulse-ring absolute inset-0 rounded-full ${gateTone.dot}`}
-                      />
-                    )}
-                    <span className={`relative h-2.5 w-2.5 rounded-full ${gateTone.dot}`} />
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-2">
+                    <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center">
+                      {gateTone.pulse && (
+                        <span
+                          className={`readiness-pulse-ring absolute inset-0 rounded-full ${gateTone.dot}`}
+                        />
+                      )}
+                      <span className={`relative h-2.5 w-2.5 rounded-full ${gateTone.dot}`} />
+                    </span>
+                    <span className={`text-[17px] font-semibold leading-none tracking-tight ${gateTone.text}`}>
+                      {gateTone.label}
+                    </span>
                   </span>
-                  <span className={`text-[17px] font-semibold leading-none tracking-tight ${gateTone.text}`}>
-                    {gateTone.label}
-                  </span>
-                </span>
+                  {footerMeta.map((sig) => (
+                    <button
+                      key={sig.id}
+                      type="button"
+                      title={sig.detail}
+                      aria-label={`${t(getSignalLabelKey(sig.id))}: ${formatReadinessSignalState(sig, t)}`}
+                      disabled={!sig.target_metric || !onSelectMetric}
+                      onClick={() => {
+                        if (sig.target_metric && onSelectMetric) {
+                          onSelectMetric(sig.target_metric)
+                        }
+                      }}
+                      {...bindHighlight(sig)}
+                      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-pill border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium leading-tight text-sky-300 transition hover:bg-sky-500/15 disabled:cursor-default ${FOCUS_RING_CLS}`}
+                    >
+                      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${severityDotCls(sig.severity)}`} />
+                      <span>{formatReadinessSignalState(sig, t)}</span>
+                    </button>
+                  ))}
+                </div>
                 <p className="text-[13px] font-medium leading-snug text-zinc-100">{verdict}</p>
               </div>
             </div>
@@ -288,11 +307,15 @@ export function ReadinessGateBanner({
               <div className="readiness-cells">
               {primary.map((sig) => {
                 const isOk = sig.severity === 'positive'
+                const hasValue =
+                  sig.value !== null && sig.value !== undefined && Number.isFinite(sig.value)
                 const cellPad = primary.length >= 5 ? 'px-3 py-3.5' : 'px-3.5 py-3.5'
                 const layout = sig.gauge ? computeGaugeLayout(sig.gauge, sig.severity) : null
                 const ticks = layout ? formatReadinessGaugeTicks(sig, layout, units) : []
                 const valueStr = formatReadinessSignalValue(sig, lang, units)
-                const shortVal = formatReadinessSignalShortValue(sig, units)
+                const shortVal = hasValue
+                  ? formatReadinessSignalShortValue(sig, units)
+                  : formatReadinessSignalState(sig, t)
                 const interactive = Boolean(sig.target_metric && onSelectMetric)
                 const bridgeColor =
                   layout?.bridgeTone === 'rose'
@@ -329,15 +352,21 @@ export function ReadinessGateBanner({
                           />
                         </div>
 
-                        <div
-                          className={`mt-1 whitespace-nowrap ${
-                            primary.length >= 5 ? 'text-[15.5px]' : 'text-[17px]'
-                          } font-semibold leading-tight tracking-tight tabular-nums ${
-                            isOk ? 'text-zinc-200' : 'text-zinc-100'
-                          }`}
-                        >
-                          {valueStr}
-                        </div>
+                        {hasValue ? (
+                          <div
+                            className={`mt-1 whitespace-nowrap ${
+                              primary.length >= 5 ? 'text-[15.5px]' : 'text-[17px]'
+                            } font-semibold leading-tight tracking-tight tabular-nums ${
+                              isOk ? 'text-zinc-200' : 'text-zinc-100'
+                            }`}
+                          >
+                            {valueStr}
+                          </div>
+                        ) : (
+                          <div className="mt-1.5 whitespace-nowrap text-[13px] font-medium leading-tight text-zinc-500">
+                            {formatReadinessSignalState(sig, t)}
+                          </div>
+                        )}
 
                         {layout && (
                           <div className="mt-2.5">
@@ -460,88 +489,6 @@ export function ReadinessGateBanner({
             </div>
           )}
         </div>
-
-        {(footerOk.length > 0 || footerMeta.length > 0) && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-[var(--readiness-divider)] bg-[var(--readiness-recessed)] px-4 py-2 pl-5">
-              {footerOk.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-medium text-zinc-500">
-                    {t('readinessInNormLabel')}
-                  </span>
-                  {footerOk.map((sig) => (
-                    <button
-                      key={sig.id}
-                      type="button"
-                      title={sig.detail}
-                      onClick={() => {
-                        if (sig.target_metric && onSelectMetric) {
-                          onSelectMetric(sig.target_metric)
-                        }
-                      }}
-                      {...bindHighlight(sig)}
-                      className={`readiness-chip relative inline-flex items-center rounded-pill border border-zinc-800/75 bg-[var(--readiness-chip-bg)] px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-zinc-300 transition hover:border-zinc-700 hover:bg-[var(--readiness-chip-hover)] hover:text-zinc-100 ${FOCUS_RING_CLS}`}
-                    >
-                      <span className="readiness-chip-swap">
-                        <span className="readiness-chip-front">
-                          <Check className="h-3 w-3 shrink-0 text-emerald-400" />
-                          <span>{t(getSignalLabelKey(sig.id))}</span>
-                          <span className="text-zinc-100">
-                            {formatReadinessSignalShortValue(sig, units)}
-                          </span>
-                        </span>
-                        <span className="readiness-chip-back text-emerald-300">
-                          {formatReadinessThresholdCaption(sig, lang, units) ||
-                            formatReadinessSignalState(sig, t)}
-                        </span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {footerMeta.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {footerOk.length === 0 && (
-                    <span className="text-[11px] font-medium text-zinc-400">
-                      {t('readinessOtherSignals')}
-                    </span>
-                  )}
-                  {footerMeta.map((sig) => (
-                    <button
-                      key={sig.id}
-                      type="button"
-                      title={sig.detail}
-                      disabled={!sig.target_metric || !onSelectMetric}
-                      onClick={() => {
-                        if (sig.target_metric && onSelectMetric) {
-                          onSelectMetric(sig.target_metric)
-                        }
-                      }}
-                      {...bindHighlight(sig)}
-                      className={`readiness-chip relative inline-flex items-center rounded-pill border border-zinc-800/75 bg-[var(--readiness-chip-bg)] px-2.5 py-0.5 text-[11px] font-medium text-zinc-400 transition hover:border-zinc-700 hover:bg-[var(--readiness-chip-hover)] hover:text-zinc-200 disabled:cursor-default ${FOCUS_RING_CLS}`}
-                    >
-                      <span className="readiness-chip-swap">
-                        <span className="readiness-chip-front">
-                          <span
-                            className={`h-1.5 w-1.5 shrink-0 rounded-full ${severityDotCls(sig.severity)}`}
-                          />
-                          <span>{t(getSignalLabelKey(sig.id))}</span>
-                          <span className={severityStateTextCls(sig.severity)}>
-                            {formatReadinessSignalState(sig, t)}
-                          </span>
-                        </span>
-                        <span
-                          className={`readiness-chip-back max-w-[180px] truncate ${severityStateTextCls(sig.severity)}`}
-                        >
-                          {sig.detail}
-                        </span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
       </div>
     </div>
   )

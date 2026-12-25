@@ -1,33 +1,63 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { api, type ThemeMode } from '../api/client'
+import { api, type ThemeMode, type ThemePreference } from '../api/client'
 import { setWindowTheme } from '../utils/platform'
 
 export const THEME_STORAGE_KEY = 'corbase_theme'
 export const DEFAULT_THEME: ThemeMode = 'dark'
+export const DEFAULT_THEME_PREFERENCE: ThemePreference = 'system'
 
 interface ThemeContextValue {
   theme: ThemeMode
-  setTheme: (theme: ThemeMode) => void
+  themePreference: ThemePreference
+  setTheme: (theme: ThemePreference) => void
+  setThemePreference: (theme: ThemePreference) => void
   toggleTheme: () => void
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
 
-export function readStoredTheme(): ThemeMode {
+export function detectSystemTheme(): ThemeMode {
   try {
-    const raw = window.localStorage.getItem(THEME_STORAGE_KEY)
-    return raw === 'light' ? 'light' : DEFAULT_THEME
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return DEFAULT_THEME
+    }
+    return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
   } catch {
     return DEFAULT_THEME
   }
 }
 
-export function writeStoredTheme(theme: ThemeMode): void {
+export function isThemePreference(raw: unknown): raw is ThemePreference {
+  return raw === 'system' || raw === 'dark' || raw === 'light'
+}
+
+export function resolveTheme(pref: ThemePreference): ThemeMode {
+  return pref === 'system' ? detectSystemTheme() : pref
+}
+
+export function readStoredThemePreference(): ThemePreference {
   try {
-    window.localStorage.setItem(THEME_STORAGE_KEY, theme)
+    const raw = window.localStorage.getItem(THEME_STORAGE_KEY)
+    return isThemePreference(raw) ? raw : DEFAULT_THEME_PREFERENCE
+  } catch {
+    return DEFAULT_THEME_PREFERENCE
+  }
+}
+
+export function writeStoredThemePreference(pref: ThemePreference): void {
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, pref)
   } catch {
     // ignore storage errors
   }
+}
+
+export function readStoredTheme(): ThemeMode {
+  return resolveTheme(readStoredThemePreference())
+}
+
+export function writeStoredTheme(theme: ThemePreference): void {
+  writeStoredThemePreference(theme)
 }
 
 export function applyDocumentTheme(theme: ThemeMode): void {
@@ -36,30 +66,53 @@ export function applyDocumentTheme(theme: ThemeMode): void {
   root.dataset.theme = theme
   root.classList.toggle('dark', theme === 'dark')
   root.classList.toggle('light', theme === 'light')
-  const metaTheme = document.querySelector('meta[name="theme-color"]')
-  if (metaTheme) {
-    metaTheme.setAttribute('content', theme === 'light' ? '#f3f5f8' : '#060608')
-  }
+  const color = theme === 'light' ? '#f3f5f8' : '#060608'
+  const metaThemes = document.querySelectorAll('meta[name="theme-color"]')
+  metaThemes.forEach((metaTheme) => {
+    metaTheme.setAttribute('content', color)
+  })
 }
 
 export function ThemeProvider({
   children,
+  initialPreference,
   initialTheme,
 }: {
   children: ReactNode
-  initialTheme?: ThemeMode
+  initialPreference?: ThemePreference
+  initialTheme?: ThemePreference
 }) {
-  const [theme, setThemeState] = useState<ThemeMode>(() => initialTheme ?? readStoredTheme())
+  const [themePreference, setThemePreferenceState] = useState<ThemePreference>(
+    () => initialPreference ?? initialTheme ?? readStoredThemePreference(),
+  )
+  const [systemTheme, setSystemTheme] = useState<ThemeMode>(() => detectSystemTheme())
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(prefers-color-scheme: light)')
+    const onChange = (ev: MediaQueryListEvent) => {
+      setSystemTheme(ev.matches ? 'light' : 'dark')
+    }
+    setSystemTheme(mq.matches ? 'light' : 'dark')
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onChange)
+      return () => mq.removeEventListener('change', onChange)
+    }
+    mq.addListener(onChange)
+    return () => mq.removeListener(onChange)
+  }, [])
+
+  const theme: ThemeMode = themePreference === 'system' ? systemTheme : themePreference
 
   useEffect(() => {
     applyDocumentTheme(theme)
-    void setWindowTheme(theme)
-  }, [theme])
+    void setWindowTheme(themePreference)
+  }, [theme, themePreference])
 
-  const setTheme = useCallback((next: ThemeMode) => {
-    setThemeState(next)
-    applyDocumentTheme(next)
-    writeStoredTheme(next)
+  const setThemePreference = useCallback((next: ThemePreference) => {
+    setThemePreferenceState(next)
+    applyDocumentTheme(resolveTheme(next))
+    writeStoredThemePreference(next)
     void setWindowTheme(next)
     void api.updateUiPreferences({ theme: next }).catch(() => {
       // ignore offline preference sync errors; localStorage already updated
@@ -67,20 +120,20 @@ export function ThemeProvider({
   }, [])
 
   const toggleTheme = useCallback(() => {
-    setThemeState((prev) => {
-      const next: ThemeMode = prev === 'dark' ? 'light' : 'dark'
-      applyDocumentTheme(next)
-      writeStoredTheme(next)
-      void setWindowTheme(next)
-      void api.updateUiPreferences({ theme: next }).catch(() => {
-        // ignore offline preference sync errors; localStorage already updated
-      })
-      return next
-    })
-  }, [])
+    const next: ThemeMode = theme === 'dark' ? 'light' : 'dark'
+    setThemePreference(next)
+  }, [theme, setThemePreference])
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, toggleTheme }}>
+    <ThemeContext.Provider
+      value={{
+        theme,
+        themePreference,
+        setTheme: setThemePreference,
+        setThemePreference,
+        toggleTheme,
+      }}
+    >
       {children}
     </ThemeContext.Provider>
   )

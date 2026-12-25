@@ -7,6 +7,7 @@ import { useTheme } from '../theme/context'
 import { useUnits } from '../units/context'
 import { computeYAxisBounds, formatAxisValue, isWithinStrictScale } from '../utils/chartScale'
 import { formatDate, formatDateRange, formatDurationHM, formatDurationHMS, formatUnit } from '../utils/format'
+import { getRecoveryArcColor } from '../pages/summary/helpers'
 import {
   convertDelta,
   convertValue,
@@ -213,9 +214,51 @@ export const Sparkline = memo(function Sparkline({
   return <EChartBox option={option} height={height} />
 })
 
+type RgbTuple = readonly [number, number, number]
+
+function lerpRgbStr(a: RgbTuple, b: RgbTuple, t: number): string {
+  const c = Math.max(0, Math.min(1, t))
+  const r = Math.round(a[0] + (b[0] - a[0]) * c)
+  const g = Math.round(a[1] + (b[1] - a[1]) * c)
+  const bl = Math.round(a[2] + (b[2] - a[2]) * c)
+  return `rgb(${r},${g},${bl})`
+}
+
+function recoveryTrackColorAt(pct: number, isLight: boolean): string {
+  const rose: RgbTuple = isLight ? [225, 29, 72] : [244, 63, 94]
+  const amber: RgbTuple = isLight ? [217, 119, 6] : [245, 158, 11]
+  const emerald: RgbTuple = isLight ? [5, 150, 105] : [52, 211, 153]
+  if (pct <= 30) return lerpRgbStr(rose, rose, 0)
+  if (pct < 40) return lerpRgbStr(rose, amber, (pct - 30) / 10)
+  if (pct < 45) return lerpRgbStr(amber, amber, 0)
+  if (pct <= 55) return lerpRgbStr(amber, emerald, Math.pow((pct - 45) / 10, 0.6))
+  return lerpRgbStr(emerald, emerald, 0)
+}
+
+const GAUGE_CX = 92
+const GAUGE_CY = 92
+const GAUGE_R = 70
+const GAUGE_START_DEG = 215
+const GAUGE_SWEEP_DEG = 250
+const GAUGE_TRANSITION_STEPS = 25
+
+function gaugePolarPt(pct: number): { x: number; y: number } {
+  const rad = ((GAUGE_START_DEG - (pct / 100) * GAUGE_SWEEP_DEG) * Math.PI) / 180
+  return { x: GAUGE_CX + GAUGE_R * Math.cos(rad), y: GAUGE_CY - GAUGE_R * Math.sin(rad) }
+}
+
+function gaugeArcPath(fromPct: number, toPct: number): string {
+  const clampedTo = Math.max(fromPct + 0.05, toPct)
+  const p1 = gaugePolarPt(fromPct)
+  const p2 = gaugePolarPt(clampedTo)
+  const sweep = ((clampedTo - fromPct) / 100) * GAUGE_SWEEP_DEG
+  const largeArc = sweep > 180 ? 1 : 0
+  return `M ${p1.x.toFixed(2)} ${p1.y.toFixed(2)} A ${GAUGE_R} ${GAUGE_R} 0 ${largeArc} 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`
+}
+
 export const RecoveryGauge = memo(function RecoveryGauge({ score }: { score: number | null }) {
   const { theme } = useTheme()
-  const pal = useMemo(() => getChartPalette(theme), [theme])
+  const isLight = theme === 'light'
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const [boxWidth, setBoxWidth] = useState(160)
 
@@ -242,49 +285,91 @@ export const RecoveryGauge = memo(function RecoveryGauge({ score }: { score: num
     }
   }, [])
 
-  const effectiveSize = Math.min(boxWidth, 175)
-  const fontSize = Math.max(15, Math.min(26, Math.round(effectiveSize * 0.16)))
-  const arcWidth = Math.max(8, Math.min(12, Math.round(effectiveSize * 0.072)))
-  const height = Math.max(120, Math.min(175, Math.round(effectiveSize * 0.95)))
-
-  const option = useMemo<echarts.EChartsCoreOption>(() => {
-    const val = score ?? 0
-    const color = val >= 45 ? '#10b981' : val >= 35 ? '#f59e0b' : '#ef4444'
-    return {
-      series: [
-        {
-          type: 'gauge',
-          startAngle: 215,
-          endAngle: -35,
-          min: 0,
-          max: 100,
-          radius: '90%',
-          progress: { show: true, width: arcWidth, roundCap: true, itemStyle: { color } },
-          axisLine: {
-            roundCap: true,
-            lineStyle: { width: arcWidth, color: [[1, pal.gaugeTrack]] },
-          },
-          pointer: { show: false },
-          axisTick: { show: false },
-          splitLine: { show: false },
-          axisLabel: { show: false },
-          detail: {
-            valueAnimation: true,
-            offsetCenter: [0, '8%'],
-            fontSize,
-            fontWeight: 700,
-            color: pal.gaugeText,
-            formatter: (v: number) => (score === null ? '-' : `${v.toFixed(1)}%`),
-          },
-          data: [{ value: val }],
-        },
-      ],
+  const trackSegments = useMemo(() => {
+    const segs: { d: string; stroke: string }[] = []
+    segs.push({ d: gaugeArcPath(0, 30.35), stroke: recoveryTrackColorAt(0, isLight) })
+    const step1 = 10 / GAUGE_TRANSITION_STEPS
+    for (let i = 0; i < GAUGE_TRANSITION_STEPS; i++) {
+      const a = 30 + i * step1
+      const b = Math.min(40.35, a + step1 + 0.25)
+      segs.push({ d: gaugeArcPath(a, b), stroke: recoveryTrackColorAt(a + step1 / 2, isLight) })
     }
-  }, [score, fontSize, arcWidth, pal])
+    segs.push({ d: gaugeArcPath(40, 45.35), stroke: recoveryTrackColorAt(42.5, isLight) })
+    const step2 = 10 / GAUGE_TRANSITION_STEPS
+    for (let i = 0; i < GAUGE_TRANSITION_STEPS; i++) {
+      const a = 45 + i * step2
+      const b = Math.min(55.35, a + step2 + 0.25)
+      segs.push({ d: gaugeArcPath(a, b), stroke: recoveryTrackColorAt(a + step2 / 2, isLight) })
+    }
+    segs.push({ d: gaugeArcPath(55, 100), stroke: recoveryTrackColorAt(100, isLight) })
+    return segs
+  }, [isLight])
+
+  const capStart = gaugePolarPt(0)
+  const capEnd = gaugePolarPt(100)
+  const clampedScore =
+    score !== null && Number.isFinite(score) ? Math.max(0, Math.min(100, score)) : null
+  const progressPath = clampedScore !== null && clampedScore > 0.1 ? gaugeArcPath(0, clampedScore) : ''
+  const progressColor = getRecoveryArcColor(clampedScore)
+  const effectiveSize = Math.min(boxWidth, 175)
+  const height = Math.max(120, Math.min(172, Math.round(effectiveSize * 0.92)))
+  const valueFill = isLight ? '#10141c' : '#f7f7fa'
 
   return (
-    <div ref={wrapRef} className="w-full min-w-0">
-      <EChartBox option={option} height={height} />
+    <div ref={wrapRef} className="flex w-full min-w-0 items-center justify-center">
+      <svg
+        viewBox="0 0 184 168"
+        style={{ width: '100%', maxWidth: `${effectiveSize}px`, height: `${height}px` }}
+        className="overflow-visible"
+        role="img"
+        aria-label={clampedScore !== null ? `${clampedScore.toFixed(1)}%` : '-'}
+      >
+        <g opacity={isLight ? 0.23 : 0.28}>
+          <circle
+            cx={capStart.x.toFixed(2)}
+            cy={capStart.y.toFixed(2)}
+            r={5.5}
+            fill={recoveryTrackColorAt(0, isLight)}
+          />
+          <circle
+            cx={capEnd.x.toFixed(2)}
+            cy={capEnd.y.toFixed(2)}
+            r={5.5}
+            fill={recoveryTrackColorAt(100, isLight)}
+          />
+          {trackSegments.map((seg, i) => (
+            <path
+              key={i}
+              d={seg.d}
+              fill="none"
+              stroke={seg.stroke}
+              strokeWidth={11}
+              strokeLinecap="butt"
+            />
+          ))}
+        </g>
+        {progressPath && (
+          <path
+            d={progressPath}
+            fill="none"
+            stroke={progressColor}
+            strokeWidth={11}
+            strokeLinecap="round"
+          />
+        )}
+        <text
+          x={GAUGE_CX}
+          y={96}
+          textAnchor="middle"
+          dominantBaseline="middle"
+          fontSize={27}
+          fontWeight={700}
+          fill={valueFill}
+          style={{ fontVariantNumeric: 'tabular-nums' }}
+        >
+          {clampedScore !== null ? `${clampedScore.toFixed(1)}%` : '-'}
+        </text>
+      </svg>
     </div>
   )
 })

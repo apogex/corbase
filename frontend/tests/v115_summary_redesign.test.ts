@@ -4,6 +4,7 @@ import { translations } from '../src/i18n/translations'
 import {
   classifyBloodPressure,
   classifyBudgetStatus,
+  classifyRecoveryStatus,
   classifyVitalsStatus,
   computeHrvDelta,
   computeRhrDelta,
@@ -13,6 +14,7 @@ import {
   formatHrvDeltaBadge,
   formatMinutesClock,
   formatRhrDeltaBadge,
+  getRecoveryArcColor,
   openSummaryExtraMetric,
   parseStatusDot,
 } from '../src/pages/summary/helpers'
@@ -154,4 +156,30 @@ test('Summary translations remain symmetric EN/RU and vendor-neutral', () => {
       assert.equal(/Apple Vitals|watchOS 11\+/i.test(val), false, `Vendor lock-in leaked in ${lang}.${key}: ${val}`)
     }
   }
+})
+
+test('classifyRecoveryStatus and getRecoveryArcColor handle smooth red-amber and aggressive amber-green ramps', () => {
+  assert.equal(classifyRecoveryStatus(null), null)
+  assert.deepEqual(classifyRecoveryStatus(24), { tone: 'danger', labelKey: 'recoveryStatusLow' })
+  assert.deepEqual(classifyRecoveryStatus(34.9), { tone: 'danger', labelKey: 'recoveryStatusLow' })
+  assert.deepEqual(classifyRecoveryStatus(35), { tone: 'caution', labelKey: 'recoveryStatusBelow' })
+  assert.deepEqual(classifyRecoveryStatus(37), { tone: 'caution', labelKey: 'recoveryStatusBelow' })
+  assert.deepEqual(classifyRecoveryStatus(44.9), { tone: 'caution', labelKey: 'recoveryStatusBelow' })
+  assert.deepEqual(classifyRecoveryStatus(45), { tone: 'caution', labelKey: 'recoveryStatusNear' })
+  assert.deepEqual(classifyRecoveryStatus(49.9), { tone: 'caution', labelKey: 'recoveryStatusNear' })
+  assert.deepEqual(classifyRecoveryStatus(50), { tone: 'positive', labelKey: 'recoveryStatusRecovered' })
+  assert.deepEqual(classifyRecoveryStatus(68.4), { tone: 'positive', labelKey: 'recoveryStatusRecovered' })
+
+  assert.equal(getRecoveryArcColor(null), '#7c7c8b')
+  assert.equal(getRecoveryArcColor(24), '#ef4444')
+  assert.equal(getRecoveryArcColor(30), '#ef4444')
+  assert.equal(getRecoveryArcColor(35), 'rgb(242,113,40)')
+  assert.equal(getRecoveryArcColor(42), '#f59e0b')
+  assert.equal(getRecoveryArcColor(55), '#10b981')
+  assert.equal(getRecoveryArcColor(68.4), '#10b981')
+
+  // Aggressive ease-out curve at 50% (t = 0.5^0.6 ≈ 0.66) is greener than linear midpoint (g=172)
+  const m50 = getRecoveryArcColor(50).match(/^rgb\((\d+),(\d+),(\d+)\)$/)
+  assert.ok(m50)
+  assert.ok(Number(m50[2]) > 172, `Expected aggressive green shift at 50%, got ${m50[0]}`)
 })

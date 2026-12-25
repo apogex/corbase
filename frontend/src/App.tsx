@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
-import { Loader2, Moon, PanelLeftOpen, Pencil, Save, Sparkles, Sun } from 'lucide-react'
+import { Loader2, PanelLeftOpen, Pencil, Save, Sparkles } from 'lucide-react'
 import {
   api,
   type CategoryGroup,
@@ -117,7 +117,7 @@ function isSameIngestUiState(
 
 export default function App() {
   const { lang, setLang, t } = useI18n()
-  const { theme, setTheme, toggleTheme } = useTheme()
+  const { toggleTheme } = useTheme()
   const [categories, setCategories] = useState<CategoryGroup[]>([])
   const [summary, setSummary] = useState<SummaryResponse | null>(null)
   const [summaryLoading, setSummaryLoading] = useState(true)
@@ -1085,41 +1085,6 @@ export default function App() {
                 )}
               </button>
             )}
-
-            <div
-              role="group"
-              aria-label={t('interfaceTheme')}
-              className="inline-flex h-8 items-center rounded-lg border border-zinc-800 bg-zinc-900/80 p-0.5"
-            >
-              <button
-                type="button"
-                onClick={() => setTheme('dark')}
-                aria-pressed={theme === 'dark'}
-                title={`${t('themeDark')} (${IS_APPLE_OS ? '⌘⇧L' : 'Ctrl+Shift+L'})`}
-                aria-label={t('themeDark')}
-                className={`flex h-full w-7 items-center justify-center rounded-md transition ${
-                  theme === 'dark'
-                    ? 'bg-surface-active text-orange-400 shadow-sm ring-1 ring-orange-500/50'
-                    : 'text-zinc-400 hover:text-orange-400'
-                }`}
-              >
-                <Moon className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setTheme('light')}
-                aria-pressed={theme === 'light'}
-                title={`${t('themeLight')} (${IS_APPLE_OS ? '⌘⇧L' : 'Ctrl+Shift+L'})`}
-                aria-label={t('themeLight')}
-                className={`flex h-full w-7 items-center justify-center rounded-md transition ${
-                  theme === 'light'
-                    ? 'bg-surface-active text-amber-400 shadow-sm ring-1 ring-amber-500/50'
-                    : 'text-zinc-400 hover:text-amber-400'
-                }`}
-              >
-                <Sun className="h-3.5 w-3.5" />
-              </button>
-            </div>
 
             <button
               onClick={() => setAiOpen((prev) => !prev)}

@@ -17,18 +17,21 @@ fn ui_prefs_path() -> PathBuf {
     resolve_config_dir().join("ui.json")
 }
 
-pub fn parse_theme_str(raw: &str) -> Result<Theme, String> {
+pub fn parse_theme_str(raw: &str) -> Result<Option<Theme>, String> {
     match raw.trim().to_ascii_lowercase().as_str() {
-        "dark" => Ok(Theme::Dark),
-        "light" => Ok(Theme::Light),
+        "system" => Ok(None),
+        "dark" => Ok(Some(Theme::Dark)),
+        "light" => Ok(Some(Theme::Light)),
         other => Err(format!("Unsupported theme: {other}")),
     }
 }
 
-pub fn theme_to_str(theme: Theme) -> &'static str {
+pub fn theme_pref_to_str(theme: Option<Theme>) -> &'static str {
     match theme {
-        Theme::Light => "light",
-        _ => "dark",
+        Some(Theme::Light) => "light",
+        Some(Theme::Dark) => "dark",
+        Some(_) => "dark",
+        None => "system",
     }
 }
 
@@ -39,35 +42,35 @@ pub fn theme_background_color(theme: Theme) -> Color {
     }
 }
 
-pub fn load_theme_from_path(path: &Path) -> Theme {
-    let Ok(text) = fs::read_to_string(path) else {
-        return Theme::Dark;
-    };
-    let Ok(parsed) = serde_json::from_str::<UiPrefsFile>(&text) else {
-        return Theme::Dark;
-    };
+pub fn load_theme_from_path(path: &Path) -> Option<Theme> {
+    let text = fs::read_to_string(path).ok()?;
+    let parsed = serde_json::from_str::<UiPrefsFile>(&text).ok()?;
     match parsed.theme.as_deref() {
-        Some(raw) if raw.trim().eq_ignore_ascii_case("light") => Theme::Light,
-        _ => Theme::Dark,
+        Some(raw) if raw.trim().eq_ignore_ascii_case("light") => Some(Theme::Light),
+        Some(raw) if raw.trim().eq_ignore_ascii_case("dark") => Some(Theme::Dark),
+        _ => None,
     }
 }
 
-pub fn load_initial_theme() -> Theme {
+pub fn load_initial_theme() -> Option<Theme> {
     load_theme_from_path(&ui_prefs_path())
 }
 
 pub fn apply_window_theme<R: Runtime>(app: &AppHandle<R>, raw_theme: &str) -> Result<String, String> {
-    let theme = parse_theme_str(raw_theme)?;
-    let bg = theme_background_color(theme);
+    let theme_opt = parse_theme_str(raw_theme)?;
     if let Some(window) = app.get_webview_window("main") {
         window
-            .set_theme(Some(theme))
+            .set_theme(theme_opt)
             .map_err(|err| format!("Failed to set window theme: {err}"))?;
+        let bg_theme = theme_opt
+            .or_else(|| window.theme().ok())
+            .unwrap_or(Theme::Dark);
+        let bg = theme_background_color(bg_theme);
         window
             .set_background_color(Some(bg))
             .map_err(|err| format!("Failed to set window background color: {err}"))?;
     }
-    Ok(theme_to_str(theme).to_string())
+    Ok(theme_pref_to_str(theme_opt).to_string())
 }
 
 #[cfg(test)]
@@ -75,26 +78,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn loads_default_dark_and_parses_light_with_corrupt_fallback() {
+    fn loads_none_when_unset_and_parses_explicit_themes_with_corrupt_fallback() {
         let dir = std::env::temp_dir().join(format!("corbase_ui_prefs_test_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("ui.json");
 
-        assert_eq!(load_theme_from_path(&path), Theme::Dark);
+        assert_eq!(load_theme_from_path(&path), None);
+
+        fs::write(&path, r#"{"lang":"ru"}"#).unwrap();
+        assert_eq!(load_theme_from_path(&path), None);
+
+        fs::write(&path, r#"{"theme":"system","lang":"ru"}"#).unwrap();
+        assert_eq!(load_theme_from_path(&path), None);
 
         fs::write(&path, r#"{"theme":"light","lang":"ru"}"#).unwrap();
-        assert_eq!(load_theme_from_path(&path), Theme::Light);
+        assert_eq!(load_theme_from_path(&path), Some(Theme::Light));
 
         fs::write(&path, r#"{"theme":"dark"}"#).unwrap();
-        assert_eq!(load_theme_from_path(&path), Theme::Dark);
+        assert_eq!(load_theme_from_path(&path), Some(Theme::Dark));
+
+        fs::write(&path, r#"{"theme":"sepia"}"#).unwrap();
+        assert_eq!(load_theme_from_path(&path), None);
 
         fs::write(&path, "{not json").unwrap();
-        assert_eq!(load_theme_from_path(&path), Theme::Dark);
+        assert_eq!(load_theme_from_path(&path), None);
 
-        assert_eq!(parse_theme_str("light"), Ok(Theme::Light));
-        assert_eq!(parse_theme_str("dark"), Ok(Theme::Dark));
+        assert_eq!(parse_theme_str("system"), Ok(None));
+        assert_eq!(parse_theme_str("light"), Ok(Some(Theme::Light)));
+        assert_eq!(parse_theme_str("dark"), Ok(Some(Theme::Dark)));
         assert!(parse_theme_str("sepia").is_err());
+
+        assert_eq!(theme_pref_to_str(None), "system");
+        assert_eq!(theme_pref_to_str(Some(Theme::Light)), "light");
+        assert_eq!(theme_pref_to_str(Some(Theme::Dark)), "dark");
 
         let _ = fs::remove_dir_all(&dir);
     }

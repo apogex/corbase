@@ -78,7 +78,7 @@ test('computeGaugeLayout handles normal, low, high, clamp, and degenerate spans'
   assert.equal(deg.bridgeTone, null)
 })
 
-test('partitionReadinessSignals keeps all gauge signals inline in one unified row', () => {
+test('partitionReadinessSignals keeps all telemetry signals inline and isolates cycle in footerMeta', () => {
   const fiveSignals: ReadinessSignal[] = [
     makeSig({ id: 'temp', severity: 'caution' }),
     makeSig({ id: 'recovery', severity: 'caution' }),
@@ -92,6 +92,28 @@ test('partitionReadinessSignals keeps all gauge signals inline in one unified ro
   assert.equal(p5.footerOk.length, 0)
   assert.equal(p5.footerMeta.length, 1)
   assert.equal(p5.footerMeta[0].id, 'cycle')
+
+  // Telemetry signals without gauge/value (e.g. ACWR building 28d baseline) stay in primary
+  const withUnavailable: ReadinessSignal[] = [
+    makeSig({ id: 'recovery', severity: 'positive' }),
+    makeSig({ id: 'hrv', severity: 'positive' }),
+    makeSig({ id: 'acwr', severity: 'neutral', gauge: null, value: null, state_key: 'unavailable' }),
+    makeSig({ id: 'temp', severity: 'neutral', gauge: null, value: null, state_key: 'unavailable' }),
+    makeSig({ id: 'cycle', severity: 'info', gauge: null, value: null, state_key: 'cycle_follicular' }),
+  ]
+  const pUnavail = partitionReadinessSignals(withUnavailable)
+  assert.deepEqual(
+    pUnavail.primary.map((s) => s.id),
+    ['recovery', 'hrv', 'acwr', 'temp'],
+  )
+  assert.deepEqual(
+    pUnavail.footerMeta.map((s) => s.id),
+    ['cycle'],
+  )
+  const tEn = (k: keyof typeof translations.en) => String(translations.en[k])
+  const tRu = (k: keyof typeof translations.ru) => String(translations.ru[k])
+  assert.equal(formatReadinessSignalState(pUnavail.primary[2], tEn), 'No data')
+  assert.equal(formatReadinessSignalState(pUnavail.primary[2], tRu), 'Нет данных')
 
   const sixSignals: ReadinessSignal[] = [
     makeSig({ id: 'temp', severity: 'danger' }),

@@ -17,6 +17,7 @@ import {
   Lock,
   LockOpen,
   Minus,
+  Monitor,
   Moon,
   Palette,
   Plus,
@@ -29,7 +30,7 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react'
-import { api, type BackupsListResponse, type StorageStatusResponse } from '../api/client'
+import { api, type BackupsListResponse, type StorageStatusResponse, type ThemePreference } from '../api/client'
 import brandIcon from '../assets/brand-icon.png'
 import { SUPPORTED_LANGUAGES, useI18n } from '../i18n/context'
 import type { Lang } from '../i18n/translations'
@@ -104,7 +105,7 @@ export function AppSettingsModal({
   updateCheckTrigger = 0,
 }: AppSettingsModalProps) {
   const { lang, setLang, t } = useI18n()
-  const { theme, setTheme } = useTheme()
+  const { themePreference, setThemePreference } = useTheme()
   const { units, setPreset, setDimension, resetAllOverrides } = useUnits()
   const [info, setInfo] = useState<DesktopAppInfo | null>(null)
   const [zoom, setZoom] = useState<number>(1)
@@ -299,7 +300,7 @@ export function AppSettingsModal({
       }
       if (inTauri) {
         await zoomReset().catch(() => {})
-        await setWindowTheme('dark').catch(() => {})
+        await setWindowTheme('system').catch(() => {})
         await setWindowMode('hidden').catch(() => {})
         await new Promise((resolve) => window.setTimeout(resolve, 120))
       }
@@ -632,26 +633,41 @@ export function AppSettingsModal({
             <div className="flex items-center justify-between gap-4 rounded-panel border border-zinc-800/80 bg-zinc-950/60 p-3.5">
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-orange-500/15 text-orange-400">
-                  {theme === 'dark' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+                  {themePreference === 'system' ? (
+                    <Monitor className="h-4 w-4" />
+                  ) : themePreference === 'light' ? (
+                    <Sun className="h-4 w-4" />
+                  ) : (
+                    <Moon className="h-4 w-4" />
+                  )}
                 </div>
                 <div className="min-w-0 text-xs font-medium text-zinc-200">{t('interfaceTheme')}</div>
               </div>
-              <SegmentedControl<'dark' | 'light'>
+              <SegmentedControl<ThemePreference>
                 ariaLabel={t('interfaceTheme')}
                 size="md"
+                shape="pill"
                 className="shrink-0"
-                value={theme}
-                onChange={setTheme}
+                value={themePreference}
+                onChange={setThemePreference}
                 options={[
                   {
-                    value: 'dark',
-                    label: t('themeDark'),
-                    icon: <Moon className="h-3.5 w-3.5 text-orange-400" />,
+                    value: 'system',
+                    title: t('themeSystem'),
+                    ariaLabel: t('themeSystem'),
+                    icon: <Monitor className="h-4 w-4" />,
                   },
                   {
                     value: 'light',
-                    label: t('themeLight'),
-                    icon: <Sun className="h-3.5 w-3.5 text-amber-400" />,
+                    title: t('themeLight'),
+                    ariaLabel: t('themeLight'),
+                    icon: <Sun className="h-4 w-4" />,
+                  },
+                  {
+                    value: 'dark',
+                    title: t('themeDark'),
+                    ariaLabel: t('themeDark'),
+                    icon: <Moon className="h-4 w-4" />,
                   },
                 ]}
               />

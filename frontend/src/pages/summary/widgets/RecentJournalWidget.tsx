@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, Check, Loader2, NotebookPen, Sparkles } from 'lucide-react'
+import { BookOpen, Check, Loader2, NotebookPen, Plus, Sparkles } from 'lucide-react'
 import {
   api,
   type JournalEntry,
@@ -9,6 +9,7 @@ import {
   type SummaryResponse,
 } from '../../../api/client'
 import { JournalNotesModal } from '../../../components/JournalNotesModal'
+import { FOCUS_RING_CLS } from '../../../components/ui'
 import { SafeMarkdown } from '../../../components/ui/SafeMarkdown'
 import { useI18n } from '../../../i18n/context'
 import { formatDate } from '../../../utils/format'
@@ -344,22 +345,29 @@ export function RecentJournalWidget({ data, editing }: RecentJournalWidgetProps)
                   <Sparkles className="h-2.5 w-2.5 text-orange-400/80" />
                   <span>{t('wJournalSuggestedLabel')}:</span>
                 </span>
-                {quickSuggestions.map((tg) => (
-                  <button
-                    key={tg.id}
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      handleToggleTag(tg.id)
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-pill border border-dashed border-orange-500/40 bg-orange-500/5 px-2 py-0.5 text-[11px] font-medium text-orange-200 transition hover:border-orange-400/70 hover:bg-orange-500/10"
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${sentimentDotCls(tg.sentiment)}`}
-                    />
-                    <span>{tagLabel(tg)}</span>
-                  </button>
-                ))}
+                {quickSuggestions.map((tg) => {
+                  const label = tagLabel(tg)
+                  const actionLabel = `${t('wJournalSuggestedLabel')}: ${label}`
+                  return (
+                    <button
+                      key={tg.id}
+                      type="button"
+                      title={actionLabel}
+                      aria-label={actionLabel}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        handleToggleTag(tg.id)
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-pill border border-dashed border-zinc-700 bg-surface-canvas px-2 py-0.5 text-[11px] font-medium text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+                    >
+                      <Plus className="h-2.5 w-2.5 shrink-0 text-zinc-500" aria-hidden="true" />
+                      <span
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${sentimentDotCls(tg.sentiment)}`}
+                      />
+                      <span>{label}</span>
+                    </button>
+                  )
+                })}
               </div>
             )}
 

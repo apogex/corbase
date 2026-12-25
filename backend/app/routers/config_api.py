@@ -606,7 +606,7 @@ class UnitPreferencesModel(BaseModel):
 
 
 class UiPreferencesUpdateRequest(BaseModel):
-    theme: Optional[Literal["dark", "light"]] = None
+    theme: Optional[Literal["system", "dark", "light"]] = None
     lang: Optional[Literal["en", "ru"]] = None
     units: Optional[UnitPreferencesModel] = None
 

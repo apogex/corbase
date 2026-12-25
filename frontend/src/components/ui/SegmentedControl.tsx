@@ -3,13 +3,14 @@ import { FOCUS_RING_CLS } from './Button'
 
 export interface SegmentedOption<T extends string> {
   value: T
-  label: ReactNode
+  label?: ReactNode
   title?: string
   ariaLabel?: string
   icon?: ReactNode
 }
 
 export type SegmentedSize = 'sm' | 'md' | 'lg'
+export type SegmentedShape = 'default' | 'pill'
 
 export function getSegmentedSizeClasses(size: SegmentedSize): { track: string; button: string } {
   if (size === 'sm') {
@@ -32,13 +33,15 @@ export function getSegmentedSizeClasses(size: SegmentedSize): { track: string; b
 
 export function getSegmentedTrackClassName(
   size: SegmentedSize,
-  opts?: { fullWidth?: boolean; wrap?: boolean; className?: string },
+  opts?: { fullWidth?: boolean; wrap?: boolean; shape?: SegmentedShape; className?: string },
 ): string {
   const { track: trackSizeCls } = getSegmentedSizeClasses(size)
+  const resolvedTrackCls =
+    opts?.shape === 'pill' ? 'gap-1 rounded-pill p-1' : trackSizeCls
   const layout = opts?.fullWidth ? 'flex w-full' : 'inline-flex'
   const wrapCls = opts?.wrap ? 'flex-wrap' : ''
   const extra = opts?.className ?? ''
-  return `${layout} ${wrapCls} items-center border border-zinc-800/70 bg-[var(--color-segment-track)] ${trackSizeCls} ${extra}`.trim()
+  return `${layout} ${wrapCls} items-center border border-zinc-800/70 bg-[var(--color-segment-track)] ${resolvedTrackCls} ${extra}`.trim()
 }
 
 interface SegmentedControlProps<T extends string> {
@@ -47,6 +50,7 @@ interface SegmentedControlProps<T extends string> {
   onChange: (value: T) => void
   ariaLabel: string
   size?: SegmentedSize
+  shape?: SegmentedShape
   fullWidth?: boolean
   wrap?: boolean
   className?: string
@@ -59,6 +63,7 @@ export function SegmentedControl<T extends string>({
   onChange,
   ariaLabel,
   size = 'sm',
+  shape = 'default',
   fullWidth = false,
   wrap = false,
   className = '',
@@ -93,11 +98,20 @@ export function SegmentedControl<T extends string>({
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className={getSegmentedTrackClassName(size, { fullWidth, wrap, className })}
+      className={getSegmentedTrackClassName(size, { fullWidth, wrap, shape, className })}
     >
       {options.map((opt, idx) => {
         const active = opt.value === value
         const isTabbable = activeIdx >= 0 ? active : idx === 0
+        const hasLabel = opt.label !== undefined && opt.label !== null && opt.label !== ''
+        const iconOnlySizeCls =
+          size === 'sm' ? 'h-6 w-8 px-0' : size === 'lg' ? 'h-8 w-10 px-0' : 'h-7 w-9 px-0'
+        const shapeRadiusCls = shape === 'pill' ? 'rounded-pill' : ''
+        const resolvedBtnCls = hasLabel
+          ? shape === 'pill'
+            ? buttonSizeCls.replace(/rounded-control(?:-sm)?/, 'rounded-pill')
+            : buttonSizeCls
+          : `${iconOnlySizeCls} ${shapeRadiusCls || (size === 'lg' ? 'rounded-control' : 'rounded-control-sm')}`.trim()
         return (
           <button
             key={opt.value}
@@ -114,14 +128,14 @@ export function SegmentedControl<T extends string>({
             aria-label={opt.ariaLabel}
             className={`${
               fullWidth ? 'flex-1' : ''
-            } inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition ${FOCUS_RING_CLS} ${buttonSizeCls} ${
+            } inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition ${FOCUS_RING_CLS} ${resolvedBtnCls} ${
               active
                 ? 'bg-[var(--color-segment-thumb)] font-medium text-zinc-100 ring-1 ring-[var(--color-segment-thumb-border)] shadow-[var(--shadow-segment-thumb)]'
                 : 'font-medium text-zinc-400 hover:text-zinc-100'
             }`}
           >
             {opt.icon}
-            <span>{opt.label}</span>
+            {hasLabel && <span>{opt.label}</span>}
           </button>
         )
       })}

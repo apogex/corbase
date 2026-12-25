@@ -88,12 +88,12 @@ export interface PartitionedSignals {
 }
 
 export function partitionReadinessSignals(signals: ReadinessSignal[]): PartitionedSignals {
-  const withGauge = signals.filter((s) => s.gauge !== null && s.gauge !== undefined)
-  const withoutGauge = signals.filter((s) => s.gauge === null || s.gauge === undefined)
+  const primary = signals.filter((s) => s.id !== 'cycle')
+  const footerMeta = signals.filter((s) => s.id === 'cycle')
   return {
-    primary: withGauge,
+    primary,
     footerOk: [],
-    footerMeta: withoutGauge,
+    footerMeta,
   }
 }
 

@@ -198,8 +198,8 @@ export function MetricDetailPage({
     { value: '1D', label: t('range1D'), title: `${t('range1D')} (D)` },
     { value: '1W', label: t('range1W'), title: `${t('range1W')} (W)` },
     { value: '1M', label: t('range1M'), title: `${t('range1M')} (M)` },
-    { value: '3M', label: t('range3M'), title: `${t('range3M')} ([ / ])` },
-    { value: '6M', label: t('range6M'), title: `${t('range6M')} ([ / ])` },
+    { value: '3M', label: t('range3M'), title: `${t('range3M')} (M)` },
+    { value: '6M', label: t('range6M'), title: `${t('range6M')} (M)` },
     { value: '1Y', label: t('range1Y'), title: `${t('range1Y')} (Y)` },
     { value: 'ALL', label: t('rangeAll'), title: `${t('rangeAll')} (A)` },
   ]

@@ -192,7 +192,7 @@ export async function subscribeZoomChanged(
 }
 
 /** Sync native desktop window theme and initial background color when running inside Tauri. */
-export async function setWindowTheme(theme: 'dark' | 'light'): Promise<void> {
+export async function setWindowTheme(theme: 'system' | 'dark' | 'light'): Promise<void> {
   if (!isTauri()) return
   try {
     await invoke('set_window_theme', { theme })

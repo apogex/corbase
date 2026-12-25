@@ -248,6 +248,37 @@ export function formatDebtHM(debtMin: number, lang: 'en' | 'ru'): string {
   return `${sign}${formatDurationHM(abs, lang)}`
 }
 
+function lerpRgb(
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+  t: number,
+): string {
+  const clamped = Math.max(0, Math.min(1, t))
+  const r = Math.round(a[0] + (b[0] - a[0]) * clamped)
+  const g = Math.round(a[1] + (b[1] - a[1]) * clamped)
+  const bl = Math.round(a[2] + (b[2] - a[2]) * clamped)
+  return `rgb(${r},${g},${bl})`
+}
+
+export function getRecoveryArcColor(score: number | null | undefined): string {
+  if (score === null || score === undefined || !Number.isFinite(score)) return '#7c7c8b'
+  if (score <= 30) return '#ef4444'
+  if (score < 40) return lerpRgb([239, 68, 68], [245, 158, 11], (score - 30) / 10)
+  if (score < 45) return '#f59e0b'
+  if (score < 55) return lerpRgb([245, 158, 11], [16, 185, 129], Math.pow((score - 45) / 10, 0.6))
+  return '#10b981'
+}
+
+export function classifyRecoveryStatus(
+  score: number | null | undefined,
+): { tone: SummaryBadgeTone; labelKey: TranslationKey } | null {
+  if (score === null || score === undefined || !Number.isFinite(score)) return null
+  if (score < 35) return { tone: 'danger', labelKey: 'recoveryStatusLow' }
+  if (score < 45) return { tone: 'caution', labelKey: 'recoveryStatusBelow' }
+  if (score < 50) return { tone: 'caution', labelKey: 'recoveryStatusNear' }
+  return { tone: 'positive', labelKey: 'recoveryStatusRecovered' }
+}
+
 export function buildWidgetMeta(
   t: (key: TranslationKey) => string,
 ): Record<SummaryWidgetId, { title: string; desc: string }> {

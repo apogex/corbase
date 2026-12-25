@@ -73,7 +73,8 @@ def test_get_and_update_ui_preferences(tmp_path):
         r_default = client.get("/api/config/ui")
         assert r_default.status_code == 200
         assert r_default.json() == {
-            "theme": "dark",
+            "theme": "system",
+            "theme_persisted": False,
             "lang": "en",
             "persisted": False,
             "units": default_units,
@@ -89,12 +90,28 @@ def test_get_and_update_ui_preferences(tmp_path):
             json={"units": {"metric_overrides": {"weight": "stone_bad"}}},
         ).status_code == 422
 
-        # Partial update persists theme and preserves default lang without persisting units
+        # Saving only lang before choosing theme must NOT lock theme into ui.json
+        r_lang_only = client.put("/api/config/ui", json={"lang": "ru"})
+        assert r_lang_only.status_code == 200
+        assert r_lang_only.json() == {
+            "theme": "system",
+            "theme_persisted": False,
+            "lang": "ru",
+            "persisted": True,
+            "units": default_units,
+            "units_persisted": False,
+        }
+        import json as _json
+
+        assert "theme" not in _json.loads(ui_file.read_text(encoding="utf-8"))
+
+        # Partial update persists theme and preserves lang without persisting units
         r_theme = client.put("/api/config/ui", json={"theme": "light"})
         assert r_theme.status_code == 200
         assert r_theme.json() == {
             "theme": "light",
-            "lang": "en",
+            "theme_persisted": True,
+            "lang": "ru",
             "persisted": True,
             "units": default_units,
             "units_persisted": False,
@@ -107,6 +124,7 @@ def test_get_and_update_ui_preferences(tmp_path):
         assert r_lang.status_code == 200
         assert r_lang.json() == {
             "theme": "light",
+            "theme_persisted": True,
             "lang": "ru",
             "persisted": True,
             "units": default_units,
@@ -128,12 +146,21 @@ def test_get_and_update_ui_preferences(tmp_path):
         assert r_units.status_code == 200
         assert r_units.json()["units"] == custom_units
         assert r_units.json()["units_persisted"] is True
+        assert r_units.json()["theme_persisted"] is True
 
         # Partial theme update must NOT wipe previously saved units
         r_theme2 = client.put("/api/config/ui", json={"theme": "dark"})
         assert r_theme2.status_code == 200
         assert r_theme2.json()["units"] == custom_units
         assert r_theme2.json()["units_persisted"] is True
+        assert r_theme2.json()["theme_persisted"] is True
+
+        # Explicitly switching back to system persists "system"
+        r_theme_sys = client.put("/api/config/ui", json={"theme": "system"})
+        assert r_theme_sys.status_code == 200
+        assert r_theme_sys.json()["theme"] == "system"
+        assert r_theme_sys.json()["theme_persisted"] is True
+        assert r_theme_sys.json()["units"] == custom_units
 
         # AI system prompt reflects saved display units
         from app.ai.gemini import _build_system_prompt
@@ -147,7 +174,8 @@ def test_get_and_update_ui_preferences(tmp_path):
         r_reloaded = client.get("/api/config/ui")
         assert r_reloaded.status_code == 200
         assert r_reloaded.json() == {
-            "theme": "dark",
+            "theme": "system",
+            "theme_persisted": True,
             "lang": "ru",
             "persisted": True,
             "units": custom_units,
@@ -155,13 +183,25 @@ def test_get_and_update_ui_preferences(tmp_path):
         }
 
         # Legacy ui.json (only theme & lang) loads cleanly with units_persisted=False
-        import json as _json
-
         ui_file.write_text(_json.dumps({"theme": "light", "lang": "en"}), encoding="utf-8")
         r_legacy = client.get("/api/config/ui")
         assert r_legacy.status_code == 200
         assert r_legacy.json() == {
             "theme": "light",
+            "theme_persisted": True,
+            "lang": "en",
+            "persisted": True,
+            "units": default_units,
+            "units_persisted": False,
+        }
+
+        # ui.json with only lang leaves theme_persisted=False
+        ui_file.write_text(_json.dumps({"lang": "en"}), encoding="utf-8")
+        r_no_theme = client.get("/api/config/ui")
+        assert r_no_theme.status_code == 200
+        assert r_no_theme.json() == {
+            "theme": "system",
+            "theme_persisted": False,
             "lang": "en",
             "persisted": True,
             "units": default_units,
@@ -173,7 +213,8 @@ def test_get_and_update_ui_preferences(tmp_path):
         r_corrupt = client.get("/api/config/ui")
         assert r_corrupt.status_code == 200
         assert r_corrupt.json() == {
-            "theme": "dark",
+            "theme": "system",
+            "theme_persisted": False,
             "lang": "en",
             "persisted": False,
             "units": default_units,
