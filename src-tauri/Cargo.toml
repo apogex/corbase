@@ -1,6 +1,6 @@
 [package]
 name = "corbase"
-version = "2.0.0"
+version = "2.0.1"
 description = "Local-first Apple Health recovery, sleep, and endurance analytics"
 authors = ["apogex"]
 license = "AGPL-3.0-only"

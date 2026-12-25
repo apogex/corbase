@@ -4,6 +4,26 @@ All notable changes to **Corbase** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-12-25
+
+### Added
+
+- **System Theme Auto-Detection (`System | Light | Dark`):** automatically follows your OS light/dark appearance on first launch, with a dedicated `System | Light | Dark` selector in **App Settings → Interface** (while keeping `⌘⇧L` / `Ctrl+Shift+L` quick toggling).
+- **Global AI Journal Sharing Toggle & Gemini Transparency:** added a global toggle to disable sending Daily Journal entries to AI, plus an explicit Gemini API data-processing notice in AI Analyst settings.
+- **AppImageUpdate (`.zsync`) Support (Linux):** embedded `gh-releases-zsync` update metadata in Linux `.AppImage` builds and published companion `.AppImage.zsync` files alongside Tauri's signed updater.
+- **Bundled License & Security Docs:** bundled `LICENSE` and generated `THIRD_PARTY_LICENSES.txt` across all desktop release artifacts, added `SECURITY.md`, updated `CLA.md` to v1.1, and added a static Quiet Precision design-system audit to frontend tests.
+
+### Changed
+
+- **Redesigned Recovery Score Card & Readiness Gate:** refreshed the `Recovery Score` card with a smooth 3-zone SVG arc, status pills, `50%` component markers, and a color-coded `(i)` breakdown tooltip; kept `ACWR` in the main `Readiness Gate` row when data is pending and refined `Daily Journal` quick-add chips.
+- **Encrypted-Only Backups & OS Trash Deletion:** backups now always use password-encrypted `.corbase` archives (minimum 8-character password; restoring legacy `.zip` / `.duckdb` snapshots remains supported), and processed import files are moved to the OS Trash instead of permanently unlinked.
+- **Non-Diagnostic Terminology & Running-Focused Goals:** replaced diagnostic illness/fever wording across algorithms and UI with sports-physiology terminology, added non-medical disclaimers in Onboarding, About, and AI Analyst, and streamlined race goals to running distances (`5K`, `10K`, `Half Marathon`, `Marathon`, and `Custom`; legacy triathlon configs safely degrade to custom events).
+- **Security & Performance Hardening:** switched desktop sidecar authentication token passing to `--token-stdin`, added symlink guards in the file watcher and Trash helper, removed unused speech-recognition code, lazy-loaded Markdown/Journal editor chunks (~168 kB removed from initial preload), added cyclic `M` range switching (`1M -> 3M -> 6M`), and refreshed all 12 EN & RU `2x` Retina screenshots.
+
+### Fixed
+
+- **UI & Packaging Fixes:** fixed `Modal` backdrop closing during text drag-selection, removed the stray indicator dot on the AI chat history button, hardened sidecar orphan cleanup on spawn errors, fixed `custom_event` distance units, and hardened release/CLA workflows with pinned `appimagetool 1.9.1` SHA-256 verification and least-privilege permissions.
+
 ## [2.0.0] - 2026-12-24
 
 ### Added
@@ -160,6 +180,7 @@ First public standalone desktop release of **Corbase** — local-first recovery,
 - **macOS (unsigned / non-notarized build):** drag `Corbase.app` to `/Applications`, then clear the Gatekeeper quarantine flag with `xattr -cr "/Applications/Corbase.app"` (or allow via **System Settings → Privacy & Security → Open Anyway**). Homebrew users can run `brew install --cask --no-quarantine apogex/tap/corbase`.
 - **Linux (`x86_64`):** install via AUR (`corbase-bin`), `.deb`, `.AppImage`, or `.tar.gz`.
 
+[2.0.1]: https://github.com/apogex/corbase/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/apogex/corbase/compare/v1.1.1...v2.0.0
 [1.1.1]: https://github.com/apogex/corbase/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/apogex/corbase/compare/v1.0.5...v1.1.0
