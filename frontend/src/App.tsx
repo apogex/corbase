@@ -1087,8 +1087,11 @@ export default function App() {
             )}
 
             <button
+              type="button"
               onClick={() => setAiOpen((prev) => !prev)}
-              className={`flex h-8 min-w-[164px] items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition ${
+              title={`${activeView.type === 'plan' ? t('aiCoach') : t('aiAnalyst')} (${MOD_KEY}K)`}
+              aria-pressed={aiOpen}
+              className={`flex h-8 min-w-[124px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition ${
                 aiOpen
                   ? 'border-orange-500/80 bg-surface-elevated text-orange-400'
                   : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:border-orange-500/50 hover:text-white'
@@ -1096,9 +1099,6 @@ export default function App() {
             >
               <Sparkles className="h-3.5 w-3.5 text-orange-400" />
               <span>{activeView.type === 'plan' ? t('aiCoach') : t('aiAnalyst')}</span>
-              <kbd className="ml-1 rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
-                {IS_APPLE_OS ? '⌘K' : 'Ctrl+K'}
-              </kbd>
             </button>
           </div>
         </header>
