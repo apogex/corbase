@@ -308,7 +308,8 @@ jobs:
             file \
             libssl-dev \
             libxdo-dev \
-            xdg-utils
+            xdg-utils \
+            zsync
 
       - uses: actions/setup-python@v7
         with:
@@ -353,16 +354,13 @@ jobs:
         env:
           CI: 'true'
           APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          PATH="$PWD/frontend/node_modules/.bin:$PATH" ./frontend/node_modules/.bin/tauri build --bundles deb,appimage
+
+      - name: Stage Linux release assets (.tar.gz, .deb, .AppImage, .zsync)
+        env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          EXTRA_ARGS=()
-          if [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
-            EXTRA_ARGS=(--config '{"bundle":{"createUpdaterArtifacts":true}}')
-          fi
-          PATH="$PWD/frontend/node_modules/.bin:$PATH" ./frontend/node_modules/.bin/tauri build --bundles deb,appimage "${EXTRA_ARGS[@]}"
-
-      - name: Stage Linux release assets (.tar.gz, .deb, .AppImage)
         shell: bash
         run: |
           VER="${{ steps.meta.outputs.version }}"
@@ -390,12 +388,42 @@ jobs:
           if [[ -n "$DEB_SRC" ]]; then
             cp "$DEB_SRC" "release-assets/corbase_${VER}_amd64.deb"
           fi
-          APP_SRC="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' | head -n 1)"
-          if [[ -n "$APP_SRC" ]]; then
-            cp "$APP_SRC" "release-assets/Corbase_${VER}_amd64.AppImage"
-            if [[ -f "${APP_SRC}.sig" ]]; then
-              cp "${APP_SRC}.sig" "release-assets/Corbase_${VER}_amd64.AppImage.sig"
-            fi
+          APPDIR="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -type d -name '*.AppDir' | head -n 1)"
+          if [[ -z "$APPDIR" ]]; then
+            APP_SRC="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' | head -n 1)"
+            test -n "$APP_SRC"
+            APP_SRC_ABS="$(realpath "$APP_SRC")"
+            rm -rf "$RUNNER_TEMP/squashfs-root"
+            (cd "$RUNNER_TEMP" && APPIMAGE_EXTRACT_AND_RUN=1 "$APP_SRC_ABS" --appimage-extract >/dev/null)
+            APPDIR="$RUNNER_TEMP/squashfs-root"
+          fi
+          APPDIR_ABS="$(realpath "$APPDIR")"
+
+          echo "==> Repacking AppImage with AppImageUpdate (.zsync) metadata..."
+          APPIMAGETOOL="$RUNNER_TEMP/appimagetool-x86_64.AppImage"
+          curl -fsSL --retry 3 -o "$APPIMAGETOOL" \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x "$APPIMAGETOOL"
+
+          UPDATE_INFO="gh-releases-zsync|apogex|corbase|latest|Corbase_*_amd64.AppImage.zsync"
+          (
+            cd release-assets
+            APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 "$APPIMAGETOOL" \
+              --no-appstream \
+              -u "$UPDATE_INFO" \
+              "$APPDIR_ABS" \
+              "Corbase_${VER}_amd64.AppImage"
+          )
+
+          test -f "release-assets/Corbase_${VER}_amd64.AppImage"
+          test -f "release-assets/Corbase_${VER}_amd64.AppImage.zsync"
+          readelf -p .upd_info "release-assets/Corbase_${VER}_amd64.AppImage" | grep -Fq "$UPDATE_INFO"
+          grep -Eq "^URL: Corbase_${VER}_amd64\.AppImage$" "release-assets/Corbase_${VER}_amd64.AppImage.zsync"
+
+          if [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
+            echo "==> Signing repacked AppImage for Tauri in-app updater..."
+            ./frontend/node_modules/.bin/tauri signer sign --app-version "$VER" "release-assets/Corbase_${VER}_amd64.AppImage"
+            test -f "release-assets/Corbase_${VER}_amd64.AppImage.sig"
           fi
           ls -lh release-assets/
 
