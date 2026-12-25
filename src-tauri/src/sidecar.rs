@@ -73,28 +73,42 @@ impl SidecarManager {
             .spawn()
             .map_err(|err| format!("Failed to spawn Corbase backend sidecar: {err}"))?;
 
+        #[cfg(unix)]
+        let pgid = Some(child.id() as libc::pid_t);
+
         if let Some(mut stdin) = child.stdin.take() {
             let line = format!("{token}\n");
             if let Err(err) = stdin.write_all(line.as_bytes()).and_then(|()| stdin.flush()) {
                 // Ignore BrokenPipe if child exited early so stderr diagnostics still surface.
                 if err.kind() != std::io::ErrorKind::BrokenPipe {
+                    drop(stdin);
+                    kill_and_reap_child(
+                        &mut child,
+                        #[cfg(unix)]
+                        pgid,
+                    );
                     return Err(format!("Failed to write API token to sidecar stdin: {err}"));
                 }
             }
             // Drop stdin immediately so the sidecar sees EOF.
         }
 
-        #[cfg(unix)]
-        let pgid = Some(child.id() as libc::pid_t);
-
-        let stdout = child
-            .stdout
-            .take()
-            .ok_or_else(|| "Failed to capture sidecar stdout pipe".to_string())?;
-        let stderr = child
-            .stderr
-            .take()
-            .ok_or_else(|| "Failed to capture sidecar stderr pipe".to_string())?;
+        let Some(stdout) = child.stdout.take() else {
+            kill_and_reap_child(
+                &mut child,
+                #[cfg(unix)]
+                pgid,
+            );
+            return Err("Failed to capture sidecar stdout pipe".to_string());
+        };
+        let Some(stderr) = child.stderr.take() else {
+            kill_and_reap_child(
+                &mut child,
+                #[cfg(unix)]
+                pgid,
+            );
+            return Err("Failed to capture sidecar stderr pipe".to_string());
+        };
 
         {
             let mut proc_guard = self.process.lock().unwrap_or_else(|e| e.into_inner());
@@ -350,6 +364,21 @@ fn ensure_process_group_empty(pgid: Option<libc::pid_t>) {
         if libc::kill(-pg, 0) == 0 {
             libc::kill(-pg, libc::SIGKILL);
         }
+    }
+}
+
+fn kill_and_reap_child(child: &mut Child, #[cfg(unix)] pgid: Option<libc::pid_t>) {
+    #[cfg(unix)]
+    {
+        signal_process_group_or_pid(child.id(), pgid, libc::SIGKILL);
+        let _ = child.wait();
+        ensure_process_group_empty(pgid);
+    }
+
+    #[cfg(not(unix))]
+    {
+        let _ = child.kill();
+        let _ = child.wait();
     }
 }
 

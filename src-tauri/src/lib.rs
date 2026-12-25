@@ -496,7 +496,11 @@ pub fn run() {
                 window.app_handle().exit(0);
             }
             WindowEvent::ThemeChanged(new_theme) if window.label() == "main" => {
-                let _ = window.set_background_color(Some(ui_prefs::theme_background_color(*new_theme)));
+                if let Err(err) =
+                    window.set_background_color(Some(ui_prefs::theme_background_color(*new_theme)))
+                {
+                    eprintln!("[corbase] failed to update window background color: {err}");
+                }
             }
             _ => {}
         })

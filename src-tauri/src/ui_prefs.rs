@@ -45,11 +45,10 @@ pub fn theme_background_color(theme: Theme) -> Color {
 pub fn load_theme_from_path(path: &Path) -> Option<Theme> {
     let text = fs::read_to_string(path).ok()?;
     let parsed = serde_json::from_str::<UiPrefsFile>(&text).ok()?;
-    match parsed.theme.as_deref() {
-        Some(raw) if raw.trim().eq_ignore_ascii_case("light") => Some(Theme::Light),
-        Some(raw) if raw.trim().eq_ignore_ascii_case("dark") => Some(Theme::Dark),
-        _ => None,
-    }
+    parsed
+        .theme
+        .as_deref()
+        .and_then(|raw| parse_theme_str(raw).ok().flatten())
 }
 
 pub fn load_initial_theme() -> Option<Theme> {
@@ -77,11 +76,20 @@ pub fn apply_window_theme<R: Runtime>(app: &AppHandle<R>, raw_theme: &str) -> Re
 mod tests {
     use super::*;
 
+    struct TempDirGuard(PathBuf);
+
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
     #[test]
     fn loads_none_when_unset_and_parses_explicit_themes_with_corrupt_fallback() {
         let dir = std::env::temp_dir().join(format!("corbase_ui_prefs_test_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
+        let _guard = TempDirGuard(dir.clone());
         let path = dir.join("ui.json");
 
         assert_eq!(load_theme_from_path(&path), None);
@@ -112,7 +120,5 @@ mod tests {
         assert_eq!(theme_pref_to_str(None), "system");
         assert_eq!(theme_pref_to_str(Some(Theme::Light)), "light");
         assert_eq!(theme_pref_to_str(Some(Theme::Dark)), "dark");
-
-        let _ = fs::remove_dir_all(&dir);
     }
 }

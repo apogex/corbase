@@ -250,6 +250,13 @@ jobs:
 
             const NOREPLY_RE = /^(?:\d+\+)?([a-z0-9-]+(?:\[bot\])?)@users\.noreply\.github\.com$/i;
             const COAUTHOR_RE = /^Co-authored-by:\s*(.+?)\s*<([^>]+)>\s*$/gim;
+            const EMAIL_SEARCH_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+            const sanitizeDisplay = (value) =>
+              String(value ?? '')
+                .replace(/[\r\n]+/g, ' ')
+                .replace(/`/g, "'")
+                .replace(/@/g, '@\u200b')
+                .trim();
 
             const commits = await github.paginate(github.rest.pulls.listCommits, {
               owner,
@@ -300,20 +307,24 @@ jobs:
                   resolvedLogin = emailLoginCache.get(lowerEmail);
                 } else {
                   resolvedLogin = null;
-                  try {
-                    const res = await github.rest.search.users({
-                      q: `${email} in:email`,
-                      per_page: 2,
-                    });
-                    if (
-                      res.data?.items?.length === 1 &&
-                      res.data.items[0].login
-                    ) {
-                      resolvedLogin = res.data.items[0].login;
+                  if (email.length <= 254 && EMAIL_SEARCH_RE.test(email)) {
+                    try {
+                      const res = await github.rest.search.users({
+                        q: `${email} in:email`,
+                        per_page: 2,
+                      });
+                      if (
+                        res.data?.items?.length === 1 &&
+                        res.data.items[0].login
+                      ) {
+                        resolvedLogin = res.data.items[0].login;
+                      }
+                    } catch (searchErr) {
+                      core.info(`Email lookup failed for co-author ${sanitizeDisplay(email)}: ${searchErr.message}`);
+                      resolvedLogin = null;
                     }
-                  } catch (searchErr) {
-                    core.info(`Email lookup failed for co-author ${email}: ${searchErr.message}`);
-                    resolvedLogin = null;
+                  } else {
+                    core.info('Skipping GitHub email lookup for co-author with invalid email format.');
                   }
                   emailLoginCache.set(lowerEmail, resolvedLogin);
                 }
@@ -401,7 +412,7 @@ jobs:
 
             if (unlinkedCommits.length > 0) {
               const list = unlinkedCommits
-                .map((item) => `- \`${item.sha}\` (\`${item.name} <${item.email}>\`)`)
+                .map((item) => `- \`${item.sha}\` (\`${sanitizeDisplay(item.name)} <${sanitizeDisplay(item.email)}>\`)`)
                 .join('\n');
               sections.push(
                 [
@@ -414,7 +425,7 @@ jobs:
 
             if (unlinkedCoAuthors.length > 0) {
               const list = unlinkedCoAuthors
-                .map((item) => `- \`${item.sha}\` (\`${item.name} <${item.email}>\`)`)
+                .map((item) => `- \`${item.sha}\` (\`${sanitizeDisplay(item.name)} <${sanitizeDisplay(item.email)}>\`)`)
                 .join('\n');
               sections.push(
                 [

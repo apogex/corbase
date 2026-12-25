@@ -12,7 +12,7 @@ on:
         default: ''
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-macos:
@@ -23,11 +23,17 @@ jobs:
       - name: Resolve version
         id: meta
         shell: bash
+        env:
+          RELEASE_VERSION: ${{ github.event.inputs.release_version }}
         run: |
-          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             VER="${GITHUB_REF_NAME#v}"
-          elif [[ -n "${{ github.event.inputs.release_version }}" ]]; then
-            VER="${{ github.event.inputs.release_version }}"
+          elif [[ -n "$RELEASE_VERSION" ]]; then
+            if [[ ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+              echo "error: invalid release_version: $RELEASE_VERSION" >&2
+              exit 1
+            fi
+            VER="$RELEASE_VERSION"
           else
             VER="$(python3 -c "import json; print(json.load(open('src-tauri/tauri.conf.json'))['version'])")"
           fi
@@ -284,11 +290,17 @@ jobs:
       - name: Resolve version
         id: meta
         shell: bash
+        env:
+          RELEASE_VERSION: ${{ github.event.inputs.release_version }}
         run: |
-          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             VER="${GITHUB_REF_NAME#v}"
-          elif [[ -n "${{ github.event.inputs.release_version }}" ]]; then
-            VER="${{ github.event.inputs.release_version }}"
+          elif [[ -n "$RELEASE_VERSION" ]]; then
+            if [[ ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+              echo "error: invalid release_version: $RELEASE_VERSION" >&2
+              exit 1
+            fi
+            VER="$RELEASE_VERSION"
           else
             VER="$(python3 -c "import json; print(json.load(open('src-tauri/tauri.conf.json'))['version'])")"
           fi
@@ -402,7 +414,8 @@ jobs:
           echo "==> Repacking AppImage with AppImageUpdate (.zsync) metadata..."
           APPIMAGETOOL="$RUNNER_TEMP/appimagetool-x86_64.AppImage"
           curl -fsSL --retry 3 -o "$APPIMAGETOOL" \
-            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+            "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage"
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  $APPIMAGETOOL" | sha256sum -c -
           chmod +x "$APPIMAGETOOL"
 
           UPDATE_INFO="gh-releases-zsync|apogex|corbase|latest|Corbase_*_amd64.AppImage.zsync"
@@ -435,6 +448,8 @@ jobs:
   publish-release:
     needs: [build-macos, build-linux]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
 
