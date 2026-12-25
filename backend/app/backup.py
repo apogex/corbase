@@ -288,33 +288,9 @@ def _backup_metadata(path: Path) -> dict[str, Any]:
     }
 
 
-def list_backups(backup_dir: Optional[Path] = None) -> list[dict[str, Any]]:
-    """List available .corbase, .zip, and legacy .duckdb backup files ordered newest-first."""
-    target_dir = get_backups_dir(backup_dir)
-    if not target_dir.is_dir():
-        return []
-    entries: list[tuple[int, str, Path]] = []
-    for entry in target_dir.iterdir():
-        if not _is_backup_file(entry):
-            continue
-        try:
-            if not entry.is_file():
-                continue
-            st = entry.stat()
-        except OSError:
-            continue
-        entries.append((int(st.st_mtime_ns), entry.name, entry))
-    entries.sort(key=lambda item: (item[0], item[1]), reverse=True)
-    return [_backup_metadata(item[2]) for item in entries]
-
-
-def _rotate_backups(
-    backup_dir: Path,
-    keep_count: int,
-    *,
-    preserve: Optional[Path] = None,
-) -> list[str]:
-    if keep_count < 1:
+def _list_backup_entries(backup_dir: Path) -> list[tuple[int, str, Path]]:
+    """Return backup file entries ordered newest-first as (mtime_ns, name, path)."""
+    if not backup_dir.is_dir():
         return []
     entries: list[tuple[int, str, Path]] = []
     for entry in backup_dir.iterdir():
@@ -328,6 +304,23 @@ def _rotate_backups(
             continue
         entries.append((int(st.st_mtime_ns), entry.name, entry))
     entries.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return entries
+
+
+def list_backups(backup_dir: Optional[Path] = None) -> list[dict[str, Any]]:
+    """List available .corbase, .zip, and legacy .duckdb backup files ordered newest-first."""
+    return [_backup_metadata(item[2]) for item in _list_backup_entries(get_backups_dir(backup_dir))]
+
+
+def _rotate_backups(
+    backup_dir: Path,
+    keep_count: int,
+    *,
+    preserve: Optional[Path] = None,
+) -> list[str]:
+    if keep_count < 1:
+        return []
+    entries = _list_backup_entries(backup_dir)
 
     preserve_resolved = preserve.resolve() if preserve is not None else None
     pruned: list[str] = []
@@ -345,16 +338,15 @@ def _rotate_backups(
     return pruned
 
 
-def _next_backup_path(backup_dir: Path, tag: str = "", *, encrypted: bool = False) -> Path:
+def _next_backup_path(backup_dir: Path, tag: str = "") -> Path:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     clean_tag = re.sub(r"[^A-Za-z0-9_-]+", "_", tag.strip()).strip("_")
-    ext = ".corbase" if encrypted else ".zip"
     base = f"corbase_{stamp}_{clean_tag}" if clean_tag else f"corbase_{stamp}"
-    candidate = backup_dir / f"{base}{ext}"
+    candidate = backup_dir / f"{base}.corbase"
     if not candidate.exists():
         return candidate
     for idx in range(1, 1000):
-        numbered = backup_dir / f"{base}_{idx:03d}{ext}"
+        numbered = backup_dir / f"{base}_{idx:03d}.corbase"
         if not numbered.exists():
             return numbered
     raise RuntimeError("Unable to allocate unique backup filename.")
@@ -373,11 +365,10 @@ def create_backup(
     min_len = 4 if _allow_legacy_password else _MIN_PASSWORD_LEN
     if not clean_password or len(clean_password) < min_len:
         raise ValueError(f"Encryption password is required and must be at least {min_len} characters.")
-    encrypted = True
 
     target_dir = get_backups_dir(backup_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
-    dest = _next_backup_path(target_dir, tag=tag, encrypted=True)
+    dest = _next_backup_path(target_dir, tag=tag)
 
     local_cfg_dir = get_local_config_dir()
     active_cfg_dir = get_active_config_dir()
@@ -425,10 +416,9 @@ def create_backup(
     pruned = _rotate_backups(target_dir, keep_count, preserve=dest)
     meta = _backup_metadata(dest)
     logger.info(
-        "Created Corbase backup %s (%d bytes, encrypted=%s, configs=%d)",
+        "Created Corbase backup %s (%d bytes, encrypted=True, configs=%d)",
         dest.name,
         meta["size_bytes"],
-        encrypted,
         len(managed_included) + len(local_included),
     )
     return {
@@ -487,12 +477,27 @@ def _restore_duckdb_only(
     backup_dir: Optional[Path] = None,
     create_safety_backup: bool = True,
     keep_count: int = DEFAULT_BACKUP_KEEP_COUNT,
+    password: Optional[str] = None,
 ) -> dict[str, Any]:
     validate_duckdb_backup(source_path)
 
     safety_filename: Optional[str] = None
-    if create_safety_backup:
-        logger.info("Skipping pre-restore safety backup for legacy unencrypted .duckdb restore (no password provided).")
+    active_db = Path(get_settings().duckdb_path)
+    clean_password = password.strip() if isinstance(password, str) else ""
+    if create_safety_backup and active_db.is_file():
+        if clean_password:
+            safety = create_backup(
+                backup_dir=backup_dir,
+                keep_count=max(keep_count, 2),
+                tag="pre_restore",
+                password=clean_password,
+                _allow_legacy_password=True,
+            )
+            safety_filename = safety["filename"]
+        else:
+            logger.info(
+                "Skipping pre-restore safety backup for legacy unencrypted .duckdb restore (no password provided)."
+            )
 
     replace_database_file(source_path)
     with open_writer_connection() as wconn:
@@ -541,6 +546,7 @@ def restore_backup_from_file(
             backup_dir=backup_dir,
             create_safety_backup=create_safety_backup,
             keep_count=keep_count,
+            password=password,
         )
     if suffix not in (".corbase", ".zip"):
         raise ValueError("Unsupported backup format. Expected .corbase, .zip, or .duckdb.")
@@ -590,13 +596,14 @@ def restore_backup_from_file(
 
         safety_filename: Optional[str] = None
         active_db = Path(get_settings().duckdb_path)
+        clean_password = password.strip() if isinstance(password, str) else ""
         if create_safety_backup and active_db.is_file():
-            if is_encrypted and password:
+            if clean_password:
                 safety = create_backup(
                     backup_dir=backup_dir,
                     keep_count=max(keep_count, 2),
                     tag="pre_restore",
-                    password=password,
+                    password=clean_password,
                     _allow_legacy_password=True,
                 )
                 safety_filename = safety["filename"]

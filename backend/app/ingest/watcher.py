@@ -105,7 +105,7 @@ class InboxWatcher:
             effective_prefixes.append(prefix.lower())
 
         for entry in sorted(directory.iterdir()):
-            if not entry.is_file():
+            if entry.is_symlink() or not entry.is_file():
                 continue
             name = entry.name
             if collect_stubs and name.startswith(".") and name.endswith(".icloud"):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import tempfile
@@ -17,6 +18,8 @@ from app.ingest.sync_config import (
     sanitize_subfolder,
     save_sync_settings,
 )
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_SYNC_ROOT_BASE = "Corbase"
 DEFAULT_SYNC_CONFIGS_SUBFOLDER = "Corbase/Configs"
@@ -226,7 +229,8 @@ def load_ui_preferences() -> dict[str, Any]:
             "units": units,
             "units_persisted": units_persisted,
         }
-    except Exception:
+    except Exception as exc:
+        logger.warning("Failed to parse UI preferences from %s: %s", path, exc)
         return {
             "theme": DEFAULT_UI_THEME,
             "theme_persisted": False,

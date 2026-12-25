@@ -59,8 +59,6 @@ _WR_OPEN_BY_KM: dict[float, tuple[float, float]] = {
     21.0975: (57.52, 62.87),
     42.195: (120.58, 127.83),
 }
-_WR_OPEN_MIN = 120.58   # men's open marathon world record in decimal minutes
-_WR_OPEN_MIN_F = 127.83  # women's open: 2:07:50 (Assefa 2023)
 
 _WMA_MALE: dict[int, float] = {
     20: 0.987, 25: 1.000, 30: 0.990, 35: 0.974,
@@ -195,12 +193,6 @@ def resolve_active_race_goal(config: Optional[dict]) -> Optional[dict]:
                 is_ultra = distance_km is not None and distance_km > 42.2
                 target_time = None
                 mode = "event_readiness"
-        else:
-            distance_km = None
-            target_time = None
-            is_ultra = False
-            is_triathlon = False
-            mode = "event_readiness"
 
         return {
             "kind": kind,

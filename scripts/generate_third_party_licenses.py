@@ -47,8 +47,6 @@ def _parse_requirements_names(req_file: Path) -> list[str]:
 def _parse_dep_name(req_str: str) -> Optional[str]:
     """Return normalized dependency name if requirement is non-extra (always active)."""
     parts = req_str.split(";", 1)
-    if len(parts) == 2 and "extra ==" in parts[1].replace(" ", ""):
-        return None
     if len(parts) == 2 and re.search(r"\bextra\s*==", parts[1]):
         return None
     m = _REQ_NAME_RE.match(parts[0])
@@ -263,8 +261,11 @@ def _gather_npm_section(repo_root: Path) -> tuple[str, int]:
                     repo = repo.get("url")
                 if repo:
                     lines.append(f"  URL:     {repo}")
-            except Exception:
-                pass
+            except (OSError, json.JSONDecodeError) as exc:
+                print(
+                    f"warning: failed to read {pkg_json}: {exc}",
+                    file=sys.stderr,
+                )
         for fname, text in _collect_dir_license_texts(pkg_dir):
             lines.append("")
             lines.append(f"  --- {fname} ---")
@@ -294,6 +295,7 @@ def _gather_rust_section(repo_root: Path) -> tuple[str, int]:
     manifest = repo_root / "src-tauri" / "Cargo.toml"
     crates: list[tuple[str, str, str, list[str], str, Optional[Path]]] = []
 
+    fallback_reason: Optional[str] = None
     if manifest.is_file():
         try:
             proc = subprocess.run(
@@ -321,10 +323,21 @@ def _gather_rust_section(repo_root: Path) -> tuple[str, int]:
                     mpath = pkg.get("manifest_path")
                     cdir = Path(mpath).parent if mpath else None
                     crates.append((name, version, lic, authors, url, cdir))
-        except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
-            pass
+            else:
+                stderr_lines = proc.stderr.strip().splitlines()
+                detail = stderr_lines[-1] if stderr_lines else f"exit code {proc.returncode}"
+                fallback_reason = f"cargo metadata failed ({detail})"
+        except (OSError, subprocess.SubprocessError, json.JSONDecodeError) as exc:
+            fallback_reason = f"cargo metadata failed ({exc})"
+    else:
+        fallback_reason = f"missing manifest {manifest}"
 
     if not crates:
+        reason = fallback_reason or "cargo metadata returned no external crates"
+        print(
+            f"warning: {reason}; falling back to Cargo.lock",
+            file=sys.stderr,
+        )
         crates = _gather_rust_cargo_lock_fallback(repo_root / "src-tauri" / "Cargo.lock")
 
     crates.sort(key=lambda item: (item[0].lower(), item[1]))

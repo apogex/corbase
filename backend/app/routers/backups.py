@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import shutil
 import tempfile
@@ -26,6 +27,7 @@ from app.backup import (
 )
 from app.config import get_settings
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/backups", tags=["backups"])
 
 _CHUNK_BYTES = 1024 * 1024
@@ -73,7 +75,11 @@ def create_db_backup(req: CreateBackupRequest | None = None) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OSError as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to create backup: {exc}") from exc
+        logger.exception("Failed to create backup")
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to create backup. Check server logs for details.",
+        ) from exc
     return {
         "backup": created,
         "backups": list_backups(),
@@ -94,7 +100,11 @@ def restore_db_backup(req: RestoreBackupRequest) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OSError as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to restore backup: {exc}") from exc
+        logger.exception("Failed to restore backup")
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to restore backup. Check server logs for details.",
+        ) from exc
 
 
 @router.post("/upload-restore")
@@ -145,7 +155,11 @@ async def upload_and_restore_db_backup(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OSError as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to restore uploaded backup: {exc}") from exc
+        logger.exception("Failed to restore uploaded backup")
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to restore uploaded backup. Check server logs for details.",
+        ) from exc
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
@@ -189,4 +203,8 @@ def reset_corbase_data(req: ResetAllDataRequest | None = None) -> dict[str, Any]
             include_backups=include_backups,
         )
     except OSError as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to reset Corbase data: {exc}") from exc
+        logger.exception("Failed to reset Corbase data")
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to reset Corbase data. Check server logs for details.",
+        ) from exc

@@ -545,7 +545,7 @@ def get_journal_entries(days: Optional[int] = 60) -> dict[str, Any]:
     """
     Retrieve AI-visible Daily Journal tags and notes (excluding private tags and
     entries hidden from AI) for the trailing N days (1-365) to correlate lifestyle
-    context (alcohol, illness, late bedtime, travel, sauna, stress) with telemetry.
+    context (alcohol, fatigue, late bedtime, travel, sauna, stress) with telemetry.
     """
     clamped = max(1, min(int(60 if days is None else days), 365))
     entries = get_ai_safe_entries(days=clamped, end_day=None, max_items=90)
