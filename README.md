@@ -126,7 +126,7 @@ brew install --cask apogex/tap/corbase
   ```
 
 - **Universal `.AppImage` or `.tar.gz`:**
-  - **AppImage:** `chmod +x Corbase_<version>_amd64.AppImage && ./Corbase_<version>_amd64.AppImage`
+  - **AppImage:** `chmod +x Corbase_<version>_amd64.AppImage && ./Corbase_<version>_amd64.AppImage` *(includes `.zsync` metadata for **AppImageUpdate**)*
   - **Portable tarball:** extract `corbase_<version>_linux_x86_64.tar.gz` and launch `./corbase.sh`.
 
 > **Wayland / Hyprland note:** On Linux Wayland sessions (including Hyprland / Omarchy), `corbase` and `corbase.sh` automatically enable `GTK_USE_PORTAL=1` for native file dialogs and apply `WEBKIT_DISABLE_DMABUF_RENDERER=1` on NVIDIA GPUs (while keeping hardware acceleration enabled on AMD/Intel Mesa setups; explicit env overrides are always respected).
@@ -142,7 +142,7 @@ brew install --cask apogex/tap/corbase
 | :--- | :--- | :--- | :--- |
 | **Apple Health `export.zip`** *(built-in Health app)* | One-time full historical import (all years & workouts) | Free | **Pros:** complete raw archive, zero third-party apps.<br>**Cons:** manual export, large `.zip` file over multiple years. |
 | **[HealthSave: Export Health Data](https://healthsave.app)** | Fast daily or weekly incremental sync | Free up to 7 days *(optional one-time Pro)* | **Pros:** lightweight CSV/ZIP exports via AirDrop, LocalSend, Taildrop, iCloud Drive, or any custom folder; no subscription.<br>**Cons:** free tier exports up to 7 days at a time. |
-| **Corbase iOS Companion** *(planned)* | Native one-tap & automated sync directly to iCloud Drive or a custom folder | - | **Pros:** tailored directly for Corbase sync folders without manual file routing.<br>**Cons:** in roadmap (pending Apple Developer Program milestone). |
+| **[Corbase Sync](https://github.com/apogex/corbase-ios)** *(in App Store review)* | Native one-tap & automated sync directly to iCloud Drive or a custom folder | Free (`Apache-2.0`) | **Pros:** minimalist native HealthKit exporter built for Corbase (`corbase-*.zip`), zero network requests or tracking.<br>**Cons:** currently awaiting App Store review. |
 
 - **Initial full history:** On iPhone, go to **Health app → Profile → Export All Health Data** (`export.zip`) and drop the archive right into Corbase.
 - **Ongoing automatic sync:** Corbase works seamlessly with **HealthSave: Export Health Data** (iOS):
@@ -168,12 +168,12 @@ brew install --cask apogex/tap/corbase
 | `⌘,` / `Ctrl+,` | Open **App Settings** (Interface, Folders & Data, Keyboard Shortcuts, About & Updates) |
 | `?` | Open the **Keyboard Shortcuts** cheat sheet |
 | `⌘T` / `Ctrl+T` | Switch language instantaneously (**EN ↔ RU**) *(or choose in **App Settings → Interface**)* |
-| `⌘⇧L` / `Ctrl+Shift+L` | Switch theme (**Dark ↔ Light**) |
+| `⌘⇧L` / `Ctrl+Shift+L` | Switch theme (**Dark ↔ Light**) *(or `System | Light | Dark` in **App Settings → Interface**)* |
 | `⌘+` / `⌘-` / `⌘0` *(or `Ctrl+` on Linux)* | Zoom UI in / out / reset to 100% |
 | `1`-`7` | Switch between Summary, Metrics, Training Plan, Journal, Sleep Rhythm, Athlete Settings, Sync |
 | `↑` `↓` `←` `→` `Enter` *(in Metrics)* | Navigate categories and metrics from the keyboard |
 | `/` *(in Metrics)* | Focus the Metrics search box |
-| `D` `W` `M` `Y` `A` / `[` `]` *(in Metrics)* | Switch chart timeframe (`1D`, `1W`, `1M`, `1Y`, `ALL`) or step shorter / longer |
+| `D` `W` `M` `Y` `A` / `[` `]` *(in Metrics)* | Switch chart timeframe (`1D`, `1W`, `1M -> 3M -> 6M` on `M`, `1Y`, `ALL`) or step shorter / longer |
 | `I` *(in Metrics)* | Toggle metric description & methodology popover |
 | `⌘N` / `Ctrl+N` *(in Journal)* | Open notes editor for selected day |
 | `⌘B` / `⌘I` *(in Journal Notes modal)* | Bold / Italic Markdown formatting |
