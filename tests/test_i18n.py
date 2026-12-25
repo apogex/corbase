@@ -17,13 +17,21 @@ def test_categories_ru_localization():
     assert "Heart" in by_key
     assert by_key["Heart"]["name"] == "Сердце"
 
+    training_metrics = {m["short_key"]: m for m in by_key["Training & Readiness"]["metrics"]}
+    assert training_metrics["recovery-score"]["display_name"] == "Оценка восстановления"
+
     heart_metrics = {m["short_key"]: m for m in by_key["Heart"]["metrics"]}
     assert heart_metrics["heart-rate"]["display_name"] == "Пульс (HR)"
     assert heart_metrics["hrv"]["display_name"] == "Вариабельность сердечного ритма (HRV SDNN)"
 
-    # Every metric in Russian must retain a parenthesized English abbreviation/key
+    # Metrics with acronym-based English keys keep them in parentheses; plain-word duplicates are exempt (UI-27).
+    no_english_paren_keys = {"recovery-score"}
     for c in cats:
         for m in c["metrics"]:
+            if m["short_key"] in no_english_paren_keys:
+                assert m["display_name"].strip() != ""
+                assert "Recovery" not in m["display_name"]
+                continue
             assert "(" in m["display_name"] and ")" in m["display_name"], (
                 f"Metric {m['short_key']} missing English abbreviation in RU title: {m['display_name']}"
             )

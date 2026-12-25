@@ -21,7 +21,7 @@ from app.analytics.engine.recovery import (
     detect_wrist_temp_spike,
 )
 from app.analytics.pipeline import recompute_analytics
-from app.catalog.i18n_ru import localize_readiness_reason
+from app.catalog.i18n_ru import localize_metric, localize_readiness_reason
 from app.catalog.seed import seed_catalog
 from app.config import get_settings
 from app.db import (
@@ -489,3 +489,12 @@ def test_recompute_analytics_end_to_end_cycle_baselines(tmp_path: Path):
         close_pools()
         cfg.duckdb_path = orig_db
         init_pools()
+
+
+def test_ru_recovery_labels_without_english_duplicate():
+    loc = localize_metric({"short_key": "recovery-score", "display_name": "Recovery Score"}, "ru")
+    assert loc["display_name"] == "Оценка восстановления"
+
+    reason = localize_readiness_reason("Recovery Score 70.0% ≥ 45% (Normal / well recovered)", "ru")
+    assert reason.startswith("Оценка восстановления")
+    assert "Recovery" not in reason

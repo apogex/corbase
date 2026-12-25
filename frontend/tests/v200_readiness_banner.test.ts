@@ -353,3 +353,13 @@ test('formatReadinessGaugeTicks aligns threshold values under ticks and converts
     ['12.4', '16.4'],
   )
 })
+
+test('RU Recovery translations have no English Recovery duplicate (UI-27)', () => {
+  assert.equal(translations.ru.readinessSigRecovery, 'Восстановление')
+  assert.equal(translations.ru.secWeights.includes('Recovery'), false)
+  assert.equal(translations.ru.tipWeights.includes('Recovery'), false)
+  assert.equal(
+    translations.ru.aiPlanQuickPrompts.some((p) => p.includes('Recovery')),
+    false,
+  )
+})
