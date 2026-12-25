@@ -301,7 +301,7 @@ class Settings(BaseSettings):
     training_plan_path: Path = Path("training_plan.json")
     default_icloud_subfolder: str = "Corbase/Sync Data"
     default_watch_downloads: bool = True
-    default_downloads_prefix: str = "healthsave"
+    default_downloads_prefix: str = "corbase-"
     sync_root_label: str = "Sync Folder"
     custom_storage_dir: Path = Path("custom-storage")
     custom_storage_enabled: str = ""

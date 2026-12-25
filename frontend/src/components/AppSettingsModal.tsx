@@ -643,7 +643,6 @@ export function AppSettingsModal({
               <SegmentedControl<ThemePreference>
                 ariaLabel={t('interfaceTheme')}
                 size="md"
-                shape="pill"
                 className="shrink-0"
                 value={themePreference}
                 onChange={setThemePreference}

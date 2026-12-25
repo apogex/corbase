@@ -1,37 +1,31 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   Activity,
   AlertTriangle,
-  BookOpen,
-  Check,
-  CheckCircle2,
-  Cloud,
   Dumbbell,
   ExternalLink,
-  FolderOpen,
-  HardDrive,
   LineChart,
+  Monitor,
   Moon,
+  RefreshCw,
   ShieldCheck,
-  UploadCloud,
+  Sun,
 } from 'lucide-react'
-import brandIcon from '../assets/brand-icon.png'
-import { api, type AthleteConfig, type StorageStatusResponse } from '../api/client'
+import { api, type AthleteConfig, type StorageStatusResponse, type ThemePreference } from '../api/client'
 import { useI18n } from '../i18n/context'
-import type { Lang } from '../i18n/translations'
+import type { Lang, TranslationKey } from '../i18n/translations'
+import { useTheme } from '../theme/context'
 import { useUnits } from '../units/context'
+import { sanitizeDecimalInput, sanitizeIntInput, tanakaMaxHr } from '../utils/athleteValidation'
+import { formatUnit } from '../utils/format'
+import { KM_TO_MI, MI_TO_KM } from '../utils/units'
 import {
-  sanitizeIntInput,
-  tanakaMaxHr,
-} from '../utils/athleteValidation'
-import { formatDurationHM, formatUnit } from '../utils/format'
-import {
+  CORBASE_SYNC_APP_STORE_URL,
   fitWizardHeight,
   isTauri,
   openExternalUrl,
   selectDirectory,
   setWindowMode,
-  subscribeFileDrop,
 } from '../utils/platform'
 import {
   evaluateMarathonGoalCelebration,
@@ -44,15 +38,24 @@ import {
   type ProfilePresetId,
 } from '../utils/summaryLayout'
 import {
+  DEFAULT_TARGET_TIME,
   createEmptyRaceGoalDraft,
   raceGoalConfigToDraft,
   raceGoalDraftToConfig,
   validateRaceGoalDraft,
   type RaceGoalDraft,
+  type RaceGoalKind,
 } from '../utils/raceGoal'
-import type { TranslationKey } from '../i18n/translations'
-import { RaceGoalEditor } from './RaceGoalEditor'
-import { Button, FormField, Modal, NumericStepper, SegmentedControl, Select } from './ui'
+import { CorbaseSyncQrImage } from './CorbaseSyncQr'
+import {
+  Button,
+  DateInput,
+  FormField,
+  Modal,
+  NumericStepper,
+  SegmentedControl,
+  TimeHMSInput,
+} from './ui'
 
 interface OnboardingWizardModalProps {
   open: boolean
@@ -64,6 +67,10 @@ interface OnboardingWizardModalProps {
 }
 
 type StorageChoice = 'local' | 'sync_root' | 'custom_root'
+type WizardRaceChoice = 'none' | 'run_5k' | 'run_10k' | 'run_half' | 'run_marathon' | 'custom_event'
+
+const TOTAL_STEPS = 5
+const WIZARD_FIXED_HEIGHT = 660
 
 export function OnboardingWizardModal({
   open,
@@ -74,6 +81,7 @@ export function OnboardingWizardModal({
   onCelebrateMarathonGoal,
 }: OnboardingWizardModalProps) {
   const { lang, setLang, setGender: setAppGender, t } = useI18n()
+  const { themePreference, setThemePreference } = useTheme()
   const { units, unitsPersisted, setPreset } = useUnits()
   const [unitPresetChoice, setUnitPresetChoice] = useState<'metric' | 'imperial'>(() =>
     unitsPersisted && units.preset === 'imperial' ? 'imperial' : 'metric',
@@ -82,50 +90,39 @@ export function OnboardingWizardModal({
   const [baseConfig, setBaseConfig] = useState<AthleteConfig | null>(null)
   const [storageStatus, setStorageStatus] = useState<StorageStatusResponse | null>(null)
 
-  // Step 1 fields (Profile)
+  // Step 0: Profile
   const [ageStr, setAgeStr] = useState('35')
   const [gender, setGender] = useState<'male' | 'female'>('male')
   const [maxHrManual, setMaxHrManual] = useState(false)
   const [maxHrStr, setMaxHrStr] = useState('184')
   const [sleepGoalMin, setSleepGoalMin] = useState(480)
-  // Step 2 fields (Dashboard preset)
+
+  // Step 1: Dashboard preset
   const [wizardPreset, setWizardPreset] = useState<ProfilePresetId>('wellness')
-  // Step 3 fields (Race Goal)
+
+  // Step 2: Optional race goal
   const [raceGoalDraft, setRaceGoalDraft] = useState<RaceGoalDraft>(() =>
     createEmptyRaceGoalDraft('run_marathon'),
   )
 
-  // Step 4 fields (Storage)
+  // Step 3: Storage
   const [storageChoice, setStorageChoice] = useState<StorageChoice>('local')
   const [customPath, setCustomPath] = useState<string>('')
 
-  // Step 5 upload state (Import)
-  const [dragging, setDragging] = useState(false)
-  const [uploading, setUploading] = useState(false)
-  const [uploadMsg, setUploadMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
-
-  // Step 6 downloads watcher toggle (Sync)
-  const [watchDownloads, setWatchDownloads] = useState(true)
-
-const WIZARD_FIXED_HEIGHT = 760
-
   const [saving, setSaving] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
-  const bodyScrollRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     if (!open) return
     setStep(0)
     setErrorMsg(null)
-    setUploadMsg(null)
     setUnitPresetChoice(unitsPersisted && units.preset === 'imperial' ? 'imperial' : 'metric')
     let active = true
 
     void Promise.all([
       api.getAthleteConfig().catch(() => null),
       api.getStorageConfig().catch(() => null),
-      api.getIngestStatus().catch(() => null),
-    ]).then(([cfgRes, stRes, ingRes]) => {
+    ]).then(([cfgRes, stRes]) => {
       if (!active) return
       if (cfgRes?.config) {
         setBaseConfig(cfgRes.config)
@@ -148,16 +145,12 @@ const WIZARD_FIXED_HEIGHT = 760
           cfgRes.config.personal.marathon_goal,
         )
         setRaceGoalDraft(initialGoalDraft)
-        const initialPreset: ProfilePresetId = initialGoalDraft.enabled ? 'endurance' : 'wellness'
-        setWizardPreset(initialPreset)
+        setWizardPreset(initialGoalDraft.enabled ? 'endurance' : 'wellness')
       }
       if (stRes) {
         setStorageStatus(stRes)
         setStorageChoice(stRes.mode)
         if (stRes.custom_path) setCustomPath(stRes.custom_path)
-      }
-      if (ingRes) {
-        setWatchDownloads(Boolean(ingRes.watch_downloads))
       }
     })
 
@@ -172,94 +165,42 @@ const WIZARD_FIXED_HEIGHT = 760
   const effectiveMaxHr = maxHrManual ? Number(maxHrStr) : autoMaxHr
   const maxHrValid =
     Number.isInteger(effectiveMaxHr) && effectiveMaxHr >= 120 && effectiveMaxHr <= 230
-  const raceGoalErrors = validateRaceGoalDraft(raceGoalDraft, lang)
+  const raceGoalErrors = raceGoalDraft.enabled ? validateRaceGoalDraft(raceGoalDraft, lang) : {}
   const step0HasError = !validAge || !maxHrValid
   const step2HasError = Object.keys(raceGoalErrors).length > 0
 
-  const handleUploadFile = async (file: File) => {
-    setUploading(true)
-    setUploadMsg(null)
-    try {
-      const res = await api.uploadExport(file)
-      const st = String(res.ingest?.status ?? 'success')
-      const ins = Number(res.ingest?.rows_inserted ?? 0)
-      setUploadMsg({
-        kind: 'ok',
-        text:
-          st === 'started'
-            ? `"${file.name}" - ${t('xmlUploadStarted')}`
-            : st === 'skipped'
-              ? `"${file.name}" - skipped duplicate`
-              : `"${file.name}" (+${ins.toLocaleString()} ${t('rowsSuffix')})`,
-      })
-    } catch (err) {
-      setUploadMsg({
-        kind: 'err',
-        text: err instanceof Error ? err.message : 'Upload failed',
-      })
-    } finally {
-      setUploading(false)
-    }
-  }
-
-  const handleUploadPath = async (paths: string[]) => {
-    const first = paths.find((p) => /\.(csv|zip|xml)$/i.test(p.trim()))
-    if (!first) {
-      setUploadMsg({ kind: 'err', text: t('unsupportedDropFormat') })
+  const handleRaceChoiceChange = (choice: WizardRaceChoice) => {
+    if (choice === 'none') {
+      setRaceGoalDraft((prev) => ({
+        ...prev,
+        enabled: false,
+        name: '',
+        race_date: '',
+        target_time: '',
+      }))
       return
     }
-    const fname = first.split(/[\\/]/).pop() || first
-    setUploading(true)
-    setUploadMsg(null)
-    try {
-      const res = await api.uploadExportPath(first)
-      const st = String(res.ingest?.status ?? 'success')
-      const ins = Number(res.ingest?.rows_inserted ?? 0)
-      setUploadMsg({
-        kind: 'ok',
-        text:
-          st === 'started'
-            ? `"${fname}" - ${t('xmlUploadStarted')}`
-            : st === 'skipped'
-              ? `"${fname}" - skipped duplicate`
-              : `"${fname}" (+${ins.toLocaleString()} ${t('rowsSuffix')})`,
-      })
-    } catch (err) {
-      setUploadMsg({
-        kind: 'err',
-        text: err instanceof Error ? err.message : 'Upload failed',
-      })
-    } finally {
-      setUploading(false)
-    }
+    const kind = choice as RaceGoalKind
+    setRaceGoalDraft((prev) => ({
+      ...prev,
+      enabled: true,
+      kind,
+      distance_km:
+        kind === 'custom_event'
+          ? prev.kind === 'custom_event' && prev.distance_km
+            ? prev.distance_km
+            : '50'
+          : prev.distance_km,
+      target_time:
+        kind === 'custom_event'
+          ? prev.kind === 'custom_event' && prev.target_time
+            ? prev.target_time
+            : '4:00:00'
+          : prev.kind === kind && prev.target_time
+            ? prev.target_time
+            : DEFAULT_TARGET_TIME[kind] || '3:30:00',
+    }))
   }
-
-  const handleUploadPathRef = useRef(handleUploadPath)
-  handleUploadPathRef.current = handleUploadPath
-
-  useEffect(() => {
-    if (!open || step !== 4 || !isTauri()) return
-    let active = true
-    let unlisten: (() => void) | null = null
-    void subscribeFileDrop((ev) => {
-      if (!active) return
-      if (ev.type === 'enter' || ev.type === 'over') {
-        setDragging(true)
-      } else if (ev.type === 'leave') {
-        setDragging(false)
-      } else if (ev.type === 'drop') {
-        setDragging(false)
-        void handleUploadPathRef.current(ev.paths)
-      }
-    }).then((fn) => {
-      if (active) unlisten = fn
-      else fn()
-    })
-    return () => {
-      active = false
-      unlisten?.()
-    }
-  }, [open, step])
 
   const handlePickCustomFolder = async () => {
     try {
@@ -301,7 +242,7 @@ const WIZARD_FIXED_HEIGHT = 760
       setErrorMsg(lang === 'ru' ? 'Укажите возраст от 10 до 110.' : 'Enter age between 10 and 110.')
       return
     }
-    if (!Number.isInteger(effectiveMaxHr) || effectiveMaxHr < 120 || effectiveMaxHr > 230) {
+    if (!maxHrValid) {
       setStep(0)
       setErrorMsg(
         lang === 'ru'
@@ -312,7 +253,10 @@ const WIZARD_FIXED_HEIGHT = 760
     }
     if (step2HasError) {
       setStep(2)
-      setErrorMsg(Object.values(raceGoalErrors)[0] || (lang === 'ru' ? 'Проверьте поля цели старта.' : 'Check race goal fields.'))
+      setErrorMsg(
+        Object.values(raceGoalErrors)[0] ||
+          (lang === 'ru' ? 'Проверьте поля цели старта.' : 'Check race goal fields.'),
+      )
       return
     }
 
@@ -340,7 +284,6 @@ const WIZARD_FIXED_HEIGHT = 760
         setAppGender(gender)
       }
 
-      await api.updateSyncSettings({ watch_downloads: watchDownloads }).catch(() => {})
       setPreset(unitPresetChoice)
 
       if (storageStatus && storageChoice !== storageStatus.mode) {
@@ -351,7 +294,6 @@ const WIZARD_FIXED_HEIGHT = 760
             .updateStorageConfig({
               mode: 'sync_root',
               configs_subfolder: storageStatus.default_configs_subfolder,
-              set_sync_data_subfolder: storageStatus.default_sync_data_subfolder,
               strategy: 'auto',
             })
             .catch(() => {})
@@ -387,23 +329,7 @@ const WIZARD_FIXED_HEIGHT = 760
     }
   }
 
-  const steps = [
-    t('onbStep1'),
-    t('onbStepDashboard'),
-    t('onbStepGoal'),
-    t('onbStep2'),
-    t('onbStep3'),
-    t('onbStep4'),
-  ]
   const syncMounted = Boolean(storageStatus?.sync_root_mounted)
-
-  const cardCls = (active: boolean) =>
-    `flex flex-col gap-1 rounded-panel border p-2.5 text-left transition ${
-      active
-        ? 'border-orange-500/75 bg-surface-elevated text-zinc-100 shadow-sm'
-        : 'border-zinc-800 bg-surface-canvas text-zinc-300 hover:border-zinc-700'
-    }`
-
   const inTauri = isTauri()
   const isFullBleed = standalone && inTauri
 
@@ -414,391 +340,558 @@ const WIZARD_FIXED_HEIGHT = 760
     })
   }, [open, isFullBleed, windowReady])
 
-  useEffect(() => {
-    bodyScrollRef.current?.scrollTo({ top: 0 })
-  }, [step])
+  const stepMeta: Array<{ title: string; lead: ReactNode }> = [
+    { title: t('onbTitle'), lead: t('onbV2ProfileLead') },
+    { title: t('onbV2DashTitle'), lead: t('onbV2DashLead') },
+    { title: t('onbV2GoalTitle'), lead: t('onbV2GoalLead') },
+    { title: t('onbV2StorageTitle'), lead: t('onbV2StorageLead') },
+    {
+      title: t('onbHsTitle'),
+      lead: (
+        <>
+          {t('onbHsDescPrefix')}
+          <span className="font-medium text-orange-400">{t('onbHsDescHighlight')}</span>
+          {t('onbHsDescSuffix')}
+        </>
+      ),
+    },
+  ]
+  const currentMeta = stepMeta[step] ?? stepMeta[0]
+  const raceChoice: WizardRaceChoice = raceGoalDraft.enabled
+    ? (raceGoalDraft.kind as WizardRaceChoice)
+    : 'none'
+  const step0ControlBoxCls = 'w-[160px] shrink-0'
+  const step0UnitsBoxCls = lang === 'en' ? 'w-[160px] shrink-0' : 'min-w-[160px] shrink-0'
 
   const wizardContent = (
     <>
-      {/* Header */}
-      <div
-        className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-3"
-      >
-        <div className="flex min-w-0 items-center gap-3">
-          <img
-            src={brandIcon}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            className="h-9 w-9 shrink-0 select-none corbase-brand-glow"
-          />
-          <div className="min-w-0">
-            <h2 className="text-sm font-bold text-white">{t('onbTitle')}</h2>
-            <p className="mt-0.5 text-xs text-zinc-400">{t('onbSubtitle')}</p>
-          </div>
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={saving}
-          onClick={() => void handleSkip()}
-        >
-          {t('onbSkip')}
-        </Button>
+      {/* Top 3px progress hairline */}
+      <div className="h-[3px] shrink-0 bg-zinc-800/70">
+        <div
+          className="h-full bg-orange-500 transition-[width] duration-300 ease-out"
+          style={{ width: `${((step + 1) / TOTAL_STEPS) * 100}%` }}
+        />
       </div>
 
-      {/* Stepper */}
-      <div
-        className="grid shrink-0 grid-cols-6 gap-1.5 border-b border-zinc-800/80 bg-surface-rail px-4 py-2.5"
-      >
-        {steps.map((label, idx) => {
-          const active = idx === step
-          const done = idx < step
-          return (
-            <button
-              key={label}
-              type="button"
-              onClick={() => setStep(idx)}
-              className={`flex min-w-0 items-center gap-2 text-left text-xs transition ${
-                active ? 'font-semibold text-white' : 'text-zinc-500 hover:text-zinc-300'
-              }`}
+      {/* Content */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-9 pt-6 pb-2">
+        <div className="mb-5">
+          <div className="flex items-start justify-between gap-4">
+            <h1 className="text-[26px] font-bold leading-[1.15] tracking-[-0.025em] text-zinc-100">
+              {currentMeta.title}
+            </h1>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={saving}
+              onClick={() => void handleSkip()}
+              className="shrink-0"
             >
-              <span
-                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold ${
-                  active
-                    ? 'border-orange-500 bg-orange-500/15 text-orange-300'
-                    : done
-                      ? 'border-emerald-500/70 bg-emerald-500/15 text-emerald-300'
-                      : 'border-zinc-700 text-zinc-500'
-                }`}
-              >
-                {done ? <Check className="h-3.5 w-3.5" /> : idx + 1}
-              </span>
-              <span className="hidden truncate sm:inline">{label}</span>
-            </button>
-          )
-        })}
-      </div>
+              {t('onbSkip')}
+            </Button>
+          </div>
+          <p className="mt-1.5 text-sm text-zinc-400">{currentMeta.lead}</p>
+        </div>
 
-      {/* Body */}
-      <div
-        ref={bodyScrollRef}
-        className="min-h-0 flex-1 overflow-y-auto px-5 py-3.5"
-      >
-        <div className="space-y-3">
         {errorMsg && (
-          <div className="flex items-start gap-2 rounded-panel border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+          <div className="mb-3.5 flex items-start gap-2 rounded-panel border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
 
         {step === 0 && (
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <FormField label={t('interfaceLanguage')}>
-                <Select
-                  aria-label={t('interfaceLanguage')}
-                  value={lang}
-                  onChange={(e) => setLang(e.target.value as Lang)}
-                >
-                  <option value="ru">Русский</option>
-                  <option value="en">English</option>
-                </Select>
-              </FormField>
-              <FormField label={t('age')}>
-                <NumericStepper
-                  ariaLabel={t('age')}
-                  value={ageStr}
-                  min={10}
-                  max={110}
-                  fallback={35}
-                  hasError={!validAge}
-                  onChange={(nextAge) => {
-                    setAgeStr(nextAge)
-                    const n = Number(nextAge)
-                    if (!maxHrManual && Number.isInteger(n) && n >= 10 && n <= 110) {
-                      setMaxHrStr(String(tanakaMaxHr(n)))
-                    }
-                  }}
-                />
-              </FormField>
-              <FormField label={t('sex')}>
-                <Select
-                  aria-label={t('sex')}
-                  value={gender}
-                  onChange={(e) => setGender(e.target.value as 'male' | 'female')}
-                >
-                  <option value="male">{t('male')}</option>
-                  <option value="female">{t('female')}</option>
-                </Select>
-              </FormField>
-            </div>
-
-            {/* Display Units preset (metric by default) */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-zinc-800 bg-surface-canvas px-3.5 py-2.5">
-              <div className="min-w-0 text-xs font-medium text-zinc-200">{t('unitsTitle')}</div>
-              <SegmentedControl<'metric' | 'imperial'>
-                ariaLabel={t('unitsTitle')}
-                size="md"
-                className="shrink-0"
-                value={unitPresetChoice}
-                onChange={(presetOpt) => {
-                  setUnitPresetChoice(presetOpt)
-                  setPreset(presetOpt)
-                }}
-                options={[
-                  { value: 'metric', label: t('unitsPresetMetric') },
-                  { value: 'imperial', label: t('unitsPresetImperial') },
-                ]}
-              />
-            </div>
-
-            {/* Auto Max HR (Tanaka) - unified editable field with bpm unit inside */}
-            <div className="rounded-panel border border-zinc-800 bg-surface-canvas p-3">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-medium text-zinc-200">{t('onbMaxHrAutoLabel')}</div>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
-                    {t('onbMaxHrFormulaHint')}
-                  </p>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
-                    {t('onbMaxHrFormulaHint2')}
-                  </p>
+          <div className="space-y-3.5">
+            <div className="divide-y divide-zinc-800/70 overflow-hidden rounded-[14px] border border-zinc-800 bg-surface-canvas">
+              {/* Age */}
+              <div className="flex min-h-[54px] items-center justify-between gap-4 px-4 py-2.5">
+                <div className="shrink-0">
+                  <div className="text-[13px] font-medium text-zinc-100">{t('age')}</div>
+                  <div className="text-[11px] text-zinc-500">{t('onbV2AgeHint')}</div>
                 </div>
-                <div className="flex w-44 shrink-0 flex-col gap-1.5">
-                  <div
-                    className={`flex h-9 w-full items-center justify-between gap-1.5 rounded-control border bg-surface-card px-3 transition focus-within:outline-none ${
-                      maxHrValid
-                        ? 'border-zinc-800 focus-within:border-zinc-500'
-                        : 'border-rose-500/70 focus-within:border-rose-400'
-                    }`}
-                  >
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={3}
-                      aria-label={t('onbMaxHrAutoLabel')}
-                      value={maxHrManual ? maxHrStr : String(autoMaxHr)}
-                      onChange={(e) => {
-                        const clean = sanitizeIntInput(e.target.value).slice(0, 3)
-                        setMaxHrManual(true)
-                        setMaxHrStr(clean)
-                      }}
-                      className="min-w-0 flex-1 bg-transparent text-right text-xs font-bold tabular-nums text-white focus:outline-none"
-                    />
-                    <span className="shrink-0 select-none text-[11px] text-zinc-400">
-                      {formatUnit('bpm', lang)}
-                    </span>
-                  </div>
-                  {maxHrManual && Number(maxHrStr) !== autoMaxHr && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      className="w-full"
-                      onClick={() => {
-                        setMaxHrManual(false)
-                        setMaxHrStr(String(autoMaxHr))
-                      }}
-                    >
-                      {t('onbMaxHrResetAuto')} ({autoMaxHr})
-                    </Button>
+                <div className={step0ControlBoxCls}>
+                  <NumericStepper
+                    ariaLabel={t('age')}
+                    value={ageStr}
+                    min={10}
+                    max={110}
+                    fallback={35}
+                    hasError={!validAge}
+                    onChange={(nextAge) => {
+                      setAgeStr(nextAge)
+                      const n = Number(nextAge)
+                      if (!maxHrManual && Number.isInteger(n) && n >= 10 && n <= 110) {
+                        setMaxHrStr(String(tanakaMaxHr(n)))
+                      }
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Sex */}
+              <div className="flex min-h-[54px] items-center justify-between gap-4 px-4 py-2.5">
+                <div className="text-[13px] font-medium text-zinc-100">{t('sex')}</div>
+                <div className={step0ControlBoxCls}>
+                  <SegmentedControl<'male' | 'female'>
+                    ariaLabel={t('sex')}
+                    size="sm"
+                    fullWidth
+                    value={gender}
+                    onChange={(next) => {
+                      setGender(next)
+                      setAppGender(next)
+                    }}
+                    options={[
+                      { value: 'male', label: t('male') },
+                      { value: 'female', label: t('female') },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              {/* Max HR */}
+              <div className="flex min-h-[58px] items-center justify-between gap-4 px-4 py-2.5">
+                <div>
+                  <div className="text-[13px] font-medium text-zinc-100">{t('maxHrShort')}</div>
+                  {!maxHrManual && (
+                    <div className="text-[11px] text-zinc-500">{t('onbV2TanakaHint')}</div>
                   )}
                 </div>
+                <div className="flex shrink-0 items-center gap-2.5">
+                  {maxHrManual ? (
+                    <div
+                      className={`flex h-8 w-24 items-center gap-1 rounded-control border bg-surface-card px-2.5 transition focus-within:outline-none ${
+                        maxHrValid
+                          ? 'border-zinc-800 focus-within:border-zinc-500'
+                          : 'border-rose-500/70 focus-within:border-rose-400'
+                      }`}
+                    >
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={3}
+                        aria-label={t('maxHrShort')}
+                        value={maxHrStr}
+                        onChange={(e) => {
+                          setMaxHrStr(sanitizeIntInput(e.target.value).slice(0, 3))
+                        }}
+                        className="min-w-0 flex-1 bg-transparent text-right text-xs font-semibold tabular-nums text-zinc-100 focus:outline-none"
+                      />
+                      <span className="shrink-0 text-[11px] text-zinc-400">
+                        {formatUnit('bpm', lang)}
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="text-xs font-semibold tabular-nums text-zinc-200">
+                      {autoMaxHr} {formatUnit('bpm', lang)}
+                    </span>
+                  )}
+                  <div className={step0ControlBoxCls}>
+                    <SegmentedControl<'auto' | 'custom'>
+                      ariaLabel={t('maxHrShort')}
+                      size="sm"
+                      fullWidth
+                      value={maxHrManual ? 'custom' : 'auto'}
+                      onChange={(mode) => {
+                        if (mode === 'auto') {
+                          setMaxHrManual(false)
+                          setMaxHrStr(String(autoMaxHr))
+                        } else {
+                          setMaxHrManual(true)
+                          setMaxHrStr(String(autoMaxHr))
+                        }
+                      }}
+                      options={[
+                        { value: 'auto', label: t('onbV2MaxHrAuto') },
+                        { value: 'custom', label: t('onbV2MaxHrCustom') },
+                      ]}
+                    />
+                  </div>
+                </div>
               </div>
-              {!maxHrValid && (
-                <p className="mt-1.5 text-left text-[11px] text-rose-400">
-                  {lang === 'ru' ? 'Введите число от 120 до 230.' : 'Enter a value from 120 to 230.'}
-                </p>
-              )}
             </div>
 
-            {/* Sleep Goal Slider */}
-            <div className="rounded-panel border border-zinc-800 bg-surface-canvas p-3">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-zinc-200">{t('onbSleepGoalLabel')}</span>
-                <span className="font-bold tabular-nums text-orange-300">
-                  {formatDurationHM(sleepGoalMin, lang)}
-                </span>
+            <div className="divide-y divide-zinc-800/70 overflow-hidden rounded-[14px] border border-zinc-800 bg-surface-canvas">
+              {/* Language */}
+              <div className="flex min-h-[52px] items-center justify-between gap-4 px-4 py-2.5">
+                <div className="text-[13px] font-medium text-zinc-100">{t('interfaceLanguage')}</div>
+                <div className={step0ControlBoxCls}>
+                  <SegmentedControl<Lang>
+                    ariaLabel={t('interfaceLanguage')}
+                    size="sm"
+                    fullWidth
+                    value={lang}
+                    onChange={setLang}
+                    options={[
+                      { value: 'en', label: 'English' },
+                      { value: 'ru', label: 'Русский' },
+                    ]}
+                  />
+                </div>
               </div>
-              <input
-                type="range"
-                min={360}
-                max={600}
-                step={15}
-                value={sleepGoalMin}
-                onChange={(e) => setSleepGoalMin(Number(e.target.value))}
-                className="mt-2 w-full accent-orange-500"
-              />
+
+              {/* Theme */}
+              <div className="flex min-h-[52px] items-center justify-between gap-4 px-4 py-2.5">
+                <div className="text-[13px] font-medium text-zinc-100">{t('interfaceTheme')}</div>
+                <div className={step0ControlBoxCls}>
+                  <SegmentedControl<ThemePreference>
+                    ariaLabel={t('interfaceTheme')}
+                    size="sm"
+                    fullWidth
+                    value={themePreference}
+                    onChange={setThemePreference}
+                    options={[
+                      {
+                        value: 'system',
+                        title: t('themeSystem'),
+                        ariaLabel: t('themeSystem'),
+                        icon: <Monitor className="h-3.5 w-3.5" />,
+                      },
+                      {
+                        value: 'light',
+                        title: t('themeLight'),
+                        ariaLabel: t('themeLight'),
+                        icon: <Sun className="h-3.5 w-3.5" />,
+                      },
+                      {
+                        value: 'dark',
+                        title: t('themeDark'),
+                        ariaLabel: t('themeDark'),
+                        icon: <Moon className="h-3.5 w-3.5" />,
+                      },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              {/* Units */}
+              <div className="flex min-h-[52px] items-center justify-between gap-4 px-4 py-2.5">
+                <div className="text-[13px] font-medium text-zinc-100">{t('unitsTitle')}</div>
+                <div className={step0UnitsBoxCls}>
+                  <SegmentedControl<'metric' | 'imperial'>
+                    ariaLabel={t('unitsTitle')}
+                    size="sm"
+                    fullWidth
+                    value={unitPresetChoice}
+                    onChange={(presetOpt) => {
+                      setUnitPresetChoice(presetOpt)
+                      setPreset(presetOpt)
+                    }}
+                    options={[
+                      { value: 'metric', label: t('unitsPresetMetric') },
+                      { value: 'imperial', label: t('unitsPresetImperial') },
+                    ]}
+                  />
+                </div>
+              </div>
             </div>
           </div>
         )}
 
         {step === 1 && (
-          <div className="space-y-4">
-            <div>
-              <div className="text-base font-semibold text-white">{t('onbPresetHeading')}</div>
-              <p className="mt-1 text-[13px] text-zinc-400">{t('onbPresetSub')}</p>
-            </div>
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              {PROFILE_PRESET_IDS.map((key) => {
-                const active = wizardPreset === key
-                const titleKey: TranslationKey =
-                  key === 'wellness'
-                    ? 'presetWellnessTitle'
-                    : key === 'fitness'
-                      ? 'presetFitnessTitle'
-                      : key === 'endurance'
-                        ? 'presetEnduranceTitle'
-                        : 'presetProLabTitle'
-                const descKey: TranslationKey =
-                  key === 'wellness'
-                    ? 'presetWellnessDesc'
-                    : key === 'fitness'
-                      ? 'presetFitnessDesc'
-                      : key === 'endurance'
-                        ? 'presetEnduranceDesc'
-                        : 'presetProLabDesc'
-                const chipsKey: TranslationKey =
-                  key === 'wellness'
-                    ? 'presetWellnessChips'
-                    : key === 'fitness'
-                      ? 'presetFitnessChips'
-                      : key === 'endurance'
-                        ? 'presetEnduranceChips'
-                        : 'presetProLabChips'
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setWizardPreset(key)}
-                    className={`flex flex-col justify-start gap-2 rounded-panel border p-4 text-left transition ${
-                      active
-                        ? 'border-orange-500/75 bg-surface-elevated text-zinc-100 shadow-sm'
-                        : 'border-zinc-800 bg-surface-canvas text-zinc-300 hover:border-zinc-700'
-                    }`}
-                  >
-                    <span className="flex w-full items-center justify-between gap-2 text-[15px] font-semibold text-white">
-                      <span className="inline-flex items-center gap-2.5">
-                        {key === 'wellness' ? (
-                          <Moon className="h-5 w-5 text-emerald-400" />
-                        ) : key === 'fitness' ? (
-                          <Dumbbell className="h-5 w-5 text-sky-400" />
-                        ) : key === 'endurance' ? (
-                          <Activity className="h-5 w-5 text-orange-400" />
-                        ) : (
-                          <LineChart className="h-5 w-5 text-amber-400" />
-                        )}
-                        <span>{t(titleKey)}</span>
-                      </span>
-                      {active && <Check className="h-4 w-4 shrink-0 text-orange-400" />}
-                    </span>
-                    <span className="text-[13px] leading-relaxed text-zinc-300">{t(descKey)}</span>
-                    <span className="mt-auto flex flex-wrap gap-1 pt-1">
-                      {t(chipsKey)
-                        .split(' · ')
-                        .map((chip) => (
-                          <span
-                            key={chip}
-                            className="rounded-md border border-zinc-800 bg-surface-canvas px-1.5 py-0.5 text-[11px] text-zinc-400"
-                          >
-                            {chip}
-                          </span>
-                        ))}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {PROFILE_PRESET_IDS.map((key) => {
+              const active = wizardPreset === key
+              const titleKey: TranslationKey =
+                key === 'wellness'
+                  ? 'presetWellnessTitle'
+                  : key === 'fitness'
+                    ? 'presetFitnessTitle'
+                    : key === 'endurance'
+                      ? 'presetEnduranceTitle'
+                      : 'presetProLabTitle'
+              const descKey: TranslationKey =
+                key === 'wellness'
+                  ? 'presetWellnessDesc'
+                  : key === 'fitness'
+                    ? 'presetFitnessDesc'
+                    : key === 'endurance'
+                      ? 'presetEnduranceDesc'
+                      : 'presetProLabDesc'
+              const chipsKey: TranslationKey =
+                key === 'wellness'
+                  ? 'presetWellnessChips'
+                  : key === 'fitness'
+                    ? 'presetFitnessChips'
+                    : key === 'endurance'
+                      ? 'presetEnduranceChips'
+                      : 'presetProLabChips'
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setWizardPreset(key)}
+                  className={`flex min-h-[146px] flex-col gap-2 rounded-[14px] border p-4 text-left transition ${
+                    active
+                      ? 'border-orange-500/75 bg-surface-elevated text-zinc-100 shadow-sm'
+                      : 'border-zinc-800 bg-surface-canvas text-zinc-300 hover:border-zinc-700'
+                  }`}
+                >
+                  <span className="flex w-full items-center gap-2.5 text-[15px] font-semibold text-zinc-100">
+                    {key === 'wellness' ? (
+                      <Moon className="h-[18px] w-[18px] shrink-0 text-emerald-400" />
+                    ) : key === 'fitness' ? (
+                      <Dumbbell className="h-[18px] w-[18px] shrink-0 text-sky-400" />
+                    ) : key === 'endurance' ? (
+                      <Activity className="h-[18px] w-[18px] shrink-0 text-orange-400" />
+                    ) : (
+                      <LineChart className="h-[18px] w-[18px] shrink-0 text-amber-400" />
+                    )}
+                    <span>{t(titleKey)}</span>
+                  </span>
+                  <span className="text-[12.5px] leading-relaxed text-zinc-400">{t(descKey)}</span>
+                  <span className="mt-auto text-[11px] text-zinc-500">{t(chipsKey)}</span>
+                </button>
+              )
+            })}
           </div>
         )}
 
         {step === 2 && (
-          <RaceGoalEditor
-            value={raceGoalDraft}
-            onChange={setRaceGoalDraft}
-            errors={raceGoalErrors}
-            showPreview
-            headerTitle={t('goalHeading')}
-            preset={wizardPreset}
-            distanceUnitOverride={unitPresetChoice === 'imperial' ? 'mi' : 'km'}
-          />
+          <div className="space-y-4">
+            <SegmentedControl<WizardRaceChoice>
+              ariaLabel={t('onbV2GoalRace')}
+              size="md"
+              fullWidth
+              value={raceChoice}
+              onChange={handleRaceChoiceChange}
+              options={[
+                { value: 'none', label: t('onbV2GoalNoneShort') },
+                { value: 'run_5k', label: lang === 'ru' ? '5 км' : '5K' },
+                { value: 'run_10k', label: lang === 'ru' ? '10 км' : '10K' },
+                { value: 'run_half', label: lang === 'ru' ? '21.1 км' : '21.1K' },
+                { value: 'run_marathon', label: lang === 'ru' ? '42.2 км' : '42.2K' },
+                { value: 'custom_event', label: t('onbV2GoalCustomShort') },
+              ]}
+            />
+
+            {raceChoice === 'none' ? (
+              <p className="text-xs text-zinc-500">{t('onbV2GoalSkipHint')}</p>
+            ) : (
+              <div className="space-y-4 rounded-[14px] border border-zinc-800 bg-surface-canvas p-4">
+                {raceChoice === 'custom_event' ? (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <FormField label={t('goalEventNameLabel')}>
+                      <input
+                        type="text"
+                        aria-label={t('goalEventNameLabel')}
+                        placeholder={t('goalCustomEventPlaceholder')}
+                        value={raceGoalDraft.name}
+                        onChange={(e) =>
+                          setRaceGoalDraft((prev) => ({ ...prev, name: e.target.value }))
+                        }
+                        className="h-9 w-full rounded-control border border-zinc-800 bg-surface-card px-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-500 focus:outline-none"
+                      />
+                    </FormField>
+
+                    <FormField
+                      label={t('goalDistanceOptionalLabel')}
+                      error={raceGoalErrors['race_goal.distance_km']}
+                    >
+                      <div
+                        className={`flex h-9 w-full items-center gap-2 rounded-control border bg-surface-card px-3 transition focus-within:outline-none ${
+                          raceGoalErrors['race_goal.distance_km']
+                            ? 'border-rose-500/70 focus-within:border-rose-400'
+                            : 'border-zinc-800 focus-within:border-zinc-500'
+                        }`}
+                      >
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          aria-label={t('goalDistanceOptionalLabel')}
+                          placeholder={unitPresetChoice === 'imperial' ? '31.1' : '50'}
+                          value={(() => {
+                            const raw = raceGoalDraft.distance_km.trim()
+                            if (!raw) return ''
+                            if (unitPresetChoice !== 'imperial') return raw
+                            const km = Number(raw)
+                            return Number.isFinite(km) ? String(Number((km * KM_TO_MI).toFixed(1))) : raw
+                          })()}
+                          onChange={(e) => {
+                            const clean = sanitizeDecimalInput(e.target.value, false, 2)
+                            if (!clean) {
+                              setRaceGoalDraft((prev) => ({ ...prev, distance_km: '' }))
+                              return
+                            }
+                            const val = Number(clean)
+                            const canonicalKm =
+                              unitPresetChoice === 'imperial' && Number.isFinite(val)
+                                ? String(Number((val * MI_TO_KM).toFixed(2)))
+                                : clean
+                            setRaceGoalDraft((prev) => ({ ...prev, distance_km: canonicalKm }))
+                          }}
+                          className="min-w-0 flex-1 bg-transparent text-xs tabular-nums text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+                        />
+                        <span className="shrink-0 text-[11px] text-zinc-400">
+                          {formatUnit(unitPresetChoice === 'imperial' ? 'mi' : 'km', lang)}
+                        </span>
+                      </div>
+                    </FormField>
+                  </div>
+                ) : (
+                  <FormField label={t('goalEventNameLabel')}>
+                    <input
+                      type="text"
+                      aria-label={t('goalEventNameLabel')}
+                      placeholder={t('goalRunPlaceholder')}
+                      value={raceGoalDraft.name}
+                      onChange={(e) =>
+                        setRaceGoalDraft((prev) => ({ ...prev, name: e.target.value }))
+                      }
+                      className="h-9 w-full rounded-control border border-zinc-800 bg-surface-card px-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-500 focus:outline-none"
+                    />
+                  </FormField>
+                )}
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <FormField label={t('onbV2GoalDate')} error={raceGoalErrors['race_goal.race_date']}>
+                    <DateInput
+                      ariaLabel={t('onbV2GoalDate')}
+                      value={raceGoalDraft.race_date}
+                      onChange={(nextDate) =>
+                        setRaceGoalDraft((prev) => ({ ...prev, race_date: nextDate }))
+                      }
+                      className="w-full"
+                    />
+                  </FormField>
+
+                  <FormField
+                    label={t('onbV2GoalTime')}
+                    error={raceGoalErrors['race_goal.target_time']}
+                  >
+                    <TimeHMSInput
+                      ariaLabel={t('onbV2GoalTime')}
+                      value={raceGoalDraft.target_time}
+                      hasError={Boolean(raceGoalErrors['race_goal.target_time'])}
+                      onChange={(nextTime) =>
+                        setRaceGoalDraft((prev) => ({ ...prev, target_time: nextTime }))
+                      }
+                      className="w-full"
+                    />
+                  </FormField>
+                </div>
+              </div>
+            )}
+          </div>
         )}
 
         {step === 3 && (
-          <div className="space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
-              {t('onbStorageTitle')}
-            </h3>
-
-            <button
-              type="button"
-              onClick={() => setStorageChoice('local')}
-              className={`w-full ${cardCls(storageChoice === 'local')}`}
-            >
-              <div className="flex w-full items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 text-xs font-semibold text-white">
-                  <HardDrive className="h-4 w-4 text-orange-400" />
-                  <span>{t('onbStorageLocal')}</span>
-                </span>
-                {storageChoice === 'local' && <Check className="h-4 w-4 shrink-0 text-orange-400" />}
-              </div>
-              <span className="text-[11px] text-zinc-400">{t('onbStorageLocalDesc')}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={!syncMounted}
-              onClick={() => setStorageChoice('sync_root')}
-              className={`w-full disabled:opacity-50 ${cardCls(storageChoice === 'sync_root')}`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 text-xs font-semibold text-white">
-                  <Cloud className="h-4 w-4 text-sky-400" />
-                  <span>{t('onbStorageSync')}</span>
-                </span>
-                <span className="inline-flex items-center gap-2">
-                  {!syncMounted && (
-                    <span className="rounded-pill border border-zinc-700 px-2 py-0.5 text-[10px] text-zinc-400">
-                      {t('onbStorageSyncUnavailable')}
-                    </span>
-                  )}
-                  {storageChoice === 'sync_root' && <Check className="h-4 w-4 shrink-0 text-orange-400" />}
-                </span>
-              </div>
-              <span className="text-[11px] text-zinc-400">{t('onbStorageSyncDesc')}</span>
-            </button>
-
-            <div className={`w-full ${cardCls(storageChoice === 'custom_root')}`}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setStorageChoice('custom_root')}
-                  className="inline-flex items-center gap-2 text-xs font-semibold text-white"
+          <div className="space-y-4">
+            <div className="divide-y divide-zinc-800/70 overflow-hidden rounded-[14px] border border-zinc-800 bg-surface-canvas">
+              {/* iCloud Drive */}
+              <button
+                type="button"
+                disabled={!syncMounted}
+                onClick={() => setStorageChoice('sync_root')}
+                className={`flex w-full items-center justify-between gap-4 px-4 py-3.5 text-left transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                  storageChoice === 'sync_root' ? 'bg-surface-elevated' : 'hover:bg-surface-elevated/60'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium text-zinc-100">{t('onbStorageSync')}</div>
+                  <div className="mt-0.5 text-xs text-zinc-400">
+                    {syncMounted ? t('onbStorageSyncDesc') : t('onbStorageSyncUnavailable')}
+                  </div>
+                </div>
+                <span
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                    storageChoice === 'sync_root'
+                      ? 'border-zinc-100'
+                      : 'border-zinc-700'
+                  }`}
                 >
-                  <FolderOpen className="h-4 w-4 text-zinc-300" />
-                  <span>{t('onbStorageCustom')}</span>
-                </button>
-                <div className="inline-flex items-center gap-2">
-                  {isTauri() && (
-                    <Button variant="secondary" size="sm" onClick={() => void handlePickCustomFolder()}>
+                  {storageChoice === 'sync_root' && (
+                    <span className="h-2.5 w-2.5 rounded-full bg-zinc-100" />
+                  )}
+                </span>
+              </button>
+
+              {/* Custom folder */}
+              <div
+                onClick={() => setStorageChoice('custom_root')}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    setStorageChoice('custom_root')
+                  }
+                }}
+                className={`flex w-full cursor-pointer items-center justify-between gap-4 px-4 py-3.5 text-left transition ${
+                  storageChoice === 'custom_root' ? 'bg-surface-elevated' : 'hover:bg-surface-elevated/60'
+                }`}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13px] font-medium text-zinc-100">{t('onbStorageCustom')}</div>
+                  <div
+                    className={`mt-0.5 truncate text-xs text-zinc-400 ${
+                      storageChoice === 'custom_root' && customPath ? 'font-mono text-[11px]' : ''
+                    }`}
+                  >
+                    {storageChoice === 'custom_root' && customPath
+                      ? customPath
+                      : t('onbStorageCustomDesc')}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-3">
+                  {storageChoice === 'custom_root' && isTauri() && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        void handlePickCustomFolder()
+                      }}
+                    >
                       {t('onbStorageChooseBtn')}
                     </Button>
                   )}
-                  {storageChoice === 'custom_root' && <Check className="h-4 w-4 shrink-0 text-orange-400" />}
+                  <span
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                      storageChoice === 'custom_root'
+                        ? 'border-zinc-100'
+                        : 'border-zinc-700'
+                    }`}
+                  >
+                    {storageChoice === 'custom_root' && (
+                      <span className="h-2.5 w-2.5 rounded-full bg-zinc-100" />
+                    )}
+                  </span>
                 </div>
               </div>
-              <span className="text-[11px] text-zinc-400">
-                {customPath || t('onbStorageCustomDesc')}
-              </span>
+
+              {/* Local */}
+              <button
+                type="button"
+                onClick={() => setStorageChoice('local')}
+                className={`flex w-full items-center justify-between gap-4 px-4 py-3.5 text-left transition ${
+                  storageChoice === 'local' ? 'bg-surface-elevated' : 'hover:bg-surface-elevated/60'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium text-zinc-100">{t('onbStorageLocal')}</div>
+                  <div className="mt-0.5 text-xs text-zinc-400">{t('onbStorageLocalDesc')}</div>
+                </div>
+                <span
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                    storageChoice === 'local'
+                      ? 'border-zinc-100'
+                      : 'border-zinc-700'
+                  }`}
+                >
+                  {storageChoice === 'local' && (
+                    <span className="h-2.5 w-2.5 rounded-full bg-zinc-100" />
+                  )}
+                </span>
+              </button>
             </div>
 
-            {/* Highlighted local DB privacy callout */}
+            {/* Unified teal privacy callout */}
             <div className="flex items-start gap-2.5 rounded-panel border border-teal-500/45 bg-teal-500/10 p-3.5 text-xs">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-teal-400" />
               <div>
-                <div className="font-semibold text-teal-200">{t('onbStoragePrivacyTitle')}</div>
-                <p className="mt-0.5 text-[11.5px] leading-relaxed text-zinc-200">
+                <div className="font-semibold text-teal-400">{t('onbStoragePrivacyTitle')}</div>
+                <p className="mt-0.5 text-xs leading-relaxed text-zinc-200">
                   {t('onbStoragePrivacyBody')}
                 </p>
               </div>
@@ -807,181 +900,118 @@ const WIZARD_FIXED_HEIGHT = 760
         )}
 
         {step === 4 && (
-          <div className="space-y-3.5">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
-              {t('onbExTitle')}
-            </h3>
-            <ol className="space-y-2 text-xs text-zinc-300">
-              {[t('onbEx1'), t('onbEx2'), t('onbEx3')].map((txt, idx) => (
-                <li
-                  key={idx}
-                  className="flex items-start gap-2.5 rounded-panel border border-zinc-800 bg-surface-canvas px-3 py-2.5"
-                >
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-control-sm bg-orange-500/20 text-[11px] font-bold text-orange-300">
-                    {idx + 1}
-                  </span>
-                  <span className="leading-relaxed">{txt}</span>
-                </li>
-              ))}
-            </ol>
+          <div className="space-y-4 pt-1">
+            <div className="grid grid-cols-1 items-start gap-7 sm:grid-cols-[1fr_auto]">
+              <ol className="space-y-3.5">
+                {(() => {
+                  const step1Title = t('onbV2SyncStep1Title')
+                  const step1Parts = step1Title.split('Corbase Sync')
+                  const highlightedStep1Title: ReactNode =
+                    step1Parts.length === 2 ? (
+                      <>
+                        {step1Parts[0]}
+                        <span className="text-orange-400">Corbase Sync</span>
+                        {step1Parts[1]}
+                      </>
+                    ) : (
+                      step1Title
+                    )
+                  return [
+                    { title: highlightedStep1Title, desc: t('onbV2SyncStep1Desc') },
+                    { title: t('onbV2SyncStep2Title'), desc: t('onbV2SyncStep2Desc') },
+                    { title: t('onbV2SyncStep3Title'), desc: t('onbV2SyncStep3Desc') },
+                    { title: t('onbV2SyncStep4Title'), desc: t('onbV2SyncStep4Desc') },
+                  ]
+                })().map((item, idx) => (
+                  <li key={idx} className="flex items-start gap-3">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-zinc-800 bg-surface-elevated text-xs font-semibold text-zinc-300">
+                      {idx + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[13.5px] font-semibold text-zinc-100">{item.title}</div>
+                      <p className="mt-0.5 text-xs leading-relaxed text-zinc-400">{item.desc}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
 
-            <div
-              onDragOver={(e: DragEvent<HTMLDivElement>) => {
-                e.preventDefault()
-                setDragging(true)
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(e: DragEvent<HTMLDivElement>) => {
-                e.preventDefault()
-                setDragging(false)
-                const f = e.dataTransfer.files?.[0]
-                if (f) void handleUploadFile(f)
-              }}
-              className={`flex flex-col items-center gap-2 rounded-panel border-2 border-dashed px-4 py-6 text-center transition ${
-                dragging
-                  ? 'border-orange-500 bg-orange-500/10'
-                  : 'border-zinc-700 bg-surface-canvas hover:border-zinc-600'
-              }`}
-            >
-              <UploadCloud className="h-7 w-7 text-orange-400" />
-              <strong className="text-xs text-zinc-100">{t('onbDropTitle')}</strong>
-              <span className="text-[11px] text-zinc-400">{t('onbDropSub')}</span>
-              <label className="mt-1 cursor-pointer rounded-control border border-zinc-700 bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-zinc-100 hover:bg-zinc-800">
-                {uploading ? '...' : t('onbChooseFile')}
-                <input
-                  type="file"
-                  accept=".csv,.zip,.xml,text/csv,application/zip,text/xml,application/xml"
-                  className="hidden"
-                  disabled={uploading}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0]
-                    if (f) void handleUploadFile(f)
-                    e.target.value = ''
-                  }}
-                />
-              </label>
-            </div>
-
-            {uploadMsg && (
-              <div
-                className={`flex items-start gap-2 rounded-panel border px-3 py-2 text-xs ${
-                  uploadMsg.kind === 'ok'
-                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
-                    : 'border-rose-500/35 bg-rose-500/10 text-rose-300'
-                }`}
-              >
-                {uploadMsg.kind === 'ok' ? (
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-                ) : (
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                )}
-                <span>{uploadMsg.text}</span>
-              </div>
-            )}
-          </div>
-        )}
-
-        {step === 5 && (
-          <div className="space-y-3.5">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
-              {t('onbHsTitle')}
-            </h3>
-            <p className="text-xs leading-relaxed text-zinc-400">{t('onbHsDesc')}</p>
-
-            <ol className="space-y-2 text-xs text-zinc-300">
-              <li className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-zinc-800 bg-surface-canvas px-3 py-2.5">
-                <div className="flex items-start gap-2.5">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-control-sm bg-orange-500/20 text-[11px] font-bold text-orange-300">
-                    1
-                  </span>
-                  <span className="leading-relaxed">{t('onbHs1')}</span>
-                </div>
+              <div className="flex flex-col items-center gap-3">
+                <CorbaseSyncQrImage size={184} />
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => void openExternalUrl('https://healthsave.app')}
+                  onClick={() => void openExternalUrl(CORBASE_SYNC_APP_STORE_URL)}
                 >
-                  <ExternalLink className="h-3 w-3 text-zinc-400" />
                   <span>{t('onbHsDownloadBtn')}</span>
+                  <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
                 </Button>
-              </li>
-              {[t('onbHs2'), t('onbHs3'), t('onbHs4')].map((txt, idx) => (
-                <li
-                  key={idx}
-                  className="flex items-start gap-2.5 rounded-panel border border-zinc-800 bg-surface-canvas px-3 py-2.5"
-                >
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-control-sm bg-orange-500/20 text-[11px] font-bold text-orange-300">
-                    {idx + 2}
-                  </span>
-                  <span className="leading-relaxed">{txt}</span>
-                </li>
-              ))}
-            </ol>
-
-            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-panel border border-zinc-800 bg-surface-canvas px-3.5 py-2.5 text-xs">
-              <div>
-                <div className="font-semibold text-zinc-200">{t('onbWatchDlTitle')}</div>
-                <div className="mt-0.5 text-[11px] text-zinc-400">{t('onbWatchDlDesc')}</div>
               </div>
-              <input
-                type="checkbox"
-                checked={watchDownloads}
-                onChange={(e) => setWatchDownloads(e.target.checked)}
-                className="h-4 w-4 shrink-0 accent-orange-500"
-              />
-            </label>
+            </div>
 
-            {/* Highlighted reopen guide callout */}
             <div className="flex items-start gap-2.5 rounded-panel border border-teal-500/45 bg-teal-500/10 p-3.5 text-xs">
-              <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-teal-400" />
+              <RefreshCw className="mt-0.5 h-4 w-4 shrink-0 text-teal-400" />
               <div>
-                <div className="font-semibold text-teal-200">{t('onbReopenTitle')}</div>
-                <p className="mt-0.5 text-[11.5px] leading-relaxed text-zinc-200">
-                  {t('onbReopenBody')}
+                <div className="font-semibold text-teal-400">{t('onbV2SyncAutoTitle')}</div>
+                <p className="mt-0.5 text-xs leading-relaxed text-zinc-200">
+                  {t('onbV2SyncAutoBody')}
                 </p>
               </div>
             </div>
           </div>
         )}
-        </div>
       </div>
 
-      {/* Medical Disclaimer */}
-      <div className="shrink-0 border-t border-zinc-800/60 bg-surface-canvas/50 px-5 py-1.5 text-[11px] leading-snug text-zinc-500">
+      {/* Compact 1-line medical disclaimer (UI-24) */}
+      <div className="shrink-0 px-9 py-1 text-[11px] leading-snug text-zinc-500">
         {t('medicalDisclaimerCompact')}
       </div>
 
-      {/* Footer */}
-      <div
-        className="flex shrink-0 items-center justify-between gap-3 border-t border-zinc-800/80 bg-surface-rail px-5 py-3"
-      >
+      {/* Footer with pill dots */}
+      <div className="flex shrink-0 items-center justify-between gap-4 px-9 pt-2 pb-5">
         <Button
-          variant="secondary"
+          variant="ghost"
           size="md"
           onClick={() => setStep((s) => Math.max(0, s - 1))}
           disabled={step === 0 || saving}
-          className="disabled:invisible"
+          className="min-w-[84px] justify-start px-0 disabled:invisible"
         >
           {t('onbBack')}
         </Button>
-        <span className="text-xs tabular-nums text-zinc-500">{step + 1} / 6</span>
-        {step < 5 ? (
+
+        <div className="flex items-center gap-1.5" aria-hidden="true">
+          {Array.from({ length: TOTAL_STEPS }, (_, idx) => (
+            <span
+              key={idx}
+              className={`h-1.5 rounded-full transition-all duration-300 ${
+                idx === step
+                  ? 'w-[18px] bg-zinc-100'
+                  : idx < step
+                    ? 'w-1.5 bg-zinc-500'
+                    : 'w-1.5 bg-zinc-800'
+              }`}
+            />
+          ))}
+        </div>
+
+        {step < TOTAL_STEPS - 1 ? (
           <Button
             variant="primary"
-            size="md"
+            size="lg"
             disabled={saving || (step === 0 && step0HasError) || (step === 2 && step2HasError)}
-            onClick={() => setStep((s) => Math.min(5, s + 1))}
+            onClick={() => setStep((s) => Math.min(TOTAL_STEPS - 1, s + 1))}
+            className="min-w-[120px] rounded-[10px]"
           >
-            {t('onbNext')}
+            {t('onbV2Continue')}
           </Button>
         ) : (
           <Button
             variant="primary"
-            size="md"
+            size="lg"
             disabled={saving}
             onClick={() => void handleFinish()}
+            className="min-w-[120px] rounded-[10px]"
           >
-            {saving ? t('onbSaving') : t('onbFinish')}
+            {saving ? t('onbSaving') : t('onbV2GetStarted')}
           </Button>
         )}
       </div>
@@ -1008,7 +1038,7 @@ const WIZARD_FIXED_HEIGHT = 760
           role="dialog"
           aria-modal="true"
           aria-label={t('onbTitle')}
-          className="flex h-[760px] max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-modal border border-zinc-800 bg-surface-card shadow-2xl"
+          className="flex h-[660px] max-h-[90vh] w-full max-w-[720px] flex-col overflow-hidden rounded-modal border border-zinc-800 bg-surface-card shadow-2xl"
         >
           {wizardContent}
         </div>
@@ -1020,11 +1050,11 @@ const WIZARD_FIXED_HEIGHT = 760
     <Modal
       open={open}
       onClose={() => void handleSkip()}
-      maxWidthClass="max-w-2xl"
+      maxWidthClass="max-w-[720px]"
       ariaLabel={t('onbTitle')}
       closeOnBackdrop={false}
       closeOnEscape={false}
-      className="flex h-[760px] max-h-[90vh] flex-col overflow-hidden p-0"
+      className="flex h-[660px] max-h-[90vh] flex-col overflow-hidden p-0"
     >
       {wizardContent}
     </Modal>

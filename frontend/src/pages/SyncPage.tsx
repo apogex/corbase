@@ -48,7 +48,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
   const [folderMsg, setFolderMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
   const [dlEnabled, setDlEnabled] = useState(ingestStatus?.watch_downloads ?? true)
-  const [dlPrefix, setDlPrefix] = useState(ingestStatus?.downloads_prefix || 'healthsave')
+  const [dlPrefix, setDlPrefix] = useState(ingestStatus?.downloads_prefix || 'corbase-')
   const [dlDirty, setDlDirty] = useState(false)
   const [savingDl, setSavingDl] = useState(false)
   const [dlMsg, setDlMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
@@ -756,7 +756,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                     setDlPrefix(e.target.value)
                     setDlDirty(true)
                   }}
-                  placeholder="healthsave"
+                  placeholder="corbase-"
                   className="min-w-0 flex-1 bg-transparent px-2 py-1.5 font-mono text-xs text-zinc-200 focus:outline-none"
                 />
                 <span className="shrink-0 pr-2 font-mono text-[11px] text-zinc-500">*.csv|.zip</span>

@@ -7,7 +7,7 @@ import logging
 import shutil
 import tempfile
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -29,6 +29,7 @@ from app.ingest.sync_config import (
     get_sync_root_label,
     list_icloud_folders,
     load_sync_settings,
+    record_corbase_ios_sync,
     sanitize_replace_window_days,
     save_sync_settings,
 )
@@ -57,6 +58,23 @@ _xml_import_state: dict[str, Any] = {
 _background_tasks: set[asyncio.Task[Any]] = set()
 
 
+def _to_utc_dt(raw: Any) -> Optional[datetime]:
+    if raw is None:
+        return None
+    if isinstance(raw, datetime):
+        return raw.replace(tzinfo=timezone.utc) if raw.tzinfo is None else raw.astimezone(timezone.utc)
+    if isinstance(raw, str):
+        s = raw.strip()
+        if s.endswith("Z"):
+            s = s[:-1] + "+00:00"
+        try:
+            dt = datetime.fromisoformat(s)
+        except ValueError:
+            return None
+        return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+    return None
+
+
 @router.get("/ingest/status")
 def get_ingest_status() -> dict[str, Any]:
     cfg = get_settings()
@@ -78,8 +96,55 @@ def get_ingest_status() -> dict[str, Any]:
         latest_analytics = conn.execute(
             "SELECT MAX(day) AS last_day FROM daily_analytics"
         ).fetchone()
+        corbase_log_row = conn.execute(
+            """
+            SELECT MAX(ingested_at) AS last_ts
+            FROM ingest_log
+            WHERE status = 'success'
+              AND (
+                source_kind = 'corbase_ios'
+                OR (source_kind = 'downloads' AND LOWER(filename) LIKE 'corbase-%')
+              )
+            """
+        ).fetchone()
+        hs_log_row = conn.execute(
+            """
+            SELECT MAX(ingested_at) AS last_ts
+            FROM ingest_log
+            WHERE status = 'success'
+              AND (
+                source_kind = 'healthsave'
+                OR LOWER(filename) LIKE '%.csv'
+                OR LOWER(filename) LIKE 'healthsave%.zip'
+              )
+            """
+        ).fetchone()
 
     sync_settings = load_sync_settings()
+    corbase_ios_last_sync_at: Optional[str] = sync_settings.get("corbase_ios_last_sync_at")
+    corbase_log_dt = _to_utc_dt(corbase_log_row["last_ts"]) if corbase_log_row else None
+    if not corbase_ios_last_sync_at and corbase_log_dt is not None:
+        corbase_ios_last_sync_at = corbase_log_dt.isoformat()
+        try:
+            record_corbase_ios_sync(corbase_ios_last_sync_at)
+        except Exception:
+            pass
+
+    persisted_cb_dt = _to_utc_dt(corbase_ios_last_sync_at)
+    latest_cb_dt = max(
+        (dt for dt in (persisted_cb_dt, corbase_log_dt) if dt is not None),
+        default=None,
+    )
+    hs_log_dt = _to_utc_dt(hs_log_row["last_ts"]) if hs_log_row else None
+    cutoff_30d = datetime.now(timezone.utc) - timedelta(days=30)
+    legacy_healthsave_active = bool(
+        hs_log_dt is not None
+        and hs_log_dt >= cutoff_30d
+        and (latest_cb_dt is None or hs_log_dt > latest_cb_dt)
+    )
+    has_corbase_sync_import = bool(latest_cb_dt is not None)
+    has_any_import = bool(logs) or has_corbase_sync_import
+
     subfolder = sync_settings["icloud_subfolder"]
     active_inbox = get_active_inbox_dir()
     root_label = get_sync_root_label()
@@ -97,6 +162,10 @@ def get_ingest_status() -> dict[str, Any]:
         "watch_downloads": sync_settings["watch_downloads"],
         "downloads_prefix": sync_settings["downloads_prefix"],
         "downloads_mounted": Path(cfg.downloads_dir).exists(),
+        "corbase_ios_last_sync_at": latest_cb_dt.isoformat() if latest_cb_dt is not None else None,
+        "has_corbase_sync_import": has_corbase_sync_import,
+        "legacy_healthsave_active": legacy_healthsave_active,
+        "has_any_import": has_any_import,
         "xml_replace_window": sync_settings["xml_replace_window"],
         "xml_replace_window_days": sync_settings["xml_replace_window_days"],
         "xml_file_mounted": Path(cfg.export_xml_path).exists(),
@@ -438,7 +507,7 @@ async def _ingest_csv_payload(raw: bytes, fname: str) -> dict[str, Any]:
     recompute_res = None
     if res.get("status") == "success":
         recompute_res = await analytics_scheduler.run_now()
-    return {"ingest": res, "analytics": recompute_res}
+    return {"ingest": {**res, "legacy_format": "healthsave"}, "analytics": recompute_res}
 
 
 async def _ingest_corbase_zip(
@@ -461,7 +530,7 @@ async def _ingest_corbase_zip(
     recompute_res = None
     if res.get("status") == "success":
         recompute_res = await analytics_scheduler.run_now()
-    return {"ingest": res, "analytics": recompute_res}
+    return {"ingest": {**res, "legacy_format": "healthsave"}, "analytics": recompute_res}
 
 
 async def _ingest_zip_csv_entries(zip_path: Path, csv_entries: list[str], fname: str) -> dict[str, Any]:
@@ -480,6 +549,7 @@ async def _ingest_zip_csv_entries(zip_path: Path, csv_entries: list[str], fname:
                 all_skipped = False
         res: dict[str, Any] = {
             "status": "skipped" if all_skipped else "success",
+            "legacy_format": "healthsave",
             "filename": fname,
             "files_processed": len(payloads),
             "rows_read": total_read,
@@ -494,7 +564,7 @@ async def _ingest_zip_csv_entries(zip_path: Path, csv_entries: list[str], fname:
     recompute_res = None
     if res.get("status") == "success":
         recompute_res = await analytics_scheduler.run_now()
-    return {"ingest": res, "analytics": recompute_res}
+    return {"ingest": {**res, "legacy_format": "healthsave"}, "analytics": recompute_res}
 
 
 def _validate_export_name(fname: str, verb: str) -> str:

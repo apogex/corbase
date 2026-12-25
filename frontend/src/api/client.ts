@@ -394,6 +394,10 @@ export interface IngestStatusResponse {
   watch_downloads?: boolean
   downloads_prefix?: string
   downloads_mounted?: boolean
+  corbase_ios_last_sync_at?: string | null
+  has_corbase_sync_import?: boolean
+  legacy_healthsave_active?: boolean
+  has_any_import?: boolean
   xml_replace_window?: boolean
   xml_replace_window_days?: number
   xml_file_mounted?: boolean

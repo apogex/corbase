@@ -25,6 +25,7 @@ from app.ingest.sync_config import (
 logger = logging.getLogger(__name__)
 
 CORBASE_DOWNLOADS_PREFIX = "corbase-"
+LEGACY_HEALTHSAVE_PREFIX = "healthsave"
 _MAX_WATCHER_CSV_BYTES = 100 * 1024 * 1024
 _MAX_WATCHER_HS_ZIP_BYTES = 200 * 1024 * 1024
 
@@ -167,7 +168,7 @@ class InboxWatcher:
                 dl_ready, _, dl_ignored = self._collect_stable_files(
                     downloads,
                     source_kind="downloads",
-                    prefixes=(prefix, CORBASE_DOWNLOADS_PREFIX),
+                    prefixes=tuple(dict.fromkeys((prefix, CORBASE_DOWNLOADS_PREFIX, LEGACY_HEALTHSAVE_PREFIX))),
                     collect_stubs=False,
                     force_immediate=force_immediate,
                 )

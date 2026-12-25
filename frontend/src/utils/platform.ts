@@ -10,6 +10,7 @@ export const DEFAULT_SUPPORT_URL = 'https://ko-fi.com/apogex'
 export const DEFAULT_PRIVACY_URL = 'https://corbase.app/privacy/'
 export const DEFAULT_PRIVACY_URL_RU = 'https://corbase.app/ru/privacy/'
 export const DEFAULT_LICENSE_URL = 'https://github.com/apogex/corbase/blob/main/LICENSE'
+export const CORBASE_SYNC_APP_STORE_URL = 'https://apps.apple.com/app/id6850810423'
 
 export const IS_APPLE_OS =
   typeof navigator !== 'undefined' &&

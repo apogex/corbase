@@ -6,6 +6,7 @@ import json
 import os
 import re
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -82,6 +83,7 @@ def load_sync_settings() -> dict[str, Any]:
         "downloads_prefix": sanitize_prefix(cfg.default_downloads_prefix),
         "xml_replace_window": False,
         "xml_replace_window_days": 90,
+        "corbase_ios_last_sync_at": None,
     }
     path = Path(cfg.sync_config_path)
     if path.exists():
@@ -106,6 +108,8 @@ def load_sync_settings() -> dict[str, Any]:
                     settings["xml_replace_window_days"] = sanitize_replace_window_days(
                         data["xml_replace_window_days"]
                     )
+                if isinstance(data.get("corbase_ios_last_sync_at"), str) and data["corbase_ios_last_sync_at"].strip():
+                    settings["corbase_ios_last_sync_at"] = data["corbase_ios_last_sync_at"].strip()
         except Exception:
             pass
     return settings
@@ -180,6 +184,64 @@ def get_active_corbase_icloud_dir() -> Optional[Path]:
     return p if p.exists() else None
 
 
+def _write_sync_json(payload: dict[str, Any]) -> None:
+    cfg = get_settings()
+    sync_path = Path(cfg.sync_config_path)
+    sync_path.parent.mkdir(parents=True, exist_ok=True)
+    raw = json.dumps(payload, indent=2) + "\n"
+    fd, tmp_name = tempfile.mkstemp(prefix=".sync_", suffix=".json.tmp", dir=str(sync_path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(raw)
+        try:
+            os.chmod(tmp_name, 0o600)
+        except OSError:
+            pass
+        os.replace(tmp_name, sync_path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def _parse_iso_utc(raw: Optional[str]) -> Optional[datetime]:
+    if not raw or not isinstance(raw, str):
+        return None
+    s = raw.strip()
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(s)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def record_corbase_ios_sync(ts_iso: Optional[str] = None) -> str:
+    """Persist the latest successful Corbase Sync timestamp in sync.json (monotonic)."""
+    current = load_sync_settings()
+    candidate_dt = _parse_iso_utc(ts_iso) or datetime.now(timezone.utc)
+    existing_raw = current.get("corbase_ios_last_sync_at")
+    existing_dt = _parse_iso_utc(existing_raw) if isinstance(existing_raw, str) else None
+    if existing_dt is not None and existing_dt >= candidate_dt:
+        return existing_dt.isoformat()
+    next_iso = candidate_dt.isoformat()
+    payload = {
+        "icloud_subfolder": str(current["icloud_subfolder"]),
+        "watch_downloads": bool(current["watch_downloads"]),
+        "downloads_prefix": str(current["downloads_prefix"]),
+        "xml_replace_window": bool(current["xml_replace_window"]),
+        "xml_replace_window_days": int(current["xml_replace_window_days"]),
+        "corbase_ios_last_sync_at": next_iso,
+    }
+    _write_sync_json(payload)
+    return next_iso
+
+
 def save_sync_settings(
     icloud_subfolder: Optional[str] = None,
     watch_downloads: Optional[bool] = None,
@@ -225,31 +287,16 @@ def save_sync_settings(
                 raise ValueError("Folder must stay inside the sync root directory.")
             target.mkdir(parents=True, exist_ok=True)
 
-    payload = {
+    payload: dict[str, Any] = {
         "icloud_subfolder": subfolder,
         "watch_downloads": watch_dl,
         "downloads_prefix": prefix,
         "xml_replace_window": replace_win,
         "xml_replace_window_days": replace_days,
     }
-    sync_path = Path(cfg.sync_config_path)
-    sync_path.parent.mkdir(parents=True, exist_ok=True)
-    raw = json.dumps(payload, indent=2) + "\n"
-    fd, tmp_name = tempfile.mkstemp(prefix=".sync_", suffix=".json.tmp", dir=str(sync_path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(raw)
-        try:
-            os.chmod(tmp_name, 0o600)
-        except OSError:
-            pass
-        os.replace(tmp_name, sync_path)
-    except Exception:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
+    if current.get("corbase_ios_last_sync_at"):
+        payload["corbase_ios_last_sync_at"] = current["corbase_ios_last_sync_at"]
+    _write_sync_json(payload)
 
     root_label = get_sync_root_label()
     return {
@@ -263,4 +310,5 @@ def save_sync_settings(
         "downloads_mounted": Path(cfg.downloads_dir).exists(),
         "xml_replace_window": replace_win,
         "xml_replace_window_days": replace_days,
+        "corbase_ios_last_sync_at": current.get("corbase_ios_last_sync_at"),
     }

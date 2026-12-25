@@ -358,12 +358,73 @@ def test_downloads_watcher_filters_prefix_and_preserves_other_files(tmp_path):
 
                 st = client.get("/api/ingest/status").json()
                 assert st["watch_downloads"] is False
-                assert st["downloads_prefix"] == "healthsave"
+                assert st["downloads_prefix"] == "corbase-"
+                assert "has_corbase_sync_import" in st
+                assert "legacy_healthsave_active" in st
+                assert "has_any_import" in st
+                assert "corbase_ios_last_sync_at" in st
     finally:
         with open_writer_connection() as conn:
             conn.execute("DELETE FROM ingest_log WHERE filename = ?", (hs_name,))
             conn.commit()
         _cleanup_test_rows(unique_src)
+
+
+def test_corbase_sync_status_persistence_and_legacy_healthsave_flag(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    from app.ingest.sync_config import load_sync_settings, record_corbase_ios_sync
+
+    cfg = get_settings()
+    sync_file = tmp_path / "sync.json"
+    now = datetime.now(timezone.utc)
+    hs_name = "test_legacy_hs_status_1.csv"
+    cb_name = "corbase-20261225-090000.zip"
+    old_cb_ts = (now - timedelta(days=5)).isoformat()
+    recent_hs_ts = (now - timedelta(days=1)).isoformat()
+    newer_cb_ts = now.isoformat()
+
+    with patch.object(cfg, "sync_config_path", sync_file):
+        assert cfg.default_downloads_prefix == "corbase-"
+        assert load_sync_settings()["downloads_prefix"] == "corbase-"
+
+        # Seed a recent HealthSave import log -> legacy_healthsave_active True
+        with open_writer_connection() as conn:
+            conn.execute("DELETE FROM ingest_log WHERE filename IN (?, ?)", (hs_name, cb_name))
+            conn.execute(
+                """
+                INSERT INTO ingest_log (sha256, filename, source_kind, rows_read, rows_inserted, workouts_upserted, status, ingested_at)
+                VALUES (?, ?, 'healthsave', 10, 10, 0, 'success', ?)
+                """,
+                ("sha_hs_test_legacy", hs_name, recent_hs_ts),
+            )
+            conn.commit()
+
+        try:
+            with TestClient(app) as client:
+                st1 = client.get("/api/ingest/status").json()
+                assert st1["legacy_healthsave_active"] is True
+                assert st1["has_any_import"] is True
+
+                # Older Corbase Sync timestamp must not clear newer HealthSave flag
+                record_corbase_ios_sync(old_cb_ts)
+                st2 = client.get("/api/ingest/status").json()
+                assert st2["has_corbase_sync_import"] is True
+                assert st2["legacy_healthsave_active"] is True
+
+                # Newer Corbase Sync timestamp persists across log pruning and clears legacy flag
+                record_corbase_ios_sync(newer_cb_ts)
+                st3 = client.get("/api/ingest/status").json()
+                assert st3["has_corbase_sync_import"] is True
+                assert st3["legacy_healthsave_active"] is False
+                assert st3["corbase_ios_last_sync_at"] is not None
+                # Saving unrelated sync setting must preserve corbase_ios_last_sync_at
+                r_put = client.put("/api/ingest/settings", json={"watch_downloads": True})
+                assert r_put.status_code == 200
+                assert load_sync_settings()["corbase_ios_last_sync_at"] is not None
+        finally:
+            with open_writer_connection() as conn:
+                conn.execute("DELETE FROM ingest_log WHERE filename IN (?, ?)", (hs_name, cb_name))
+                conn.commit()
 
 
 def test_xml_replace_window_settings_and_missing_reimport(tmp_path):

@@ -158,3 +158,30 @@ test('Quiet Precision WCAG contrast invariants hold in Dark and Light themes', (
     `Light danger-solid contrast too low: ${contrastRatio(light['--color-on-danger'], '#e11d48').toFixed(2)}`,
   )
 })
+
+test('FEAT-16 local QR SVG asset and HealthSave showcase removal invariants', () => {
+  const qrPath = path.join(SRC_DIR, 'assets', 'corbase-sync-qr.svg')
+  assert.ok(fs.existsSync(qrPath), 'Missing local static QR asset corbase-sync-qr.svg')
+  const qrSvg = fs.readFileSync(qrPath, 'utf8')
+  assert.ok(qrSvg.length < 10240, `QR SVG too large: ${qrSvg.length} bytes`)
+  assert.equal(/<image|href=|https:\/\//i.test(qrSvg), false, 'QR SVG must not reference external resources')
+  assert.equal(
+    qrSvg.replace('xmlns="http://www.w3.org/2000/svg"', '').includes('http://'),
+    false,
+    'QR SVG must not contain external http URLs',
+  )
+
+  const platformSrc = fs.readFileSync(path.join(SRC_DIR, 'utils', 'platform.ts'), 'utf8')
+  assert.ok(
+    platformSrc.includes("export const CORBASE_SYNC_APP_STORE_URL = 'https://apps.apple.com/app/id6850810423'"),
+    'CORBASE_SYNC_APP_STORE_URL must point directly to App Store id6850810423',
+  )
+
+  const files = walkSourceFiles(SRC_DIR)
+  const hsUrlHits: string[] = []
+  for (const f of files) {
+    const txt = fs.readFileSync(f, 'utf8')
+    if (/healthsave\.app/i.test(txt)) hsUrlHits.push(path.relative(SRC_DIR, f))
+  }
+  assert.deepEqual(hsUrlHits, [], `healthsave.app must not appear in frontend/src/: ${hsUrlHits.join(', ')}`)
+})
