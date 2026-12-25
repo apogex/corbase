@@ -1,7 +1,11 @@
 """Tests for Russian (lang=ru) localization across API endpoints."""
 
+from pathlib import Path
+from unittest.mock import patch
+
 from fastapi.testclient import TestClient
 
+from app.catalog.i18n_ru import localize_metric, localize_readiness_reason
 from app.main import app
 
 
@@ -65,3 +69,30 @@ def test_summary_and_workouts_ru_localization():
         assert "workouts" in workouts
         if workouts["workouts"]:
             assert workouts["workouts"][0]["display_type"]
+
+
+def test_ru_gender_agreement(tmp_path: Path):
+    m_male = localize_metric({"short_key": "recovery-score", "display_name": "Recovery Score", "methodology": ""}, "ru", gender="male")
+    m_female = localize_metric({"short_key": "recovery-score", "display_name": "Recovery Score", "methodology": ""}, "ru", gender="female")
+    assert "≥45% - ГОТОВ;" in m_male["methodology"]
+    assert "≥45% - ГОТОВА;" in m_female["methodology"]
+
+    r_male = localize_readiness_reason("Recovery Score 70% on 3/4 days", "ru", gender="male")
+    r_female = localize_readiness_reason("Готов к тренировке on 3/4 days", "ru", gender="female")
+    assert "за 3/4 дней" in r_male
+    assert "Готова к тренировке за 3/4 дней" == r_female
+
+    male_cfg = tmp_path / "athlete_male.yaml"
+    male_cfg.write_text("personal:\n  age: 30\n  gender: male\n", encoding="utf-8")
+    female_cfg = tmp_path / "athlete_female.yaml"
+    female_cfg.write_text("personal:\n  age: 30\n  gender: female\n", encoding="utf-8")
+
+    with TestClient(app) as client:
+        with patch("app.routers.summary.get_athlete_config_path", return_value=male_cfg):
+            s_male = client.get("/api/summary?lang=ru")
+            assert s_male.status_code == 200
+            assert s_male.json()["gender"] == "male"
+        with patch("app.routers.summary.get_athlete_config_path", return_value=female_cfg):
+            s_female = client.get("/api/summary?lang=ru")
+            assert s_female.status_code == 200
+            assert s_female.json()["gender"] == "female"

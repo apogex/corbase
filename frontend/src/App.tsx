@@ -116,7 +116,7 @@ function isSameIngestUiState(
 }
 
 export default function App() {
-  const { lang, setLang, t } = useI18n()
+  const { lang, setLang, setGender, t } = useI18n()
   const { toggleTheme } = useTheme()
   const [categories, setCategories] = useState<CategoryGroup[]>([])
   const [summary, setSummary] = useState<SummaryResponse | null>(null)
@@ -205,6 +205,9 @@ export default function App() {
       ])
       setCategories(catRes.categories)
       setSummary(sumRes)
+      if (sumRes.gender === 'male' || sumRes.gender === 'female') {
+        setGender(sumRes.gender)
+      }
       setIngestStatus(ingRes)
       if (dashRes) {
         setDashboardCfg(dashRes)
@@ -227,7 +230,7 @@ export default function App() {
     } finally {
       setSummaryLoading(false)
     }
-  }, [lang])
+  }, [lang, setGender])
 
   const refreshSilently = useCallback(async () => {
     try {
@@ -239,6 +242,9 @@ export default function App() {
       ])
       setCategories(catRes.categories)
       setSummary(sumRes)
+      if (sumRes.gender === 'male' || sumRes.gender === 'female') {
+        setGender(sumRes.gender)
+      }
       setIngestStatus(ingRes)
       if (dashRes) {
         setDashboardCfg(dashRes)

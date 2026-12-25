@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { ReadinessSignal } from '../src/api/client'
-import { translations } from '../src/i18n/translations'
+import { ruFemaleOverrides, translateKey, translations } from '../src/i18n/translations'
+import { configToDraft, validateAthleteDraft } from '../src/utils/athleteValidation'
 import { formatDaysCount, formatSessionsCount, formatWeeksCount } from '../src/utils/format'
 import {
   severityDotCls,
@@ -431,4 +432,75 @@ test('UI-29 replaces abbreviated labels with full readable words and pluralizes 
       }
     }
   }
+})
+
+test('UI-28 switches RU strings between male and female forms without changing EN', () => {
+  assert.equal(translateKey('ru', 'readinessGo', 'male'), 'ГОТОВ')
+  assert.equal(translateKey('ru', 'readinessGo', 'female'), 'ГОТОВА')
+  assert.equal(translateKey('ru', 'readinessVerdictGo', 'male'), 'Готов к ключевой тренировке')
+  assert.equal(translateKey('ru', 'readinessVerdictGo', 'female'), 'Готова к ключевой тренировке')
+  assert.equal(translateKey('ru', 'goCautionMin', 'female'), 'Пороги ГОТОВА / ОСТОРОЖНО')
+  assert.equal(translateKey('ru', 'marathonJokerGoodLuck', 'female'), 'Да ты шутница!')
+  assert.equal(translateKey('en', 'readinessGo', 'female'), 'GO')
+  assert.equal(translateKey('en', 'readinessVerdictGo', 'female'), 'Ready for a key session')
+
+  for (const [k, v] of Object.entries(ruFemaleOverrides)) {
+    assert.equal(String(v).includes('—'), false, `ruFemaleOverrides.${k} contains em-dash`)
+  }
+
+  const baseDraft = configToDraft({
+    personal: {
+      age: 30,
+      gender: 'female',
+      hrv_baseline_days: 60,
+      hrv_night_hours: [0, 8],
+      resting_hr_baseline_days: 30,
+      rr_baseline_days: 14,
+      rr_spike_threshold: 1.5,
+      wrist_temp_baseline_days: 14,
+      wrist_temp_spike_threshold: 0.5,
+      deep_sleep_goal_min: 90,
+      rem_sleep_goal_min: 110,
+      total_sleep_goal_min: 480,
+      max_safe_asymmetry: 3.0,
+      max_hard_asymmetry: 5.0,
+      max_hr: 190,
+      daily_steps_goal: 10000,
+      marathon_goal: null,
+      calibration_factor: 1.0,
+    },
+    reference_race: null,
+    recovery_weights: { hrv: 0.45, sleep: 0.25, rhr: 0.3, stress: 0 },
+    acwr: {
+      acute_days: 7,
+      chronic_days: 42,
+      seed_days: 28,
+      sweet_spot_low: 0.8,
+      sweet_spot_high: 1.3,
+      danger_threshold: 1.5,
+      detraining_below: 0.8,
+      target_acwr: 1.1,
+      max_weekly_increase: 0.15,
+      max_gap_fill_days: 3,
+    },
+    workout_intensity: {},
+    readiness_gate: {
+      go_recovery_min: 45,
+      caution_recovery_min: 55,
+      low_days_nogo: 3,
+      trend_window_days: 4,
+      hrv_z_caution: -0.75,
+    },
+    run_vdot: {
+      window_days: 42,
+      min_runs: 3,
+      min_distance_km: 3.0,
+      min_duration_min: 15.0,
+      calibration_factor: 1.0,
+    },
+    gap_lookback_days: 30,
+  })
+  assert.match(validateAthleteDraft(baseDraft, 'ru')['readiness_gate.caution_recovery_min'] ?? '', /ГОТОВА/)
+  baseDraft.personal.gender = 'male'
+  assert.match(validateAthleteDraft(baseDraft, 'ru')['readiness_gate.caution_recovery_min'] ?? '', /«ГОТОВ»/)
 })

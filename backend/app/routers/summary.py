@@ -228,6 +228,13 @@ def get_summary(
     as_of: Optional[date] = Query(default=None),
     lang: Literal["en", "ru"] = Query(default="en"),
 ) -> dict[str, Any]:
+    cfg_yaml = load_config(str(get_athlete_config_path()))
+    personal_cfg = cfg_yaml.get("personal") or {}
+    gender: Literal["male", "female"] = (
+        "female"
+        if str(personal_cfg.get("gender", "male")).strip().lower() == "female"
+        else "male"
+    )
     pool = get_ro_pool()
     with pool.connection() as conn:
         if as_of is not None:
@@ -241,7 +248,7 @@ def get_summary(
             ).fetchone()
 
         if not latest:
-            return {"has_data": False}
+            return {"has_data": False, "gender": gender}
 
         ref_day: date = latest["day"]
         start_15 = ref_day - timedelta(days=14)
@@ -250,8 +257,6 @@ def get_summary(
         start_30 = ref_day - timedelta(days=29)
         start_90 = ref_day - timedelta(days=89)
 
-        cfg_yaml = load_config(str(get_athlete_config_path()))
-        personal_cfg = cfg_yaml.get("personal") or {}
         try:
             slp_goal_min = int(personal_cfg.get("total_sleep_goal_min", 480) or 480)
         except (TypeError, ValueError):
@@ -637,7 +642,7 @@ def get_summary(
     vdot_pred_min = latest.get("marathon_pred_vdot_min") or run_vdot_info.get("predicted_min")
 
     raw_reasons = latest.get("readiness_reasons") or []
-    localized_reasons = [localize_readiness_reason(r, lang) for r in raw_reasons]
+    localized_reasons = [localize_readiness_reason(r, lang, gender=gender) for r in raw_reasons]
     localized_workouts = [
         {**w, "display_type": localize_workout_type(w["display_type"], lang)}
         for w in recent_workouts
@@ -768,7 +773,7 @@ def get_summary(
         wrist_temp_delta=latest.get("wrist_temp_delta"),
         cycle_phase=cycle_meta.get("phase"),
         temp_baseline_mode=cycle_meta.get("temp_baseline_mode"),
-        detail_localizer=lambda s: localize_readiness_reason(s, lang),
+        detail_localizer=lambda s: localize_readiness_reason(s, lang, gender=gender),
     )
 
     readiness_payload: dict[str, Any] = {
@@ -786,6 +791,7 @@ def get_summary(
 
     return {
         "has_data": True,
+        "gender": gender,
         "as_of": ref_day.isoformat(),
         "readiness": readiness_payload,
         "kpis": {

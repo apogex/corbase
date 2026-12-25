@@ -73,7 +73,7 @@ export function OnboardingWizardModal({
   windowReady = true,
   onCelebrateMarathonGoal,
 }: OnboardingWizardModalProps) {
-  const { lang, setLang, t } = useI18n()
+  const { lang, setLang, setGender: setAppGender, t } = useI18n()
   const { units, unitsPersisted, setPreset } = useUnits()
   const [unitPresetChoice, setUnitPresetChoice] = useState<'metric' | 'imperial'>(() =>
     unitsPersisted && units.preset === 'imperial' ? 'imperial' : 'metric',
@@ -131,6 +131,7 @@ const WIZARD_FIXED_HEIGHT = 760
         setBaseConfig(cfgRes.config)
         setAgeStr(String(cfgRes.config.personal.age))
         setGender(cfgRes.config.personal.gender)
+        setAppGender(cfgRes.config.personal.gender)
         const autoHr = tanakaMaxHr(cfgRes.config.personal.age)
         const isFactoryDefaultMismatch =
           cfgRes.config.personal.age === 35 && cfgRes.config.personal.max_hr === 185
@@ -336,6 +337,7 @@ const WIZARD_FIXED_HEIGHT = 760
           race_goal: nextRaceGoal,
         }
         await api.updateAthleteConfig(nextCfg, false)
+        setAppGender(gender)
       }
 
       await api.updateSyncSettings({ watch_downloads: watchDownloads }).catch(() => {})

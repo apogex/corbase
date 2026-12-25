@@ -24,6 +24,12 @@ _BP_SYS_CODE = "HKQuantityTypeIdentifierBloodPressureSystolic"
 _BP_DIA_CODE = "HKQuantityTypeIdentifierBloodPressureDiastolic"
 
 
+def _get_athlete_gender() -> str:
+    cfg_yaml = load_config(str(get_athlete_config_path()))
+    personal_cfg = cfg_yaml.get("personal") or {}
+    return "female" if str(personal_cfg.get("gender", "male")).strip().lower() == "female" else "male"
+
+
 def _with_y_scale(
     payload: dict[str, Any],
     metric_raw: dict[str, Any],
@@ -256,7 +262,7 @@ def get_metric_detail(
                     }
 
     return {
-        "metric": localize_metric(m, lang),
+        "metric": localize_metric(m, lang, gender=_get_athlete_gender()),
         "default_end_date": end_d.isoformat(),
         "latest_sample": latest_sample,
         "latest_day": latest_daily["day"].isoformat() if latest_daily else None,
@@ -275,7 +281,7 @@ def get_metric_series(
 
     with pool.connection() as conn:
         m_raw = _get_metric_row(conn, short_key)
-        m = localize_metric(m_raw, lang)
+        m = localize_metric(m_raw, lang, gender=_get_athlete_gender())
         max_end_d = _default_end_date(conn, m_raw)
         if range == "ALL":
             end_d = max_end_d

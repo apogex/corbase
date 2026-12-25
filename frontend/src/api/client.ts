@@ -81,6 +81,7 @@ export interface ReadinessSignal {
 
 export interface SummaryResponse {
   has_data: boolean
+  gender?: 'male' | 'female'
   as_of?: string
   readiness?: {
     status: 'GO' | 'CAUTION' | 'NO-GO' | string

@@ -522,8 +522,9 @@ export function validateAthleteDraft(draft: AthleteFormDraft, lang: Lang): Recor
   const goMin = parseFinite(draft.readiness_gate.go_recovery_min)
   const cautMin = parseFinite(draft.readiness_gate.caution_recovery_min)
   if (goMin !== null && cautMin !== null && cautMin >= goMin) {
+    const goWord = draft.personal.gender === 'female' ? 'ГОТОВА' : 'ГОТОВ'
     errors['readiness_gate.caution_recovery_min'] = ru
-      ? 'Порог «ОСТОРОЖНО» должен быть ниже порога «ГОТОВ»'
+      ? `Порог «ОСТОРОЖНО» должен быть ниже порога «${goWord}»`
       : 'CAUTION threshold must be lower than GO'
   }
   checkInt('readiness_gate.low_days_nogo', draft.readiness_gate.low_days_nogo, 1, 14)

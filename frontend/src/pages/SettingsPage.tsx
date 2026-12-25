@@ -41,7 +41,7 @@ export function SettingsPage({
   saveHandlerRef,
   onCelebrateMarathonGoal,
 }: SettingsPageProps) {
-  const { lang, t } = useI18n()
+  const { lang, setGender, t } = useI18n()
   const langRef = useRef(lang)
   langRef.current = lang
   const [activeTab, setActiveTab] = useState<SettingsTab>('basic')
@@ -60,6 +60,7 @@ export function SettingsPage({
       .then((res) => {
         if (cancelled) return
         const nextDraft = configToDraft(res.config)
+        setGender(res.config.personal.gender)
         setOriginal(structuredClone(nextDraft))
         setDraft(structuredClone(nextDraft))
         setConfigPath(res.path)
@@ -78,7 +79,7 @@ export function SettingsPage({
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [setGender])
 
   const errors = useMemo(
     () => (draft ? validateAthleteDraft(draft, lang) : {}),
@@ -144,6 +145,7 @@ export function SettingsPage({
               : null
         setOriginal(structuredClone(savedDraft))
         setDraft(structuredClone(savedDraft))
+        setGender(savedDraft.personal.gender)
         setStatus({
           kind: 'ok',
           text: recompute ? t('savedAndRecomputed') : t('savedOnly'),
@@ -175,6 +177,7 @@ export function SettingsPage({
       onConfigSaved,
       onCelebrateMarathonGoal,
       lang,
+      setGender,
     ],
   )
 

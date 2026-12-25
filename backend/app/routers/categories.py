@@ -7,9 +7,11 @@ from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Query
 
+from app.analytics.engine.helpers import load_config
 from app.catalog.i18n_ru import localize_category_name, localize_metric
 from app.catalog.seed import GLOBAL_CATEGORIES, HIDDEN_METRIC_CODES
 from app.db import get_ro_pool
+from app.storage import get_athlete_config_path
 
 router = APIRouter(prefix="/api", tags=["categories"])
 
@@ -43,6 +45,9 @@ def _humanize_category_value(raw: Optional[str]) -> Optional[str]:
 @router.get("/categories")
 def list_categories(lang: Literal["en", "ru"] = Query(default="en")) -> dict[str, Any]:
     """Return ordered sidebar categories with all metrics, latest values, and counts."""
+    cfg_yaml = load_config(str(get_athlete_config_path()))
+    personal_cfg = cfg_yaml.get("personal") or {}
+    gender = "female" if str(personal_cfg.get("gender", "male")).strip().lower() == "female" else "male"
     pool = get_ro_pool()
     with pool.connection() as conn:
         catalog = conn.execute(
@@ -202,7 +207,11 @@ def list_categories(lang: Literal["en", "ru"] = Query(default="en")) -> dict[str
                     latest_at = cst["last_at"].date().isoformat() if cst["last_at"] else None
 
         cat_name = m["category"] if m["category"] in cat_buckets else "Other Data"
-        loc = localize_metric({"short_key": m["short_key"], "display_name": m["display_name"]}, lang)
+        loc = localize_metric(
+            {"short_key": m["short_key"], "display_name": m["display_name"]},
+            lang,
+            gender=gender,
+        )
         cat_buckets[cat_name].append(
             {
                 "code": code,

@@ -546,7 +546,20 @@ def localize_category_name(name: str, lang: str) -> str:
     return RU_CATEGORIES.get(name, name)
 
 
-def localize_metric(metric: dict[str, Any], lang: str) -> dict[str, Any]:
+def _normalize_gender(gender: Optional[str]) -> str:
+    return "female" if (gender or "").strip().lower() == "female" else "male"
+
+
+def _apply_ru_gender(text: str, gender: str) -> str:
+    if _normalize_gender(gender) != "female":
+        return text
+    out = re.sub(r"\bГОТОВ\b", "ГОТОВА", text)
+    out = re.sub(r"\bГотов\b", "Готова", out)
+    out = re.sub(r"\bготов\b", "готова", out)
+    return out
+
+
+def localize_metric(metric: dict[str, Any], lang: str, gender: str = "male") -> dict[str, Any]:
     if lang != "ru":
         return metric
     out = dict(metric)
@@ -557,14 +570,14 @@ def localize_metric(metric: dict[str, Any], lang: str) -> dict[str, Any]:
         title, desc, meth = RU_METRICS[sk]
         out["display_name"] = title
         if "description" in out:
-            out["description"] = desc
+            out["description"] = _apply_ru_gender(desc, gender)
         if "methodology" in out and meth is not None:
-            out["methodology"] = meth
+            out["methodology"] = _apply_ru_gender(meth, gender)
     elif "rmssd" in sk.lower() or "rmssd" in code_lower:
         title, desc, _ = RU_METRICS["heart-rate-variability-rmssd"]
         out["display_name"] = title
         if "description" in out and not out.get("description"):
-            out["description"] = desc
+            out["description"] = _apply_ru_gender(desc, gender)
     return out
 
 
@@ -582,7 +595,7 @@ def localize_acwr_risk(risk: Optional[str], lang: str) -> Optional[str]:
     return RU_ACWR_RISK.get(risk, risk)
 
 
-def localize_readiness_reason(reason: str, lang: str) -> str:
+def localize_readiness_reason(reason: str, lang: str, gender: str = "male") -> str:
     r = reason.replace("\u2014", "-")
     if lang != "ru":
         return r
@@ -636,5 +649,5 @@ def localize_readiness_reason(reason: str, lang: str) -> str:
     ]
     for src, dst in replacements:
         r = r.replace(src, dst)
-    r = re.sub(r"on (\d+/\d+) days", r"за \1 дн.", r)
-    return r
+    r = re.sub(r"on (\d+/\d+) days", r"за \1 дней", r)
+    return _apply_ru_gender(r, gender)

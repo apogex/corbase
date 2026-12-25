@@ -2108,3 +2108,24 @@ export const translations = {
 } as const
 
 export type TranslationKey = keyof typeof translations.en
+export type Gender = 'male' | 'female'
+
+export const ruFemaleOverrides: Partial<Record<TranslationKey, string>> = {
+  readinessGo: 'ГОТОВА',
+  readinessVerdictGo: 'Готова к ключевой тренировке',
+  goCautionMin: 'Пороги ГОТОВА / ОСТОРОЖНО',
+  tipGateVdot: 'Пороги переключения статуса Readiness Gate (ГОТОВА, ОСТОРОЖНО, СТОП) и фильтры пробежек для расчёта Run-VDOT.',
+  marathonJokerGoodLuck: 'Да ты шутница!',
+}
+
+export function translateKey(
+  lang: Lang,
+  key: TranslationKey,
+  gender: Gender = 'male',
+): string {
+  if (lang === 'ru' && gender === 'female') {
+    const override = ruFemaleOverrides[key]
+    if (override !== undefined) return override
+  }
+  return translations[lang][key] as string
+}
