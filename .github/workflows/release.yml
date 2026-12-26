@@ -17,8 +17,9 @@ permissions:
 jobs:
   build-macos:
     runs-on: macos-15
+    environment: release
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Resolve version
         id: meta
@@ -39,23 +40,23 @@ jobs:
           fi
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: backend/requirements*.txt
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: aarch64-apple-darwin
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
 
@@ -128,10 +129,11 @@ jobs:
       - name: Build Python sidecar and run smoke test
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          SIGNING_ENABLED: ${{ steps.apple_sign.outputs.enabled }}
         run: |
           (cd src-tauri && cargo fetch)
           ./scripts/build_sidecar.sh --clean --python "$(which python)"
-          if [[ "${{ steps.apple_sign.outputs.enabled }}" == "true" ]]; then
+          if [[ "$SIGNING_ENABLED" == "true" ]]; then
             ./scripts/sign_macos_sidecar.sh \
               --dir dist/sidecar/corbase-backend \
               --identity "$APPLE_SIGNING_IDENTITY" \
@@ -254,9 +256,10 @@ jobs:
 
       - name: Stage macOS release asset
         shell: bash
+        env:
+          VER: ${{ steps.meta.outputs.version }}
         run: |
           mkdir -p release-assets
-          VER="${{ steps.meta.outputs.version }}"
           DMG_SRC="$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)"
           test -n "$DMG_SRC"
           cp "$DMG_SRC" "release-assets/Corbase_${VER}_aarch64.dmg"
@@ -270,22 +273,24 @@ jobs:
       - name: Clean up macOS signing credentials
         if: always()
         shell: bash
+        env:
+          KEYCHAIN_PATH: ${{ steps.apple_sign.outputs.keychain_path }}
         run: |
-          KEYCHAIN_PATH="${{ steps.apple_sign.outputs.keychain_path }}"
           if [[ -n "$KEYCHAIN_PATH" && -f "$KEYCHAIN_PATH" ]]; then
             security delete-keychain "$KEYCHAIN_PATH" || true
           fi
           rm -f "$RUNNER_TEMP/corbase_dev_id.p12" "$RUNNER_TEMP"/AuthKey_*.p8
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-aarch64
           path: release-assets/*
 
   build-linux:
     runs-on: ubuntu-22.04
+    environment: release
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Resolve version
         id: meta
@@ -323,21 +328,21 @@ jobs:
             xdg-utils \
             zsync
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: backend/requirements*.txt
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
 
@@ -371,11 +376,11 @@ jobs:
 
       - name: Stage Linux release assets (.tar.gz, .deb, .AppImage, .zsync)
         env:
+          VER: ${{ steps.meta.outputs.version }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         shell: bash
         run: |
-          VER="${{ steps.meta.outputs.version }}"
           PKG_DIR="build/corbase-${VER}-linux-x86_64"
           rm -rf "$PKG_DIR" release-assets
           mkdir -p "$PKG_DIR/sidecar" "$PKG_DIR/icons" release-assets
@@ -440,7 +445,7 @@ jobs:
           fi
           ls -lh release-assets/
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-x86_64
           path: release-assets/*
@@ -448,12 +453,13 @@ jobs:
   publish-release:
     needs: [build-macos, build-linux]
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifacts
 
@@ -461,7 +467,7 @@ jobs:
         id: meta
         shell: bash
         run: |
-          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             VER="${GITHUB_REF_NAME#v}"
           else
             VER="$(python3 -c "import json; print(json.load(open('src-tauri/tauri.conf.json'))['version'])")"
@@ -472,8 +478,9 @@ jobs:
         id: notes
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
+        env:
+          VER: ${{ steps.meta.outputs.version }}
         run: |
-          VER="${{ steps.meta.outputs.version }}"
           if python3 scripts/extract_changelog.py --version "$VER" --changelog CHANGELOG.md --output release-notes.md; then
             echo "has_notes=true" >> "$GITHUB_OUTPUT"
           else
@@ -482,6 +489,8 @@ jobs:
 
       - name: Collect assets, updater manifest, and SHA256SUMS.txt
         shell: bash
+        env:
+          VER: ${{ steps.meta.outputs.version }}
         run: |
           mkdir -p release-assets
           find artifacts -type f -exec mv {} release-assets/ \;
@@ -490,7 +499,7 @@ jobs:
             NOTES_ARGS=(--notes-file release-notes.md)
           fi
           python3 scripts/generate_updater_manifest.py \
-            --version "${{ steps.meta.outputs.version }}" \
+            --version "$VER" \
             --assets-dir release-assets \
             "${NOTES_ARGS[@]}" \
             --output release-assets/latest.json \
@@ -499,14 +508,14 @@ jobs:
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: corbase-release-bundle
           path: release-assets/*
 
       - name: Publish GitHub Release (CHANGELOG notes)
         if: startsWith(github.ref, 'refs/tags/v') && steps.notes.outputs.has_notes == 'true'
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           files: release-assets/*
           body_path: release-notes.md
@@ -515,7 +524,7 @@ jobs:
 
       - name: Publish GitHub Release (auto-generated notes fallback)
         if: startsWith(github.ref, 'refs/tags/v') && steps.notes.outputs.has_notes != 'true'
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           files: release-assets/*
           generate_release_notes: true

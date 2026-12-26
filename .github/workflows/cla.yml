@@ -6,11 +6,7 @@ on:
   issue_comment:
     types: [created]
 
-permissions:
-  contents: write
-  pull-requests: write
-  issues: write
-  statuses: write
+permissions: {}
 
 concurrency:
   group: cla-check-${{ github.event.pull_request.number || github.event.issue.number }}
@@ -20,6 +16,11 @@ jobs:
   cla-check:
     name: Corbase CLA
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      statuses: write
     if: >-
       github.event_name == 'pull_request_target' ||
       (github.event_name == 'issue_comment' &&
@@ -29,7 +30,7 @@ jobs:
           startsWith(github.event.comment.body, 'recheck')))
     steps:
       - name: Check and record CLA signature
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const { owner, repo } = context.repo;
