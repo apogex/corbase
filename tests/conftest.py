@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import os
+
+os.environ.setdefault("CORBASE_DISABLE_KEYCHAIN", "1")
+
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch

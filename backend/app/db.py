@@ -277,6 +277,28 @@ def open_ro_connection(*, dict_rows: bool = False) -> Iterator[DuckDBConnection]
         yield conn
 
 
+@contextmanager
+def open_ai_readonly_connection(*, dict_rows: bool = True) -> Iterator[DuckDBConnection]:
+    """Open an isolated DuckDB cursor locked in a READ ONLY transaction for AI SQL.
+
+    DuckDB 2.0.1 forbids opening a separate ``read_only=True`` connection to the same
+    database file while a read-write connection is active in the same process. Running
+    the query on a dedicated cursor inside ``BEGIN TRANSACTION READ ONLY`` (inheriting
+    ``enable_external_access=false`` from the root connection) enforces read-only
+    isolation in the DuckDB engine itself and always rolls back on exit.
+    """
+    raw = _get_root_connection().cursor()
+    with DuckDBConnection(raw, dict_rows=dict_rows, lock=None, autocommit=True) as conn:
+        conn.execute("BEGIN TRANSACTION READ ONLY")
+        try:
+            yield conn
+        finally:
+            try:
+                conn.execute("ROLLBACK")
+            except Exception:
+                pass
+
+
 def init_pools() -> None:
     global _writer_pool, _ro_pool
     _get_root_connection()

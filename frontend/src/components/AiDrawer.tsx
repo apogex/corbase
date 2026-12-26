@@ -830,7 +830,11 @@ export function AiDrawer({
           {aiSettings?.key_masked && (
             <div className="flex items-center justify-between text-[11px] text-secondary">
               <span>
-                {aiSettings.key_source === 'ui' ? t('aiApiKeySavedHint') : t('aiEnvKeyHint')}
+                {aiSettings.key_source === 'ui'
+                  ? aiSettings.key_storage === 'keychain'
+                    ? t('aiApiKeySavedKeychainHint')
+                    : t('aiApiKeySavedHint')
+                  : t('aiEnvKeyHint')}
               </span>
               <code className="rounded bg-surface-canvas/80 px-1.5 py-0.5 font-mono text-[11px] text-body-muted">
                 {aiSettings.key_masked}

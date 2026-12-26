@@ -253,3 +253,151 @@ def test_crypto_iterations_and_min_password_len_backward_compat(tmp_path):
     backup._encrypt_file_streaming(src, pre_enc, "abcde", _allow_legacy_password=True)
     backup._decrypt_file_streaming(pre_enc, legacy_dec, "abcde")
     assert legacy_dec.read_bytes() == src.read_bytes()
+
+
+def test_keychain_storage_migration_fallback_and_backup_roundtrip(tmp_path, monkeypatch):
+    """INFRA-22: OS Keychain storage, plain-text migration, fallback, backup, and reset."""
+    import json
+    import stat
+    from app import backup
+    from app.ai.config import get_public_ai_settings
+    from app.config import get_settings
+    from app.config_store import keychain, secrets
+    from app.db import close_pools, init_pools, run_migrations
+
+    store: dict[tuple[str, str], str] = {}
+
+    def fake_get(service: str, account: str):
+        return store.get((service, account))
+
+    def fake_set(service: str, account: str, value: str) -> None:
+        store[(service, account)] = value
+
+    def fake_delete(service: str, account: str) -> None:
+        store.pop((service, account), None)
+
+    cfg = get_settings()
+    local_dir = tmp_path / "cfg"
+    backups_dir = tmp_path / "backups"
+    db_path = tmp_path / "kc_test.duckdb"
+    local_dir.mkdir()
+    backups_dir.mkdir()
+
+    monkeypatch.delenv("CORBASE_DISABLE_KEYCHAIN", raising=False)
+    try:
+        with (
+            patch.object(cfg, "config_dir", local_dir),
+            patch.object(cfg, "backups_dir", backups_dir),
+            patch.object(cfg, "duckdb_path", db_path),
+            patch.object(cfg, "gemini_api_key", ""),
+            patch.object(keychain, "get_secret", side_effect=fake_get),
+            patch.object(keychain, "set_secret", side_effect=fake_set),
+            patch.object(keychain, "delete_secret", side_effect=fake_delete),
+        ):
+            close_pools()
+            run_migrations()
+            init_pools()
+
+            # 1. Saving key stores in keychain and writes marker without plain-text secret
+            secrets.save_gemini_api_key("AIzaKeychainTest1234")
+            secrets_file = local_dir / "secrets.json"
+            raw_on_disk = secrets_file.read_text(encoding="utf-8")
+            assert "AIzaKeychainTest1234" not in raw_on_disk
+            assert json.loads(raw_on_disk) == {"version": 1, "storage": "keychain"}
+            assert stat.S_IMODE(secrets_file.stat().st_mode) == 0o600
+
+            pub = get_public_ai_settings()
+            assert pub["key_storage"] == "keychain"
+            assert pub["key_source"] == "ui"
+            assert pub["key_masked"] == "AIza...1234"
+
+            # 2. Plain-text secrets.json auto-migrates to keychain and scrubs disk
+            store.clear()
+            secrets_file.write_text(
+                json.dumps({"version": 1, "gemini_api_key": "AIzaMigrateMe9999"}),
+                encoding="utf-8",
+            )
+            loaded = secrets.load_secrets()
+            assert loaded["gemini_api_key"] == "AIzaMigrateMe9999"
+            assert loaded["storage"] == "keychain"
+            assert store[(keychain.KEYCHAIN_SERVICE, keychain.GEMINI_API_KEY_ACCOUNT)] == "AIzaMigrateMe9999"
+            assert "AIzaMigrateMe9999" not in secrets_file.read_text(encoding="utf-8")
+
+            # 3. Encrypted backup captures keychain-stored key; restore migrates it back into keychain
+            bkp = backup.create_backup(backup_dir=backups_dir, password="strong-password-1")
+            store.clear()
+            secrets_file.unlink(missing_ok=True)
+            res = backup.restore_backup_from_file(
+                tmp_path / "backups" / bkp["filename"],
+                backup_dir=backups_dir,
+                create_safety_backup=False,
+                password="strong-password-1",
+            )
+            assert res["restored"] is True
+            assert store[(keychain.KEYCHAIN_SERVICE, keychain.GEMINI_API_KEY_ACCOUNT)] == "AIzaMigrateMe9999"
+            assert "AIzaMigrateMe9999" not in secrets_file.read_text(encoding="utf-8")
+
+            # 4. Factory reset removes key from keychain as well
+            backup.reset_all_data(include_synced_configs=True, include_backups=False)
+            assert (keychain.KEYCHAIN_SERVICE, keychain.GEMINI_API_KEY_ACCOUNT) not in store
+
+            # 5. KeychainUnavailableError falls back cleanly to secrets.json (0o600)
+            with (
+                patch.object(keychain, "get_secret", side_effect=keychain.KeychainUnavailableError("no kc")),
+                patch.object(keychain, "set_secret", side_effect=keychain.KeychainUnavailableError("no kc")),
+            ):
+                info = secrets.save_gemini_api_key("AIzaFallback5678")
+                assert info["key_storage"] == "file"
+                assert info["key_source"] == "ui"
+                assert json.loads(secrets_file.read_text(encoding="utf-8"))["gemini_api_key"] == "AIzaFallback5678"
+                assert stat.S_IMODE(secrets_file.stat().st_mode) == 0o600
+    finally:
+        close_pools()
+        init_pools()
+
+
+def test_linux_secret_tool_passes_secret_via_stdin_not_argv(monkeypatch):
+    """INFRA-22: Ensure secret-tool store passes secret via stdin, never in argv."""
+    from types import SimpleNamespace
+    from app.config_store import keychain
+
+    calls: list[tuple[list[str], object]] = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append((list(cmd), kwargs.get("input")))
+        return SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
+
+    monkeypatch.delenv("CORBASE_DISABLE_KEYCHAIN", raising=False)
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus")
+    with (
+        patch.object(keychain.sys, "platform", "linux"),
+        patch.object(keychain.shutil, "which", return_value="/usr/bin/secret-tool"),
+        patch.object(keychain.subprocess, "run", side_effect=fake_run),
+    ):
+        keychain.set_secret("app.corbase.secrets", "gemini_api_key", "TOP-SECRET-VALUE")
+
+    assert len(calls) == 1
+    cmd, stdin_data = calls[0]
+    assert "TOP-SECRET-VALUE" not in " ".join(cmd)
+    assert stdin_data == b"TOP-SECRET-VALUE"
+
+
+def test_open_ai_readonly_connection_blocks_writes_at_engine_level():
+    """INFRA-22: DuckDB READ ONLY transaction blocks mutating SQL even bypassing regex."""
+    import duckdb
+    from app.db import open_ai_readonly_connection
+
+    with open_ai_readonly_connection(dict_rows=True) as conn:
+        row = conn.execute("SELECT COUNT(*) AS cnt FROM metric_catalog").fetchone()
+        assert row is not None and row["cnt"] > 0
+
+        for stmt in (
+            "INSERT INTO chat_sessions (title) VALUES ('evil')",
+            "UPDATE chat_sessions SET title = 'evil'",
+            "DELETE FROM chat_sessions",
+            "CREATE TABLE _ai_evil_tbl (id INT)",
+            "DROP TABLE metric_catalog",
+            "SELECT nextval('seq_workouts_id')",
+        ):
+            with pytest.raises(duckdb.TransactionException):
+                conn.execute(stmt)

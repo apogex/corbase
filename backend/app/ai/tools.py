@@ -8,7 +8,7 @@ import re
 from datetime import date, timedelta
 from typing import Any, Optional
 
-from app.db import get_ro_pool
+from app.db import get_ro_pool, open_ai_readonly_connection
 from app.journal.store import format_ai_journal_block, get_ai_safe_entries
 from app.plan.matcher import match_day_sessions
 from app.plan.store import format_ai_plan_block, get_local_today, list_sessions_in_range
@@ -504,29 +504,26 @@ def run_readonly_sql(sql: str) -> dict[str, Any]:
     ):
         return {"error": "Write, DDL, or restricted system functions are forbidden."}
 
-    pool = get_ro_pool()
-    with pool.connection() as conn:
+    with open_ai_readonly_connection(dict_rows=True) as conn:
         raw_conn = getattr(conn, "_raw", None)
         timer: Optional[threading.Timer] = None
         if raw_conn is not None and hasattr(raw_conn, "interrupt"):
             timer = threading.Timer(10.0, raw_conn.interrupt)
             timer.daemon = True
             timer.start()
-        conn.execute("BEGIN TRANSACTION")
         try:
             cur = conn.execute(f"SELECT * FROM ({cleaned}) AS _sub LIMIT 50")
             rows = [_strip_nulls(r) for r in cur.fetchall()]
         except Exception as exc:
-            if "interrupt" in type(exc).__name__.lower() or "interrupted" in str(exc).lower():
+            msg = str(exc)
+            if "interrupt" in type(exc).__name__.lower() or "interrupted" in msg.lower():
                 return {"error": "Query timed out after 10 seconds."}
+            if "read-only" in msg.lower() or "transaction" in type(exc).__name__.lower():
+                return {"error": f"Read-only enforcement rejected query: {msg}"}
             raise
         finally:
             if timer is not None:
                 timer.cancel()
-            try:
-                conn.execute("ROLLBACK")
-            except Exception:
-                pass
     payload = _json_safe({"row_count": len(rows), "rows": rows})
     serialized = json.dumps(payload, default=str)
     if len(serialized) > 4000:

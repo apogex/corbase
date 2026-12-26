@@ -20,14 +20,21 @@ import duckdb
 
 from app.catalog.seed import seed_catalog
 from app.config import get_settings
+from app.config_store.device import DEFAULT_SYNC_CONFIGS_SUBFOLDER
 from app.config_store.migration import migrate_configs_v1_to_v2
 from app.config_store.registry import (
+    CONFIG_VERSION,
     LEGACY_V1_ARCHIVE_DIR,
     LEGACY_V1_CONFIG_FILES,
     LEGACY_V1_MANAGED_FILES,
     LOCAL_BACKUP_CONFIG_FILES,
     MANAGED_CONFIG_FILES,
     RESET_LOCAL_CONFIG_FILES,
+)
+from app.config_store.secrets import (
+    clear_all_secrets,
+    load_secrets,
+    migrate_file_secrets_to_keychain,
 )
 from app.db import (
     checkpoint_and_copy,
@@ -474,6 +481,20 @@ def create_backup(
                         managed_included.append(name)
 
                 for name in LOCAL_BACKUP_CONFIG_FILES:
+                    if name == "secrets.json":
+                        live_secrets = load_secrets()
+                        live_key = live_secrets.get("gemini_api_key", "")
+                        if live_key:
+                            zf.writestr(
+                                "configs/local/secrets.json",
+                                json.dumps(
+                                    {"version": CONFIG_VERSION, "gemini_api_key": live_key},
+                                    indent=2,
+                                )
+                                + "\n",
+                            )
+                            local_included.append(name)
+                            continue
                     src = local_cfg_dir / name
                     if src.is_file():
                         zf.write(src, arcname=f"configs/local/{name}")
@@ -690,13 +711,13 @@ def restore_backup_from_file(
                     "Skipping pre-restore safety backup for legacy unencrypted backup restore (no password provided)."
                 )
 
-        # Validate any restored storage.json / sync.json BEFORE writing configs so a crafted
-        # backup cannot redirect managed config writes to an arbitrary OS directory.
+        # Validate any restored device.json / storage.json / sync.json BEFORE writing configs.
+        # Reset any custom_root storage pointer to safe local mode so a restored backup from
+        # another machine or untrusted source cannot redirect managed config writes externally.
         from app.ingest.sync_config import sanitize_prefix, sanitize_subfolder
-        from app.storage import _sanitize_custom_abs_path
 
-        pre_restore_managed_dir = get_active_config_dir()
         restored_storage_mode: Optional[str] = None
+        storage_reset_to_local = False
         if "device.json" in local_payloads:
             try:
                 dev_data = json.loads(local_payloads["device.json"].decode("utf-8"))
@@ -707,8 +728,15 @@ def restore_backup_from_file(
                     restored_storage_mode = str(st_data.get("mode") or "local")
                     if restored_storage_mode not in ("local", "sync_root", "custom_root"):
                         raise ValueError("Invalid storage mode in backup device.json.")
-                    if restored_storage_mode == "custom_root" and st_data.get("custom_path"):
-                        _sanitize_custom_abs_path(str(st_data["custom_path"]))
+                    if restored_storage_mode == "custom_root":
+                        dev_data["storage"] = {
+                            "mode": "local",
+                            "configs_subfolder": DEFAULT_SYNC_CONFIGS_SUBFOLDER,
+                            "custom_path": None,
+                        }
+                        local_payloads["device.json"] = (json.dumps(dev_data, indent=2) + "\n").encode("utf-8")
+                        restored_storage_mode = "local"
+                        storage_reset_to_local = True
                 sy_data = dev_data.get("sync")
                 if isinstance(sy_data, dict):
                     if isinstance(sy_data.get("icloud_subfolder"), str) and sy_data["icloud_subfolder"].strip():
@@ -726,8 +754,15 @@ def restore_backup_from_file(
                 restored_storage_mode = str(st_data.get("mode") or "local")
                 if restored_storage_mode not in ("local", "sync_root", "custom_root"):
                     raise ValueError("Invalid storage mode in backup storage.json.")
-                if restored_storage_mode == "custom_root" and st_data.get("custom_path"):
-                    _sanitize_custom_abs_path(str(st_data["custom_path"]))
+                if restored_storage_mode == "custom_root":
+                    st_data = {
+                        "mode": "local",
+                        "configs_subfolder": DEFAULT_SYNC_CONFIGS_SUBFOLDER,
+                        "custom_path": None,
+                    }
+                    local_payloads["storage.json"] = (json.dumps(st_data, indent=2) + "\n").encode("utf-8")
+                    restored_storage_mode = "local"
+                    storage_reset_to_local = True
             except Exception as exc:
                 raise ValueError(f"Invalid storage.json in backup: {exc}") from exc
 
@@ -755,13 +790,7 @@ def restore_backup_from_file(
             _atomic_write_bytes(local_cfg_dir / fname, data)
             restored_configs.append(fname)
 
-        # Never let a restored custom_root config redirect managed config writes outside
-        # the pre-restore managed dir / local config dir.
-        target_managed_dir = (
-            pre_restore_managed_dir
-            if restored_storage_mode == "custom_root"
-            else get_active_config_dir()
-        )
+        target_managed_dir = local_cfg_dir if storage_reset_to_local else get_active_config_dir()
         for fname, data in managed_payloads.items():
             _atomic_write_bytes(target_managed_dir / fname, data)
             restored_configs.append(fname)
@@ -772,6 +801,9 @@ def restore_backup_from_file(
         if has_legacy_v1 and not has_v2_files:
             migrate_configs_v1_to_v2(overwrite_v2=True)
 
+        # Immediately migrate any restored plain-text API key into the OS keychain.
+        migrate_file_secrets_to_keychain()
+
         with open_ro_connection(dict_rows=True) as rconn:
             counts = rconn.execute(
                 """
@@ -781,6 +813,8 @@ def restore_backup_from_file(
                 """
             ).fetchone()
 
+    if storage_reset_to_local:
+        logger.info("Reset restored backup custom_root storage mode to local.")
     logger.info(
         "Restored full Corbase backup %s (encrypted=%s, configs=%d)",
         source_path.name,
@@ -795,6 +829,7 @@ def restore_backup_from_file(
         "workout_rows": int(counts["workout_rows"]),
         "restored_configs": restored_configs,
         "encrypted": is_encrypted,
+        "storage_reset_to_local": storage_reset_to_local,
     }
 
 
@@ -855,6 +890,8 @@ def reset_all_data(
                     deleted_synced_files.append(name)
             except OSError as exc:
                 logger.warning("Failed to remove synced file %s: %s", target, exc)
+
+    clear_all_secrets()
 
     deleted_local_files: list[str] = []
     for name in RESET_LOCAL_CONFIG_FILES:

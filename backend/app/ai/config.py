@@ -106,6 +106,7 @@ def load_ai_settings() -> dict[str, Any]:
     return {
         "api_key": key_info["api_key"],
         "key_source": key_info["key_source"],
+        "key_storage": key_info["key_storage"],
         "has_ui_key": key_info["has_ui_key"],
         "has_env_key": key_info["has_env_key"],
         "model": model,
@@ -121,6 +122,7 @@ def get_public_ai_settings() -> dict[str, Any]:
     return {
         "configured": bool(resolved["api_key"]),
         "key_source": resolved["key_source"],
+        "key_storage": resolved["key_storage"],
         "key_masked": mask_api_key(resolved["api_key"]),
         "has_ui_key": resolved["has_ui_key"],
         "has_env_key": resolved["has_env_key"],

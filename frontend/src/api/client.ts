@@ -489,6 +489,7 @@ export interface AiModelOption {
 export interface AiSettingsResponse {
   configured: boolean
   key_source: 'ui' | 'env' | 'none'
+  key_storage?: 'keychain' | 'file' | 'env' | 'none'
   key_masked: string | null
   has_ui_key: boolean
   has_env_key: boolean

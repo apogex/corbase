@@ -734,3 +734,93 @@ def test_create_backup_streams_encrypted_zip_without_tmp_zip(tmp_path: Path):
         assert "configs/local/device.json" in names
         assert zf.read("configs/managed/athlete.json") == incompressible_blob
         assert zf.read("configs/local/device.json") == b'{"version": 1}\n'
+
+
+def test_restore_backup_resets_custom_root_to_local_v2_and_v1(tmp_path: Path):
+    """INFRA-22: Restoring v2 or v1 backups resets custom_root storage to safe local mode."""
+    from app import backup as backup_mod
+    from app.db import checkpoint_and_copy, close_pools, init_pools, run_migrations
+
+    cfg = get_settings()
+    local_dir = tmp_path / "cfg"
+    backups_dir = tmp_path / "backups"
+    evil_dir = tmp_path / "external_custom_root"
+    test_db = tmp_path / "custom_root_restore.duckdb"
+    for d in (local_dir, backups_dir, evil_dir):
+        d.mkdir(parents=True)
+
+    try:
+        with (
+            patch.object(cfg, "duckdb_path", test_db),
+            patch.object(cfg, "config_dir", local_dir),
+            patch.object(cfg, "backups_dir", backups_dir),
+        ):
+            close_pools()
+            run_migrations()
+            init_pools()
+
+            tmp_db = tmp_path / "seed.duckdb"
+            checkpoint_and_copy(tmp_db)
+
+            # 1. v2 encrypted .corbase backup with custom_root -> resets to local
+            plain_v2_zip = tmp_path / "v2_plain.zip"
+            with zipfile.ZipFile(plain_v2_zip, "w") as zf:
+                zf.write(tmp_db, arcname="health.duckdb")
+                zf.writestr(
+                    "configs/local/device.json",
+                    json.dumps(
+                        {
+                            "version": 1,
+                            "onboarding_completed": True,
+                            "storage": {"mode": "custom_root", "custom_path": str(evil_dir)},
+                        }
+                    ),
+                )
+                zf.writestr(
+                    "configs/managed/athlete.json",
+                    json.dumps({"version": 1, "personal": {"age": 33}}),
+                )
+            v2_corbase = backups_dir / "v2_custom.corbase"
+            backup_mod._encrypt_file_streaming(plain_v2_zip, v2_corbase, "strong-password-1")
+
+            res_v2 = backup_mod.restore_backup_from_file(
+                v2_corbase,
+                backup_dir=backups_dir,
+                create_safety_backup=False,
+                password="strong-password-1",
+            )
+            assert res_v2["restored"] is True
+            assert res_v2["storage_reset_to_local"] is True
+            dev_after_v2 = json.loads((local_dir / "device.json").read_text(encoding="utf-8"))
+            assert dev_after_v2["storage"]["mode"] == "local"
+            assert dev_after_v2["storage"]["custom_path"] is None
+            assert json.loads((local_dir / "athlete.json").read_text(encoding="utf-8"))["personal"]["age"] == 33
+            assert list(evil_dir.iterdir()) == []
+
+            # 2. Legacy v1 .zip backup with storage.json custom_root -> resets to local
+            (local_dir / "device.json").unlink(missing_ok=True)
+            (local_dir / "athlete.json").unlink(missing_ok=True)
+            legacy_v1_zip = backups_dir / "v1_custom.zip"
+            with zipfile.ZipFile(legacy_v1_zip, "w") as zf:
+                zf.write(tmp_db, arcname="health.duckdb")
+                zf.writestr(
+                    "configs/local/storage.json",
+                    json.dumps({"mode": "custom_root", "custom_path": str(evil_dir)}),
+                )
+                zf.writestr("configs/managed/athlete.yaml", "personal:\n  age: 27\n")
+
+            res_v1 = backup_mod.restore_backup_from_file(
+                legacy_v1_zip,
+                backup_dir=backups_dir,
+                create_safety_backup=False,
+            )
+            assert res_v1["restored"] is True
+            assert res_v1["storage_reset_to_local"] is True
+            dev_after_v1 = json.loads((local_dir / "device.json").read_text(encoding="utf-8"))
+            assert dev_after_v1["storage"]["mode"] == "local"
+            assert dev_after_v1["storage"]["custom_path"] is None
+            assert json.loads((local_dir / "athlete.json").read_text(encoding="utf-8"))["personal"]["age"] == 27
+            assert list(evil_dir.iterdir()) == []
+    finally:
+        close_pools()
+        init_pools()
