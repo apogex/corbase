@@ -25,7 +25,7 @@ import {
   type MarkdownAction,
 } from '../utils/markdownFormat'
 import { MOD_KEY } from '../utils/platform'
-import { Modal, SegmentedControl } from './ui'
+import { Button, FOCUS_RING_CLS, Modal, SegmentedControl } from './ui'
 
 interface JournalNotesModalProps {
   open: boolean
@@ -146,7 +146,7 @@ export function JournalNotesModal({
             type="button"
             onClick={handleClose}
             aria-label={t('aboutClose')}
-            className="rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
+            className={`rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
           >
             <X className="h-4 w-4" />
           </button>
@@ -155,7 +155,7 @@ export function JournalNotesModal({
 
       {/* Markdown Toolbar (Edit mode) */}
       {mode === 'edit' && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-control border border-zinc-800/80 bg-zinc-950/60 px-2 py-1.5">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-control border border-zinc-800/80 bg-surface-canvas px-2 py-1.5">
           <div className="flex flex-wrap items-center gap-1">
             {toolbarButtons.map((btn) => {
               const Icon = btn.icon
@@ -167,14 +167,14 @@ export function JournalNotesModal({
                   onClick={() => runAction(btn.action)}
                   title={tooltip}
                   aria-label={btn.label}
-                  className="flex h-7 w-7 items-center justify-center rounded-control-sm text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
+                  className={`flex h-7 w-7 items-center justify-center rounded-control-sm text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
                 >
                   <Icon className="h-3.5 w-3.5" />
                 </button>
               )
             })}
           </div>
-          <span className="px-1.5 text-[10.5px] text-zinc-500">Markdown</span>
+          <span className="px-1.5 text-[11px] text-zinc-500">Markdown</span>
         </div>
       )}
 
@@ -205,7 +205,7 @@ export function JournalNotesModal({
             className="h-[46vh] min-h-[260px] w-full resize-none rounded-panel border border-zinc-800 bg-surface-canvas px-4 py-3 text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 outline-none focus:border-zinc-500"
           />
         ) : (
-          <div className="h-[calc(46vh+42px)] min-h-[302px] overflow-y-auto rounded-panel border border-zinc-800 bg-zinc-950/60 px-4 py-3 text-xs leading-relaxed text-zinc-200">
+          <div className="h-[calc(46vh+42px)] min-h-[302px] overflow-y-auto rounded-panel border border-zinc-800 bg-surface-canvas px-4 py-3 text-xs leading-relaxed text-zinc-200">
             {value.trim() ? (
               <div className="prose-ai">
                 <SafeMarkdown>{value}</SafeMarkdown>
@@ -222,7 +222,7 @@ export function JournalNotesModal({
       {/* Footer */}
       <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-zinc-800/80 pt-3">
         <div className="flex items-center gap-3 text-[11px]">
-          <span className={`font-mono tabular-nums ${counterTone}`}>
+          <span className={`tabular-nums ${counterTone}`}>
             {count.toLocaleString()} / {MAX_JOURNAL_NOTE_LENGTH.toLocaleString()}
           </span>
           {saving ? (
@@ -237,13 +237,9 @@ export function JournalNotesModal({
             </span>
           ) : null}
         </div>
-        <button
-          type="button"
-          onClick={handleClose}
-          className="rounded-control bg-zinc-800 px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-700"
-        >
+        <Button variant="secondary" size="md" onClick={handleClose}>
           {t('journalNotesDone')}
-        </button>
+        </Button>
       </div>
     </Modal>
   )

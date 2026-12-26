@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SafeMarkdown } from '../components/ui/SafeMarkdown'
-import { Alert, Select } from '../components/ui'
+import { Alert, Badge, Button, FOCUS_RING_CLS, Modal, SegmentedControl, Select } from '../components/ui'
 import {
   Activity,
   ArchiveRestore,
@@ -138,27 +138,26 @@ function categoryLabel(cat: JournalCategory, lang: Lang): string {
 function getCategoryMeta(catId: string): {
   icon: typeof Folder
   iconCls: string
-  accentBorderCls: string
 } {
   switch (catId) {
     case 'sleep':
-      return { icon: Moon, iconCls: 'text-indigo-400', accentBorderCls: 'border-l-indigo-500/75' }
+      return { icon: Moon, iconCls: 'text-indigo-400' }
     case 'nutrition':
-      return { icon: Utensils, iconCls: 'text-lime-400', accentBorderCls: 'border-l-lime-500/75' }
+      return { icon: Utensils, iconCls: 'text-lime-400' }
     case 'recovery':
-      return { icon: Heart, iconCls: 'text-emerald-400', accentBorderCls: 'border-l-emerald-500/75' }
+      return { icon: Heart, iconCls: 'text-emerald-400' }
     case 'health':
-      return { icon: Activity, iconCls: 'text-rose-400', accentBorderCls: 'border-l-rose-500/75' }
+      return { icon: Activity, iconCls: 'text-rose-400' }
     case 'supplements':
-      return { icon: Pill, iconCls: 'text-sky-400', accentBorderCls: 'border-l-sky-500/75' }
+      return { icon: Pill, iconCls: 'text-sky-400' }
     case 'lifestyle':
-      return { icon: Compass, iconCls: 'text-violet-400', accentBorderCls: 'border-l-violet-500/75' }
+      return { icon: Compass, iconCls: 'text-violet-400' }
     case 'training':
-      return { icon: Flame, iconCls: 'text-orange-400', accentBorderCls: 'border-l-orange-500/75' }
+      return { icon: Flame, iconCls: 'text-orange-400' }
     case UNCATEGORIZED_ID:
-      return { icon: Inbox, iconCls: 'text-zinc-400', accentBorderCls: 'border-l-zinc-500/60' }
+      return { icon: Inbox, iconCls: 'text-zinc-400' }
     default:
-      return { icon: Folder, iconCls: 'text-cyan-400', accentBorderCls: 'border-l-cyan-500/75' }
+      return { icon: Folder, iconCls: 'text-cyan-400' }
   }
 }
 
@@ -170,12 +169,12 @@ function sentimentDotClass(sentiment: JournalSentiment): string {
 
 function activeChipClass(sentiment: JournalSentiment): string {
   if (sentiment === 'positive') {
-    return 'border-emerald-500/70 bg-emerald-500/15 text-emerald-200 ring-1 ring-emerald-500/20'
+    return 'border-emerald-500/70 bg-[var(--color-segment-thumb)] text-zinc-100 shadow-[var(--shadow-segment-thumb)]'
   }
   if (sentiment === 'negative') {
-    return 'border-rose-500/70 bg-rose-500/15 text-rose-200 ring-1 ring-rose-500/20'
+    return 'border-rose-500/70 bg-[var(--color-segment-thumb)] text-zinc-100 shadow-[var(--shadow-segment-thumb)]'
   }
-  return 'border-sky-500/70 bg-sky-500/15 text-sky-200 ring-1 ring-sky-500/20'
+  return 'border-sky-500/70 bg-[var(--color-segment-thumb)] text-zinc-100 shadow-[var(--shadow-segment-thumb)]'
 }
 
 export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPageProps) {
@@ -841,7 +840,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
   return (
     <div className="flex h-full w-full flex-col gap-5 p-6">
       {/* Header Row */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-zinc-800/90 bg-surface-card p-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
             <NotebookPen className="h-4 w-4" />
@@ -852,27 +851,28 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
           </div>
         </div>
 
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="md"
           onClick={() => setBackupOpen(true)}
-          className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/80 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-emerald-500/50 hover:text-white"
         >
           <ArchiveRestore className="h-3.5 w-3.5 text-emerald-400" />
           <span>{t('journalBackupExport')}</span>
-        </button>
+        </Button>
       </div>
 
       {error && (
         <Alert
           tone="danger"
+          className="items-center"
           action={
             <button
               type="button"
               onClick={() => setError(null)}
-              aria-label="Dismiss error"
-              className="text-rose-300 hover:text-zinc-100"
+              aria-label={t('aboutClose')}
+              className={`shrink-0 rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
           }
         >
@@ -883,7 +883,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
       {/* Option A 2-Column Split View */}
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[350px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)]">
         {/* Left Card: Calendar & Month Summary */}
-        <section className="flex flex-col rounded-xl border border-zinc-800/80 bg-surface-rail p-4">
+        <section className="flex flex-col rounded-card border border-zinc-800 bg-surface-card p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <Select
@@ -918,29 +918,32 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
               </Select>
             </div>
             <div className="flex items-center gap-1">
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => selectDay(todayIso)}
-                className="rounded-md border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-zinc-700 hover:text-white"
+                className="px-2.5"
               >
                 {t('journalToday')}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => setViewMonth((prev) => shiftMonth(prev.year, prev.month, -1))}
-                className="rounded-md border border-zinc-800 bg-zinc-900 p-1 text-zinc-400 transition hover:border-zinc-700 hover:text-white"
                 aria-label="Previous month"
+                className="px-1.5"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => setViewMonth((prev) => shiftMonth(prev.year, prev.month, 1))}
-                className="rounded-md border border-zinc-800 bg-zinc-900 p-1 text-zinc-400 transition hover:border-zinc-700 hover:text-white"
                 aria-label="Next month"
+                className="px-1.5"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -983,16 +986,16 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                   key={cell.iso}
                   type="button"
                   onClick={() => selectDay(cell.iso)}
-                  className={`relative flex h-11 flex-col items-center justify-center rounded-lg text-xs transition ${
+                  className={`relative flex h-11 flex-col items-center justify-center rounded-control text-xs tabular-nums transition ${FOCUS_RING_CLS} ${
                     isSelected
-                      ? 'bg-emerald-500/15 font-semibold text-white ring-1 ring-emerald-400/80'
+                      ? 'border border-orange-500/75 bg-surface-elevated font-semibold text-zinc-100 shadow-sm'
                       : isHighlighted
-                        ? 'bg-amber-500/15 font-medium text-amber-200 ring-1 ring-amber-400/70'
+                        ? 'border border-amber-500/60 bg-surface-elevated font-medium text-amber-200'
                         : isToday
-                          ? 'bg-zinc-800/50 font-semibold text-white ring-1 ring-zinc-600/80 hover:bg-zinc-800/80'
+                          ? 'border border-zinc-600/80 bg-surface-canvas font-semibold text-zinc-100 hover:border-zinc-500'
                           : cell.inCurrentMonth
-                            ? 'text-zinc-200 hover:bg-zinc-800/70'
-                            : 'text-zinc-600 hover:bg-zinc-800/40'
+                            ? 'border border-transparent text-zinc-200 hover:bg-zinc-800/70'
+                            : 'border border-transparent text-zinc-600 hover:bg-zinc-800/40'
                   }`}
                 >
                   <span>{cell.dayNum}</span>
@@ -1021,14 +1024,15 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
             </div>
 
             {highlightTagId && (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => setHighlightTagId(null)}
-                className="mb-2 inline-flex items-center gap-1 self-start rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-200 hover:bg-amber-500/20"
+                className="mb-2 self-start"
               >
-                <X className="h-3 w-3" />
+                <X className="h-3 w-3 text-amber-400" />
                 <span>{t('journalFilterHighlightClear')}</span>
-              </button>
+              </Button>
             )}
 
             {monthSummary.counts.length === 0 ? (
@@ -1042,10 +1046,10 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                       key={tag.id}
                       type="button"
                       onClick={() => setHighlightTagId((prev) => (prev === tag.id ? null : tag.id))}
-                      className={`flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-left text-xs transition ${
+                      className={`flex w-full items-center justify-between rounded-control border px-2.5 py-1.5 text-left text-xs transition ${FOCUS_RING_CLS} ${
                         isHl
-                          ? 'border-amber-500/60 bg-amber-500/10 text-amber-100'
-                          : 'border-zinc-800/80 bg-zinc-900/50 text-zinc-300 hover:border-zinc-700 hover:text-white'
+                          ? 'border-amber-500/60 bg-surface-elevated text-zinc-100'
+                          : 'border-zinc-800/80 bg-surface-canvas/70 text-zinc-300 hover:border-zinc-700 hover:text-zinc-100'
                       }`}
                     >
                       <span className="flex min-w-0 items-center gap-2">
@@ -1055,7 +1059,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                         <span className="truncate">{tagLabel(tag, lang)}</span>
                         {tag.private && <Lock className="h-3 w-3 shrink-0 text-amber-400/80" />}
                       </span>
-                      <span className="ml-2 shrink-0 font-mono text-[11px] tabular-nums text-zinc-400">
+                      <span className="ml-2 shrink-0 text-[11px] font-medium tabular-nums text-zinc-400">
                         {count}
                         {t('journalDayCountSuffix')}
                       </span>
@@ -1068,27 +1072,29 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
         </section>
 
         {/* Right Card: Selected Day Editor */}
-        <section className="flex min-h-0 flex-col rounded-xl border border-zinc-800/80 bg-surface-rail p-5">
+        <section className="flex min-h-0 flex-col rounded-card border border-zinc-800 bg-surface-card p-5">
           {/* Day Header + AI Share Switch */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 pb-3.5">
             <div className="flex items-center gap-2">
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => selectDay(shiftIsoDay(selectedDay, -1))}
-                className="rounded-md border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-400 transition hover:border-zinc-700 hover:text-white"
                 aria-label="Previous day"
+                className="px-1.5"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
-              </button>
-              <h2 className="text-base font-semibold text-white">{formattedSelectedDate}</h2>
-              <button
-                type="button"
+              </Button>
+              <h2 className="text-sm font-semibold text-zinc-100">{formattedSelectedDate}</h2>
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => selectDay(shiftIsoDay(selectedDay, 1))}
-                className="rounded-md border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-400 transition hover:border-zinc-700 hover:text-white"
                 aria-label="Next day"
+                className="px-1.5"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
-              </button>
+              </Button>
 
               {saving ? (
                 <span className="ml-1 inline-flex items-center gap-1 text-[11px] text-zinc-400">
@@ -1105,14 +1111,14 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
 
             <div className="flex items-center gap-2.5">
               {hasEntryOnSelectedDay && (
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => void handleClearDay()}
-                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-400 transition hover:border-rose-500/40 hover:text-rose-300"
                 >
-                  <Trash2 className="h-3 w-3" />
+                  <Trash2 className="h-3 w-3 text-zinc-400" />
                   <span>{t('journalClearDay')}</span>
-                </button>
+                </Button>
               )}
 
               <button
@@ -1120,11 +1126,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                 role="switch"
                 aria-checked={currentEntry.share_with_ai}
                 onClick={handleToggleShareWithAi}
-                className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
-                  currentEntry.share_with_ai
-                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
-                    : 'border-amber-500/40 bg-amber-500/10 text-amber-200'
-                }`}
+                className={`inline-flex h-8 items-center gap-2 rounded-control border border-[var(--color-btn-secondary-border)] bg-[var(--color-btn-secondary-bg)] px-2.5 text-xs font-medium text-zinc-200 transition hover:bg-[var(--color-btn-secondary-hover)] hover:text-zinc-100 ${FOCUS_RING_CLS}`}
               >
                 {currentEntry.share_with_ai ? (
                   <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
@@ -1133,13 +1135,17 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                 )}
                 <span>{t('journalShareWithAi')}</span>
                 <span
-                  className={`inline-flex h-4 w-7 items-center rounded-full p-0.5 transition ${
-                    currentEntry.share_with_ai ? 'bg-emerald-500' : 'bg-zinc-700'
+                  className={`relative h-5 w-[34px] shrink-0 rounded-full border transition-colors ${
+                    currentEntry.share_with_ai
+                      ? 'border-orange-500 bg-orange-500'
+                      : 'border-zinc-700 bg-[var(--color-segment-track)]'
                   }`}
                 >
                   <span
-                    className={`h-3 w-3 rounded-full bg-white transition-transform ${
-                      currentEntry.share_with_ai ? 'translate-x-3' : 'translate-x-0'
+                    className={`pointer-events-none absolute top-[2px] left-[2px] h-3.5 w-3.5 rounded-full transition-transform ${
+                      currentEntry.share_with_ai
+                        ? 'translate-x-[14px] bg-[#060608]'
+                        : 'translate-x-0 bg-zinc-400'
                     }`}
                   />
                 </span>
@@ -1148,10 +1154,13 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
           </div>
 
           {!currentEntry.share_with_ai && (
-            <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-200">
-              <EyeOff className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-              <span>{t('journalHiddenFromAiHint')}</span>
-            </div>
+            <Alert
+              tone="caution"
+              icon={<EyeOff className="h-3.5 w-3.5 shrink-0 text-amber-400" />}
+              className="mt-2.5"
+            >
+              {t('journalHiddenFromAiHint')}
+            </Alert>
           )}
 
           {/* Frequent Tags */}
@@ -1168,10 +1177,10 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                       key={`freq-${tag.id}`}
                       type="button"
                       onClick={() => handleToggleTag(tag.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                      className={`inline-flex items-center gap-1.5 rounded-pill border px-3 py-1 text-xs font-medium transition ${FOCUS_RING_CLS} ${
                         isActive
                           ? activeChipClass(tag.sentiment)
-                          : 'border-zinc-800 bg-zinc-900/90 text-zinc-300 hover:border-zinc-700 hover:text-white'
+                          : 'border-zinc-800 bg-surface-canvas text-zinc-300 hover:border-zinc-700 hover:text-zinc-100'
                       }`}
                     >
                       <span className={`h-1.5 w-1.5 rounded-full ${sentimentDotClass(tag.sentiment)}`} />
@@ -1198,39 +1207,38 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('journalSearchTags')}
-                className="w-full rounded-lg border border-zinc-700/80 bg-zinc-950/90 py-1.5 pr-8 pl-8 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-zinc-500"
+                className="h-8 w-full rounded-control border border-zinc-800 bg-surface-canvas py-1.5 pr-8 pl-8 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-zinc-500"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute top-1/2 right-2.5 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
+                  aria-label={t('aboutClose')}
+                  className={`absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-zinc-500 hover:text-zinc-200 ${FOCUS_RING_CLS}`}
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>
 
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="md"
               onClick={() => {
                 setEditingTagId(null)
                 setShowNewCategory(false)
                 setEditingCategoryId(null)
                 setShowNewTag((v) => !v)
               }}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                showNewTag
-                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
-                  : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:border-zinc-700 hover:text-white'
-              }`}
+              className={showNewTag ? 'border-orange-500/75 bg-surface-elevated text-zinc-100' : ''}
             >
               <Plus className="h-3.5 w-3.5 text-emerald-400" />
               <span>{t('journalNewTag')}</span>
-            </button>
+            </Button>
 
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="md"
               onClick={() =>
                 setManageMode((v) => {
                   const next = !v
@@ -1242,43 +1250,36 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                   return next
                 })
               }
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                manageMode
-                  ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
-                  : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700 hover:text-white'
-              }`}
+              className={manageMode ? 'border-orange-500/75 bg-surface-elevated text-zinc-100' : ''}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
               <span>{manageMode ? t('journalDoneManaging') : t('journalManageTags')}</span>
-            </button>
+            </Button>
 
             {manageMode && (
               <>
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="md"
                   onClick={() => {
                     setShowNewTag(false)
                     setEditingTagId(null)
                     setEditingCategoryId(null)
                     setShowNewCategory((v) => !v)
                   }}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
-                    showNewCategory
-                      ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-200'
-                      : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:border-zinc-700 hover:text-white'
-                  }`}
+                  className={showNewCategory ? 'border-orange-500/75 bg-surface-elevated text-zinc-100' : ''}
                 >
-                  <FolderPlus className="h-3.5 w-3.5 text-cyan-400" />
+                  <FolderPlus className="h-3.5 w-3.5 text-sky-400" />
                   <span>{t('journalNewCategory')}</span>
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="md"
                   onClick={() => void handleRestoreDefaultTags()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200"
                 >
-                  <RotateCcw className="h-3 w-3" />
+                  <RotateCcw className="h-3 w-3 text-zinc-400" />
                   <span>{t('journalRestoreDefaults')}</span>
-                </button>
+                </Button>
               </>
             )}
           </div>
@@ -1293,7 +1294,6 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
           {/* Inline Create Custom Tag Form */}
           {showNewTag && (
             <TagEditorCard
-              accent="emerald"
               title={t('journalNewTag')}
               onClose={() => setShowNewTag(false)}
               labelEn={newTagNameEn}
@@ -1318,7 +1318,6 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
           {/* Inline Edit Existing Tag Form (Manage tags mode) */}
           {manageMode && editingTagId && (
             <TagEditorCard
-              accent="amber"
               title={t('journalEditTag')}
               onClose={() => setEditingTagId(null)}
               labelEn={editLabelEn}
@@ -1343,7 +1342,6 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
           {/* Inline Create Category Form */}
           {manageMode && showNewCategory && (
             <CategoryEditorCard
-              accent="cyan"
               title={t('journalNewCategory')}
               onClose={() => setShowNewCategory(false)}
               nameEn={newCatNameEn}
@@ -1360,7 +1358,6 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
           {/* Inline Rename Category Form */}
           {manageMode && editingCategoryId && (
             <CategoryEditorCard
-              accent="amber"
               title={t('journalEditCategory')}
               onClose={() => setEditingCategoryId(null)}
               nameEn={editCatNameEn}
@@ -1374,7 +1371,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
             />
           )}
 
-          {/* Categorized Tag Sections (Visually Distinct Cards + Drag & Drop) */}
+          {/* Categorized Tag Sections (Clean Neutral Panels + Drag & Drop) */}
           <div className="mt-4 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
             {filteredCategories.map(({ category, tags, isSystem }) => {
               const meta = getCategoryMeta(category.id)
@@ -1409,12 +1406,12 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                       void handleMoveTagCategory(droppedTagId, category.id)
                     }
                   }}
-                  className={`rounded-xl border border-l-[3px] p-3 transition ${
+                  className={`rounded-panel border p-3 transition ${
                     isDropActive
-                      ? 'border-emerald-400/80 border-l-emerald-400 bg-emerald-500/10 ring-1 ring-emerald-400/40'
+                      ? 'border-orange-500/75 bg-surface-elevated ring-1 ring-orange-500/30'
                       : isSystem
-                        ? `border-dashed border-zinc-700/80 ${meta.accentBorderCls} bg-zinc-900/35`
-                        : `border-zinc-800/90 ${meta.accentBorderCls} bg-surface-elevated/80`
+                        ? 'border-dashed border-zinc-700/80 bg-surface-canvas/50'
+                        : 'border-zinc-800/90 bg-surface-canvas/70'
                   }`}
                 >
                   <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-zinc-800/70 pb-2">
@@ -1423,9 +1420,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                       <span className="truncate text-xs font-semibold tracking-wide text-zinc-100">
                         {categoryLabel(category, lang)}
                       </span>
-                      <span className="shrink-0 rounded-full bg-zinc-800/90 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-zinc-400">
-                        {tags.length}
-                      </span>
+                      <Badge tone="neutral">{tags.length}</Badge>
                     </div>
 
                     {manageMode && !isSystem && (
@@ -1434,10 +1429,11 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                           type="button"
                           onClick={() => startEditingCategory(category)}
                           title={t('journalEditCategory')}
-                          className={`rounded p-1 transition ${
+                          aria-label={t('journalEditCategory')}
+                          className={`rounded-control-sm p-1 transition ${FOCUS_RING_CLS} ${
                             editingCategoryId === category.id
-                              ? 'bg-amber-500/20 text-amber-300'
-                              : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'
+                              ? 'bg-surface-elevated text-orange-400'
+                              : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100'
                           }`}
                         >
                           <Pencil className="h-3 w-3" />
@@ -1446,7 +1442,8 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                           type="button"
                           onClick={() => handleRequestDeleteCategory(category)}
                           title={t('journalDeleteCategory')}
-                          className="rounded p-1 text-rose-400 transition hover:bg-rose-500/20 hover:text-rose-300"
+                          aria-label={t('journalDeleteCategory')}
+                          className={`rounded-control-sm p-1 text-rose-400 transition hover:bg-rose-500/15 hover:text-rose-300 ${FOCUS_RING_CLS}`}
                         >
                           <Trash2 className="h-3 w-3" />
                         </button>
@@ -1455,7 +1452,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                   </div>
 
                   {tags.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-zinc-800 px-3 py-2 text-center text-[11px] text-zinc-500">
+                    <div className="rounded-control border border-dashed border-zinc-800 px-3 py-2 text-center text-[11px] text-zinc-500">
                       {t('journalDropTagsHere')}
                     </div>
                   ) : (
@@ -1479,12 +1476,12 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                                 setDraggingTagId(null)
                                 setDragOverCatId(null)
                               }}
-                              className={`inline-flex cursor-grab items-center gap-1 rounded-full border px-2.5 py-1 text-xs text-zinc-200 transition active:cursor-grabbing ${
+                              className={`inline-flex cursor-grab items-center gap-1 rounded-pill border px-2.5 py-1 text-xs text-zinc-200 transition active:cursor-grabbing ${
                                 isDragging
                                   ? 'opacity-45'
                                   : isBeingEdited
-                                    ? 'border-amber-500/70 bg-amber-500/10'
-                                    : 'border-zinc-700 bg-zinc-900 hover:border-zinc-600'
+                                    ? 'border-orange-500/75 bg-surface-elevated'
+                                    : 'border-zinc-700 bg-surface-card hover:border-zinc-600'
                               }`}
                             >
                               <GripVertical className="h-3 w-3 shrink-0 text-zinc-500" />
@@ -1496,10 +1493,11 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                                 type="button"
                                 onClick={() => startEditingTag(tag)}
                                 title={t('journalEditTag')}
-                                className={`ml-0.5 rounded p-0.5 transition ${
+                                aria-label={t('journalEditTag')}
+                                className={`ml-0.5 rounded p-0.5 transition ${FOCUS_RING_CLS} ${
                                   isBeingEdited
-                                    ? 'text-amber-300'
-                                    : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'
+                                    ? 'text-orange-400'
+                                    : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100'
                                 }`}
                               >
                                 <Pencil className="h-3 w-3" />
@@ -1508,9 +1506,10 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                                 type="button"
                                 onClick={() => void handleToggleTagPrivacy(tag)}
                                 title={t('journalPrivateTagHint')}
-                                className={`rounded p-0.5 transition ${
+                                aria-label={t('journalPrivateTagHint')}
+                                className={`rounded p-0.5 transition ${FOCUS_RING_CLS} ${
                                   tag.private
-                                    ? 'text-amber-400 hover:bg-amber-500/20'
+                                    ? 'text-amber-400 hover:bg-zinc-800'
                                     : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300'
                                 }`}
                               >
@@ -1524,7 +1523,8 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                                 type="button"
                                 onClick={() => void handleDeleteTag(tag.id)}
                                 title={t('journalDeleteTagConfirm')}
-                                className="rounded p-0.5 text-rose-400 transition hover:bg-rose-500/20 hover:text-rose-300"
+                                aria-label={t('journalDeleteTagConfirm')}
+                                className={`rounded p-0.5 text-rose-400 transition hover:bg-rose-500/15 hover:text-rose-300 ${FOCUS_RING_CLS}`}
                               >
                                 <X className="h-3 w-3" />
                               </button>
@@ -1548,12 +1548,12 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                             }}
                             onClick={() => handleToggleTag(tag.id)}
                             title={tag.private ? t('journalPrivateTagHint') : undefined}
-                            className={`inline-flex cursor-grab items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition active:cursor-grabbing ${
+                            className={`inline-flex cursor-grab items-center gap-1.5 rounded-pill border px-3 py-1 text-xs font-medium transition active:cursor-grabbing ${FOCUS_RING_CLS} ${
                               isDragging
                                 ? 'opacity-45'
                                 : isActive
                                   ? activeChipClass(tag.sentiment)
-                                  : 'border-zinc-800 bg-zinc-950/75 text-zinc-300 hover:border-zinc-700 hover:text-white'
+                                  : 'border-zinc-800 bg-surface-card text-zinc-300 hover:border-zinc-700 hover:text-zinc-100'
                             }`}
                           >
                             <span
@@ -1581,7 +1581,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                       key={tid}
                       type="button"
                       onClick={() => handleToggleTag(tid)}
-                      className="inline-flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-900/60 px-2.5 py-1 text-xs text-zinc-400 hover:border-rose-500/50 hover:text-rose-300"
+                      className={`inline-flex items-center gap-1 rounded-pill border border-zinc-700 bg-surface-canvas px-2.5 py-1 text-xs text-zinc-400 transition hover:border-rose-500/50 hover:text-rose-300 ${FOCUS_RING_CLS}`}
                     >
                       <span>{tid}</span>
                       <X className="h-3 w-3" />
@@ -1604,7 +1604,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
               <div className="flex items-center gap-2">
                 {noteDraft.length > 0 && (
                   <span
-                    className={`font-mono text-[10px] tabular-nums ${
+                    className={`text-[11px] tabular-nums ${
                       noteDraft.length >= MAX_JOURNAL_NOTE_LENGTH
                         ? 'text-rose-400'
                         : noteDraft.length >= Math.floor(MAX_JOURNAL_NOTE_LENGTH * 0.9)
@@ -1615,8 +1615,9 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                     {noteDraft.length.toLocaleString()} / {MAX_JOURNAL_NOTE_LENGTH.toLocaleString()}
                   </span>
                 )}
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     flushPendingNote()
@@ -1625,11 +1626,10 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                   }}
                   title={`${t('journalExpandNotes')} (${MOD_KEY}N)`}
                   aria-label={t('journalExpandNotes')}
-                  className="inline-flex items-center gap-1 rounded-control-sm border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-400 transition hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100"
                 >
                   <Maximize2 className="h-3 w-3" />
                   <span>{t('journalExpandBtn')}</span>
-                </button>
+                </Button>
               </div>
             </div>
             {!editingNote && noteDraft.trim().length > 0 ? (
@@ -1643,7 +1643,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                     setEditingNote(true)
                   }
                 }}
-                className="h-[76px] w-full cursor-text overflow-y-auto break-words rounded-panel border border-zinc-800 bg-zinc-950/80 px-3.5 py-2 text-xs leading-relaxed text-zinc-100 transition hover:border-zinc-700 [&_a]:text-emerald-400 [&_a]:underline [&_code]:rounded [&_code]:bg-zinc-800 [&_code]:px-1 [&_em]:italic [&_h1]:mb-1 [&_h1]:text-sm [&_h1]:font-bold [&_h2]:mb-1 [&_h2]:text-xs [&_h2]:font-bold [&_h3]:mb-0.5 [&_h3]:text-xs [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-4 [&_p]:mb-1.5 [&_p:last-child]:mb-0 [&_strong]:font-semibold [&_strong]:text-white [&_ul]:list-disc [&_ul]:pl-4"
+                className={`h-[76px] w-full cursor-text overflow-y-auto break-words rounded-panel border border-zinc-800 bg-surface-canvas px-3.5 py-2 text-xs leading-relaxed text-zinc-100 transition hover:border-zinc-700 ${FOCUS_RING_CLS} [&_a]:text-emerald-400 [&_a]:underline [&_code]:rounded [&_code]:bg-zinc-800 [&_code]:px-1 [&_em]:italic [&_h1]:mb-1 [&_h1]:text-sm [&_h1]:font-bold [&_h2]:mb-1 [&_h2]:text-xs [&_h2]:font-bold [&_h3]:mb-0.5 [&_h3]:text-xs [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-4 [&_p]:mb-1.5 [&_p:last-child]:mb-0 [&_strong]:font-semibold [&_strong]:text-zinc-100 [&_ul]:list-disc [&_ul]:pl-4`}
               >
                 <SafeMarkdown>{noteDraft}</SafeMarkdown>
               </div>
@@ -1662,7 +1662,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                   setEditingNote(false)
                 }}
                 placeholder={t('journalNotesPlaceholder')}
-                className="block h-[76px] w-full min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words rounded-panel border border-zinc-800 bg-zinc-950/80 px-3.5 py-2 text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 outline-none focus:border-zinc-500"
+                className="block h-[76px] w-full min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words rounded-panel border border-zinc-800 bg-surface-canvas px-3.5 py-2 text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 outline-none focus:border-zinc-500"
               />
             )}
           </div>
@@ -1812,180 +1812,174 @@ function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-      onClick={onClose}
+    <Modal
+      open
+      onClose={onClose}
+      ariaLabel={t('journalBackupTitle')}
+      maxWidthClass="max-w-md"
+      className="p-5"
     >
-      <div
-        className="w-full max-w-md rounded-2xl border border-zinc-800 bg-surface-rail p-5 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
-          <h3 className="text-sm font-semibold text-white">{t('journalBackupTitle')}</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+      <div className="flex items-center justify-between border-b border-zinc-800/80 pb-3.5">
+        <h3 className="text-sm font-semibold text-zinc-100">{t('journalBackupTitle')}</h3>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t('aboutClose')}
+          className={`shrink-0 rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
 
-        {/* Tabs */}
-        <div className="mt-4 grid grid-cols-2 gap-1 rounded-lg border border-zinc-800 bg-zinc-900 p-1 text-xs font-medium">
-          <button
-            type="button"
-            onClick={() => {
-              setTab('export')
-              setModalError(null)
-              setModalSuccess(null)
-            }}
-            className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 transition ${
-              tab === 'export' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>{t('journalExportTab')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setTab('import')
-              setModalError(null)
-              setModalSuccess(null)
-            }}
-            className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 transition ${
-              tab === 'import' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200'
-            }`}
+      {/* Tabs */}
+      <SegmentedControl<'export' | 'import'>
+        ariaLabel={t('journalBackupTitle')}
+        size="md"
+        fullWidth
+        className="mt-4"
+        value={tab}
+        onChange={(next) => {
+          setTab(next)
+          setModalError(null)
+          setModalSuccess(null)
+        }}
+        options={[
+          {
+            value: 'export',
+            label: t('journalExportTab'),
+            icon: <Upload className="h-3.5 w-3.5" />,
+          },
+          {
+            value: 'import',
+            label: t('journalImportTab'),
+            icon: <Download className="h-3.5 w-3.5" />,
+          },
+        ]}
+      />
+
+      {modalError && (
+        <Alert tone="danger" className="mt-3">
+          {modalError}
+        </Alert>
+      )}
+      {modalSuccess && (
+        <Alert tone="positive" className="mt-3">
+          {modalSuccess}
+        </Alert>
+      )}
+
+      {tab === 'export' ? (
+        <div className="mt-4 space-y-3">
+          <p className="text-xs leading-relaxed text-zinc-400">{t('journalExportDesc')}</p>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-zinc-300">
+              {t('journalEncryptPassword')}
+            </label>
+            <input
+              type="password"
+              value={exportPassword}
+              onChange={(e) => setExportPassword(e.target.value)}
+              placeholder={t('journalEncryptPasswordPlaceholder')}
+              className="h-9 w-full rounded-control border border-zinc-800 bg-surface-canvas px-3 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-zinc-500"
+            />
+            <p className="mt-1 text-[11px] text-zinc-500">{t('journalEncryptHint')}</p>
+          </div>
+
+          <Button
+            variant="primary"
+            size="lg"
+            className="w-full"
+            disabled={exporting}
+            onClick={() => void handleExport()}
           >
             <Upload className="h-3.5 w-3.5" />
-            <span>{t('journalImportTab')}</span>
-          </button>
+            <span>{t('journalDownloadBackup')}</span>
+          </Button>
         </div>
+      ) : (
+        <div className="mt-4 space-y-3">
+          <p className="text-xs leading-relaxed text-zinc-400">{t('journalImportDesc')}</p>
 
-        {modalError && (
-          <Alert tone="danger" className="mt-3">
-            {modalError}
-          </Alert>
-        )}
-        {modalSuccess && (
-          <Alert tone="positive" className="mt-3">
-            {modalSuccess}
-          </Alert>
-        )}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,.corbase-journal,application/json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) void handleFileChosen(file)
+            }}
+          />
 
-        {tab === 'export' ? (
-          <div className="mt-4 space-y-3">
-            <p className="text-xs leading-relaxed text-zinc-400">{t('journalExportDesc')}</p>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault()
+              const file = e.dataTransfer.files?.[0]
+              if (file) void handleFileChosen(file)
+            }}
+            className={`flex w-full flex-col items-center justify-center rounded-panel border border-dashed border-zinc-700 bg-surface-canvas px-4 py-5 text-xs text-zinc-300 transition hover:border-orange-500/75 hover:bg-surface-elevated hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+          >
+            <Download className="mb-1.5 h-5 w-5 text-emerald-400" />
+            <span>{importFilename || t('journalImportDrop')}</span>
+          </button>
+
+          {importEncrypted && (
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-300">
-                {t('journalEncryptPassword')}
+              <label className="mb-1 block text-xs font-medium text-amber-300">
+                {t('journalImportPassword')}
               </label>
               <input
                 type="password"
-                value={exportPassword}
-                onChange={(e) => setExportPassword(e.target.value)}
-                placeholder={t('journalEncryptPasswordPlaceholder')}
-                className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-zinc-500"
+                value={importPassword}
+                onChange={(e) => setImportPassword(e.target.value)}
+                className="h-9 w-full rounded-control border border-zinc-800 bg-surface-canvas px-3 text-xs text-zinc-100 outline-none focus:border-zinc-500"
               />
-              <p className="mt-1 text-[11px] text-zinc-500">{t('journalEncryptHint')}</p>
             </div>
+          )}
 
-            <button
-              type="button"
-              disabled={exporting}
-              onClick={() => void handleExport()}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>{t('journalDownloadBackup')}</span>
-            </button>
+          <div className="space-y-1.5 pt-1 text-xs text-zinc-300">
+            <label className="flex cursor-pointer items-center gap-2 rounded-control border border-zinc-800 bg-surface-canvas/70 px-3 py-2">
+              <input
+                type="radio"
+                name="journal-import-mode"
+                checked={importMode === 'merge'}
+                onChange={() => setImportMode('merge')}
+                className="accent-orange-500"
+              />
+              <span>{t('journalImportModeMerge')}</span>
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 rounded-control border border-zinc-800 bg-surface-canvas/70 px-3 py-2">
+              <input
+                type="radio"
+                name="journal-import-mode"
+                checked={importMode === 'replace'}
+                onChange={() => setImportMode('replace')}
+                className="accent-rose-500"
+              />
+              <span>{t('journalImportModeReplace')}</span>
+            </label>
           </div>
-        ) : (
-          <div className="mt-4 space-y-3">
-            <p className="text-xs leading-relaxed text-zinc-400">{t('journalImportDesc')}</p>
 
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json,.corbase-journal,application/json"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                if (file) void handleFileChosen(file)
-              }}
-            />
-
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault()
-                const file = e.dataTransfer.files?.[0]
-                if (file) void handleFileChosen(file)
-              }}
-              className="flex w-full flex-col items-center justify-center rounded-xl border border-dashed border-zinc-700 bg-zinc-900/50 px-4 py-5 text-xs text-zinc-300 transition hover:border-emerald-500/60 hover:text-white"
-            >
-              <Upload className="mb-1.5 h-5 w-5 text-emerald-400" />
-              <span>{importFilename || t('journalImportDrop')}</span>
-            </button>
-
-            {importEncrypted && (
-              <div>
-                <label className="mb-1 block text-xs font-medium text-amber-300">
-                  {t('journalImportPassword')}
-                </label>
-                <input
-                  type="password"
-                  value={importPassword}
-                  onChange={(e) => setImportPassword(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white outline-none focus:border-zinc-500"
-                />
-              </div>
-            )}
-
-            <div className="space-y-1.5 pt-1 text-xs text-zinc-300">
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="radio"
-                  name="journal-import-mode"
-                  checked={importMode === 'merge'}
-                  onChange={() => setImportMode('merge')}
-                  className="accent-emerald-500"
-                />
-                <span>{t('journalImportModeMerge')}</span>
-              </label>
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="radio"
-                  name="journal-import-mode"
-                  checked={importMode === 'replace'}
-                  onChange={() => setImportMode('replace')}
-                  className="accent-rose-500"
-                />
-                <span>{t('journalImportModeReplace')}</span>
-              </label>
-            </div>
-
-            <button
-              type="button"
-              disabled={!importPayload || importing}
-              onClick={() => void handleImport()}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-40"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              <span>{t('journalImportButton')}</span>
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
+          <Button
+            variant="primary"
+            size="lg"
+            className="w-full"
+            disabled={!importPayload || importing}
+            onClick={() => void handleImport()}
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>{t('journalImportButton')}</span>
+          </Button>
+        </div>
+      )}
+    </Modal>
   )
 }
 
 interface TagEditorCardProps {
-  accent: 'emerald' | 'amber'
   title: string
   onClose: () => void
   labelEn: string
@@ -2007,7 +2001,6 @@ interface TagEditorCardProps {
 }
 
 function TagEditorCard({
-  accent,
   title,
   onClose,
   labelEn,
@@ -2028,25 +2021,16 @@ function TagEditorCard({
   lang,
 }: TagEditorCardProps) {
   const { t } = useI18n()
-  const isAmber = accent === 'amber'
-  const cardCls = isAmber
-    ? 'border-amber-500/40 bg-zinc-900/75'
-    : 'border-emerald-500/35 bg-zinc-900/70'
-  const focusCls = 'focus-within:border-zinc-500'
-  const submitBtnCls = 'bg-orange-500 hover:bg-orange-400 text-black'
 
   return (
-    <div className={`mt-3 rounded-xl border p-3 ${cardCls}`}>
-      <div
-        className={`mb-2.5 flex items-center justify-between text-[11px] font-semibold ${
-          isAmber ? 'text-amber-200' : 'text-emerald-200'
-        }`}
-      >
+    <div className="mt-3 rounded-panel border border-zinc-800 bg-surface-canvas p-3.5">
+      <div className="mb-2.5 flex items-center justify-between text-xs font-semibold text-zinc-100">
         <span>{title}</span>
         <button
           type="button"
           onClick={onClose}
-          className="text-zinc-400 hover:text-white"
+          aria-label={t('aboutClose')}
+          className={`shrink-0 rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -2054,10 +2038,8 @@ function TagEditorCard({
 
       {/* Vertical EN (top) & RU (bottom) inputs with explicit language badges */}
       <div className="space-y-2">
-        <div
-          className={`flex items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950 ${focusCls}`}
-        >
-          <span className="w-10 shrink-0 border-r border-zinc-800 bg-zinc-900 py-1.5 text-center font-mono text-[11px] font-semibold text-zinc-400">
+        <div className="flex items-center overflow-hidden rounded-control border border-zinc-800 bg-surface-card focus-within:border-zinc-500">
+          <span className="w-10 shrink-0 border-r border-zinc-800 bg-surface-canvas py-1.5 text-center text-[11px] font-semibold text-zinc-400">
             EN
           </span>
           <input
@@ -2071,14 +2053,12 @@ function TagEditorCard({
               }
             }}
             placeholder={t('journalTagNameEn')}
-            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-zinc-500 outline-none"
+            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none"
           />
         </div>
 
-        <div
-          className={`flex items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950 ${focusCls}`}
-        >
-          <span className="w-10 shrink-0 border-r border-zinc-800 bg-zinc-900 py-1.5 text-center font-mono text-[11px] font-semibold text-zinc-400">
+        <div className="flex items-center overflow-hidden rounded-control border border-zinc-800 bg-surface-card focus-within:border-zinc-500">
+          <span className="w-10 shrink-0 border-r border-zinc-800 bg-surface-canvas py-1.5 text-center text-[11px] font-semibold text-zinc-400">
             RU
           </span>
           <input
@@ -2092,7 +2072,7 @@ function TagEditorCard({
               }
             }}
             placeholder={t('journalTagNameRu')}
-            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-zinc-500 outline-none"
+            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none"
           />
         </div>
 
@@ -2111,57 +2091,56 @@ function TagEditorCard({
             <option value={UNCATEGORIZED_ID}>{t('journalUncategorized')}</option>
           </Select>
 
-          <div className="flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 p-0.5 text-[11px]">
-            {(
-              [
-                ['positive', t('journalSentimentPositive'), 'bg-emerald-500/20 text-emerald-300'],
-                ['negative', t('journalSentimentNegative'), 'bg-rose-500/20 text-rose-300'],
-                ['neutral', t('journalSentimentNeutral'), 'bg-sky-500/20 text-sky-300'],
-              ] as const
-            ).map(([val, lbl, activeCls]) => (
-              <button
-                key={val}
-                type="button"
-                onClick={() => onChangeSentiment(val)}
-                className={`rounded-md px-2 py-1 font-medium transition ${
-                  sentiment === val ? activeCls : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                {lbl}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl<JournalSentiment>
+            ariaLabel={t('journalSentimentNeutral')}
+            size="sm"
+            value={sentiment}
+            onChange={onChangeSentiment}
+            options={[
+              {
+                value: 'positive',
+                label: t('journalSentimentPositive'),
+                icon: <span className="h-2 w-2 rounded-full bg-emerald-400" />,
+              },
+              {
+                value: 'negative',
+                label: t('journalSentimentNegative'),
+                icon: <span className="h-2 w-2 rounded-full bg-rose-400" />,
+              },
+              {
+                value: 'neutral',
+                label: t('journalSentimentNeutral'),
+                icon: <span className="h-2 w-2 rounded-full bg-sky-400" />,
+              },
+            ]}
+          />
         </div>
       </div>
 
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
           <input
             type="checkbox"
             checked={isPrivate}
             onChange={(e) => onChangePrivate(e.target.checked)}
-            className="accent-amber-500"
+            className="accent-orange-500"
           />
           <Lock className="h-3.5 w-3.5 text-amber-400" />
           <span>{t('journalTagPrivate')}</span>
         </label>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="rounded-lg border border-zinc-800 px-3 py-1 text-xs text-zinc-400 hover:text-white"
-          >
+          <Button variant="secondary" size="md" onClick={onCancel}>
             {t('journalCancel')}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="primary"
+            size="md"
             disabled={(!labelEn.trim() && !labelRu.trim()) || submitting}
             onClick={onSubmit}
-            className={`rounded-lg px-3 py-1 text-xs font-semibold text-black transition disabled:opacity-40 ${submitBtnCls}`}
           >
             {submitLabel}
-          </button>
+          </Button>
         </div>
       </div>
     </div>
@@ -2169,7 +2148,6 @@ function TagEditorCard({
 }
 
 interface CategoryEditorCardProps {
-  accent: 'cyan' | 'amber'
   title: string
   onClose: () => void
   nameEn: string
@@ -2183,7 +2161,6 @@ interface CategoryEditorCardProps {
 }
 
 function CategoryEditorCard({
-  accent,
   title,
   onClose,
   nameEn,
@@ -2196,31 +2173,24 @@ function CategoryEditorCard({
   submitting,
 }: CategoryEditorCardProps) {
   const { t } = useI18n()
-  const isAmber = accent === 'amber'
-  const cardCls = isAmber
-    ? 'border-amber-500/40 bg-zinc-900/75'
-    : 'border-cyan-500/35 bg-zinc-900/70'
-  const focusCls = 'focus-within:border-zinc-500'
-  const submitBtnCls = isAmber ? 'bg-amber-500 hover:bg-amber-400' : 'bg-cyan-500 hover:bg-cyan-400'
 
   return (
-    <div className={`mt-3 rounded-xl border p-3 ${cardCls}`}>
-      <div
-        className={`mb-2.5 flex items-center justify-between text-[11px] font-semibold ${
-          isAmber ? 'text-amber-200' : 'text-cyan-200'
-        }`}
-      >
+    <div className="mt-3 rounded-panel border border-zinc-800 bg-surface-canvas p-3.5">
+      <div className="mb-2.5 flex items-center justify-between text-xs font-semibold text-zinc-100">
         <span>{title}</span>
-        <button type="button" onClick={onClose} className="text-zinc-400 hover:text-white">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t('aboutClose')}
+          className={`shrink-0 rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+        >
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
 
       <div className="space-y-2">
-        <div
-          className={`flex items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950 ${focusCls}`}
-        >
-          <span className="w-10 shrink-0 border-r border-zinc-800 bg-zinc-900 py-1.5 text-center font-mono text-[11px] font-semibold text-zinc-400">
+        <div className="flex items-center overflow-hidden rounded-control border border-zinc-800 bg-surface-card focus-within:border-zinc-500">
+          <span className="w-10 shrink-0 border-r border-zinc-800 bg-surface-canvas py-1.5 text-center text-[11px] font-semibold text-zinc-400">
             EN
           </span>
           <input
@@ -2234,14 +2204,12 @@ function CategoryEditorCard({
               }
             }}
             placeholder={t('journalCategoryNameEn')}
-            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-zinc-500 outline-none"
+            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none"
           />
         </div>
 
-        <div
-          className={`flex items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950 ${focusCls}`}
-        >
-          <span className="w-10 shrink-0 border-r border-zinc-800 bg-zinc-900 py-1.5 text-center font-mono text-[11px] font-semibold text-zinc-400">
+        <div className="flex items-center overflow-hidden rounded-control border border-zinc-800 bg-surface-card focus-within:border-zinc-500">
+          <span className="w-10 shrink-0 border-r border-zinc-800 bg-surface-canvas py-1.5 text-center text-[11px] font-semibold text-zinc-400">
             RU
           </span>
           <input
@@ -2255,27 +2223,23 @@ function CategoryEditorCard({
               }
             }}
             placeholder={t('journalCategoryNameRu')}
-            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-zinc-500 outline-none"
+            className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none"
           />
         </div>
       </div>
 
-      <div className="mt-2.5 flex items-center justify-end gap-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-lg border border-zinc-800 px-3 py-1 text-xs text-zinc-400 hover:text-white"
-        >
+      <div className="mt-3 flex items-center justify-end gap-2">
+        <Button variant="secondary" size="md" onClick={onCancel}>
           {t('journalCancel')}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="primary"
+          size="md"
           disabled={(!nameEn.trim() && !nameRu.trim()) || submitting}
           onClick={onSubmit}
-          className={`rounded-lg px-3 py-1 text-xs font-semibold text-black transition disabled:opacity-40 ${submitBtnCls}`}
         >
           {submitLabel}
-        </button>
+        </Button>
       </div>
     </div>
   )
@@ -2308,14 +2272,6 @@ function DeleteCategoryModal({
   const [busy, setBusy] = useState(false)
   const [modalErr, setModalErr] = useState<string | null>(null)
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
   const handleConfirm = async () => {
     setBusy(true)
     setModalErr(null)
@@ -2343,144 +2299,139 @@ function DeleteCategoryModal({
       (mode === 'new' && (Boolean(newNameEn.trim()) || Boolean(newNameRu.trim()))))
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-      onClick={onClose}
+    <Modal
+      open
+      onClose={onClose}
+      ariaLabel={t('journalDeleteCategory')}
+      maxWidthClass="max-w-md"
+      className="p-5"
     >
-      <div
-        className="w-full max-w-md rounded-2xl border border-zinc-800 bg-surface-rail p-5 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
-          <h3 className="text-sm font-semibold text-white">
-            {t('journalDeleteCategory')}:{' '}
-            <span className="text-rose-300">{categoryLabel(category, lang)}</span>
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+      <div className="flex items-center justify-between border-b border-zinc-800/80 pb-3.5">
+        <h3 className="text-sm font-semibold text-zinc-100">
+          {t('journalDeleteCategory')}:{' '}
+          <span className="text-rose-400">{categoryLabel(category, lang)}</span>
+        </h3>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t('aboutClose')}
+          className={`shrink-0 rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <p className="mt-3 text-xs text-zinc-300">
+        {t('journalDeleteCatDescPrefix')}{' '}
+        <span className="font-semibold tabular-nums text-zinc-100">{tagCount}</span>{' '}
+        {t('journalDeleteCatTagsWord')}
+      </p>
+
+      {modalErr && (
+        <Alert tone="danger" className="mt-3">
+          {modalErr}
+        </Alert>
+      )}
+
+      <div className="mt-3 space-y-2.5 text-xs text-zinc-200">
+        <label className="flex cursor-pointer items-center gap-2 rounded-panel border border-zinc-800 bg-surface-canvas/70 px-3 py-2">
+          <input
+            type="radio"
+            name="del-cat-mode"
+            checked={mode === 'uncategorized'}
+            onChange={() => setMode('uncategorized')}
+            className="accent-orange-500"
+          />
+          <span>{t('journalMoveToUncategorized')}</span>
+        </label>
+
+        <div className="rounded-panel border border-zinc-800 bg-surface-canvas/70 p-3">
+          <label
+            className={`flex items-center gap-2 ${
+              otherCategories.length === 0 ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'
+            }`}
           >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <p className="mt-3 text-xs text-zinc-300">
-          {t('journalDeleteCatDescPrefix')}{' '}
-          <span className="font-semibold text-white">{tagCount}</span>{' '}
-          {t('journalDeleteCatTagsWord')}
-        </p>
-
-        {modalErr && (
-          <Alert tone="danger" className="mt-3">
-            {modalErr}
-          </Alert>
-        )}
-
-        <div className="mt-3 space-y-2.5 text-xs text-zinc-200">
-          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-2">
             <input
               type="radio"
               name="del-cat-mode"
-              checked={mode === 'uncategorized'}
-              onChange={() => setMode('uncategorized')}
-              className="accent-emerald-500"
+              disabled={otherCategories.length === 0}
+              checked={mode === 'existing'}
+              onChange={() => setMode('existing')}
+              className="accent-orange-500"
             />
-            <span>{t('journalMoveToUncategorized')}</span>
+            <span>{t('journalMoveToExisting')}</span>
           </label>
-
-          <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
-            <label
-              className={`flex items-center gap-2 ${
-                otherCategories.length === 0 ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'
-              }`}
+          {mode === 'existing' && otherCategories.length > 0 && (
+            <Select
+              size="md"
+              value={targetId}
+              onChange={(e) => setTargetId(e.target.value)}
+              wrapperClassName="mt-2"
             >
-              <input
-                type="radio"
-                name="del-cat-mode"
-                disabled={otherCategories.length === 0}
-                checked={mode === 'existing'}
-                onChange={() => setMode('existing')}
-                className="accent-emerald-500"
-              />
-              <span>{t('journalMoveToExisting')}</span>
-            </label>
-            {mode === 'existing' && otherCategories.length > 0 && (
-              <Select
-                size="md"
-                value={targetId}
-                onChange={(e) => setTargetId(e.target.value)}
-                wrapperClassName="mt-2"
-              >
-                {otherCategories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {categoryLabel(c, lang)}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </div>
-
-          <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
-            <label className="flex cursor-pointer items-center gap-2">
-              <input
-                type="radio"
-                name="del-cat-mode"
-                checked={mode === 'new'}
-                onChange={() => setMode('new')}
-                className="accent-cyan-500"
-              />
-              <span>{t('journalMoveToNew')}</span>
-            </label>
-            {mode === 'new' && (
-              <div className="mt-2.5 space-y-2">
-                <div className="flex items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950 focus-within:border-zinc-500">
-                  <span className="w-10 shrink-0 border-r border-zinc-800 bg-zinc-900 py-1.5 text-center font-mono text-[11px] font-semibold text-zinc-400">
-                    EN
-                  </span>
-                  <input
-                    type="text"
-                    value={newNameEn}
-                    onChange={(e) => setNewNameEn(e.target.value)}
-                    placeholder={t('journalCategoryNameEn')}
-                    className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-zinc-500 outline-none"
-                  />
-                </div>
-                <div className="flex items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950 focus-within:border-zinc-500">
-                  <span className="w-10 shrink-0 border-r border-zinc-800 bg-zinc-900 py-1.5 text-center font-mono text-[11px] font-semibold text-zinc-400">
-                    RU
-                  </span>
-                  <input
-                    type="text"
-                    value={newNameRu}
-                    onChange={(e) => setNewNameRu(e.target.value)}
-                    placeholder={t('journalCategoryNameRu')}
-                    className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-white placeholder-zinc-500 outline-none"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
+              {otherCategories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {categoryLabel(c, lang)}
+                </option>
+              ))}
+            </Select>
+          )}
         </div>
 
-        <div className="mt-4 flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-zinc-800 px-3 py-1.5 text-xs text-zinc-400 hover:text-white"
-          >
-            {t('journalCancel')}
-          </button>
-          <button
-            type="button"
-            disabled={!canSubmit}
-            onClick={() => void handleConfirm()}
-            className="rounded-lg bg-rose-500 px-3.5 py-1.5 text-xs font-semibold text-[#ffffff] transition hover:bg-rose-400 disabled:opacity-40"
-          >
-            {t('journalDeleteCatConfirmBtn')}
-          </button>
+        <div className="rounded-panel border border-zinc-800 bg-surface-canvas/70 p-3">
+          <label className="flex cursor-pointer items-center gap-2">
+            <input
+              type="radio"
+              name="del-cat-mode"
+              checked={mode === 'new'}
+              onChange={() => setMode('new')}
+              className="accent-orange-500"
+            />
+            <span>{t('journalMoveToNew')}</span>
+          </label>
+          {mode === 'new' && (
+            <div className="mt-2.5 space-y-2">
+              <div className="flex items-center overflow-hidden rounded-control border border-zinc-800 bg-surface-card focus-within:border-zinc-500">
+                <span className="w-10 shrink-0 border-r border-zinc-800 bg-surface-canvas py-1.5 text-center text-[11px] font-semibold text-zinc-400">
+                  EN
+                </span>
+                <input
+                  type="text"
+                  value={newNameEn}
+                  onChange={(e) => setNewNameEn(e.target.value)}
+                  placeholder={t('journalCategoryNameEn')}
+                  className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none"
+                />
+              </div>
+              <div className="flex items-center overflow-hidden rounded-control border border-zinc-800 bg-surface-card focus-within:border-zinc-500">
+                <span className="w-10 shrink-0 border-r border-zinc-800 bg-surface-canvas py-1.5 text-center text-[11px] font-semibold text-zinc-400">
+                  RU
+                </span>
+                <input
+                  type="text"
+                  value={newNameRu}
+                  onChange={(e) => setNewNameRu(e.target.value)}
+                  placeholder={t('journalCategoryNameRu')}
+                  className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none"
+                />
+              </div>
+            </div>
+          )}
         </div>
       </div>
-    </div>
+
+      <div className="mt-4 flex items-center justify-end gap-2">
+        <Button variant="secondary" size="md" onClick={onClose}>
+          {t('journalCancel')}
+        </Button>
+        <Button
+          variant="danger-solid"
+          size="md"
+          disabled={!canSubmit}
+          onClick={() => void handleConfirm()}
+        >
+          {t('journalDeleteCatConfirmBtn')}
+        </Button>
+      </div>
+    </Modal>
   )
 }

@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronRight,
   Cloud,
+  Download,
   ExternalLink,
   FileText,
   Folder,
@@ -21,8 +22,6 @@ import {
   RefreshCw,
   ShieldCheck,
   Smartphone,
-  Upload,
-  UploadCloud,
   X,
 } from 'lucide-react'
 import {
@@ -896,7 +895,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
     }
     return {
       label: t('syncV2SrcHealth'),
-      icon: <UploadCloud className="h-3.5 w-3.5 shrink-0 text-zinc-400" />,
+      icon: <Download className="h-3.5 w-3.5 shrink-0 text-zinc-400" />,
     }
   }
 
@@ -917,7 +916,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
       <header className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-zinc-800/90 bg-surface-card p-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-400">
-            <Upload className="h-4 w-4" />
+            <Download className="h-4 w-4" />
           </div>
           <div className="min-w-0">
             <h1 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
@@ -1324,7 +1323,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                 dragging ? 'text-orange-400' : 'text-zinc-300'
               }`}
             >
-              <UploadCloud className="h-[18px] w-[18px]" />
+              <Download className="h-[18px] w-[18px]" />
             </div>
             <div className="text-[13px] font-medium text-zinc-100">{t('syncV2DropTitle')}</div>
             <div className="mt-1.5 max-w-xs space-y-0.5 text-[11px] leading-snug text-zinc-400">

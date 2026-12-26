@@ -5,6 +5,7 @@ import {
   CalendarRange,
   ChevronDown,
   ChevronRight,
+  Download,
   Droplet,
   Ear,
   Flame,
@@ -24,7 +25,6 @@ import {
   SlidersHorizontal,
   Sparkles,
   Thermometer,
-  Upload,
   Utensils,
   Wind,
   X,
@@ -459,7 +459,7 @@ export function Sidebar({
             {activeView.type === 'sync' && (
               <span className="absolute -left-[9px] h-5 w-1 rounded-r bg-cyan-400" />
             )}
-            <Upload
+            <Download
               className={`h-4 w-4 shrink-0 ${
                 isUpdating
                   ? 'text-sky-400'

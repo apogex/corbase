@@ -61,8 +61,6 @@ function extractCssTokens(block: string): Record<string, string> {
 
 // Existing ratchet ceiling for legacy text-[10.5px] usages; new files/occurrences must not increase this.
 const LEGACY_10_5PX_CEILING: Record<string, number> = {
-  'components/JournalNotesModal.tsx': 1,
-  'pages/JournalPage.tsx': 1,
   'pages/SummaryPage.tsx': 1,
   'pages/TrainingPlanPage.tsx': 3,
 }
