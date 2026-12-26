@@ -1007,6 +1007,7 @@ export const translations = {
     aboutGitHub: 'GitHub Repository',
     aboutSupport: 'Support on Ko-fi',
     aboutLicense: 'License (AGPLv3)',
+    aboutThirdPartyLicenses: 'Third-Party Licenses',
     aboutPrivacyPolicy: 'Privacy Policy',
     aboutLegalNoticesTitle: 'Legal & Medical Notices',
     aboutLegalCopyrightNotice:
@@ -2251,6 +2252,7 @@ export const translations = {
     aboutGitHub: 'Репозиторий GitHub',
     aboutSupport: 'Поддержать на Ko-fi',
     aboutLicense: 'Лицензия (AGPLv3)',
+    aboutThirdPartyLicenses: 'Лицензии компонентов',
     aboutPrivacyPolicy: 'Политика конфиденциальности',
     aboutLegalNoticesTitle: 'Правовые и медицинские уведомления',
     aboutLegalCopyrightNotice:

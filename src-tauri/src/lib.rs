@@ -17,6 +17,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use paths::{
     resolve_config_dir, resolve_data_dir, resolve_data_subfolder, resolve_sidecar_command,
+    resolve_third_party_licenses_path,
 };
 use sidecar::{BackendConfig, SidecarManager};
 use updater::UpdaterState;
@@ -139,6 +140,18 @@ pub(crate) fn open_data_folder_impl<R: Runtime>(
 #[tauri::command]
 fn open_data_folder(app: AppHandle, subfolder: Option<String>) -> Result<String, String> {
     open_data_folder_impl(&app, subfolder)
+}
+
+#[tauri::command]
+fn open_third_party_licenses(app: AppHandle) -> Result<String, String> {
+    let resource_dir = app.path().resource_dir().ok();
+    let target = resolve_third_party_licenses_path(resource_dir.as_deref())
+        .ok_or_else(|| "THIRD_PARTY_LICENSES.txt was not found in app resources.".to_string())?;
+    let path_str = target.to_string_lossy().into_owned();
+    app.opener()
+        .open_path(&path_str, None::<&str>)
+        .map_err(|err| format!("Failed to open {}: {err}", target.display()))?;
+    Ok(path_str)
 }
 
 #[tauri::command]
@@ -382,6 +395,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_backend_config,
             open_data_folder,
+            open_third_party_licenses,
             get_app_info,
             get_ui_zoom,
             set_ui_zoom,

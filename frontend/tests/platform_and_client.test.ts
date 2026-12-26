@@ -18,6 +18,7 @@ import {
   isTauri,
   openDataFolder,
   openExternalUrl,
+  openThirdPartyLicenses,
   pickNativeDirectory,
   selectDirectory,
   setUiZoom,
@@ -169,6 +170,9 @@ test('tauri mode invokes get_backend_config, injects apiBase and X-Corbase-Token
       if (cmd === 'open_data_folder') {
         return '/Users/alex/Library/Application Support/Corbase/backups'
       }
+      if (cmd === 'open_third_party_licenses') {
+        return '/Applications/Corbase.app/Contents/Resources/THIRD_PARTY_LICENSES.txt'
+      }
       if (cmd === 'plugin:opener|open_url') {
         return null
       }
@@ -273,6 +277,10 @@ test('tauri mode invokes get_backend_config, injects apiBase and X-Corbase-Token
     assert.equal(openedBackups, '/Users/alex/Library/Application Support/Corbase/backups')
     const openFolderCall = env.ipcCalls.find((c) => c.cmd === 'open_data_folder')
     assert.deepEqual(openFolderCall?.args, { subfolder: 'backups' })
+
+    await openThirdPartyLicenses()
+    const openLicensesCall = env.ipcCalls.find((c) => c.cmd === 'open_third_party_licenses')
+    assert.ok(openLicensesCall)
 
     await openExternalUrl(DEFAULT_GITHUB_URL)
     const openerCall = env.ipcCalls.find((c) => c.cmd === 'plugin:opener|open_url')

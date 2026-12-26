@@ -238,16 +238,16 @@ jobs:
           fi
 
           echo "==> Creating, signing, notarizing, stapling, and Gatekeeper-checking DMG..."
-          DMG_STAGE="$RUNNER_TEMP/dmg-stage"
           DMG_OUT="src-tauri/target/release/bundle/dmg/Corbase_${VER}_aarch64.dmg"
-          rm -rf "$DMG_STAGE" "$DMG_OUT"
-          mkdir -p "$DMG_STAGE" "$(dirname "$DMG_OUT")"
-          ditto "$APP_SRC" "$DMG_STAGE/Corbase.app"
-          cp LICENSE "$DMG_STAGE/LICENSE"
-          cp dist/licenses/THIRD_PARTY_LICENSES.txt "$DMG_STAGE/THIRD_PARTY_LICENSES.txt"
-          ln -s /Applications "$DMG_STAGE/Applications"
-          hdiutil create -volname "Corbase" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_OUT"
-          rm -rf "$DMG_STAGE"
+          DMG_VENV="$RUNNER_TEMP/dmg-venv"
+          rm -rf "$DMG_VENV" "$DMG_OUT"
+          python3 -m venv "$DMG_VENV"
+          "$DMG_VENV/bin/pip" install --quiet --disable-pip-version-check dmgbuild==1.6.1
+          ./scripts/build_macos_dmg.sh \
+            --app "$APP_SRC" \
+            --output "$DMG_OUT" \
+            --dmgbuild "$DMG_VENV/bin/dmgbuild"
+          rm -rf "$DMG_VENV"
           codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$DMG_OUT"
           submit_notary "$DMG_OUT"
           xcrun stapler staple "$DMG_OUT"

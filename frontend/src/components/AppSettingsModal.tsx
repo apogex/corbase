@@ -7,6 +7,7 @@ import {
   Database,
   Download,
   ExternalLink,
+  FileText,
   FolderOpen,
   Globe,
   HardDrive,
@@ -51,6 +52,7 @@ import {
   isTauri,
   openDataFolder,
   openExternalUrl,
+  openThirdPartyLicenses,
   setWindowMode,
   setWindowTheme,
   subscribeUpdateProgress,
@@ -419,6 +421,15 @@ export function AppSettingsModal({
         setCopiedKey(null)
         copyTimerRef.current = null
       }, 1500)
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  const handleOpenThirdPartyLicenses = async () => {
+    setErrorMsg(null)
+    try {
+      await openThirdPartyLicenses()
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err))
     }
@@ -1313,6 +1324,14 @@ export function AppSettingsModal({
                 >
                   <ExternalLink className="h-3.5 w-3.5 text-secondary" />
                   <span>{t('aboutLicense')}</span>
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="md"
+                  onClick={() => void handleOpenThirdPartyLicenses()}
+                >
+                  <FileText className="h-3.5 w-3.5 text-secondary" />
+                  <span>{t('aboutThirdPartyLicenses')}</span>
                 </Button>
                 <Button
                   variant="secondary"

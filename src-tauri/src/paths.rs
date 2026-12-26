@@ -177,6 +177,69 @@ pub fn find_sidecar_near_dir(dir: &Path, bin_name: &str) -> Option<PathBuf> {
     candidates.into_iter().find(|cand| cand.is_file())
 }
 
+pub fn find_third_party_licenses_near_dir(dir: &Path) -> Option<PathBuf> {
+    let candidates = [
+        dir.join("THIRD_PARTY_LICENSES.txt"),
+        // Tauri v2 Linux resource mapping may preserve relative parent prefixes under _up_/.
+        dir.join("_up_")
+            .join("dist")
+            .join("licenses")
+            .join("THIRD_PARTY_LICENSES.txt"),
+    ];
+    candidates.into_iter().find(|cand| cand.is_file())
+}
+
+pub fn resolve_third_party_licenses_path(resource_dir: Option<&Path>) -> Option<PathBuf> {
+    if let Some(res_dir) = resource_dir {
+        if let Some(found) = find_third_party_licenses_near_dir(res_dir) {
+            return Some(found);
+        }
+    }
+
+    let exe_dir = env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf));
+
+    if let Some(ref dir) = exe_dir {
+        if let Some(found) = find_third_party_licenses_near_dir(dir) {
+            return Some(found);
+        }
+        if let Some(parent) = dir.parent() {
+            if let Some(found) = find_third_party_licenses_near_dir(&parent.join("Resources")) {
+                return Some(found);
+            }
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    {
+        let mut search_roots = Vec::new();
+        if let Some(parent) = exe_dir {
+            search_roots.push(parent);
+        }
+        if let Ok(cwd) = env::current_dir() {
+            search_roots.push(cwd);
+        }
+        if let Some(manifest_dir) = option_env!("CARGO_MANIFEST_DIR") {
+            search_roots.push(PathBuf::from(manifest_dir));
+        }
+
+        for root_hint in search_roots {
+            if let Some(repo_root) = find_repo_root_from(&root_hint) {
+                let candidate = repo_root
+                    .join("dist")
+                    .join("licenses")
+                    .join("THIRD_PARTY_LICENSES.txt");
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+
+    None
+}
+
 pub fn resolve_sidecar_command(resource_dir: Option<&Path>) -> Result<SidecarCommand, String> {
     let bin_name = sidecar_binary_name();
 
@@ -347,6 +410,39 @@ mod tests {
         assert_eq!(find_sidecar_near_dir(&base, bin_name), Some(sidecar_file));
         assert_eq!(find_sidecar_near_dir(&base.join("missing"), bin_name), None);
 
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn finds_third_party_licenses_direct_and_nested() {
+        let uniq = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let base = std::env::temp_dir().join(format!("corbase_licenses_near_{uniq}"));
+        let direct_dir = base.join("direct");
+        let direct_file = direct_dir.join("THIRD_PARTY_LICENSES.txt");
+        std::fs::create_dir_all(&direct_dir).unwrap();
+        std::fs::write(&direct_file, b"licenses").unwrap();
+        assert_eq!(
+            find_third_party_licenses_near_dir(&direct_dir),
+            Some(direct_file)
+        );
+
+        let nested_dir = base.join("nested");
+        let nested_file = nested_dir
+            .join("_up_")
+            .join("dist")
+            .join("licenses")
+            .join("THIRD_PARTY_LICENSES.txt");
+        std::fs::create_dir_all(nested_file.parent().unwrap()).unwrap();
+        std::fs::write(&nested_file, b"licenses").unwrap();
+        assert_eq!(
+            find_third_party_licenses_near_dir(&nested_dir),
+            Some(nested_file)
+        );
+
+        assert_eq!(find_third_party_licenses_near_dir(&base.join("missing")), None);
         let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -112,6 +112,15 @@ export async function openDataFolder(
   return invoke<string>('open_data_folder', { subfolder: subfolder ?? null })
 }
 
+/** Open bundled THIRD_PARTY_LICENSES.txt in the OS default text viewer (falls back to license URL on web). */
+export async function openThirdPartyLicenses(): Promise<void> {
+  if (isTauri()) {
+    await invoke<string>('open_third_party_licenses')
+    return
+  }
+  await openExternalUrl(DEFAULT_LICENSE_URL)
+}
+
 /** Open an external http(s) URL using Tauri's opener plugin in desktop mode or window.open in web mode. */
 export async function openExternalUrl(url: string): Promise<void> {
   const parsed = new URL(url)
