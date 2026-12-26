@@ -6,14 +6,10 @@ import json
 import logging
 from datetime import date
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
-import numpy as np
-import pandas as pd
-import yaml
-
-from app.analytics.engine.marathon import calibrate_from_race, tanaka_max_hr
-from app.analytics.engine.recovery import compute_daily_rhr_features
+if TYPE_CHECKING:
+    import pandas as pd
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +25,8 @@ def load_config(path: str) -> dict:
     # 1. Explicit YAML path (legacy callers/tests)
     if target.suffix.lower() in (".yaml", ".yml"):
         try:
+            import yaml
+
             with target.open(encoding="utf-8") as f:
                 data = yaml.safe_load(f) or {}
             _MISSING_CONFIG_WARNED.discard(path)
@@ -47,6 +45,8 @@ def load_config(path: str) -> dict:
             sibling_yaml = target.with_suffix(".yaml")
             if sibling_yaml.is_file():
                 try:
+                    import yaml
+
                     with sibling_yaml.open(encoding="utf-8") as f:
                         data = yaml.safe_load(f) or {}
                     _MISSING_CONFIG_WARNED.discard(path)
@@ -70,6 +70,9 @@ def daily_steps(df_health: pd.DataFrame, start_day: Optional[date] = None) -> pd
     Daily step totals without double counting overlapping sources (10-second buckets).
     Processes by calendar year chunks to cap peak RAM on multi-year histories.
     """
+    import numpy as np
+    import pandas as pd
+
     s = df_health.loc[df_health["type"] == "Steps"]
     cols = ["date", "end", "value_num"] if "end" in s.columns else ["date", "value_num"]
     s = s[cols].dropna(subset=["date", "value_num"])
@@ -121,6 +124,8 @@ def find_coverage_gaps(
     end_date: Optional[date] = None,
     lookback_days: int = 90,
 ) -> list[tuple[date, date]]:
+    import pandas as pd
+
     covered = coverage_days(df_health)
     if not covered:
         return []
@@ -155,6 +160,9 @@ def resolve_calibration(
     race = config.get("reference_race") or {}
     if not (race.get("date") and race.get("time")):
         return vo2_factor, run_factor, run_calibrated
+    import pandas as pd
+    from app.analytics.engine.marathon import calibrate_from_race
+
     race_date = pd.Timestamp(race["date"]).date()
     if df_health.empty or race_date > df_health["date"].max().date():
         return vo2_factor, run_factor, run_calibrated
@@ -189,6 +197,9 @@ def resolve_calibration(
 
 
 def apply_calibration(config: dict, df_health: pd.DataFrame, df_workouts: pd.DataFrame) -> dict:
+    from app.analytics.engine.marathon import tanaka_max_hr
+    from app.analytics.engine.recovery import compute_daily_rhr_features
+
     personal = config.get("personal", {})
     vdot_cfg = config.get("run_vdot", {})
     max_hr = int(personal.get("max_hr") or tanaka_max_hr(personal.get("age", 35)))

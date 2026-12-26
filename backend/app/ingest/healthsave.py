@@ -13,8 +13,6 @@ from datetime import date, datetime, time as dt_time, timedelta, timezone
 from typing import Any, Optional
 from zoneinfo import ZoneInfo
 
-import pandas as pd
-
 from app.catalog.seed import METRICS_CATALOG, ensure_metrics_registered
 from app.config import get_settings
 from app.db import open_writer_connection, refresh_sample_aggregates
@@ -585,6 +583,8 @@ def ingest_csv_bytes(
                     "metric_code", "start_at", "end_at", "value_num", "value_text",
                     "value_key", "unit", "source_name", "device", "tz_offset_min", "ingest_id",
                 ]
+                import pandas as pd
+
                 df_hs = pd.DataFrame(sample_rows, columns=sample_cols)
                 conn.register("_hs_batch", df_hs)
                 try:

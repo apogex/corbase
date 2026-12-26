@@ -29,10 +29,23 @@ from __future__ import annotations
 import math
 from datetime import date, timedelta
 from collections import deque
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-import numpy as np
-import pandas as pd
+if TYPE_CHECKING:
+    import pandas as pd
+
+
+def _is_missing(val: Any) -> bool:
+    if val is None:
+        return True
+    if isinstance(val, float):
+        return math.isnan(val)
+    if isinstance(val, (int, bool, str)):
+        return False
+    try:
+        return math.isnan(float(val))
+    except (TypeError, ValueError):
+        return False
 
 
 def compute_session_trimp(
@@ -48,10 +61,10 @@ def compute_session_trimp(
     Compute training impulse (TRIMP) for a single workout session.
     Returns (trimp_value, calculation_method).
     """
-    if pd.isna(duration_min) or duration_min <= 0:
+    if _is_missing(duration_min) or duration_min <= 0:
         return 0.0, "none"
 
-    if hr_avg is not None and not pd.isna(hr_avg) and hr_avg > resting_hr:
+    if not _is_missing(hr_avg) and hr_avg > resting_hr:
         delta_hr = (hr_avg - resting_hr) / (max_hr - resting_hr)
         delta_hr = min(max(delta_hr, 0.0), 1.0)
         # Banister TRIMP exponential weighting
@@ -83,6 +96,9 @@ def resting_hr_for_days(
     """
     if df_rhr is None or df_rhr.empty:
         return [default] * len(days)
+
+    import numpy as np
+    import pandas as pd
 
     r = df_rhr.copy()
     r["day"] = pd.to_datetime(r["day"])
@@ -168,7 +184,7 @@ DEFAULT_MAX_GAP_FILL_DAYS = 14
 def acwr_risk_level(val: Optional[float], thresholds: Optional[dict] = None) -> str:
     """Classify an ACWR value using the (configurable) sweet-spot / danger thresholds."""
     t = {**DEFAULT_ACWR_THRESHOLDS, **(thresholds or {})}
-    if val is None or pd.isna(val):
+    if _is_missing(val):
         return "Insufficient data"
     if val > t["danger_threshold"]:
         return "⚠️ Danger"
@@ -208,6 +224,9 @@ def compute_daily_training_load(
     + warm-up) when data resumes. Gap days are flagged `gap=True`; on imputed days
     `daily_load` holds the imputed value, on long-gap days it is NaN.
     """
+    import numpy as np
+    import pandas as pd
+
     if df_workouts.empty or "start" not in df_workouts.columns:
         return pd.DataFrame(columns=DAILY_LOAD_COLUMNS)
 
@@ -294,8 +313,8 @@ def compute_daily_training_load(
     return timeline
 
 
-def compute_weekly_load_forecast(
-    df_daily_load: pd.DataFrame,
+def compute_weekly_load_forecast_from_rows(
+    rows: Sequence[dict[str, Any]],
     target_acwr: float = 1.1,
     acute_days: int = 7,
     chronic_days: int = 42,
@@ -303,17 +322,12 @@ def compute_weekly_load_forecast(
     max_weekly_increase: float = 0.15,
 ) -> Dict[str, Any]:
     """
-    Forecast training metrics for next week:
-    - Calculates safe weekly TRIMP budget to maintain optimal ACWR (sweet spot,
-      default 0.8 - 1.3), capped at +`max_weekly_increase` vs the last 7 days.
-      The result always satisfies safe_budget_min <= recommended <= safe_budget_max.
-    - Simulates 2 scenarios:
-      1) Repeat current week's load
-      2) Target optimal load
+    Pure-Python weekly load forecast over daily rows containing
+    ``daily_load``, ``ctl``, ``atl``, ``tsb``, and ``acwr``.
     """
     t = {**DEFAULT_ACWR_THRESHOLDS, **(thresholds or {})}
     sweet_low, sweet_high = t["sweet_spot_low"], t["sweet_spot_high"]
-    if df_daily_load.empty:
+    if not rows:
         return {
             "current_ctl": 0.0,
             "current_atl": 0.0,
@@ -326,22 +340,32 @@ def compute_weekly_load_forecast(
             "scenario_optimal_acwr": target_acwr,
         }
 
-    valid = df_daily_load.dropna(subset=["ctl", "atl"])
-    if valid.empty:
-        valid = df_daily_load.fillna({"ctl": 0.0, "atl": 0.0, "tsb": 0.0})
-    latest = valid.iloc[-1]
-    curr_ctl = float(latest["ctl"])
-    curr_atl = float(latest["atl"])
-    curr_tsb = float(latest["tsb"])
-    curr_acwr = float(latest["acwr"]) if not pd.isna(latest["acwr"]) else None
+    latest: Optional[dict[str, Any]] = None
+    for row in reversed(rows):
+        if not _is_missing(row.get("ctl")) and not _is_missing(row.get("atl")):
+            latest = row
+            break
+    if latest is None:
+        raw_last = rows[-1]
+        curr_ctl = 0.0 if _is_missing(raw_last.get("ctl")) else float(raw_last["ctl"])
+        curr_atl = 0.0 if _is_missing(raw_last.get("atl")) else float(raw_last["atl"])
+        curr_tsb = 0.0 if _is_missing(raw_last.get("tsb")) else float(raw_last["tsb"])
+        curr_acwr = float(raw_last["acwr"]) if not _is_missing(raw_last.get("acwr")) else None
+    else:
+        curr_ctl = float(latest["ctl"])
+        curr_atl = float(latest["atl"])
+        curr_tsb = float(latest["tsb"])
+        curr_acwr = float(latest["acwr"]) if not _is_missing(latest.get("acwr")) else None
 
-    # Last 7 days sum
-    recent_7d_load = float(df_daily_load.tail(7)["daily_load"].sum())
+    recent_7d_load = sum(
+        0.0 if _is_missing(r.get("daily_load")) else float(r["daily_load"])
+        for r in rows[-7:]
+    )
 
     lambda_atl = 1.0 - math.exp(-1.0 / acute_days)
     lambda_ctl = 1.0 - math.exp(-1.0 / chronic_days)
 
-    def simulate_next_7_days(weekly_load: float) -> Tuple[float, float, float, float]:
+    def simulate_next_7_days(weekly_load: float) -> Tuple[float, float, float, Optional[float]]:
         daily_amt = weekly_load / 7.0
         sim_atl, sim_ctl = curr_atl, curr_ctl
         for _ in range(7):
@@ -351,8 +375,6 @@ def compute_weekly_load_forecast(
         sim_acwr = round(sim_atl / sim_ctl, 2) if sim_ctl > 5.0 else None
         return sim_ctl, sim_atl, sim_tsb, sim_acwr
 
-    # Invert to find weekly load that yields ACWR = target_acwr
-    # Approximation: ATL_7d = curr_atl * (1-lambda)^7 + daily_amt * (1 - (1-lambda)^7)
     decay_atl = (1.0 - lambda_atl) ** 7
     decay_ctl = (1.0 - lambda_ctl) ** 7
     sum_geom_atl = 1.0 - decay_atl
@@ -369,14 +391,12 @@ def compute_weekly_load_forecast(
     budget_target = round(load_for_acwr(target_acwr), 0)
     budget_high = round(load_for_acwr(sweet_high), 0)
 
-    # Cap the week-over-week increase (default +15 %) for safety
     capped = False
     if recent_7d_load > 50:
         cap = round(recent_7d_load * (1.0 + max_weekly_increase), 0)
         if cap < budget_high:
             budget_high, capped = cap, True
 
-    # Keep the envelope consistent: min <= recommended <= max
     budget_low = min(budget_low, budget_high)
     budget_target = min(max(budget_target, budget_low), budget_high)
 
@@ -398,6 +418,44 @@ def compute_weekly_load_forecast(
         "scenario_optimal_acwr": opt_acwr,
         "scenario_optimal_tsb": round(opt_tsb, 1),
     }
+
+
+def compute_weekly_load_forecast(
+    df_daily_load: pd.DataFrame,
+    target_acwr: float = 1.1,
+    acute_days: int = 7,
+    chronic_days: int = 42,
+    thresholds: Optional[dict] = None,
+    max_weekly_increase: float = 0.15,
+) -> Dict[str, Any]:
+    """
+    Forecast training metrics for next week:
+    - Calculates safe weekly TRIMP budget to maintain optimal ACWR (sweet spot,
+      default 0.8 - 1.3), capped at +`max_weekly_increase` vs the last 7 days.
+      The result always satisfies safe_budget_min <= recommended <= safe_budget_max.
+    - Simulates 2 scenarios:
+      1) Repeat current week's load
+      2) Target optimal load
+    """
+    if df_daily_load.empty:
+        return compute_weekly_load_forecast_from_rows(
+            [],
+            target_acwr=target_acwr,
+            acute_days=acute_days,
+            chronic_days=chronic_days,
+            thresholds=thresholds,
+            max_weekly_increase=max_weekly_increase,
+        )
+    cols = [c for c in ("daily_load", "ctl", "atl", "tsb", "acwr") if c in df_daily_load.columns]
+    rows = df_daily_load[cols].to_dict(orient="records")
+    return compute_weekly_load_forecast_from_rows(
+        rows,
+        target_acwr=target_acwr,
+        acute_days=acute_days,
+        chronic_days=chronic_days,
+        thresholds=thresholds,
+        max_weekly_increase=max_weekly_increase,
+    )
 
 
 def summarize_weekly_trimp(
@@ -427,6 +485,9 @@ def summarize_weekly_trimp(
     }
     if df_workouts.empty or "trimp" not in df_workouts.columns or "start" not in df_workouts.columns:
         return empty
+
+    import numpy as np
+    import pandas as pd
 
     df = df_workouts.copy()
     df["day"] = pd.to_datetime(df["start"]).dt.date

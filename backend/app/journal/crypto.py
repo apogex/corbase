@@ -7,11 +7,6 @@ import json
 import os
 from typing import Any
 
-from cryptography.exceptions import InvalidTag
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
-
 _AAD = b"corbase-journal-v1"
 _LEGACY_AAD = b"hmjournal-v1"
 _FORMAT = "corbase-journal"
@@ -21,6 +16,9 @@ _MIN_PASSWORD_LEN = 8
 
 
 def _derive_key(password: str, salt: bytes, iterations: int) -> bytes:
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+
     kdf = PBKDF2HMAC(
         algorithm=hashes.SHA256(),
         length=32,
@@ -38,6 +36,8 @@ def encrypt_journal_bundle(bundle: dict[str, Any], password: str) -> dict[str, A
     salt = os.urandom(16)
     nonce = os.urandom(12)
     key = _derive_key(password, salt, _ITERATIONS)
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
     plaintext = json.dumps(bundle, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     ciphertext = AESGCM(key).encrypt(nonce, plaintext, _AAD)
 
@@ -84,6 +84,9 @@ def decrypt_journal_bundle(envelope: dict[str, Any], password: str) -> dict[str,
         raise ValueError("Invalid password or corrupted backup file.") from exc
 
     key = _derive_key(password, salt, iterations)
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
     try:
         plaintext = AESGCM(key).decrypt(nonce, ciphertext, aad)
         data = json.loads(plaintext.decode("utf-8"))

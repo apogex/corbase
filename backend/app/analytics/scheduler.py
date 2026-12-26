@@ -7,7 +7,6 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from app.analytics.pipeline import recompute_analytics
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -78,6 +77,8 @@ class AnalyticsScheduler:
                 self.last_started_at = datetime.now(timezone.utc)
                 self.last_error = None
                 try:
+                    from app.analytics.pipeline import recompute_analytics
+
                     result = await asyncio.to_thread(recompute_analytics)
                     self.last_finished_at = datetime.now(timezone.utc)
                 except Exception as exc:
@@ -104,6 +105,8 @@ class AnalyticsScheduler:
             self.last_started_at = datetime.now(timezone.utc)
             self.last_error = None
             try:
+                from app.analytics.pipeline import recompute_analytics
+
                 result = await asyncio.to_thread(recompute_analytics)
                 self.last_finished_at = datetime.now(timezone.utc)
                 return result

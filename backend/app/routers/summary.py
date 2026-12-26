@@ -6,7 +6,6 @@ from datetime import date, datetime, time, timedelta, timezone
 import math
 from typing import Any, Literal, Optional
 
-import pandas as pd
 from fastapi import APIRouter, Query
 
 from app.analytics.engine.helpers import _ACWR_THRESHOLD_KEYS, load_config
@@ -16,7 +15,7 @@ from app.analytics.engine.marathon import (
     vdot_to_minutes,
 )
 from app.analytics.engine.models import build_readiness_signals
-from app.analytics.engine.training_load import compute_weekly_load_forecast
+from app.analytics.engine.training_load import compute_weekly_load_forecast_from_rows
 from app.catalog.i18n_ru import localize_acwr_risk, localize_readiness_reason, localize_workout_type
 from app.db import get_ro_pool
 from app.storage import get_athlete_config_path
@@ -168,21 +167,18 @@ def _compute_current_week_budget(
             cfg_yaml = load_config(str(get_athlete_config_path()))
         acwr_cfg = cfg_yaml.get("acwr", {})
         acwr_thresholds = {k: acwr_cfg[k] for k in _ACWR_THRESHOLD_KEYS if k in acwr_cfg}
-        prev_df = pd.DataFrame(
-            [
-                {
-                    "date": r["day"],
-                    "daily_load": float(r["trimp_daily"] or 0.0),
-                    "ctl": r["ctl"],
-                    "atl": r["atl"],
-                    "tsb": r["tsb"],
-                    "acwr": r["acwr"],
-                }
-                for r in prev_rows
-            ]
-        )
-        budget = compute_weekly_load_forecast(
-            prev_df,
+        prev_load_rows = [
+            {
+                "daily_load": float(r["trimp_daily"] or 0.0),
+                "ctl": r["ctl"],
+                "atl": r["atl"],
+                "tsb": r["tsb"],
+                "acwr": r["acwr"],
+            }
+            for r in prev_rows
+        ]
+        budget = compute_weekly_load_forecast_from_rows(
+            prev_load_rows,
             target_acwr=acwr_cfg.get("target_acwr", 1.1),
             acute_days=acwr_cfg.get("acute_days", 7),
             chronic_days=acwr_cfg.get("chronic_days", 42),

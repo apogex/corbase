@@ -8,11 +8,27 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 import math
+from typing import TYPE_CHECKING, Any, Callable, List, Optional, Sequence, Tuple
 
-import pandas as pd
-from typing import Any, Callable, List, Optional, Sequence, Tuple
+if TYPE_CHECKING:
+    import pandas as pd
 
-from app.analytics.engine.recovery import LUTEAL_TEMP_FALLBACK_OFFSET
+# Conservative fallback adjustment (°C) during luteal phase before enough prior
+# luteal wrist-temperature nights exist to build a phase-matched baseline.
+LUTEAL_TEMP_FALLBACK_OFFSET = 0.25
+
+
+def _is_missing(val: Any) -> bool:
+    if val is None:
+        return True
+    if isinstance(val, float):
+        return math.isnan(val)
+    if isinstance(val, (int, bool, str)):
+        return False
+    try:
+        return math.isnan(float(val))
+    except (TypeError, ValueError):
+        return False
 
 DEFAULT_ASYM_CAUTION = 3.0  # % - walking asymmetry CAUTION trigger
 DEFAULT_ASYM_NOGO = 5.0     # % - walking asymmetry NO-GO trigger
@@ -116,7 +132,7 @@ def compute_readiness_gate(
         reasons.append(f"🟡 Recovery Score {recovery_score:.1f}% (Slightly below baseline)")
         flags_caution += 1
     else:
-        hist = [v for v in (recovery_history or []) if v is not None and not pd.isna(v)]
+        hist = [v for v in (recovery_history or []) if not _is_missing(v)]
         recent = hist[-trend_window:]
         low_days = sum(1 for v in recent if v < caution_rec_min)
         if recovery_history is None or low_days >= low_days_nogo:
@@ -140,7 +156,7 @@ def compute_readiness_gate(
             flags_caution += 1
 
     # 2. HRV 7-day trend
-    if hrv_z_7d is not None and not pd.isna(hrv_z_7d):
+    if not _is_missing(hrv_z_7d):
         if hrv_z_7d < hrv_z_caution:
             reasons.append(f"🟡 HRV 7-day trend below normal range (z {hrv_z_7d:+.2f} < {hrv_z_caution})")
             flags_caution += 1
@@ -148,7 +164,7 @@ def compute_readiness_gate(
             reasons.append(f"✅ HRV 7-day trend within normal range (z {hrv_z_7d:+.2f})")
 
     # 3. ACWR
-    if acwr is None or pd.isna(acwr):
+    if _is_missing(acwr):
         reasons.append("⬜ ACWR not available (baseline building)")
     elif acwr > nogo_acwr:
         reasons.append(f"🔴 ACWR {acwr:.2f} > {nogo_acwr} (Spike in acute load / elevated injury risk)")
@@ -163,7 +179,7 @@ def compute_readiness_gate(
         flags_caution += 1
 
     # 4. Asymmetry (conditional - only surfaced when elevated above safe threshold)
-    if asymmetry_7d_avg is not None and not pd.isna(asymmetry_7d_avg):
+    if not _is_missing(asymmetry_7d_avg):
         if asymmetry_7d_avg >= hard_asym:
             reasons.append(f"🔴 Gait Asymmetry {asymmetry_7d_avg:.2f}% ≥ {hard_asym}% - High biomechanical risk")
             flags_nogo += 1
@@ -172,7 +188,7 @@ def compute_readiness_gate(
             flags_caution += 1
 
     # 5. Vitals spikes (Apple Vitals signals)
-    if rhr is not None and rhr_baseline is not None and not pd.isna(rhr) and not pd.isna(rhr_baseline):
+    if not _is_missing(rhr) and not _is_missing(rhr_baseline):
         rhr_delta = float(rhr) - float(rhr_baseline)
         if rhr_delta >= rhr_caution_delta:
             reasons.append(
@@ -188,7 +204,7 @@ def compute_readiness_gate(
         flags_nogo += 1
     elif (
         wrist_temp_delta is not None
-        and not pd.isna(wrist_temp_delta)
+        and not _is_missing(wrist_temp_delta)
         and float(wrist_temp_delta) >= effective_temp_caution
     ):
         reasons.append(
@@ -246,11 +262,9 @@ _POSITIVE_SIGNAL_ORDER: dict[str, int] = {
 
 
 def _finite_float(val: Any) -> Optional[float]:
-    if val is None:
+    if _is_missing(val):
         return None
     try:
-        if pd.isna(val):
-            return None
         f = float(val)
     except (TypeError, ValueError):
         return None

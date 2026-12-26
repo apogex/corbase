@@ -10,9 +10,8 @@ import re
 import time
 from typing import Any, AsyncGenerator, Optional
 
-import yaml
-
 from app.ai.config import AVAILABLE_MODELS, load_ai_settings, sanitize_model_name
+from app.analytics.engine.helpers import load_config
 from app.analytics.engine.marathon import resolve_active_race_goal
 from app.ai.tools import (
     TOOL_REGISTRY,
@@ -37,7 +36,7 @@ def _load_athlete_yaml_dict() -> dict[str, Any]:
     if not path.exists():
         return {}
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        raw = load_config(str(path))
         return raw if isinstance(raw, dict) else {}
     except Exception:
         return {}

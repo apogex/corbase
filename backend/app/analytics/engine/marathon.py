@@ -18,11 +18,25 @@ Also provides:
 
 from __future__ import annotations
 
+import math
 from datetime import date
-from typing import Optional
+from typing import TYPE_CHECKING, Any, Optional
 
-import numpy as np
-import pandas as pd
+if TYPE_CHECKING:
+    import pandas as pd
+
+
+def _is_missing(val: Any) -> bool:
+    if val is None:
+        return True
+    if isinstance(val, float):
+        return math.isnan(val)
+    if isinstance(val, (int, bool, str)):
+        return False
+    try:
+        return math.isnan(float(val))
+    except (TypeError, ValueError):
+        return False
 
 # Daniels' formula is only validated roughly within this VDOT range
 _VDOT_MIN, _VDOT_MAX = 30.0, 85.0
@@ -86,9 +100,18 @@ def tanaka_max_hr(age: int) -> int:
 def age_grade_factor(age: int, gender: str = "male") -> float:
     """Return WMA marathon age-grading factor via linear interpolation."""
     table = _WMA_FEMALE if gender.lower() == "female" else _WMA_MALE
-    ages    = sorted(table.keys())
+    ages = sorted(table.keys())
     factors = [table[a] for a in ages]
-    return float(np.interp(age, ages, factors))
+    if age <= ages[0]:
+        return float(factors[0])
+    if age >= ages[-1]:
+        return float(factors[-1])
+    for i in range(len(ages) - 1):
+        a0, a1 = ages[i], ages[i + 1]
+        if a0 <= age <= a1:
+            t = (age - a0) / (a1 - a0)
+            return float(factors[i] + t * (factors[i + 1] - factors[i]))
+    return float(factors[-1])
 
 
 def _match_open_wr_min(distance_m: float, gender: str = "male") -> Optional[float]:
@@ -224,7 +247,7 @@ def resolve_active_race_goal(config: Optional[dict]) -> Optional[dict]:
 
 def vdot_to_minutes(vo2max: float, distance_m: float = MARATHON_M) -> float:
     """Predicted race time (decimal minutes) for a VDOT / VO2Max via Daniels' formula."""
-    return daniels_race_minutes(float(np.clip(vo2max, _VDOT_MIN, _VDOT_MAX)), distance_m)
+    return daniels_race_minutes(float(min(max(vo2max, _VDOT_MIN), _VDOT_MAX)), distance_m)
 
 
 def minutes_to_hms(minutes: float) -> str:
@@ -272,6 +295,8 @@ def compute_vo2max_trend(
         date, vo2max, predicted_min, predicted_str, goal_min, gap_min,
         age_graded_pct (float, 0–100, only if age is provided)
     """
+    import pandas as pd
+
     vo2 = (
         df_health[df_health["type"] == "VO2Max"][["date", "value_num"]]
         .dropna()
@@ -326,7 +351,7 @@ def daniels_vo2_cost(speed_m_per_min: float) -> float:
 def daniels_pct_max(duration_min: float) -> float:
     """Fraction of VO2max sustainable for a race of the given duration - Daniels & Gilbert."""
     t = duration_min
-    return 0.8 + 0.1894393 * np.exp(-0.012778 * t) + 0.2989558 * np.exp(-0.1932605 * t)
+    return 0.8 + 0.1894393 * math.exp(-0.012778 * t) + 0.2989558 * math.exp(-0.1932605 * t)
 
 
 def daniels_race_minutes(vdot: float, distance_m: float = 42195.0) -> float:
@@ -362,7 +387,7 @@ def run_vdot_from_hr(
     (too easy → extrapolation is unreliable; too hard → not steady state).
     """
     vals = (distance_km, duration_min, hr_avg, resting_hr, max_hr)
-    if any(v is None or pd.isna(v) for v in vals) or duration_min <= 0 or max_hr <= resting_hr:
+    if any(_is_missing(v) for v in vals) or duration_min <= 0 or max_hr <= resting_hr:
         return None
     hrr = (hr_avg - resting_hr) / (max_hr - resting_hr)
     if not 0.5 <= hrr <= 0.95:
@@ -396,6 +421,8 @@ def compute_run_vdot(
     trained runners (cardiac drift, terrain); `calibration_factor` multiplies the
     VDOT, e.g. derived from a recent race result.
     """
+    import numpy as np
+    import pandas as pd
     from app.analytics.engine.training_load import resting_hr_for_days  # local import avoids a cycle
 
     if df_workouts is None or df_workouts.empty or "type" not in df_workouts.columns:
@@ -468,6 +495,8 @@ def calibrate_from_race(
     run_vdot_factor    : race VDOT / uncalibrated run-based VDOT as of the race date
                          (None if not enough qualifying runs).
     """
+    import pandas as pd
+
     race_date = pd.Timestamp(race_date).date()
     race_min = goal_minutes(str(race_time))
     distance_m = distance_km * 1000.0

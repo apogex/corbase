@@ -13,8 +13,6 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Optional
 
-import pandas as pd
-
 from app.catalog.seed import ensure_metrics_registered
 from app.db import open_writer_connection, refresh_sample_aggregates
 from app.ingest.normalize import (
@@ -703,6 +701,8 @@ def _insert_sleep_segments(conn: Any, sleep_rows: list[tuple]) -> tuple[int, set
     if not filtered_sleep:
         return 0, skip_sleep_keys
 
+    import pandas as pd
+
     df = pd.DataFrame(filtered_sleep, columns=_SLEEP_COLS)
     conn.register("_cb_sleep_batch", df)
     try:
@@ -752,6 +752,8 @@ def _insert_health_samples(
 
     inserted = 0
     batch_size = _BATCH_SIZE
+    import pandas as pd
+
     for idx in range(0, len(sample_rows), batch_size):
         chunk = sample_rows[idx : idx + batch_size]
         min_ts = min(r[1] for r in chunk)
@@ -812,6 +814,8 @@ def _insert_health_samples(
 def _upsert_workouts(conn: Any, workout_rows: list[tuple]) -> int:
     if not workout_rows:
         return 0
+    import pandas as pd
+
     df = pd.DataFrame(workout_rows, columns=_WORKOUT_COLS)
     conn.register("_cb_workouts_batch", df)
     try:
@@ -917,6 +921,8 @@ def _upsert_workouts(conn: Any, workout_rows: list[tuple]) -> int:
 def _upsert_activity_summaries(conn: Any, activity_rows: list[tuple]) -> int:
     if not activity_rows:
         return 0
+    import pandas as pd
+
     df = pd.DataFrame(activity_rows, columns=_ACTIVITY_COLS)
     conn.register("_cb_activity_batch", df)
     try:

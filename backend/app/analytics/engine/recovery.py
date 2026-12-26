@@ -39,9 +39,7 @@ HRV_COLUMNS = [
 # Overnight window for HRV samples: [start_hour, 24) ∪ [0, end_hour)
 DEFAULT_HRV_NIGHT_HOURS = (22, 9)
 
-# Conservative fallback adjustment (°C) during luteal phase before enough prior
-# luteal wrist-temperature nights exist to build a phase-matched baseline.
-LUTEAL_TEMP_FALLBACK_OFFSET = 0.25
+from app.analytics.engine.models import LUTEAL_TEMP_FALLBACK_OFFSET
 
 _VALID_CYCLE_PHASES = frozenset({"follicular", "luteal", "suppressed", "unknown"})
 _NATURAL_CYCLE_PHASES = frozenset({"follicular", "luteal"})

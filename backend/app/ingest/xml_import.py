@@ -9,10 +9,11 @@ import logging
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
-import pandas as pd
-from lxml import etree
+if TYPE_CHECKING:
+    import pandas as pd
+    from lxml import etree
 
 from app.catalog.seed import ensure_metrics_registered, seed_catalog
 from app.config import get_settings
@@ -196,6 +197,8 @@ def _flush_samples(
     min_ts = min(r[1] for r in batch)
     max_ts = max(r[1] for r in batch)
     if df is None:
+        import pandas as pd
+
         df = pd.DataFrame(batch, columns=_SAMPLE_COLS)
     conn.register("_staging_samples", df)
     try:
@@ -254,6 +257,8 @@ def _flush_sleep(
     if not batch:
         return 0
     if df is None:
+        import pandas as pd
+
         df = pd.DataFrame(batch, columns=_SLEEP_COLS)
     conn.register("_staging_sleep", df)
     try:
@@ -284,6 +289,8 @@ def _flush_sleep(
 
 
 def _build_workouts_df(batch: list[dict[str, Any]], ingest_id: int) -> pd.DataFrame:
+    import pandas as pd
+
     rows = [
         (
             w["activity_type"],
@@ -389,6 +396,8 @@ def _flush_activity(
     if not batch:
         return
     if df is None:
+        import pandas as pd
+
         df = pd.DataFrame(batch, columns=_ACTIVITY_COLS)
     conn.register("_staging_activity", df)
     try:
@@ -523,6 +532,8 @@ def import_xml(
         nonlocal rows_inserted
         if not sample_batch:
             return
+        import pandas as pd
+
         df = pd.DataFrame(sample_batch, columns=_SAMPLE_COLS)
         with open_writer_connection() as conn:
             rows_inserted += _flush_samples(conn, sample_batch, discovered, df=df)
@@ -532,6 +543,8 @@ def import_xml(
     def _commit_sleep() -> None:
         if not sleep_batch:
             return
+        import pandas as pd
+
         df = pd.DataFrame(sleep_batch, columns=_SLEEP_COLS)
         with open_writer_connection() as conn:
             _flush_sleep(conn, sleep_batch, df=df)
@@ -551,6 +564,8 @@ def import_xml(
     def _commit_activity() -> None:
         if not activity_batch:
             return
+        import pandas as pd
+
         df = pd.DataFrame(activity_batch, columns=_ACTIVITY_COLS)
         with open_writer_connection() as conn:
             _flush_activity(conn, activity_batch, df=df)
@@ -558,6 +573,8 @@ def import_xml(
         time.sleep(0)
 
     try:
+        from lxml import etree
+
         context = etree.iterparse(
             str(path),
             events=("end",),

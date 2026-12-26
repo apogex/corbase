@@ -16,10 +16,6 @@ from pathlib import Path
 from typing import Any, Optional
 
 import duckdb
-from cryptography.exceptions import InvalidTag
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
 from app.catalog.seed import seed_catalog
 from app.config import get_settings
@@ -102,6 +98,9 @@ _ENC_CHUNK_HDR_SIZE = struct.calcsize(_ENC_CHUNK_HDR_FMT)
 
 
 def _derive_key(password: str, salt: bytes, iterations: int) -> bytes:
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+
     kdf = PBKDF2HMAC(
         algorithm=hashes.SHA256(),
         length=32,
@@ -129,6 +128,8 @@ def _encrypt_file_streaming(
     salt = os.urandom(16)
     base_nonce = os.urandom(12)
     key = _derive_key(password, salt, _ENC_ITERATIONS)
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
     cipher = AESGCM(key)
 
     dst_path.parent.mkdir(parents=True, exist_ok=True)
@@ -183,6 +184,9 @@ def _decrypt_file_streaming(src_path: Path, dst_path: Path, password: Optional[s
             raise ValueError("Invalid KDF iterations in backup file.")
 
         key = _derive_key(clean_password, salt, iterations)
+        from cryptography.exceptions import InvalidTag
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
         cipher = AESGCM(key)
 
         dst_path.parent.mkdir(parents=True, exist_ok=True)
