@@ -2,40 +2,10 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useTheme } from '../theme/context'
 import {
   getRecoveryArcColor,
+  getRecoveryTrackColor,
   resolveRecoveryColorKnots,
-  type RecoveryColorKnots,
   type RecoveryThresholds,
 } from '../pages/summary/helpers'
-
-type RgbTuple = readonly [number, number, number]
-
-function lerpRgbStr(a: RgbTuple, b: RgbTuple, t: number): string {
-  const c = Math.max(0, Math.min(1, t))
-  const r = Math.round(a[0] + (b[0] - a[0]) * c)
-  const g = Math.round(a[1] + (b[1] - a[1]) * c)
-  const bl = Math.round(a[2] + (b[2] - a[2]) * c)
-  return `rgb(${r},${g},${bl})`
-}
-
-function recoveryTrackColorAt(pct: number, isLight: boolean, knots: RecoveryColorKnots): string {
-  const rose: RgbTuple = isLight ? [225, 29, 72] : [244, 63, 94]
-  const amber: RgbTuple = isLight ? [217, 119, 6] : [245, 158, 11]
-  const emerald: RgbTuple = isLight ? [5, 150, 105] : [52, 211, 153]
-  const { roseEnd, amberStart, amberEnd, emeraldStart } = knots
-  if (pct <= roseEnd) return lerpRgbStr(rose, rose, 0)
-  if (pct < amberStart) {
-    const span = amberStart - roseEnd
-    return span > 0 ? lerpRgbStr(rose, amber, (pct - roseEnd) / span) : lerpRgbStr(amber, amber, 0)
-  }
-  if (pct < amberEnd) return lerpRgbStr(amber, amber, 0)
-  if (pct <= emeraldStart) {
-    const span = emeraldStart - amberEnd
-    return span > 0
-      ? lerpRgbStr(amber, emerald, Math.pow((pct - amberEnd) / span, 0.6))
-      : lerpRgbStr(emerald, emerald, 0)
-  }
-  return lerpRgbStr(emerald, emerald, 0)
-}
 
 const GAUGE_CX = 92
 const GAUGE_CY = 92
@@ -106,7 +76,7 @@ export const RecoveryGauge = memo(function RecoveryGauge({
     if (roseEnd > 0) {
       segs.push({
         d: gaugeArcPath(0, Math.min(100, roseEnd + 0.35)),
-        stroke: recoveryTrackColorAt(0, isLight, knots),
+        stroke: getRecoveryTrackColor(0, isLight, knots),
       })
     }
     const ramp1Span = amberStart - roseEnd
@@ -117,14 +87,14 @@ export const RecoveryGauge = memo(function RecoveryGauge({
         const b = Math.min(amberStart + 0.35, 100, a + step1 + 0.25)
         segs.push({
           d: gaugeArcPath(a, b),
-          stroke: recoveryTrackColorAt(a + step1 / 2, isLight, knots),
+          stroke: getRecoveryTrackColor(a + step1 / 2, isLight, knots),
         })
       }
     }
     if (amberEnd > amberStart) {
       segs.push({
         d: gaugeArcPath(amberStart, Math.min(100, amberEnd + 0.35)),
-        stroke: recoveryTrackColorAt((amberStart + amberEnd) / 2, isLight, knots),
+        stroke: getRecoveryTrackColor((amberStart + amberEnd) / 2, isLight, knots),
       })
     }
     const ramp2Span = emeraldStart - amberEnd
@@ -135,14 +105,14 @@ export const RecoveryGauge = memo(function RecoveryGauge({
         const b = Math.min(emeraldStart + 0.35, 100, a + step2 + 0.25)
         segs.push({
           d: gaugeArcPath(a, b),
-          stroke: recoveryTrackColorAt(a + step2 / 2, isLight, knots),
+          stroke: getRecoveryTrackColor(a + step2 / 2, isLight, knots),
         })
       }
     }
     if (emeraldStart < 100) {
       segs.push({
         d: gaugeArcPath(emeraldStart, 100),
-        stroke: recoveryTrackColorAt(100, isLight, knots),
+        stroke: getRecoveryTrackColor(100, isLight, knots),
       })
     }
     return segs
@@ -174,13 +144,13 @@ export const RecoveryGauge = memo(function RecoveryGauge({
             cx={capStart.x.toFixed(2)}
             cy={capStart.y.toFixed(2)}
             r={5.5}
-            fill={recoveryTrackColorAt(0, isLight, knots)}
+            fill={getRecoveryTrackColor(0, isLight, knots)}
           />
           <circle
             cx={capEnd.x.toFixed(2)}
             cy={capEnd.y.toFixed(2)}
             r={5.5}
-            fill={recoveryTrackColorAt(100, isLight, knots)}
+            fill={getRecoveryTrackColor(100, isLight, knots)}
           />
           {trackSegments.map((seg, i) => (
             <path

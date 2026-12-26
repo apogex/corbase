@@ -15,6 +15,8 @@ import {
   formatMinutesClock,
   formatRhrDeltaBadge,
   getRecoveryArcColor,
+  getRecoveryTrackColor,
+  interpolateRecoveryColor,
   openSummaryExtraMetric,
   parseStatusDot,
   resolveRecoveryColorKnots,
@@ -232,4 +234,22 @@ test('resolveRecoveryColorKnots, classifyRecoveryStatus, and getRecoveryArcColor
   assert.equal(getRecoveryArcColor(38, tight), '#ef4444')
   assert.equal(getRecoveryArcColor(43, tight), '#f59e0b')
   assert.equal(getRecoveryArcColor(54, tight), '#10b981')
+})
+
+test('getRecoveryTrackColor shares interpolateRecoveryColor curve across Dark and Light themes', () => {
+  const custom = resolveRecoveryColorKnots({ cautionMin: 40, goMin: 50 })
+  assert.equal(getRecoveryTrackColor(0, false, custom), 'rgb(244,63,94)')
+  assert.equal(getRecoveryTrackColor(100, false, custom), 'rgb(52,211,153)')
+  assert.equal(getRecoveryTrackColor(0, true, custom), 'rgb(225,29,72)')
+  assert.equal(getRecoveryTrackColor(100, true, custom), 'rgb(5,150,105)')
+  assert.equal(getRecoveryTrackColor(47, false, custom), 'rgb(245,158,11)')
+  assert.equal(
+    getRecoveryTrackColor(55, true, custom),
+    interpolateRecoveryColor(55, custom, {
+      rose: [225, 29, 72],
+      amber: [217, 119, 6],
+      emerald: [5, 150, 105],
+      solidFormat: 'rgb',
+    }),
+  )
 })

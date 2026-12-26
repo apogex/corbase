@@ -248,11 +248,20 @@ export function formatDebtHM(debtMin: number, lang: 'en' | 'ru'): string {
   return `${sign}${formatDurationHM(abs, lang)}`
 }
 
-function lerpRgb(
-  a: readonly [number, number, number],
-  b: readonly [number, number, number],
-  t: number,
-): string {
+export type RgbTuple = readonly [number, number, number]
+
+export interface RecoveryColorPalette {
+  rose: RgbTuple
+  amber: RgbTuple
+  emerald: RgbTuple
+  solidFormat?: 'hex' | 'rgb'
+}
+
+function rgbToHex(rgb: RgbTuple): string {
+  return `#${rgb.map((c) => Math.max(0, Math.min(255, Math.round(c))).toString(16).padStart(2, '0')).join('')}`
+}
+
+function lerpRgb(a: RgbTuple, b: RgbTuple, t: number): string {
   const clamped = Math.max(0, Math.min(1, t))
   const r = Math.round(a[0] + (b[0] - a[0]) * clamped)
   const g = Math.round(a[1] + (b[1] - a[1]) * clamped)
@@ -296,25 +305,56 @@ export function resolveRecoveryColorKnots(thresholds?: RecoveryThresholds): Reco
   }
 }
 
+export function interpolateRecoveryColor(
+  pct: number,
+  knots: RecoveryColorKnots,
+  palette: RecoveryColorPalette,
+): string {
+  const fmt = (rgb: RgbTuple) =>
+    palette.solidFormat === 'hex' ? rgbToHex(rgb) : lerpRgb(rgb, rgb, 0)
+  const { roseEnd, amberStart, amberEnd, emeraldStart } = knots
+  if (pct <= roseEnd) return fmt(palette.rose)
+  if (pct < amberStart) {
+    const span = amberStart - roseEnd
+    return span > 0 ? lerpRgb(palette.rose, palette.amber, (pct - roseEnd) / span) : fmt(palette.amber)
+  }
+  if (pct < amberEnd) return fmt(palette.amber)
+  if (pct < emeraldStart) {
+    const span = emeraldStart - amberEnd
+    return span > 0
+      ? lerpRgb(palette.amber, palette.emerald, Math.pow((pct - amberEnd) / span, 0.6))
+      : fmt(palette.emerald)
+  }
+  return fmt(palette.emerald)
+}
+
+const RECOVERY_ARC_PALETTE: RecoveryColorPalette = {
+  rose: [239, 68, 68],
+  amber: [245, 158, 11],
+  emerald: [16, 185, 129],
+  solidFormat: 'hex',
+}
+
 export function getRecoveryArcColor(
   score: number | null | undefined,
   thresholds?: RecoveryThresholds,
 ): string {
   if (score === null || score === undefined || !Number.isFinite(score)) return '#7c7c8b'
-  const { roseEnd, amberStart, amberEnd, emeraldStart } = resolveRecoveryColorKnots(thresholds)
-  if (score <= roseEnd) return '#ef4444'
-  if (score < amberStart) {
-    const span = amberStart - roseEnd
-    return span > 0 ? lerpRgb([239, 68, 68], [245, 158, 11], (score - roseEnd) / span) : '#f59e0b'
+  return interpolateRecoveryColor(score, resolveRecoveryColorKnots(thresholds), RECOVERY_ARC_PALETTE)
+}
+
+export function getRecoveryTrackColor(
+  pct: number,
+  isLight: boolean,
+  knots: RecoveryColorKnots,
+): string {
+  const palette: RecoveryColorPalette = {
+    rose: isLight ? [225, 29, 72] : [244, 63, 94],
+    amber: isLight ? [217, 119, 6] : [245, 158, 11],
+    emerald: isLight ? [5, 150, 105] : [52, 211, 153],
+    solidFormat: 'rgb',
   }
-  if (score < amberEnd) return '#f59e0b'
-  if (score < emeraldStart) {
-    const span = emeraldStart - amberEnd
-    return span > 0
-      ? lerpRgb([245, 158, 11], [16, 185, 129], Math.pow((score - amberEnd) / span, 0.6))
-      : '#10b981'
-  }
-  return '#10b981'
+  return interpolateRecoveryColor(pct, knots, palette)
 }
 
 export function classifyRecoveryStatus(

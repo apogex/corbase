@@ -1,27 +1,11 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
-import { SafeMarkdown } from './ui/SafeMarkdown'
-import { Alert, Button } from './ui'
 import {
-  AlertTriangle,
-  Bot,
-  CalendarCheck2,
-  CalendarRange,
   Check,
-  CheckCircle2,
-  ChevronUp,
-  Copy,
   FileDown,
   History,
-  KeyRound,
-  Loader2,
   Plus,
-  RefreshCw,
-  Send,
   Settings,
   Sparkles,
-  Square,
-  Trash2,
-  Wrench,
   X,
 } from 'lucide-react'
 import {
@@ -35,16 +19,12 @@ import {
 import { useI18n } from '../i18n/context'
 import { useUnits } from '../units/context'
 import { translations } from '../i18n/translations'
-import { formatDateRange, formatDateTime, formatDurationHM } from '../utils/format'
-import { DEFAULT_PRIVACY_URL, DEFAULT_PRIVACY_URL_RU, openExternalUrl } from '../utils/platform'
 import { buildObsidianNote, downloadMarkdownFile } from '../utils/obsidianExport'
-import {
-  enumeratePlanDays,
-  extractTrainingPlanBlock,
-  type ParsedTrainingPlan,
-} from '../utils/trainingPlanParser'
-import { SportIcon } from './SportIcon'
-import { SegmentedControl } from './ui'
+import type { ParsedTrainingPlan } from '../utils/trainingPlanParser'
+import { AiComposer } from './ai/AiComposer'
+import { AiHistoryPopover } from './ai/AiHistoryPopover'
+import { AiMessageList } from './ai/AiMessageList'
+import { AiSettingsPanel } from './ai/AiSettingsPanel'
 
 interface AiDrawerProps {
   open: boolean
@@ -747,668 +727,83 @@ export function AiDrawer({
         </div>
       </div>
 
-      {/* Floating Vertical Chat History Dropdown */}
       {historyOpen && (
-        <div
-          ref={historyRef}
-          className="absolute top-14 right-3 left-3 z-30 rounded-xl border border-strong/80 bg-surface-elevated p-2.5 shadow-2xl"
-        >
-          <div className="mb-2 flex items-center justify-between gap-2 px-1">
-            <span className="text-[11px] font-semibold text-body">
-              {t('aiHistory')}{' '}
-              <span className="font-normal text-muted">({sessions.length})</span>
-            </span>
-            {sessions.length > 0 && (
-              <button
-                type="button"
-                onClick={() => void clearAllSessions()}
-                className="rounded px-1.5 py-0.5 text-[11px] text-rose-300 transition hover:bg-rose-500/15 hover:text-rose-200"
-              >
-                {t('aiClearAllHistory')}
-              </button>
-            )}
-          </div>
-          {sessions.length === 0 ? (
-            <div className="py-4 text-center text-[11px] text-muted">{t('aiNoHistory')}</div>
-          ) : (
-            <div className="max-h-72 space-y-1 overflow-y-auto pr-1">
-              {sessions.map((s) => (
-                <div
-                  key={s.id}
-                  className={`group flex items-start justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition ${
-                    activeSessionId === s.id
-                      ? 'border border-orange-500/40 bg-orange-500/20 text-orange-100'
-                      : 'border border-transparent bg-surface-panel/60 text-body-muted hover:bg-surface-subtle/80 hover:text-primary'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => void loadSession(s.id)}
-                    className="min-w-0 flex-1 text-left"
-                    title={s.title}
-                  >
-                    <div className="line-clamp-2 text-[11.5px] leading-snug font-medium">
-                      {s.title}
-                    </div>
-                    <div className="mt-0.5 text-[11px] text-muted">
-                      {formatDateTime(s.updated_at, lang)}
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void removeSession(s.id)}
-                    className="mt-0.5 shrink-0 rounded p-1 text-muted opacity-0 transition group-hover:opacity-100 hover:bg-surface-subtle hover:text-rose-400"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        <AiHistoryPopover
+          historyRef={historyRef}
+          sessions={sessions}
+          activeSessionId={activeSessionId}
+          onSelectSession={(id) => void loadSession(id)}
+          onRemoveSession={(id) => void removeSession(id)}
+          onClearAll={() => void clearAllSessions()}
+        />
       )}
 
-      {/* Collapsible Inline AI Settings */}
       {settingsOpen && (
-        <div className="space-y-2.5 border-b border-subtle/80 bg-surface-panel/70 p-3 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 font-semibold text-body">
-              <KeyRound className="h-3.5 w-3.5 text-orange-400" />
-              <span>{t('aiSettingsTitle')}</span>
-            </div>
-            <span
-              className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                isConfigured
-                  ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                  : 'border border-amber-500/30 bg-amber-500/10 text-amber-300'
-              }`}
-            >
-              {isConfigured ? t('aiConfiguredBadge') : t('aiNotConfiguredBadge')}
-            </span>
-          </div>
-
-          {aiSettings?.key_masked && (
-            <div className="flex items-center justify-between text-[11px] text-secondary">
-              <span>
-                {aiSettings.key_source === 'ui'
-                  ? aiSettings.key_storage === 'keychain'
-                    ? t('aiApiKeySavedKeychainHint')
-                    : t('aiApiKeySavedHint')
-                  : t('aiEnvKeyHint')}
-              </span>
-              <code className="rounded bg-surface-canvas/80 px-1.5 py-0.5 font-mono text-[11px] text-body-muted">
-                {aiSettings.key_masked}
-              </code>
-            </div>
-          )}
-
-          <div>
-            <label className="mb-1 block text-[11px] text-secondary">{t('aiApiKeyLabel')}</label>
-            <input
-              type="password"
-              autoComplete="off"
-              value={apiKeyInput}
-              onChange={(e) => setApiKeyInput(e.target.value)}
-              placeholder={
-                aiSettings?.key_masked ? `${aiSettings.key_masked} (${t('aiApiKeyPlaceholder')})` : t('aiApiKeyPlaceholder')
-              }
-              className="w-full rounded-control border border-subtle bg-surface-canvas px-2.5 py-1.5 font-mono text-[11.5px] text-primary placeholder-muted focus:border-focus focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <label className="text-[11px] text-secondary">
-                {t('aiModelLabel')}{' '}
-                <span className="text-muted">
-                  ({pinnedIds.length}/{allModels.length})
-                </span>
-              </label>
-              <div className="flex items-center gap-1.5">
-                {modelsSource === 'live' && (
-                  <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[11px] text-emerald-300">
-                    {t('aiLiveModelsHint')}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={() => void refreshModels(true)}
-                  disabled={loadingModels}
-                  title={t('aiRefreshModels')}
-                  className="rounded p-0.5 text-secondary transition hover:bg-surface-subtle hover:text-body disabled:opacity-50"
-                >
-                  <RefreshCw className={`h-3 w-3 ${loadingModels ? 'animate-spin' : ''}`} />
-                </button>
-              </div>
-            </div>
-            <p className="mb-1.5 text-[11px] text-muted">{t('aiModelsToggleHint')}</p>
-            <div className="mb-1.5 flex max-h-36 flex-wrap gap-1 overflow-y-auto">
-              {allModels.map((m) => {
-                const pinned = pinnedIds.includes(m.id)
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => void handleTogglePinnedModel(m.id)}
-                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] transition ${
-                      pinned
-                        ? 'border-focus bg-[var(--color-segment-thumb)] text-primary shadow-[var(--shadow-segment-thumb)]'
-                        : 'border-subtle bg-surface-canvas text-secondary hover:border-strong hover:text-body'
-                    }`}
-                  >
-                    {pinned && <Check className="h-2.5 w-2.5 shrink-0 text-orange-400" />}
-                    <span>{m.label}</span>
-                  </button>
-                )
-              })}
-            </div>
-            <input
-              type="text"
-              value={customModelInput}
-              onChange={(e) => setCustomModelInput(e.target.value)}
-              placeholder={t('aiCustomModelPlaceholder')}
-              className="w-full rounded-control border border-subtle bg-surface-canvas px-2.5 py-1 font-mono text-[11px] text-body placeholder-muted focus:border-focus focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <label className="text-[11px] text-secondary">{t('aiResponseStyleLabel')}</label>
-              <SegmentedControl
-                size="sm"
-                equalWidth
-                className={lang === 'ru' ? 'w-[168px] shrink-0' : 'w-[148px] shrink-0'}
-                ariaLabel={t('aiResponseStyleLabel')}
-                value={aiSettings?.response_style ?? 'concise'}
-                onChange={(val) => void handleSelectResponseStyle(val)}
-                options={[
-                  { value: 'concise' as const, label: t('aiStyleConcise') },
-                  { value: 'detailed' as const, label: t('aiStyleDetailed') },
-                ]}
-              />
-            </div>
-            <p className="text-[11px] leading-snug text-muted">{t('aiResponseStyleHint')}</p>
-          </div>
-
-          <div>
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <label className="text-[11px] text-secondary">{t('aiShareJournalLabel')}</label>
-              <SegmentedControl
-                size="sm"
-                equalWidth
-                className={lang === 'ru' ? 'w-[168px] shrink-0' : 'w-[148px] shrink-0'}
-                ariaLabel={t('aiShareJournalLabel')}
-                value={aiSettings?.share_journal_with_ai === false ? 'off' : 'on'}
-                onChange={(val) => void handleSelectShareJournal(val)}
-                options={[
-                  { value: 'off' as const, label: t('aiShareJournalOff') },
-                  { value: 'on' as const, label: t('aiShareJournalOn') },
-                ]}
-              />
-            </div>
-            <p className="text-[11px] leading-snug text-muted">{t('aiShareJournalHint')}</p>
-          </div>
-
-          <div className="rounded-panel border border-subtle bg-surface-canvas p-2.5 text-[11px] leading-relaxed text-secondary">
-            <p>{t('aiPrivacyNoticeBody')}</p>
-            <button
-              type="button"
-              onClick={() => void openExternalUrl(lang === 'ru' ? DEFAULT_PRIVACY_URL_RU : DEFAULT_PRIVACY_URL)}
-              className="mt-1 inline-flex items-center font-medium text-orange-400 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/70"
-            >
-              {t('aboutPrivacyPolicy')}
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            <button
-              type="button"
-              onClick={() => void handleSaveSettings()}
-              disabled={savingSettings || testingConn}
-              className="rounded-lg bg-orange-500 px-2.5 py-1 text-[11px] font-semibold text-black transition hover:bg-orange-400 disabled:opacity-50"
-            >
-              {savingSettings ? '...' : t('aiSaveKey')}
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleTestConnection()}
-              disabled={savingSettings || testingConn}
-              className="rounded-lg border border-strong bg-surface-subtle px-2.5 py-1 text-[11px] font-medium text-body transition hover:bg-surface-strong disabled:opacity-50"
-            >
-              {testingConn ? t('aiTesting') : t('aiTestConnection')}
-            </button>
-            {aiSettings?.has_ui_key && (
-              <button
-                type="button"
-                onClick={() => void handleClearUiKey()}
-                disabled={savingSettings || testingConn}
-                className="ml-auto rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[11px] text-rose-300 transition hover:bg-rose-500/20 disabled:opacity-50"
-              >
-                {t('aiClearKey')}
-              </button>
-            )}
-          </div>
-
-          {settingsMsg && (
-            <div
-              className={`flex items-start gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] ${
-                settingsMsg.kind === 'ok'
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                  : 'border-red-500/30 bg-red-500/10 text-red-300'
-              }`}
-            >
-              {settingsMsg.kind === 'ok' ? (
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              ) : (
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              )}
-              <span className="break-words">{settingsMsg.text}</span>
-            </div>
-          )}
-        </div>
+        <AiSettingsPanel
+          aiSettings={aiSettings}
+          isConfigured={isConfigured}
+          apiKeyInput={apiKeyInput}
+          onApiKeyInputChange={setApiKeyInput}
+          allModels={allModels}
+          pinnedIds={pinnedIds}
+          modelsSource={modelsSource}
+          loadingModels={loadingModels}
+          onRefreshModels={() => void refreshModels(true)}
+          onTogglePinnedModel={(modelId) => void handleTogglePinnedModel(modelId)}
+          customModelInput={customModelInput}
+          onCustomModelInputChange={setCustomModelInput}
+          onSelectResponseStyle={(style) => void handleSelectResponseStyle(style)}
+          onSelectShareJournal={(val) => void handleSelectShareJournal(val)}
+          savingSettings={savingSettings}
+          testingConn={testingConn}
+          onSaveSettings={() => void handleSaveSettings()}
+          onTestConnection={() => void handleTestConnection()}
+          onClearUiKey={() => void handleClearUiKey()}
+          settingsMsg={settingsMsg}
+        />
       )}
 
-      {/* Messages */}
-      <div className="flex-1 space-y-3 overflow-y-auto p-3.5 text-xs">
-        {messages.length === 0 ? (
-          <div className="space-y-3">
-            {aiSettings && !isConfigured && !settingsOpen && (
-              <Alert
-                tone="caution"
-                icon={<KeyRound className="h-3.5 w-3.5 text-amber-300" />}
-                title={t('aiNotConfiguredTitle')}
-                className="p-3"
-              >
-                <p className="text-[11px] leading-relaxed text-amber-200/80">
-                  {t('aiNotConfiguredDesc')}
-                </p>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setSettingsOpen(true)}
-                  className="mt-2"
-                >
-                  {t('aiConfigureNow')}
-                </Button>
-              </Alert>
-            )}
+      <AiMessageList
+        messages={messages}
+        activeSessionId={activeSessionId}
+        contextView={context.view}
+        aiSettings={aiSettings}
+        isConfigured={isConfigured}
+        settingsOpen={settingsOpen}
+        streaming={streaming}
+        activeTool={activeTool}
+        quickPrompts={quickPrompts}
+        copiedIdx={copiedIdx}
+        exportedIdx={exportedIdx}
+        applyingPlanKey={applyingPlanKey}
+        appliedPlanKeys={appliedPlanKeys}
+        planApplyError={planApplyError}
+        endRef={endRef}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onSendPrompt={(prompt) => void sendMessage(prompt)}
+        onCopyMessage={(idx, content) => void copyMessage(idx, content)}
+        onExportMessage={exportMessageToObsidian}
+        onApplyPlan={(key, plan) => void handleApplyAiPlan(key, plan)}
+        onOpenPlan={onOpenPlan}
+      />
 
-            <div className="rounded-xl border border-subtle bg-surface-panel/50 p-3 text-body-muted">
-              <div className="mb-1 flex items-center gap-1.5 font-medium text-primary">
-                <Bot className="h-3.5 w-3.5 text-orange-400" />
-                <span>{t('aiIntroTitle')}</span>
-              </div>
-              <p className="text-[11.5px] leading-relaxed text-secondary">{t('aiIntroDesc')}</p>
-            </div>
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                {t('quickPrompts')}
-              </div>
-              {quickPrompts.map((q) => (
-                <button
-                  key={q}
-                  onClick={() => void sendMessage(q)}
-                  className="w-full rounded-lg border border-subtle/80 bg-surface-panel/40 px-3 py-2 text-left text-[11.5px] text-body-muted transition hover:border-orange-500/40 hover:bg-surface-subtle/70 hover:text-primary"
-                >
-                  {q}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          messages.map((m, i) => {
-            const isLast = i === messages.length - 1
-            const isMsgDone = m.role === 'assistant' && Boolean(m.content) && (!streaming || !isLast)
-            const parsedPlan =
-              m.role === 'assistant'
-                ? extractTrainingPlanBlock(m.content, isLast && streaming)
-                : null
-            const planDraft = parsedPlan?.planDraft ?? null
-            const planMsgKey = `${activeSessionId ?? 'live'}:${i}:${planDraft?.week_start ?? ''}`
-            const isPlanApplied = Boolean(appliedPlanKeys[planMsgKey])
-            const isApplyingPlan = applyingPlanKey === planMsgKey
-            const totalPlanMin = planDraft
-              ? planDraft.sessions.reduce((acc, s) => acc + s.duration_min, 0)
-              : 0
-            const totalPlanTrimp = planDraft
-              ? planDraft.sessions.reduce((acc, s) => acc + s.trimp, 0)
-              : 0
-            const draftDays = planDraft
-              ? enumeratePlanDays(planDraft.week_start, planDraft.week_end)
-              : []
-            const weekdayShort = translations[lang].journalWeekdaysShort
-
-            return (
-              <div
-                key={i}
-                className={`group rounded-xl px-3.5 py-2.5 ${
-                  m.role === 'user'
-                    ? 'ml-6 bg-surface-canvas text-primary ring-1 ring-subtle'
-                    : 'bg-surface-card text-primary ring-1 ring-subtle'
-                }`}
-              >
-                {m.tool_calls && m.tool_calls.length > 0 && (
-                  <div className="mb-2 flex flex-wrap gap-1">
-                    {m.tool_calls.map((tc, idx) => (
-                      <span
-                        key={idx}
-                        className="inline-flex items-center gap-1 rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-orange-300"
-                      >
-                        <Wrench className="h-2.5 w-2.5" />
-                        {tc.name}
-                      </span>
-                    ))}
-                  </div>
-                )}
-                {m.role === 'assistant' ? (
-                  <>
-                    <div className="prose-ai leading-relaxed">
-                      {m.content ? (
-                        <SafeMarkdown>
-                          {parsedPlan?.displayMarkdown ?? m.content}
-                        </SafeMarkdown>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 text-secondary">
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          {activeTool ? `${t('queryingTool')} ${activeTool}...` : t('analyzing')}
-                        </span>
-                      )}
-                    </div>
-                    {isLast && streaming && parsedPlan?.isStreamingPlan && (
-                      <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-orange-500/30 bg-surface-canvas px-2.5 py-1 text-[11px] text-orange-300">
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                        <span>{t('planPreparingAi')}</span>
-                      </div>
-                    )}
-                    {isMsgDone && planDraft && (
-                      <div className="mt-2.5 space-y-2 rounded-xl border border-orange-500/45 bg-surface-canvas p-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-orange-400">
-                              <CalendarRange className="h-3.5 w-3.5 shrink-0" />
-                              <span>{formatDateRange(planDraft.week_start, planDraft.week_end, lang)}</span>
-                            </div>
-                            <div className="mt-0.5 text-[11px] tabular-nums text-secondary">
-                              {planDraft.sessions.length} {t('planSessionsUnit')} ·{' '}
-                              {formatDurationHM(totalPlanMin, lang)} · {totalPlanTrimp} TRIMP
-                            </div>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <button
-                              type="button"
-                              disabled={isApplyingPlan}
-                              onClick={() => void handleApplyAiPlan(planMsgKey, planDraft)}
-                              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] transition disabled:opacity-60 ${
-                                isPlanApplied
-                                  ? 'border border-emerald-500/45 bg-surface-card font-medium text-emerald-400 hover:border-emerald-400'
-                                  : 'bg-orange-500 font-semibold text-black hover:bg-orange-400'
-                              }`}
-                            >
-                              {isApplyingPlan ? (
-                                <>
-                                  <Loader2 className="h-3 w-3 animate-spin" />
-                                  <span>{t('planApplyingAiBtn')}</span>
-                                </>
-                              ) : isPlanApplied ? (
-                                <>
-                                  <CalendarCheck2 className="h-3.5 w-3.5" />
-                                  <span>{t('planAppliedAiBtn')}</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Check className="h-3.5 w-3.5" />
-                                  <span>{t('planApplyAiBtn')}</span>
-                                </>
-                              )}
-                            </button>
-                            {isPlanApplied && onOpenPlan && context.view !== 'plan' && (
-                              <button
-                                type="button"
-                                onClick={onOpenPlan}
-                                className="rounded-lg border border-strong bg-surface-card px-2 py-1 text-[11px] font-medium text-body transition hover:border-orange-500/50 hover:text-primary"
-                              >
-                                {t('planOpenCalendarBtn')}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        {draftDays.length > 0 && (
-                          <div className="flex flex-wrap gap-1">
-                            {draftDays.map((dIso) => {
-                              const [yy, mm, dd] = dIso.split('-').map(Number)
-                              const utc = new Date(Date.UTC(yy, mm - 1, dd))
-                              const wdIdx = (utc.getUTCDay() + 6) % 7
-                              const wdLbl = weekdayShort[wdIdx] ?? dIso.slice(8)
-                              const items = planDraft.sessions.filter((s) => s.day === dIso)
-                              if (items.length === 0) {
-                                return (
-                                  <span
-                                    key={dIso}
-                                    className="rounded border border-subtle/80 bg-surface-card px-1.5 py-0.5 text-[11px] text-muted"
-                                  >
-                                    {wdLbl}: {t('planRestShort')}
-                                  </span>
-                                )
-                              }
-                              return (
-                                <span
-                                  key={dIso}
-                                  className="inline-flex items-center gap-1 rounded border border-strong/80 bg-surface-card px-1.5 py-0.5 text-[11px] text-body"
-                                >
-                                  <SportIcon sport={items[0].sport} className="h-2.5 w-2.5 shrink-0" />
-                                  <span>
-                                    {wdLbl}:{' '}
-                                    {items
-                                      .map((it) => `${it.sport} ${it.duration_min}${lang === 'ru' ? 'м' : 'm'}`)
-                                      .join(' + ')}
-                                  </span>
-                                </span>
-                              )
-                            })}
-                          </div>
-                        )}
-
-                        {planApplyError && planApplyError.key === planMsgKey && (
-                          <div className="text-[11px] text-rose-400">{planApplyError.message}</div>
-                        )}
-                      </div>
-                    )}
-                    {isLast && streaming && m.content && activeTool && (
-                      <div className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] text-secondary">
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                        <span>{`${t('queryingTool')} ${activeTool}...`}</span>
-                      </div>
-                    )}
-                    {isMsgDone && (
-                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-subtle/60 pt-2">
-                        {m.usage ? (
-                          <span className="font-mono text-[11px] text-muted">
-                            {m.usage.api_calls} req ·{' '}
-                            {m.usage.input_tokens >= 1000
-                              ? `${(m.usage.input_tokens / 1000).toFixed(1)}k`
-                              : m.usage.input_tokens}{' '}
-                            in ·{' '}
-                            {m.usage.output_tokens >= 1000
-                              ? `${(m.usage.output_tokens / 1000).toFixed(1)}k`
-                              : m.usage.output_tokens}{' '}
-                            out
-                            {m.usage.thoughts_tokens && m.usage.thoughts_tokens > 0
-                              ? ` · ${
-                                  m.usage.thoughts_tokens >= 1000
-                                    ? `${(m.usage.thoughts_tokens / 1000).toFixed(1)}k`
-                                    : m.usage.thoughts_tokens
-                                } think`
-                              : ''}
-                          </span>
-                        ) : (
-                          <span />
-                        )}
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => exportMessageToObsidian(i)}
-                            title={t('aiExportObsidianHint')}
-                            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] transition ${
-                              exportedIdx === i
-                                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                                : 'border-subtle bg-surface-canvas/60 text-body-muted hover:border-orange-500/40 hover:bg-surface-subtle hover:text-primary'
-                            }`}
-                          >
-                            {exportedIdx === i ? (
-                              <>
-                                <Check className="h-3 w-3 text-emerald-400" />
-                                <span>{t('aiExportedMd')}</span>
-                              </>
-                            ) : (
-                              <>
-                                <FileDown className="h-3 w-3 text-orange-400" />
-                                <span>{t('aiExportMd')}</span>
-                              </>
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void copyMessage(i, m.content)}
-                            className="inline-flex items-center gap-1 rounded-md border border-subtle bg-surface-canvas/60 px-2 py-0.5 text-[11px] text-body-muted transition hover:border-strong hover:bg-surface-subtle hover:text-primary"
-                          >
-                            {copiedIdx === i ? (
-                              <>
-                                <Check className="h-3 w-3 text-emerald-400" />
-                                <span className="text-emerald-400">{t('aiCopied')}</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3 w-3" />
-                                <span>{t('aiCopy')}</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="leading-relaxed">{m.content}</div>
-                )}
-              </div>
-            )
-          })
-        )}
-        <div ref={endRef} />
-      </div>
-
-      {/* Input & Upward Model Selector */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          void sendMessage()
-        }}
-        className="border-t border-subtle/80 p-3"
-      >
-        <div className="rounded-xl border border-subtle bg-surface-panel/80 p-2.5 transition-colors focus-within:border-focus">
-          <textarea
-            ref={inputRef}
-            rows={5}
-            wrap="soft"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                void sendMessage()
-              }
-            }}
-            placeholder={t('aiPlaceholder')}
-            className="block w-full min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words bg-transparent text-xs leading-relaxed text-primary placeholder-muted focus:outline-none"
-          />
-
-          <div className="mt-2 flex items-center justify-between gap-2 border-t border-subtle/70 pt-2">
-            <div ref={modelMenuRef} className="relative min-w-0">
-              <button
-                type="button"
-                disabled={streaming}
-                onClick={() => setModelMenuOpen((prev) => !prev)}
-                aria-label={t('aiModelLabel')}
-                aria-expanded={modelMenuOpen}
-                className="flex max-w-[210px] items-center gap-1.5 rounded-lg border border-subtle bg-surface-canvas/70 px-2.5 py-1 text-[11px] font-medium text-body-muted transition hover:border-strong hover:text-primary disabled:opacity-50"
-              >
-                <span className="truncate">
-                  {modelById.get(selectedModel)?.label ?? selectedModel}
-                </span>
-                <ChevronUp
-                  className={`h-3 w-3 shrink-0 text-secondary transition-transform ${
-                    modelMenuOpen ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-
-              {modelMenuOpen && (
-                <div className="absolute bottom-full left-0 z-30 mb-1.5 max-h-64 w-60 overflow-y-auto rounded-xl border border-strong/80 bg-surface-elevated p-1 shadow-2xl">
-                  {dropdownModels.map((m) => {
-                    const active = m.id === selectedModel
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => {
-                          setModelMenuOpen(false)
-                          void handleSelectModel(m.id)
-                        }}
-                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] transition ${
-                          active
-                            ? 'bg-orange-500/20 font-medium text-orange-200'
-                            : 'text-body-muted hover:bg-surface-subtle/80 hover:text-primary'
-                        }`}
-                      >
-                        <span className="truncate">{m.label}</span>
-                        {active && <Check className="h-3.5 w-3.5 shrink-0 text-orange-300" />}
-                      </button>
-                    )
-                  })}
-                  {hasCustomSelected && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setModelMenuOpen(false)
-                        void handleSelectModel(selectedModel)
-                      }}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg bg-orange-500/20 px-2.5 py-1.5 text-left text-[11.5px] font-medium text-orange-200"
-                    >
-                      <span className="truncate">{selectedModel}</span>
-                      <Check className="h-3.5 w-3.5 shrink-0 text-orange-300" />
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {streaming ? (
-                <button
-                  type="button"
-                  onClick={stopStreaming}
-                  title={t('aiStop')}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-600/80 text-[#ffffff] transition hover:bg-rose-500"
-                >
-                  <Square className="h-3.5 w-3.5 fill-current" />
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  disabled={!input.trim()}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-orange-500 text-black transition hover:bg-orange-400 disabled:opacity-40"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-        <p className="mt-1.5 text-[11px] leading-snug text-muted">
-          {t('medicalDisclaimerCompact')}
-        </p>
-      </form>
+      <AiComposer
+        input={input}
+        onInputChange={setInput}
+        onSubmit={() => void sendMessage()}
+        streaming={streaming}
+        onStopStreaming={stopStreaming}
+        inputRef={inputRef}
+        modelMenuRef={modelMenuRef}
+        modelMenuOpen={modelMenuOpen}
+        onToggleModelMenu={() => setModelMenuOpen((prev) => !prev)}
+        onCloseModelMenu={() => setModelMenuOpen(false)}
+        selectedModel={selectedModel}
+        modelById={modelById}
+        dropdownModels={dropdownModels}
+        hasCustomSelected={hasCustomSelected}
+        onSelectModel={(modelId) => void handleSelectModel(modelId)}
+      />
     </aside>
   )
 }

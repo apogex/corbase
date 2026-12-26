@@ -109,3 +109,49 @@ def test_no_external_or_personal_references_in_api():
                     assert "3:14:40" not in text
                     assert "2026-09-27" not in text
                     assert "/users/" not in text
+
+
+def test_readiness_gate_and_signals_single_source_parity():
+    """INFRA-24: compute_readiness_gate and build_readiness_signals share identical verdicts."""
+    from app.analytics.engine.models import build_readiness_signals
+
+    cases = [
+        # GO
+        dict(recovery_score=65.0, acwr=1.05, asymmetry_7d_avg=1.2, hrv_z_7d=0.4),
+        # CAUTION: isolated low recovery
+        dict(recovery_score=30.0, acwr=1.0, asymmetry_7d_avg=1.0, recovery_history=[60, 58, 55, 30]),
+        # NO-GO: sustained low recovery
+        dict(recovery_score=30.0, acwr=1.0, asymmetry_7d_avg=1.0, recovery_history=[30, 32, 34, 30]),
+        # CAUTION: elevated ACWR + RHR + mild temp + RR + moderate gait
+        dict(
+            recovery_score=55.0,
+            acwr=1.38,
+            asymmetry_7d_avg=3.5,
+            hrv_z_7d=-0.8,
+            rhr=62.0,
+            rhr_baseline=57.0,
+            wrist_temp_delta=0.42,
+            rr_spike=True,
+        ),
+        # CAUTION: low ACWR
+        dict(recovery_score=60.0, acwr=0.6, asymmetry_7d_avg=1.0),
+        # NO-GO: ACWR spike + temp spike + high gait
+        dict(recovery_score=60.0, acwr=1.7, asymmetry_7d_avg=5.5, temp_spike=True, wrist_temp_delta=0.9),
+        # Sparse ACWR + luteal fallback
+        dict(
+            recovery_score=52.0,
+            acwr=None,
+            asymmetry_7d_avg=None,
+            wrist_temp_delta=0.45,
+            cycle_phase="luteal",
+            temp_baseline_mode="rolling_luteal_fallback",
+        ),
+    ]
+
+    for kwargs in cases:
+        status, reasons = compute_readiness_gate(config={}, **kwargs)
+        signals = build_readiness_signals(config={}, **kwargs)
+        assert len(signals) == len(reasons), f"Count mismatch for {kwargs}: {len(signals)} vs {len(reasons)}"
+        severities = {s["severity"] for s in signals}
+        expected = "NO-GO" if "danger" in severities else "CAUTION" if "caution" in severities else "GO"
+        assert status == expected, f"Status mismatch for {kwargs}: {status} vs {expected}"
