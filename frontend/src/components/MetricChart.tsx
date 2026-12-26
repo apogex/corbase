@@ -7,7 +7,12 @@ import { useTheme } from '../theme/context'
 import { useUnits } from '../units/context'
 import { computeYAxisBounds, formatAxisValue, isWithinStrictScale } from '../utils/chartScale'
 import { formatDate, formatDateRange, formatDurationHM, formatDurationHMS, formatUnit } from '../utils/format'
-import { getRecoveryArcColor } from '../pages/summary/helpers'
+import {
+  getRecoveryArcColor,
+  resolveRecoveryColorKnots,
+  type RecoveryColorKnots,
+  type RecoveryThresholds,
+} from '../pages/summary/helpers'
 import {
   convertDelta,
   convertValue,
@@ -224,14 +229,23 @@ function lerpRgbStr(a: RgbTuple, b: RgbTuple, t: number): string {
   return `rgb(${r},${g},${bl})`
 }
 
-function recoveryTrackColorAt(pct: number, isLight: boolean): string {
+function recoveryTrackColorAt(pct: number, isLight: boolean, knots: RecoveryColorKnots): string {
   const rose: RgbTuple = isLight ? [225, 29, 72] : [244, 63, 94]
   const amber: RgbTuple = isLight ? [217, 119, 6] : [245, 158, 11]
   const emerald: RgbTuple = isLight ? [5, 150, 105] : [52, 211, 153]
-  if (pct <= 30) return lerpRgbStr(rose, rose, 0)
-  if (pct < 40) return lerpRgbStr(rose, amber, (pct - 30) / 10)
-  if (pct < 45) return lerpRgbStr(amber, amber, 0)
-  if (pct <= 55) return lerpRgbStr(amber, emerald, Math.pow((pct - 45) / 10, 0.6))
+  const { roseEnd, amberStart, amberEnd, emeraldStart } = knots
+  if (pct <= roseEnd) return lerpRgbStr(rose, rose, 0)
+  if (pct < amberStart) {
+    const span = amberStart - roseEnd
+    return span > 0 ? lerpRgbStr(rose, amber, (pct - roseEnd) / span) : lerpRgbStr(amber, amber, 0)
+  }
+  if (pct < amberEnd) return lerpRgbStr(amber, amber, 0)
+  if (pct <= emeraldStart) {
+    const span = emeraldStart - amberEnd
+    return span > 0
+      ? lerpRgbStr(amber, emerald, Math.pow((pct - amberEnd) / span, 0.6))
+      : lerpRgbStr(emerald, emerald, 0)
+  }
   return lerpRgbStr(emerald, emerald, 0)
 }
 
@@ -258,9 +272,11 @@ function gaugeArcPath(fromPct: number, toPct: number): string {
 
 export const RecoveryGauge = memo(function RecoveryGauge({
   score,
+  thresholds,
   ariaLabel,
 }: {
   score: number | null
+  thresholds?: RecoveryThresholds
   ariaLabel?: string
 }) {
   const { theme } = useTheme()
@@ -291,32 +307,65 @@ export const RecoveryGauge = memo(function RecoveryGauge({
     }
   }, [])
 
+  const knots = useMemo(
+    () => resolveRecoveryColorKnots(thresholds),
+    [thresholds?.cautionMin, thresholds?.goMin],
+  )
+
   const trackSegments = useMemo(() => {
+    const { roseEnd, amberStart, amberEnd, emeraldStart } = knots
     const segs: { d: string; stroke: string }[] = []
-    segs.push({ d: gaugeArcPath(0, 30.35), stroke: recoveryTrackColorAt(0, isLight) })
-    const step1 = 10 / GAUGE_TRANSITION_STEPS
-    for (let i = 0; i < GAUGE_TRANSITION_STEPS; i++) {
-      const a = 30 + i * step1
-      const b = Math.min(40.35, a + step1 + 0.25)
-      segs.push({ d: gaugeArcPath(a, b), stroke: recoveryTrackColorAt(a + step1 / 2, isLight) })
+    if (roseEnd > 0) {
+      segs.push({
+        d: gaugeArcPath(0, Math.min(100, roseEnd + 0.35)),
+        stroke: recoveryTrackColorAt(0, isLight, knots),
+      })
     }
-    segs.push({ d: gaugeArcPath(40, 45.35), stroke: recoveryTrackColorAt(42.5, isLight) })
-    const step2 = 10 / GAUGE_TRANSITION_STEPS
-    for (let i = 0; i < GAUGE_TRANSITION_STEPS; i++) {
-      const a = 45 + i * step2
-      const b = Math.min(55.35, a + step2 + 0.25)
-      segs.push({ d: gaugeArcPath(a, b), stroke: recoveryTrackColorAt(a + step2 / 2, isLight) })
+    const ramp1Span = amberStart - roseEnd
+    if (ramp1Span > 0) {
+      const step1 = ramp1Span / GAUGE_TRANSITION_STEPS
+      for (let i = 0; i < GAUGE_TRANSITION_STEPS; i++) {
+        const a = roseEnd + i * step1
+        const b = Math.min(amberStart + 0.35, 100, a + step1 + 0.25)
+        segs.push({
+          d: gaugeArcPath(a, b),
+          stroke: recoveryTrackColorAt(a + step1 / 2, isLight, knots),
+        })
+      }
     }
-    segs.push({ d: gaugeArcPath(55, 100), stroke: recoveryTrackColorAt(100, isLight) })
+    if (amberEnd > amberStart) {
+      segs.push({
+        d: gaugeArcPath(amberStart, Math.min(100, amberEnd + 0.35)),
+        stroke: recoveryTrackColorAt((amberStart + amberEnd) / 2, isLight, knots),
+      })
+    }
+    const ramp2Span = emeraldStart - amberEnd
+    if (ramp2Span > 0) {
+      const step2 = ramp2Span / GAUGE_TRANSITION_STEPS
+      for (let i = 0; i < GAUGE_TRANSITION_STEPS; i++) {
+        const a = amberEnd + i * step2
+        const b = Math.min(emeraldStart + 0.35, 100, a + step2 + 0.25)
+        segs.push({
+          d: gaugeArcPath(a, b),
+          stroke: recoveryTrackColorAt(a + step2 / 2, isLight, knots),
+        })
+      }
+    }
+    if (emeraldStart < 100) {
+      segs.push({
+        d: gaugeArcPath(emeraldStart, 100),
+        stroke: recoveryTrackColorAt(100, isLight, knots),
+      })
+    }
     return segs
-  }, [isLight])
+  }, [isLight, knots])
 
   const capStart = gaugePolarPt(0)
   const capEnd = gaugePolarPt(100)
   const clampedScore =
     score !== null && Number.isFinite(score) ? Math.max(0, Math.min(100, score)) : null
   const progressPath = clampedScore !== null && clampedScore > 0.1 ? gaugeArcPath(0, clampedScore) : ''
-  const progressColor = getRecoveryArcColor(clampedScore)
+  const progressColor = getRecoveryArcColor(clampedScore, thresholds)
   const effectiveSize = Math.min(boxWidth, 175)
   const height = Math.max(120, Math.min(172, Math.round(effectiveSize * 0.92)))
   const valueFill = isLight ? '#10141c' : '#f7f7fa'
@@ -337,13 +386,13 @@ export const RecoveryGauge = memo(function RecoveryGauge({
             cx={capStart.x.toFixed(2)}
             cy={capStart.y.toFixed(2)}
             r={5.5}
-            fill={recoveryTrackColorAt(0, isLight)}
+            fill={recoveryTrackColorAt(0, isLight, knots)}
           />
           <circle
             cx={capEnd.x.toFixed(2)}
             cy={capEnd.y.toFixed(2)}
             r={5.5}
-            fill={recoveryTrackColorAt(100, isLight)}
+            fill={recoveryTrackColorAt(100, isLight, knots)}
           />
           {trackSegments.map((seg, i) => (
             <path

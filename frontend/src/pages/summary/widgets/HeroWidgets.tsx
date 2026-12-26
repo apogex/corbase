@@ -41,7 +41,10 @@ export function renderHeroWidget(
         { label: t('compTsb'), weight: weights.stress ?? 0, val: readiness.components.tsb_comp, color: 'bg-emerald-400', textColor: 'text-emerald-400' },
       ].filter((c) => c.weight > 0)
 
-      const recStatus = classifyRecoveryStatus(readiness.recovery_score)
+      const cautionMin = readiness.thresholds?.caution_recovery_min ?? 35
+      const goMin = readiness.thresholds?.go_recovery_min ?? 45
+      const recoveryThresholds = { cautionMin, goMin }
+      const recStatus = classifyRecoveryStatus(readiness.recovery_score, recoveryThresholds)
       const gaugeIconCls =
         recStatus?.tone === 'danger'
           ? 'text-rose-400'
@@ -50,11 +53,9 @@ export function renderHeroWidget(
             : recStatus?.tone === 'caution'
               ? 'text-amber-400'
               : 'text-zinc-500'
-      const cautionMin = Math.round(readiness.thresholds?.caution_recovery_min ?? 35)
-      const goMin = Math.round(readiness.thresholds?.go_recovery_min ?? 45)
       const tooltipNote = t('recoveryTooltipNote')
-        .replaceAll('{caution}', String(cautionMin))
-        .replaceAll('{go}', String(goMin))
+        .replaceAll('{caution}', String(Math.round(cautionMin)))
+        .replaceAll('{go}', String(Math.round(goMin)))
       const recoveryTooltip = (
         <div>
           <div className="mb-1 font-semibold text-zinc-100">{t('recoveryTooltipTitle')}</div>
@@ -93,7 +94,11 @@ export function renderHeroWidget(
               )}
             </div>
             <div className="grid grid-cols-1 items-center gap-2 @[280px]/card:grid-cols-2">
-              <RecoveryGauge score={readiness.recovery_score} ariaLabel={t('recoveryScore')} />
+              <RecoveryGauge
+                score={readiness.recovery_score}
+                thresholds={recoveryThresholds}
+                ariaLabel={t('recoveryScore')}
+              />
               <div className="min-w-0 space-y-2.5">
                 {comps.map((c) => (
                   <div key={c.label}>

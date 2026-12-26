@@ -260,22 +260,72 @@ function lerpRgb(
   return `rgb(${r},${g},${bl})`
 }
 
-export function getRecoveryArcColor(score: number | null | undefined): string {
+export interface RecoveryThresholds {
+  cautionMin?: number
+  goMin?: number
+}
+
+export interface RecoveryColorKnots {
+  caution: number
+  go: number
+  roseEnd: number
+  amberStart: number
+  amberEnd: number
+  emeraldStart: number
+}
+
+export function resolveRecoveryColorKnots(thresholds?: RecoveryThresholds): RecoveryColorKnots {
+  const rawCaution =
+    thresholds?.cautionMin !== undefined && Number.isFinite(thresholds.cautionMin)
+      ? thresholds.cautionMin
+      : 35
+  const rawGo =
+    thresholds?.goMin !== undefined && Number.isFinite(thresholds.goMin)
+      ? thresholds.goMin
+      : 45
+  const caution = Math.max(0, Math.min(99, rawCaution))
+  const go = Math.max(caution + 1, Math.min(100, rawGo))
+  const halfRamp = Math.min(5, (go - caution) / 2)
+  return {
+    caution,
+    go,
+    roseEnd: Math.max(0, caution - halfRamp),
+    amberStart: Math.min(go, caution + halfRamp),
+    amberEnd: go,
+    emeraldStart: Math.min(100, go + 10),
+  }
+}
+
+export function getRecoveryArcColor(
+  score: number | null | undefined,
+  thresholds?: RecoveryThresholds,
+): string {
   if (score === null || score === undefined || !Number.isFinite(score)) return '#7c7c8b'
-  if (score <= 30) return '#ef4444'
-  if (score < 40) return lerpRgb([239, 68, 68], [245, 158, 11], (score - 30) / 10)
-  if (score < 45) return '#f59e0b'
-  if (score < 55) return lerpRgb([245, 158, 11], [16, 185, 129], Math.pow((score - 45) / 10, 0.6))
+  const { roseEnd, amberStart, amberEnd, emeraldStart } = resolveRecoveryColorKnots(thresholds)
+  if (score <= roseEnd) return '#ef4444'
+  if (score < amberStart) {
+    const span = amberStart - roseEnd
+    return span > 0 ? lerpRgb([239, 68, 68], [245, 158, 11], (score - roseEnd) / span) : '#f59e0b'
+  }
+  if (score < amberEnd) return '#f59e0b'
+  if (score < emeraldStart) {
+    const span = emeraldStart - amberEnd
+    return span > 0
+      ? lerpRgb([245, 158, 11], [16, 185, 129], Math.pow((score - amberEnd) / span, 0.6))
+      : '#10b981'
+  }
   return '#10b981'
 }
 
 export function classifyRecoveryStatus(
   score: number | null | undefined,
+  thresholds?: RecoveryThresholds,
 ): { tone: SummaryBadgeTone; labelKey: TranslationKey } | null {
   if (score === null || score === undefined || !Number.isFinite(score)) return null
-  if (score < 35) return { tone: 'danger', labelKey: 'recoveryStatusLow' }
-  if (score < 45) return { tone: 'caution', labelKey: 'recoveryStatusBelow' }
-  if (score < 50) return { tone: 'caution', labelKey: 'recoveryStatusNear' }
+  const { caution, go } = resolveRecoveryColorKnots(thresholds)
+  if (score < caution) return { tone: 'danger', labelKey: 'recoveryStatusLow' }
+  if (score < go) return { tone: 'caution', labelKey: 'recoveryStatusBelow' }
+  if (score < Math.min(100, go + 5)) return { tone: 'caution', labelKey: 'recoveryStatusNear' }
   return { tone: 'positive', labelKey: 'recoveryStatusRecovered' }
 }
 

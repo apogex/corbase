@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { echarts, type EChartsCoreOption } from '../utils/echarts'
 import {
   Check,
@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { api, type SleepRhythmNight, type SleepRhythmResponse } from '../api/client'
 import { EChartBox } from '../components/MetricChart'
-import { SegmentedControl } from '../components/ui'
+import { Alert, Badge, Button, FOCUS_RING_CLS, SegmentedControl, type BadgeTone } from '../components/ui'
 import { useI18n } from '../i18n/context'
 import { useTheme } from '../theme/context'
 import { SLEEP_DEBT_Y_SCALE, computeYAxisBounds, formatAxisValue } from '../utils/chartScale'
@@ -237,7 +237,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
         splitNumber: 5,
         axisLabel: {
           color: isLight ? '#495264' : '#a4a4b0',
-          fontSize: 10.5,
+          fontSize: 10,
           formatter: (v: number) => formatClockH(v),
         },
         axisLine: { lineStyle: { color: isLight ? '#c5cddb' : '#2a2a32' } },
@@ -369,28 +369,54 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
     }
   }, [stats.debtSeries, stats.cumulativeDebtMin, lang, t, isLight])
 
+  const renderHeader = (right?: ReactNode) => (
+    <header className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-zinc-800/90 bg-surface-card p-4">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400">
+          <Moon className="h-4 w-4" />
+        </div>
+        <div className="min-w-0">
+          <h1 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+            {t('sleepRhythm')}
+          </h1>
+          <p className="mt-0.5 text-xs text-zinc-400">{t('sleepRhythmSubtitle')}</p>
+        </div>
+      </div>
+      {right}
+    </header>
+  )
+
   if (loading && !data) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-zinc-400">
-        {t('sleepRhythmLoading')}
+      <div className="@container/page flex h-full flex-col gap-5 p-6">
+        {renderHeader()}
+        <div className="flex flex-1 items-center justify-center text-sm text-zinc-400">
+          {t('sleepRhythmLoading')}
+        </div>
       </div>
     )
   }
 
   if (error && !data) {
     return (
-      <div className="p-6 text-sm text-rose-400">
-        {t('sleepRhythmError')}: {error}
+      <div className="@container/page flex h-full flex-col gap-5 p-6">
+        {renderHeader()}
+        <Alert tone="danger">
+          {t('sleepRhythmError')}: {error}
+        </Alert>
       </div>
     )
   }
 
   if (!data || !data.has_data || stats.recordedNights === 0) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-        <Moon className="h-10 w-10 text-indigo-400" />
-        <h2 className="text-lg font-semibold text-white">{t('sleepRhythmEmptyTitle')}</h2>
-        <p className="max-w-md text-xs text-zinc-400">{t('sleepRhythmEmptyDesc')}</p>
+      <div className="@container/page flex h-full flex-col gap-5 p-6">
+        {renderHeader()}
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-card border border-zinc-800/90 bg-surface-card p-8 text-center">
+          <Moon className="h-10 w-10 text-indigo-400" />
+          <h2 className="text-base font-semibold text-zinc-100">{t('sleepRhythmEmptyTitle')}</h2>
+          <p className="max-w-md text-xs text-zinc-400">{t('sleepRhythmEmptyDesc')}</p>
+        </div>
       </div>
     )
   }
@@ -406,12 +432,12 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
       : stats.debtLevel === 'moderate'
         ? 'text-amber-400'
         : 'text-rose-400'
-  const debtBadgeClass =
+  const debtBadgeTone: BadgeTone =
     stats.debtLevel === 'balanced'
-      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+      ? 'positive'
       : stats.debtLevel === 'moderate'
-        ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-        : 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+        ? 'caution'
+        : 'danger'
   const debtBadgeLabel =
     stats.debtLevel === 'balanced'
       ? t('debtBalanced')
@@ -419,12 +445,14 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
         ? t('debtModerate')
         : t('debtHigh')
 
-  const consBadgeClass =
+  const consBadgeTone: BadgeTone =
     stats.consistencyLevel === 'consistent'
-      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+      ? 'positive'
       : stats.consistencyLevel === 'variable'
-        ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-        : 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+        ? 'caution'
+        : stats.consistencyLevel === 'irregular'
+          ? 'danger'
+          : 'neutral'
   const consBadgeLabel =
     stats.consistencyLevel === 'consistent'
       ? t('consConsistent')
@@ -434,12 +462,12 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
           ? t('consIrregular')
           : '—'
 
-  const jetlagBadgeClass =
+  const jetlagBadgeTone: BadgeTone =
     stats.jetlagLevel === null
-      ? 'border-zinc-700 bg-zinc-900 text-zinc-400'
+      ? 'neutral'
       : stats.jetlagLevel === 'aligned'
-        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-        : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+        ? 'positive'
+        : 'caution'
   const jetlagBadgeLabel =
     stats.jetlagLevel === null
       ? t('jetlagInsufficient')
@@ -511,70 +539,117 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
     22,
   )
 
+  const dateSteppingControls = (
+    <div className="flex items-center gap-1.5 text-xs">
+      {endDate !== undefined && canGoNext && (
+        <Button variant="secondary" size="sm" onClick={() => setEndDate(undefined)}>
+          {t('latestBtn')}
+        </Button>
+      )}
+      <Button
+        variant="secondary"
+        size="sm"
+        iconOnly
+        onClick={() => endStr && setEndDate(shiftIsoDate(endStr, -days))}
+        disabled={!endStr}
+        title={t('prevPeriod')}
+        aria-label={t('prevPeriod')}
+      >
+        <ChevronLeft className="h-4 w-4" />
+      </Button>
+      <span className="w-36 whitespace-nowrap text-center font-medium tabular-nums text-zinc-200">
+        {formatDateRange(startStr, endStr, lang)}
+      </span>
+      <Button
+        variant="secondary"
+        size="sm"
+        iconOnly
+        onClick={() => {
+          if (!canGoNext || !endStr) return
+          const nextEnd = shiftIsoDate(endStr, days)
+          setEndDate(nextEnd >= maxEndStr ? undefined : nextEnd)
+        }}
+        disabled={!canGoNext}
+        title={t('nextPeriod')}
+        aria-label={t('nextPeriod')}
+      >
+        <ChevronRight className="h-4 w-4" />
+      </Button>
+    </div>
+  )
+
   return (
     <div className="@container/page space-y-5 p-6">
-      {/* Interactive Controls Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800/90 bg-surface-card px-4 py-3">
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Live Sleep Goal Slider */}
-          <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-zinc-800 bg-surface-canvas px-3 py-1.5 text-xs">
-            <label htmlFor="sleep-goal-slider" className="text-zinc-400">
-              {t('sleepGoalLabel')}
-            </label>
-            <input
-              id="sleep-goal-slider"
-              type="range"
-              min={sliderMin}
-              max={sliderMax}
-              step={15}
-              value={goalMin}
-              onChange={(e) => {
-                setGoalMin(Number(e.target.value))
-                setGoalSaved(false)
-                setSaveError(null)
-              }}
-              className="w-24 cursor-pointer accent-orange-500"
-            />
-            <span className="min-w-[4.2rem] font-semibold tabular-nums text-white">
-              {formatSignedDurationMin(goalMin, lang, { alwaysShowHours: true })}
-            </span>
-            {!isGoalModified && goalSaved && (
-              <span className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] text-emerald-400">
-                <Check className="h-3 w-3" />
-                {t('sleepGoalSaved')}
-              </span>
-            )}
-            {isGoalModified && (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setGoalMin(configGoalMin)
-                    setSaveError(null)
-                  }}
-                  title={`${t('sleepGoalReset')} (${formatSignedDurationMin(configGoalMin, lang, { alwaysShowHours: true })})`}
-                  className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 transition hover:border-zinc-600 hover:text-white"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                  <span>{t('sleepGoalReset')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleSaveGoal()}
-                  disabled={savingGoal}
-                  className="inline-flex items-center gap-1 rounded-md bg-orange-500 px-2 py-0.5 text-[11px] font-semibold text-black transition hover:bg-orange-400 disabled:opacity-50"
-                >
-                  <Save className="h-3 w-3" />
-                  <span>{savingGoal ? t('sleepGoalSaving') : t('sleepGoalSave')}</span>
-                </button>
-              </div>
-            )}
-          </div>
+      {renderHeader(dateSteppingControls)}
 
+      {/* Interactive Controls Bar aligned to the 4-column KPI grid */}
+      <div className="grid grid-cols-1 items-center gap-3 rounded-card border border-zinc-800/90 bg-surface-card p-3 @[560px]/page:grid-cols-2 @[980px]/page:grid-cols-4">
+        {/* Live Sleep Goal Slider — locked to Column 1 so dragging never resizes it */}
+        <div className="flex h-9 w-full flex-nowrap items-center gap-2.5 rounded-control border border-zinc-800 bg-surface-canvas px-3 text-xs @[980px]/page:col-span-1">
+          <label htmlFor="sleep-goal-slider" className="shrink-0 whitespace-nowrap text-zinc-400">
+            {t('sleepGoalLabel')}
+          </label>
+          <input
+            id="sleep-goal-slider"
+            type="range"
+            min={sliderMin}
+            max={sliderMax}
+            step={15}
+            value={goalMin}
+            onChange={(e) => {
+              setGoalMin(Number(e.target.value))
+              setGoalSaved(false)
+              setSaveError(null)
+            }}
+            className="min-w-[80px] flex-1 cursor-pointer accent-orange-500"
+          />
+          <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-zinc-100">
+            {formatSignedDurationMin(goalMin, lang, { alwaysShowHours: true })}
+          </span>
+        </div>
+
+        {/* Save / Reset / Saved status beside the slider in Column 2 */}
+        <div className="flex min-h-9 items-center gap-1.5 @[980px]/page:col-start-2">
+          {!isGoalModified && goalSaved && (
+            <Badge tone="positive" className="inline-flex items-center gap-1">
+              <Check className="h-3 w-3" />
+              {t('sleepGoalSaved')}
+            </Badge>
+          )}
+          {isGoalModified && (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setGoalMin(configGoalMin)
+                  setSaveError(null)
+                }}
+                title={`${t('sleepGoalReset')} (${formatSignedDurationMin(configGoalMin, lang, { alwaysShowHours: true })})`}
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>{t('sleepGoalReset')}</span>
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => void handleSaveGoal()}
+                disabled={savingGoal}
+              >
+                <Save className="h-3 w-3" />
+                <span>{savingGoal ? t('sleepGoalSaving') : t('sleepGoalSave')}</span>
+              </Button>
+            </>
+          )}
+        </div>
+
+        <div className="flex w-full items-center gap-2 @[980px]/page:col-start-3 @[980px]/page:col-span-2 @[980px]/page:justify-end @[1160px]/page:col-start-4 @[1160px]/page:col-span-1">
           {/* Stages vs Window Toggle */}
           <SegmentedControl<TimelineMode>
             ariaLabel={`${t('sleepModeStages')} / ${t('sleepModeWindow')}`}
-            size="sm"
+            size="md"
+            fullWidth
+            className="flex-1 @[980px]/page:max-w-[200px] @[1160px]/page:max-w-none"
             value={mode}
             onChange={setMode}
             options={[
@@ -586,7 +661,9 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
           {/* 14 days / 30 days Window Selector */}
           <SegmentedControl<'14' | '30'>
             ariaLabel={`${t('sleepWindow14d')} / ${t('sleepWindow30d')}`}
-            size="sm"
+            size="md"
+            fullWidth
+            className="flex-1 @[980px]/page:max-w-[200px] @[1160px]/page:max-w-none"
             value={String(days) as '14' | '30'}
             onChange={(v) => setDays(Number(v) as WindowDays)}
             options={[
@@ -595,63 +672,19 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
             ]}
           />
         </div>
-
-        {/* Date Stepping */}
-        <div className="flex items-center gap-1.5 text-xs">
-          {endDate !== undefined && canGoNext && (
-            <button
-              type="button"
-              onClick={() => setEndDate(undefined)}
-              className="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-700"
-            >
-              {t('latestBtn')}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => endStr && setEndDate(shiftIsoDate(endStr, -days))}
-            disabled={!endStr}
-            title={t('prevPeriod')}
-            aria-label={t('prevPeriod')}
-            className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-1.5 text-zinc-300 transition hover:bg-zinc-800 disabled:opacity-35"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <span className="w-36 whitespace-nowrap text-center font-medium tabular-nums text-zinc-200">
-            {formatDateRange(startStr, endStr, lang)}
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              if (!canGoNext || !endStr) return
-              const nextEnd = shiftIsoDate(endStr, days)
-              setEndDate(nextEnd >= maxEndStr ? undefined : nextEnd)
-            }}
-            disabled={!canGoNext}
-            title={t('nextPeriod')}
-            aria-label={t('nextPeriod')}
-            className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-1.5 text-zinc-300 transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-35"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
       </div>
 
-      {saveError && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-300">
-          {saveError}
-        </div>
-      )}
+      {saveError && <Alert tone="danger">{saveError}</Alert>}
 
       {/* 4 KPI Cards */}
       <section className="grid grid-cols-1 gap-3 @[560px]/page:grid-cols-2 @[980px]/page:grid-cols-4">
         {/* 1. Cumulative Sleep Debt */}
-        <div className="flex flex-col justify-between gap-1.5 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
+        <div className="flex flex-col justify-between gap-1.5 rounded-card border border-zinc-800/90 bg-surface-card p-4">
           <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
             <span>{t('kpiSleepDebt')}</span>
-            <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium ${debtBadgeClass}`}>
+            <Badge tone={debtBadgeTone} className="shrink-0">
               {debtBadgeLabel}
-            </span>
+            </Badge>
           </div>
           <div className={`text-2xl font-bold tabular-nums ${debtColorClass}`}>
             {formatSignedDurationMin(stats.cumulativeDebtMin, lang, { signed: true })}
@@ -663,15 +696,15 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
         </div>
 
         {/* 2. Bedtime Consistency */}
-        <div className="flex flex-col justify-between gap-1.5 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
+        <div className="flex flex-col justify-between gap-1.5 rounded-card border border-zinc-800/90 bg-surface-card p-4">
           <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
             <span>{t('kpiBedtimeConsistency')}</span>
-            <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium ${consBadgeClass}`}>
+            <Badge tone={consBadgeTone} className="shrink-0">
               {consBadgeLabel}
-            </span>
+            </Badge>
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold tabular-nums text-white">
+            <span className="text-2xl font-bold tabular-nums text-zinc-100">
               {formatShiftDurationMin(stats.bedtimeSdMin, lang, { plusMinus: true })}
             </span>
             {stats.consistencyScore !== null && (
@@ -684,27 +717,27 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
         </div>
 
         {/* 3. Social Jetlag */}
-        <div className="flex flex-col justify-between gap-1.5 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
+        <div className="flex flex-col justify-between gap-1.5 rounded-card border border-zinc-800/90 bg-surface-card p-4">
           <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
             <span>{t('kpiSocialJetlag')}</span>
-            <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium ${jetlagBadgeClass}`}>
+            <Badge tone={jetlagBadgeTone} className="shrink-0">
               {jetlagBadgeLabel}
-            </span>
+            </Badge>
           </div>
-          <div className="text-2xl font-bold tabular-nums text-white">
+          <div className="text-2xl font-bold tabular-nums text-zinc-100">
             {formatShiftDurationMin(stats.socialJetlagMin, lang, { signed: true })}
           </div>
           <div className="text-xs text-zinc-400">{t('jetlagSubtitle')}</div>
         </div>
 
         {/* 4. Average Duration & Efficiency */}
-        <div className="flex flex-col justify-between gap-1.5 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
+        <div className="flex flex-col justify-between gap-1.5 rounded-card border border-zinc-800/90 bg-surface-card p-4">
           <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
             <span>{t('kpiAvgDurationEff')}</span>
             <Clock className="h-4 w-4 shrink-0 text-sky-400" />
           </div>
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="text-2xl font-bold tabular-nums text-white">
+            <span className="text-2xl font-bold tabular-nums text-zinc-100">
               {formatSignedDurationMin(stats.avgAsleepMin, lang, { alwaysShowHours: true })}
             </span>
             {stats.avgEfficiencyPct !== null && (
@@ -722,10 +755,10 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
       {/* Hero 50/50 Split: Overnight Schedule Gantt (Left) + Night Viewer (Right) */}
       <section className="grid grid-cols-1 gap-4 @[980px]/page:grid-cols-2">
         {/* Left: Crisp HTML/CSS Overnight Sleep Schedule Gantt */}
-        <div className="flex min-w-0 flex-col justify-between gap-3 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
+        <div className="flex min-w-0 flex-col justify-between gap-3 rounded-card border border-zinc-800/90 bg-surface-card p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-white">{t('ganttTitle')}</h2>
+              <h2 className="text-sm font-semibold text-zinc-100">{t('ganttTitle')}</h2>
               <p className="text-xs text-zinc-400">{t('ganttSubtitle')}</p>
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-400">
@@ -751,7 +784,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
           <div className="w-full overflow-x-auto">
             <div className="min-w-[440px] select-none">
               {/* Aligned Avg Bedtime / Midpoint / Wake band directly over dashed lines */}
-              <div className="mb-1.5 flex items-center rounded-xl border border-zinc-800/80 bg-surface-canvas py-1.5">
+              <div className="mb-1.5 flex items-center rounded-panel border border-zinc-800/80 bg-surface-canvas py-1.5">
                 <div className="w-[82px] shrink-0" />
                 <div className="relative h-7 flex-1">
                   {[
@@ -800,7 +833,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                   {axisBounds.labelHours.map((h) => (
                     <span
                       key={h}
-                      className="absolute top-0 -translate-x-1/2 text-[10.5px] tabular-nums text-zinc-400"
+                      className="absolute top-0 -translate-x-1/2 text-[10px] tabular-nums text-zinc-400"
                       style={{ left: `${barPct(h).toFixed(2)}%` }}
                     >
                       {formatClockH(h)}
@@ -872,10 +905,10 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                         type="button"
                         onClick={() => setSelectedDay(n.day)}
                         aria-pressed={isSel}
-                        className={`relative flex w-full items-center rounded-md text-left transition ${rowPy} ${
+                        className={`relative flex w-full items-center rounded-control-sm text-left transition ${rowPy} ${FOCUS_RING_CLS} ${
                           isSel
-                            ? 'bg-orange-500/15 ring-1 ring-inset ring-orange-500/45'
-                            : 'hover:bg-white/[0.04]'
+                            ? 'bg-surface-canvas ring-1 ring-inset ring-orange-500/75'
+                            : 'hover:bg-zinc-800/45'
                         }`}
                       >
                         <span
@@ -885,7 +918,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                                 ? 'font-semibold text-sky-300'
                                 : 'text-sky-400'
                               : isSel
-                                ? 'font-semibold text-white'
+                                ? 'font-semibold text-zinc-100'
                                 : 'text-zinc-300'
                           }`}
                         >
@@ -938,7 +971,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
         </div>
 
         {/* Right: Embedded Night Viewer (Hypnogram + Stage Breakdown + Recovery) */}
-        <div className="flex min-w-0 flex-col justify-between gap-3.5 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
+        <div className="flex min-w-0 flex-col justify-between gap-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-4">
           {selectedNight ? (
             <>
               {/* Night Viewer Header */}
@@ -948,7 +981,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                     {t('nightViewerTitle')}
                   </div>
                   <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
-                    <h2 className="text-base font-semibold text-white">
+                    <h2 className="text-base font-semibold text-zinc-100">
                       {formatDate(selectedNight.day, lang)}
                     </h2>
                     <span className="text-xs text-zinc-400">
@@ -965,7 +998,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                     const delta = Math.round((selectedNight.asleep_min ?? 0) - goalMin)
                     const deltaClass = DELTA_TEXT_CLASS[getNightDeltaLevel(delta)]
                     return (
-                      <span className="rounded-lg border border-zinc-800 bg-surface-canvas px-2.5 py-1 font-medium text-zinc-100">
+                      <span className="rounded-control border border-zinc-800 bg-surface-canvas px-2.5 py-1 font-medium text-zinc-100">
                         {formatSignedDurationMin(selectedNight.asleep_min, lang, {
                           alwaysShowHours: true,
                         })}{' '}
@@ -976,12 +1009,12 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                     )
                   })()}
                   {selectedNight.efficiency_pct !== null && (
-                    <span className="rounded-lg border border-zinc-800 bg-surface-canvas px-2 py-1 text-emerald-400">
+                    <span className="rounded-control border border-zinc-800 bg-surface-canvas px-2 py-1 text-emerald-400">
                       {Math.round(selectedNight.efficiency_pct)}% {t('effShort')}
                     </span>
                   )}
                   {selectedNight.sleep_score !== null && (
-                    <span className="rounded-lg border border-zinc-800 bg-surface-canvas px-2 py-1 text-indigo-300">
+                    <span className="rounded-control border border-zinc-800 bg-surface-canvas px-2 py-1 text-indigo-300">
                       {t('scoreLabel')} {Math.round(selectedNight.sleep_score)}%
                     </span>
                   )}
@@ -989,7 +1022,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
               </div>
 
               {/* Embedded Hypnogram */}
-              <div className="rounded-xl border border-zinc-800/80 bg-surface-canvas px-2 py-2">
+              <div className="rounded-panel border border-zinc-800/80 bg-surface-canvas px-2 py-2">
                 {hypnogramOption ? (
                   <EChartBox option={hypnogramOption} height={188} />
                 ) : (
@@ -1006,7 +1039,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                   return (
                     <div
                       key={st.key}
-                      className="rounded-xl border border-zinc-800/80 bg-surface-canvas px-3 py-2"
+                      className="rounded-panel border border-zinc-800/80 bg-surface-canvas px-3 py-2"
                     >
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="inline-flex items-center gap-1.5 text-zinc-300">
@@ -1016,7 +1049,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                           />
                           <span>{st.label}</span>
                         </span>
-                        <span className="font-semibold tabular-nums text-white">
+                        <span className="font-semibold tabular-nums text-zinc-100">
                           {formatSignedDurationMin(st.minutes, lang)}
                           {st.pct !== null && (
                             <span className="ml-1 font-normal text-zinc-400">({st.pct}%)</span>
@@ -1036,7 +1069,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
 
               {/* Next-Morning Recovery Strip */}
               <div className="grid grid-cols-3 gap-2.5">
-                <div className="rounded-xl border border-zinc-800/80 bg-surface-canvas px-3 py-2">
+                <div className="rounded-panel border border-zinc-800/80 bg-surface-canvas px-3 py-2">
                   <div className="text-[11px] text-zinc-400">{t('nightViewerHrv')}</div>
                   <div className="mt-0.5 text-sm font-semibold tabular-nums text-sky-300">
                     {selectedNight.hrv_ms !== null
@@ -1044,7 +1077,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                       : '—'}
                   </div>
                 </div>
-                <div className="rounded-xl border border-zinc-800/80 bg-surface-canvas px-3 py-2">
+                <div className="rounded-panel border border-zinc-800/80 bg-surface-canvas px-3 py-2">
                   <div className="text-[11px] text-zinc-400">{t('nightViewerRhr')}</div>
                   <div className="mt-0.5 text-sm font-semibold tabular-nums text-rose-300">
                     {selectedNight.rhr_bpm !== null
@@ -1052,7 +1085,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                       : '—'}
                   </div>
                 </div>
-                <div className="rounded-xl border border-zinc-800/80 bg-surface-canvas px-3 py-2">
+                <div className="rounded-panel border border-zinc-800/80 bg-surface-canvas px-3 py-2">
                   <div className="text-[11px] text-zinc-400">{t('nightViewerRecovery')}</div>
                   <div className="mt-0.5 text-sm font-semibold tabular-nums text-emerald-300">
                     {selectedNight.recovery_score !== null
@@ -1073,10 +1106,10 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
       {/* Bottom 2-Column Analytics */}
       <section className="grid grid-cols-1 gap-4 @[980px]/page:grid-cols-2">
         {/* Cumulative Sleep Debt Curve (ECharts) */}
-        <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
+        <div className="flex min-w-0 flex-col gap-3 rounded-card border border-zinc-800/90 bg-surface-card p-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-white">{t('debtCurveTitle')}</h2>
+              <h2 className="text-sm font-semibold text-zinc-100">{t('debtCurveTitle')}</h2>
               <p className="text-xs text-zinc-400">{t('debtCurveSubtitle')}</p>
             </div>
             <span className={`text-xs font-semibold tabular-nums ${debtColorClass}`}>
@@ -1094,10 +1127,10 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
         </div>
 
         {/* Weekday vs Weekend Rhythm */}
-        <div className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
+        <div className="flex min-w-0 flex-col justify-between gap-4 rounded-card border border-zinc-800/90 bg-surface-card p-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-white">{t('rhythmCompareTitle')}</h2>
+              <h2 className="text-sm font-semibold text-zinc-100">{t('rhythmCompareTitle')}</h2>
               <p className="text-xs text-zinc-400">{t('rhythmCompareSubtitle')}</p>
             </div>
             <span
@@ -1152,7 +1185,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                       </b>
                     </span>
                   </div>
-                  <div className="relative h-5 w-full overflow-hidden rounded-md border border-zinc-800 bg-surface-canvas">
+                  <div className="relative h-5 w-full overflow-hidden rounded-control-sm border border-zinc-800 bg-surface-canvas">
                     {bed !== null && wake !== null && (
                       <div
                         className="absolute top-0.5 bottom-0.5 rounded"
@@ -1193,7 +1226,7 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
             })}
           </div>
 
-          <div className="rounded-xl border border-zinc-800 bg-surface-canvas p-3 text-xs leading-relaxed text-zinc-400">
+          <div className="rounded-panel border border-zinc-800 bg-surface-canvas p-3 text-xs leading-relaxed text-zinc-400">
             <span className="font-semibold text-zinc-200">{t('rhythmInsightLabel')} </span>
             {stats.jetlagLevel === null
               ? t('rhythmInsightInsufficient')

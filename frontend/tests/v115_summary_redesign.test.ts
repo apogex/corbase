@@ -17,6 +17,7 @@ import {
   getRecoveryArcColor,
   openSummaryExtraMetric,
   parseStatusDot,
+  resolveRecoveryColorKnots,
 } from '../src/pages/summary/helpers'
 
 test('filterCompletedStepsSparkline hides incomplete today only on today snapshot', () => {
@@ -182,4 +183,53 @@ test('classifyRecoveryStatus and getRecoveryArcColor handle smooth red-amber and
   const m50 = getRecoveryArcColor(50).match(/^rgb\((\d+),(\d+),(\d+)\)$/)
   assert.ok(m50)
   assert.ok(Number(m50[2]) > 172, `Expected aggressive green shift at 50%, got ${m50[0]}`)
+})
+
+test('resolveRecoveryColorKnots, classifyRecoveryStatus, and getRecoveryArcColor respect custom thresholds', () => {
+  // Default 35/45 matches legacy knots exactly
+  assert.deepEqual(resolveRecoveryColorKnots(), {
+    caution: 35,
+    go: 45,
+    roseEnd: 30,
+    amberStart: 40,
+    amberEnd: 45,
+    emeraldStart: 55,
+  })
+
+  // Raised custom thresholds 50/60
+  const high = { cautionMin: 50, goMin: 60 }
+  assert.deepEqual(resolveRecoveryColorKnots(high), {
+    caution: 50,
+    go: 60,
+    roseEnd: 45,
+    amberStart: 55,
+    amberEnd: 60,
+    emeraldStart: 70,
+  })
+  assert.deepEqual(classifyRecoveryStatus(49.9, high), { tone: 'danger', labelKey: 'recoveryStatusLow' })
+  assert.deepEqual(classifyRecoveryStatus(50, high), { tone: 'caution', labelKey: 'recoveryStatusBelow' })
+  assert.deepEqual(classifyRecoveryStatus(59.9, high), { tone: 'caution', labelKey: 'recoveryStatusBelow' })
+  assert.deepEqual(classifyRecoveryStatus(60, high), { tone: 'caution', labelKey: 'recoveryStatusNear' })
+  assert.deepEqual(classifyRecoveryStatus(65, high), { tone: 'positive', labelKey: 'recoveryStatusRecovered' })
+  assert.equal(getRecoveryArcColor(45, high), '#ef4444')
+  assert.equal(getRecoveryArcColor(58, high), '#f59e0b')
+  assert.equal(getRecoveryArcColor(70, high), '#10b981')
+
+  // Tight gap 40/44 narrows transition cleanly without inverting knots
+  const tight = { cautionMin: 40, goMin: 44 }
+  assert.deepEqual(resolveRecoveryColorKnots(tight), {
+    caution: 40,
+    go: 44,
+    roseEnd: 38,
+    amberStart: 42,
+    amberEnd: 44,
+    emeraldStart: 54,
+  })
+  assert.deepEqual(classifyRecoveryStatus(39.9, tight), { tone: 'danger', labelKey: 'recoveryStatusLow' })
+  assert.deepEqual(classifyRecoveryStatus(40, tight), { tone: 'caution', labelKey: 'recoveryStatusBelow' })
+  assert.deepEqual(classifyRecoveryStatus(44, tight), { tone: 'caution', labelKey: 'recoveryStatusNear' })
+  assert.deepEqual(classifyRecoveryStatus(49, tight), { tone: 'positive', labelKey: 'recoveryStatusRecovered' })
+  assert.equal(getRecoveryArcColor(38, tight), '#ef4444')
+  assert.equal(getRecoveryArcColor(43, tight), '#f59e0b')
+  assert.equal(getRecoveryArcColor(54, tight), '#10b981')
 })

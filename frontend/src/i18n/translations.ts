@@ -1036,6 +1036,7 @@ export const translations = {
     aboutClose: 'Close',
 
     // Sleep Rhythm & Sleep Debt
+    sleepRhythmSubtitle: 'Sleep schedule consistency, cumulative sleep debt, and nightly stage breakdown',
     sleepRhythmLoading: 'Loading sleep rhythm...',
     sleepRhythmError: 'Failed to load sleep rhythm',
     sleepRhythmEmptyTitle: 'No Sleep Data Recorded Yet',
@@ -2277,6 +2278,7 @@ export const translations = {
     aboutClose: 'Закрыть',
 
     // Sleep Rhythm & Sleep Debt
+    sleepRhythmSubtitle: 'Стабильность режима сна, накопленный долг и структура фаз по ночам',
     sleepRhythmLoading: 'Загрузка ритма сна...',
     sleepRhythmError: 'Ошибка загрузки ритма сна',
     sleepRhythmEmptyTitle: 'Данные сна пока отсутствуют',
