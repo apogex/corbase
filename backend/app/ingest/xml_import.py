@@ -185,6 +185,8 @@ def _flush_samples(
     conn: Any,
     batch: list[tuple],
     discovered: dict[str, tuple[str, bool]],
+    *,
+    df: Optional[pd.DataFrame] = None,
 ) -> int:
     if not batch:
         return 0
@@ -193,7 +195,8 @@ def _flush_samples(
 
     min_ts = min(r[1] for r in batch)
     max_ts = max(r[1] for r in batch)
-    df = pd.DataFrame(batch, columns=_SAMPLE_COLS)
+    if df is None:
+        df = pd.DataFrame(batch, columns=_SAMPLE_COLS)
     conn.register("_staging_samples", df)
     try:
         res = conn.execute(
@@ -242,10 +245,16 @@ def _flush_samples(
     return inserted
 
 
-def _flush_sleep(conn: Any, batch: list[tuple]) -> int:
+def _flush_sleep(
+    conn: Any,
+    batch: list[tuple],
+    *,
+    df: Optional[pd.DataFrame] = None,
+) -> int:
     if not batch:
         return 0
-    df = pd.DataFrame(batch, columns=_SLEEP_COLS)
+    if df is None:
+        df = pd.DataFrame(batch, columns=_SLEEP_COLS)
     conn.register("_staging_sleep", df)
     try:
         res = conn.execute(
@@ -274,9 +283,7 @@ def _flush_sleep(conn: Any, batch: list[tuple]) -> int:
     return inserted
 
 
-def _flush_workouts(conn: Any, batch: list[dict[str, Any]], ingest_id: int) -> int:
-    if not batch:
-        return 0
+def _build_workouts_df(batch: list[dict[str, Any]], ingest_id: int) -> pd.DataFrame:
     rows = [
         (
             w["activity_type"],
@@ -300,7 +307,20 @@ def _flush_workouts(conn: Any, batch: list[dict[str, Any]], ingest_id: int) -> i
         )
         for w in batch
     ]
-    df = pd.DataFrame(rows, columns=_WORKOUT_COLS)
+    return pd.DataFrame(rows, columns=_WORKOUT_COLS)
+
+
+def _flush_workouts(
+    conn: Any,
+    batch: list[dict[str, Any]],
+    ingest_id: int,
+    *,
+    df: Optional[pd.DataFrame] = None,
+) -> int:
+    if not batch:
+        return 0
+    if df is None:
+        df = _build_workouts_df(batch, ingest_id)
     conn.register("_staging_workouts", df)
     try:
         res = conn.execute(
@@ -360,10 +380,16 @@ def _flush_workouts(conn: Any, batch: list[dict[str, Any]], ingest_id: int) -> i
     return upserted
 
 
-def _flush_activity(conn: Any, batch: list[tuple]) -> None:
+def _flush_activity(
+    conn: Any,
+    batch: list[tuple],
+    *,
+    df: Optional[pd.DataFrame] = None,
+) -> None:
     if not batch:
         return
-    df = pd.DataFrame(batch, columns=_ACTIVITY_COLS)
+    if df is None:
+        df = pd.DataFrame(batch, columns=_ACTIVITY_COLS)
     conn.register("_staging_activity", df)
     try:
         conn.execute(
@@ -483,145 +509,176 @@ def import_xml(
         ).fetchone()[0]
         conn.commit()
 
-        sample_batch: list[tuple] = []
-        sleep_batch: list[tuple] = []
-        workout_batch: list[dict[str, Any]] = []
-        activity_batch: list[tuple] = []
-        discovered: dict[str, tuple[str, bool]] = {}
+    sample_batch: list[tuple] = []
+    sleep_batch: list[tuple] = []
+    workout_batch: list[dict[str, Any]] = []
+    activity_batch: list[tuple] = []
+    discovered: dict[str, tuple[str, bool]] = {}
 
-        rows_read = 0
-        rows_inserted = 0
-        workouts_upserted = 0
+    rows_read = 0
+    rows_inserted = 0
+    workouts_upserted = 0
 
-        try:
-            context = etree.iterparse(
-                str(path),
-                events=("end",),
-                tag=("Record", "Workout", "ActivitySummary"),
-                recover=True,
-                resolve_entities=False,
-                no_network=True,
-                load_dtd=False,
-                huge_tree=False,
-            )
-            for _, elem in context:
-                parent = elem.getparent()
-                if parent is not None and parent.tag != "HealthData":
-                    # Nested <Record> inside <Workout>/<Correlation> also appears top-level
+    def _commit_samples() -> None:
+        nonlocal rows_inserted
+        if not sample_batch:
+            return
+        df = pd.DataFrame(sample_batch, columns=_SAMPLE_COLS)
+        with open_writer_connection() as conn:
+            rows_inserted += _flush_samples(conn, sample_batch, discovered, df=df)
+        sample_batch.clear()
+        time.sleep(0)
+
+    def _commit_sleep() -> None:
+        if not sleep_batch:
+            return
+        df = pd.DataFrame(sleep_batch, columns=_SLEEP_COLS)
+        with open_writer_connection() as conn:
+            _flush_sleep(conn, sleep_batch, df=df)
+        sleep_batch.clear()
+        time.sleep(0)
+
+    def _commit_workouts() -> None:
+        nonlocal workouts_upserted
+        if not workout_batch:
+            return
+        df = _build_workouts_df(workout_batch, ingest_id)
+        with open_writer_connection() as conn:
+            workouts_upserted += _flush_workouts(conn, workout_batch, ingest_id, df=df)
+        workout_batch.clear()
+        time.sleep(0)
+
+    def _commit_activity() -> None:
+        if not activity_batch:
+            return
+        df = pd.DataFrame(activity_batch, columns=_ACTIVITY_COLS)
+        with open_writer_connection() as conn:
+            _flush_activity(conn, activity_batch, df=df)
+        activity_batch.clear()
+        time.sleep(0)
+
+    try:
+        context = etree.iterparse(
+            str(path),
+            events=("end",),
+            tag=("Record", "Workout", "ActivitySummary"),
+            recover=True,
+            resolve_entities=False,
+            no_network=True,
+            load_dtd=False,
+            huge_tree=False,
+        )
+        for _, elem in context:
+            parent = elem.getparent()
+            if parent is not None and parent.tag != "HealthData":
+                # Nested <Record> inside <Workout>/<Correlation> also appears top-level
+                continue
+
+            tag = elem.tag
+            if tag == "Record":
+                rows_read += 1
+                m_code = elem.get("type") or ""
+                start_at, tz_offset = parse_timestamp(elem.get("startDate"))
+                if not m_code or start_at is None or (cutoff_dt is not None and start_at < cutoff_dt):
+                    elem.clear()
                     continue
+                end_at, _ = parse_timestamp(elem.get("endDate"))
+                if end_at is None:
+                    end_at = start_at
+                source_name = (elem.get("sourceName") or "").strip()
+                device = elem.get("device")
+                raw_val = elem.get("value")
+                raw_unit = elem.get("unit")
 
-                tag = elem.tag
-                if tag == "Record":
-                    rows_read += 1
-                    m_code = elem.get("type") or ""
-                    start_at, tz_offset = parse_timestamp(elem.get("startDate"))
-                    if not m_code or start_at is None or (cutoff_dt is not None and start_at < cutoff_dt):
-                        elem.clear()
-                        continue
-                    end_at, _ = parse_timestamp(elem.get("endDate"))
-                    if end_at is None:
-                        end_at = start_at
-                    source_name = (elem.get("sourceName") or "").strip()
-                    device = elem.get("device")
-                    raw_val = elem.get("value")
-                    raw_unit = elem.get("unit")
+                val_num, val_text, canon_unit = normalize_unit_and_value(
+                    m_code, raw_val, raw_unit, from_xml=True
+                )
+                val_key = make_value_key(val_num, val_text)
 
-                    val_num, val_text, canon_unit = normalize_unit_and_value(
-                        m_code, raw_val, raw_unit, from_xml=True
+                if m_code not in discovered:
+                    discovered[m_code] = (canon_unit, is_cumulative_metric(m_code))
+
+                sample_batch.append(
+                    (
+                        m_code,
+                        start_at,
+                        end_at,
+                        val_num,
+                        val_text,
+                        val_key,
+                        canon_unit,
+                        source_name,
+                        device,
+                        tz_offset,
+                        ingest_id,
                     )
-                    val_key = make_value_key(val_num, val_text)
+                )
 
-                    if m_code not in discovered:
-                        discovered[m_code] = (canon_unit, is_cumulative_metric(m_code))
-
-                    sample_batch.append(
-                        (
-                            m_code,
-                            start_at,
-                            end_at,
-                            val_num,
-                            val_text,
-                            val_key,
-                            canon_unit,
-                            source_name,
-                            device,
-                            tz_offset,
-                            ingest_id,
-                        )
+                if m_code == "HKCategoryTypeIdentifierSleepAnalysis" and val_text in (
+                    "Deep",
+                    "Core",
+                    "REM",
+                    "Awake",
+                    "InBed",
+                    "Sleep",
+                ):
+                    sleep_batch.append(
+                        (start_at, end_at, val_text, source_name, tz_offset, ingest_id)
                     )
 
-                    if m_code == "HKCategoryTypeIdentifierSleepAnalysis" and val_text in (
-                        "Deep",
-                        "Core",
-                        "REM",
-                        "Awake",
-                        "InBed",
-                        "Sleep",
-                    ):
-                        sleep_batch.append(
-                            (start_at, end_at, val_text, source_name, tz_offset, ingest_id)
+                if len(sample_batch) >= BATCH_SIZE:
+                    _commit_samples()
+                    if len(sleep_batch) >= 10_000:
+                        _commit_sleep()
+                    if rows_read % 500_000 == 0:
+                        logger.info(
+                            "XML progress: %s records read, %s inserted (%.1fs)",
+                            f"{rows_read:,}",
+                            f"{rows_inserted:,}",
+                            time.monotonic() - t0,
                         )
 
-                    if len(sample_batch) >= BATCH_SIZE:
-                        rows_inserted += _flush_samples(conn, sample_batch, discovered)
-                        sample_batch.clear()
-                        if len(sleep_batch) >= 10_000:
-                            _flush_sleep(conn, sleep_batch)
-                            sleep_batch.clear()
-                        if rows_read % 500_000 == 0:
-                            logger.info(
-                                "XML progress: %s records read, %s inserted (%.1fs)",
-                                f"{rows_read:,}",
-                                f"{rows_inserted:,}",
-                                time.monotonic() - t0,
-                            )
+            elif tag == "Workout":
+                w = _parse_workout_elem(elem)
+                if w is not None and (cutoff_dt is None or w["start_at"] >= cutoff_dt):
+                    workout_batch.append(w)
+                    if len(workout_batch) >= 2_000:
+                        _commit_workouts()
 
-                elif tag == "Workout":
-                    w = _parse_workout_elem(elem)
-                    if w is not None and (cutoff_dt is None or w["start_at"] >= cutoff_dt):
-                        workout_batch.append(w)
-                        if len(workout_batch) >= 2_000:
-                            workouts_upserted += _flush_workouts(conn, workout_batch, ingest_id)
-                            workout_batch.clear()
-
-                elif tag == "ActivitySummary":
-                    date_str = elem.get("dateComponents")
-                    if date_str:
-                        try:
-                            d = date.fromisoformat(date_str[:10])
-                            if cutoff_dt is None or d >= cutoff_dt.date():
-                                activity_batch.append(
-                                    (
-                                        d,
-                                        parse_float(elem.get("activeEnergyBurned")),
-                                        parse_float(elem.get("activeEnergyBurnedGoal")),
-                                        parse_float(elem.get("appleExerciseTime")),
-                                        parse_float(elem.get("appleExerciseTimeGoal")),
-                                        parse_float(elem.get("appleStandHours")),
-                                        parse_float(elem.get("appleStandHoursGoal")),
-                                    )
+            elif tag == "ActivitySummary":
+                date_str = elem.get("dateComponents")
+                if date_str:
+                    try:
+                        d = date.fromisoformat(date_str[:10])
+                        if cutoff_dt is None or d >= cutoff_dt.date():
+                            activity_batch.append(
+                                (
+                                    d,
+                                    parse_float(elem.get("activeEnergyBurned")),
+                                    parse_float(elem.get("activeEnergyBurnedGoal")),
+                                    parse_float(elem.get("appleExerciseTime")),
+                                    parse_float(elem.get("appleExerciseTimeGoal")),
+                                    parse_float(elem.get("appleStandHours")),
+                                    parse_float(elem.get("appleStandHoursGoal")),
                                 )
-                        except ValueError:
-                            pass
-                    if len(activity_batch) >= 1_000:
-                        _flush_activity(conn, activity_batch)
-                        activity_batch.clear()
+                            )
+                    except ValueError:
+                        pass
+                if len(activity_batch) >= 1_000:
+                    _commit_activity()
 
-                elem.clear()
-                while elem.getprevious() is not None:
-                    del elem.getparent()[0]
+            elem.clear()
+            while elem.getprevious() is not None:
+                del elem.getparent()[0]
 
-            # Final flush
-            if sample_batch:
-                rows_inserted += _flush_samples(conn, sample_batch, discovered)
-            if sleep_batch:
-                _flush_sleep(conn, sleep_batch)
-            if workout_batch:
-                workouts_upserted += _flush_workouts(conn, workout_batch, ingest_id)
-            if activity_batch:
-                _flush_activity(conn, activity_batch)
+        # Final flush
+        _commit_samples()
+        _commit_sleep()
+        _commit_workouts()
+        _commit_activity()
 
-            dur_ms = int((time.monotonic() - t0) * 1000)
+        dur_ms = int((time.monotonic() - t0) * 1000)
+        with open_writer_connection() as conn:
             conn.execute(
                 """
                 UPDATE ingest_log
@@ -633,20 +690,23 @@ def import_xml(
             )
             prune_ingest_log(conn)
             conn.commit()
-        except Exception as exc:
-            conn.rollback()
-            conn.execute(
-                """
-                UPDATE ingest_log
-                SET status = 'error', error_message = ?,
-                    duration_ms = ?
-                WHERE id = ?
-                """,
-                (str(exc)[:1000], int((time.monotonic() - t0) * 1000), ingest_id),
-            )
-            prune_ingest_log(conn)
-            conn.commit()
-            raise
+    except Exception as exc:
+        try:
+            with open_writer_connection() as err_conn:
+                err_conn.execute(
+                    """
+                    UPDATE ingest_log
+                    SET status = 'error', error_message = ?,
+                        duration_ms = ?
+                    WHERE id = ?
+                    """,
+                    (str(exc)[:1000], int((time.monotonic() - t0) * 1000), ingest_id),
+                )
+                prune_ingest_log(err_conn)
+                err_conn.commit()
+        except Exception:
+            logger.exception("Failed to record XML import error status in ingest_log")
+        raise
 
     _refresh_aggregates()
 

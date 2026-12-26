@@ -970,14 +970,21 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
         </Alert>
       )}
 
-      {/* Active XML background import banner */}
-      {status?.xml_reimport?.running && (
+      {/* Active background import banner */}
+      {(status?.xml_reimport?.running || status?.watcher_ingesting) && (
         <Alert
           tone="info"
           icon={<Loader2 className="h-4 w-4 animate-spin text-sky-400" />}
-          title={t('xmlImportingBanner')}
+          title={
+            status?.xml_reimport?.running &&
+            (status.xml_reimport.filename || '').toLowerCase().includes('.xml')
+              ? t('xmlImportingBanner')
+              : t('bgImportActive')
+          }
         >
-          {status.xml_reimport.filename || 'export.xml'}
+          {status?.xml_reimport?.running
+            ? status.xml_reimport.filename || 'export.xml'
+            : t('importingDataBadge')}
         </Alert>
       )}
 

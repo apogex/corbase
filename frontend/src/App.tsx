@@ -405,12 +405,14 @@ export default function App() {
     xmlRows: null,
   })
 
-  const isBackgroundBusy = Boolean(
-    ingestStatus?.analytics_recompute?.running ||
-      ingestStatus?.analytics_recompute?.pending ||
-      ingestStatus?.watcher_ingesting ||
-      ingestStatus?.xml_reimport?.running,
+  const isImportingData = Boolean(
+    ingestStatus?.xml_reimport?.running || ingestStatus?.watcher_ingesting,
   )
+  const isRecomputingStats = Boolean(
+    ingestStatus?.analytics_recompute?.running ||
+      ingestStatus?.analytics_recompute?.pending,
+  )
+  const isBackgroundBusy = isImportingData || isRecomputingStats
   const pollIntervalMs = isBackgroundBusy || !summary?.has_data ? 2000 : 5000
 
   useEffect(() => {
@@ -1060,17 +1062,20 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            {Boolean(
-              ingestStatus?.analytics_recompute?.running ||
-                ingestStatus?.analytics_recompute?.pending ||
-                ingestStatus?.watcher_ingesting,
-            ) && (
+            {(isImportingData || isRecomputingStats) && (
               <div
-                title={t('bgRecomputeActive')}
-                className="flex h-8 items-center gap-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 text-[11px] font-medium text-sky-300"
+                role="status"
+                title={
+                  isImportingData
+                    ? ingestStatus?.xml_reimport?.running && ingestStatus.xml_reimport.filename
+                      ? `${t('bgImportActive')} (${ingestStatus.xml_reimport.filename})`
+                      : t('bgImportActive')
+                    : t('bgRecomputeActive')
+                }
+                className="inline-flex h-7 items-center gap-1.5 rounded-pill border border-sky-500/40 bg-sky-500/10 px-2.5 text-[11px] font-medium text-sky-300"
               >
                 <Loader2 className="h-3 w-3 animate-spin" />
-                <span>{t('updatingStatsBadge')}</span>
+                <span>{isImportingData ? t('importingDataBadge') : t('updatingStatsBadge')}</span>
               </div>
             )}
 

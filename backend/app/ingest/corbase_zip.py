@@ -988,29 +988,30 @@ def _ingest_zipfile(
         ).fetchone()[0]
         conn.commit()
 
-        sample_batch: list[tuple] = []
-        sleep_batch: list[tuple] = []
-        discovered: dict[str, tuple[str, bool]] = {}
-        min_start: Optional[datetime] = None
-        max_start: Optional[datetime] = None
-        budget = _BudgetTracker(_MAX_UNCOMPRESSED_BYTES)
-        batch_size = _BATCH_SIZE
-        rows_inserted = 0
-        sleep_inserted = 0
-        workouts_upserted = 0
-        activity_upserted = 0
+    sample_batch: list[tuple] = []
+    sleep_batch: list[tuple] = []
+    discovered: dict[str, tuple[str, bool]] = {}
+    min_start: Optional[datetime] = None
+    max_start: Optional[datetime] = None
+    budget = _BudgetTracker(_MAX_UNCOMPRESSED_BYTES)
+    batch_size = _BATCH_SIZE
+    rows_inserted = 0
+    sleep_inserted = 0
+    workouts_upserted = 0
+    activity_upserted = 0
 
-        def _track_span(dt: datetime) -> None:
-            nonlocal min_start, max_start
-            if min_start is None or dt < min_start:
-                min_start = dt
-            if max_start is None or dt > max_start:
-                max_start = dt
+    def _track_span(dt: datetime) -> None:
+        nonlocal min_start, max_start
+        if min_start is None or dt < min_start:
+            min_start = dt
+        if max_start is None or dt > max_start:
+            max_start = dt
 
-        def _flush_sleep_and_samples() -> None:
-            nonlocal rows_inserted, sleep_inserted
-            if not sample_batch and not sleep_batch:
-                return
+    def _flush_sleep_and_samples() -> None:
+        nonlocal rows_inserted, sleep_inserted
+        if not sample_batch and not sleep_batch:
+            return
+        with open_writer_connection() as conn:
             if discovered:
                 ensure_metrics_registered(conn, discovered)
                 discovered.clear()
@@ -1024,74 +1025,83 @@ def _ingest_zipfile(
                 rows_inserted += _insert_health_samples(conn, sample_batch, skip_keys)
                 sample_batch.clear()
             conn.commit()
+        time.sleep(0)
 
-        def _flush_activity(batch: list[tuple]) -> None:
-            nonlocal activity_upserted
+    def _flush_activity(batch: list[tuple]) -> None:
+        nonlocal activity_upserted
+        if not batch:
+            return
+        with open_writer_connection() as conn:
             activity_upserted += _upsert_activity_summaries(conn, batch)
             conn.commit()
+        time.sleep(0)
 
-        try:
-            samples_read = 0
-            sleep_read = 0
-            workouts_read = 0
-            activity_read = 0
+    try:
+        samples_read = 0
+        sleep_read = 0
+        workouts_read = 0
+        activity_read = 0
 
-            sleep_member = rel_map.get("sleep.csv")
-            if sleep_member is not None:
-                sleep_read = _stream_sleep_csv(
-                    zf,
-                    sleep_member,
-                    budget,
-                    ingest_id,
-                    sample_batch,
-                    sleep_batch,
-                    discovered,
-                    _track_span,
-                    batch_size,
-                    _flush_sleep_and_samples,
-                )
-                _flush_sleep_and_samples()
+        sleep_member = rel_map.get("sleep.csv")
+        if sleep_member is not None:
+            sleep_read = _stream_sleep_csv(
+                zf,
+                sleep_member,
+                budget,
+                ingest_id,
+                sample_batch,
+                sleep_batch,
+                discovered,
+                _track_span,
+                batch_size,
+                _flush_sleep_and_samples,
+            )
+            _flush_sleep_and_samples()
 
-            samples_member = rel_map.get("samples.csv")
-            if samples_member is not None:
-                samples_read = _stream_samples_csv(
-                    zf,
-                    samples_member,
-                    budget,
-                    ingest_id,
-                    sample_batch,
-                    sleep_batch,
-                    discovered,
-                    _track_span,
-                    batch_size,
-                    _flush_sleep_and_samples,
-                )
-                _flush_sleep_and_samples()
+        samples_member = rel_map.get("samples.csv")
+        if samples_member is not None:
+            samples_read = _stream_samples_csv(
+                zf,
+                samples_member,
+                budget,
+                ingest_id,
+                sample_batch,
+                sleep_batch,
+                discovered,
+                _track_span,
+                batch_size,
+                _flush_sleep_and_samples,
+            )
+            _flush_sleep_and_samples()
 
-            workouts_member = rel_map.get("workouts.json")
-            if workouts_member is not None:
-                workout_rows: list[tuple] = []
-                workouts_raw = _read_member_bounded(
-                    zf, workouts_member, min(budget.remaining, _MAX_WORKOUTS_JSON_BYTES)
-                )
-                budget.consume(len(workouts_raw))
-                workouts_read = _parse_workouts_json(workouts_raw, ingest_id, workout_rows, _track_span)
-                for idx in range(0, len(workout_rows), _UPSERT_BATCH_SIZE):
-                    workouts_upserted += _upsert_workouts(conn, workout_rows[idx : idx + _UPSERT_BATCH_SIZE])
+        workouts_member = rel_map.get("workouts.json")
+        if workouts_member is not None:
+            workout_rows: list[tuple] = []
+            workouts_raw = _read_member_bounded(
+                zf, workouts_member, min(budget.remaining, _MAX_WORKOUTS_JSON_BYTES)
+            )
+            budget.consume(len(workouts_raw))
+            workouts_read = _parse_workouts_json(workouts_raw, ingest_id, workout_rows, _track_span)
+            for idx in range(0, len(workout_rows), _UPSERT_BATCH_SIZE):
+                chunk = workout_rows[idx : idx + _UPSERT_BATCH_SIZE]
+                with open_writer_connection() as conn:
+                    workouts_upserted += _upsert_workouts(conn, chunk)
                     conn.commit()
-                workout_rows.clear()
+                time.sleep(0)
+            workout_rows.clear()
 
-            activity_member = rel_map.get("activity_summaries.csv")
-            if activity_member is not None:
-                activity_read = _stream_activity_summaries_csv(
-                    zf,
-                    activity_member,
-                    budget,
-                    _flush_activity,
-                )
+        activity_member = rel_map.get("activity_summaries.csv")
+        if activity_member is not None:
+            activity_read = _stream_activity_summaries_csv(
+                zf,
+                activity_member,
+                budget,
+                _flush_activity,
+            )
 
-            rows_read = samples_read + sleep_read + workouts_read + activity_read
-            dur_ms = int((time.monotonic() - t0) * 1000)
+        rows_read = samples_read + sleep_read + workouts_read + activity_read
+        dur_ms = int((time.monotonic() - t0) * 1000)
+        with open_writer_connection() as conn:
             conn.execute(
                 """
                 UPDATE ingest_log
@@ -1103,15 +1113,18 @@ def _ingest_zipfile(
             )
             prune_ingest_log(conn)
             conn.commit()
-        except Exception as exc:
-            conn.rollback()
-            conn.execute(
-                "UPDATE ingest_log SET status = 'error', error_message = ? WHERE id = ?",
-                (str(exc)[:1000], ingest_id),
-            )
-            prune_ingest_log(conn)
-            conn.commit()
-            raise
+    except Exception as exc:
+        try:
+            with open_writer_connection() as err_conn:
+                err_conn.execute(
+                    "UPDATE ingest_log SET status = 'error', error_message = ? WHERE id = ?",
+                    (str(exc)[:1000], ingest_id),
+                )
+                prune_ingest_log(err_conn)
+                err_conn.commit()
+        except Exception:
+            logger.exception("Failed to record Corbase ZIP import error status in ingest_log")
+        raise
 
     if min_start is not None and max_start is not None:
         with open_writer_connection() as aconn:

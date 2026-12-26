@@ -176,20 +176,24 @@ export function Sidebar({
   const totalAvailable = categories.reduce((sum, cat) => sum + (cat.available_count || 0), 0)
 
   const stubCount = ingestStatus?.icloud_stubs?.length ?? 0
+  const isImporting = Boolean(
+    ingestStatus?.watcher_ingesting || ingestStatus?.xml_reimport?.running,
+  )
   const isUpdating = Boolean(
-    ingestStatus?.analytics_recompute?.running ||
-      ingestStatus?.analytics_recompute?.pending ||
-      ingestStatus?.watcher_ingesting ||
-      ingestStatus?.xml_reimport?.running,
+    isImporting ||
+      ingestStatus?.analytics_recompute?.running ||
+      ingestStatus?.analytics_recompute?.pending,
   )
 
-  const syncTooltip = isUpdating
-    ? t('bgRecomputeActive')
-    : stubCount > 0
-      ? `${t('importSync')} · ${stubCount} ${t('iCloudSuffix')}`
-      : ingestStatus?.latest_analytics_day
-        ? `${t('importSync')} · ${formatDate(ingestStatus.latest_analytics_day, lang)}`
-        : `${t('importSync')} · ${t('noData')}`
+  const syncTooltip = isImporting
+    ? t('bgImportActive')
+    : isUpdating
+      ? t('bgRecomputeActive')
+      : stubCount > 0
+        ? `${t('importSync')} · ${stubCount} ${t('iCloudSuffix')}`
+        : ingestStatus?.latest_analytics_day
+          ? `${t('importSync')} · ${formatDate(ingestStatus.latest_analytics_day, lang)}`
+          : `${t('importSync')} · ${t('noData')}`
 
   const showMetricsDrawer = activeView.type === 'metric' && !collapsed
 
