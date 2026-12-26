@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 import math
 from typing import Any, Literal, Optional
 
@@ -121,27 +121,40 @@ def _compute_effort_cost_widget(
     }
 
 
+def _to_utc_dt(val: Any) -> Optional[datetime]:
+    if not isinstance(val, datetime):
+        return None
+    return val.replace(tzinfo=timezone.utc) if val.tzinfo is None else val.astimezone(timezone.utc)
+
+
 def _compute_current_week_budget(
     conn: Any,
     ref_day: date,
     fallback_forecast: dict[str, Any],
     fallback_summary: dict[str, Any],
+    *,
+    cfg_yaml: Optional[dict[str, Any]] = None,
+    preloaded_rows: Optional[list[dict[str, Any]]] = None,
 ) -> dict[str, Any]:
     """Compute Mon–Sun calendar week TRIMP budget (anchored at Sunday prior to week_start)."""
     week_start = ref_day - timedelta(days=ref_day.weekday())
     week_end = week_start + timedelta(days=6)
     prev_monday = week_start - timedelta(days=7)
     prev_sunday = week_start - timedelta(days=1)
+    upper_day = min(ref_day, week_end)
 
-    rows = conn.execute(
-        """
-        SELECT day, trimp_daily, ctl, atl, tsb, acwr
-        FROM daily_analytics
-        WHERE day BETWEEN ? AND ?
-        ORDER BY day ASC
-        """,
-        (prev_monday, min(ref_day, week_end)),
-    ).fetchall()
+    if preloaded_rows is not None:
+        rows = [r for r in preloaded_rows if prev_monday <= r["day"] <= upper_day]
+    else:
+        rows = conn.execute(
+            """
+            SELECT day, trimp_daily, ctl, atl, tsb, acwr
+            FROM daily_analytics
+            WHERE day BETWEEN ? AND ?
+            ORDER BY day ASC
+            """,
+            (prev_monday, upper_day),
+        ).fetchall()
 
     prev_rows = [r for r in rows if r["day"] <= prev_sunday]
     curr_rows_map: dict[date, float] = {
@@ -151,7 +164,8 @@ def _compute_current_week_budget(
     }
 
     if prev_rows:
-        cfg_yaml = load_config(str(get_athlete_config_path()))
+        if cfg_yaml is None:
+            cfg_yaml = load_config(str(get_athlete_config_path()))
         acwr_cfg = cfg_yaml.get("acwr", {})
         acwr_thresholds = {k: acwr_cfg[k] for k in _ACWR_THRESHOLD_KEYS if k in acwr_cfg}
         prev_df = pd.DataFrame(
@@ -253,8 +267,10 @@ def get_summary(
         ref_day: date = latest["day"]
         start_15 = ref_day - timedelta(days=14)
         start_14 = ref_day - timedelta(days=13)
-        start_7 = ref_day - timedelta(days=6)
+        start_28 = ref_day - timedelta(days=27)
         start_30 = ref_day - timedelta(days=29)
+        start_30_prev = ref_day - timedelta(days=30)
+        start_60 = ref_day - timedelta(days=59)
         start_90 = ref_day - timedelta(days=89)
 
         try:
@@ -276,45 +292,67 @@ def get_summary(
         except (TypeError, ValueError):
             asym_nogo = 5.0
 
-        spark_rows = conn.execute(
+        # Consolidated 90-day scalar daily_analytics read (no JSON blobs).
+        daily_90 = conn.execute(
             """
             SELECT day, recovery_score, hrv_overnight, rhr, sleep_score, sleep_total_min,
-                   trimp_daily, ctl, atl, tsb, acwr, wrist_temp_delta, rr_avg, steps_dedup
+                   sleep_bedtime_sd_min, sleep_regularity_min, sleep_bedtime, sleep_wake_time,
+                   trimp_daily, ctl, atl, tsb, acwr, wrist_temp_delta, rr_avg, steps_dedup,
+                   vo2max, marathon_pred_vo2_min
             FROM daily_analytics
             WHERE day BETWEEN ? AND ?
             ORDER BY day ASC
             """,
-            (start_15, ref_day),
+            (start_90, ref_day),
         ).fetchall()
 
-        rr_base_row = conn.execute(
-            """
-            SELECT AVG(rr_avg) AS avg_rr
-            FROM daily_analytics
-            WHERE day BETWEEN ? AND ? AND rr_avg IS NOT NULL
-            """,
-            (ref_day - timedelta(days=30), ref_day - timedelta(days=1)),
-        ).fetchone()
+        spark_rows = [r for r in daily_90 if r["day"] >= start_15]
+        rr_vals = [
+            float(r["rr_avg"])
+            for r in daily_90
+            if start_30_prev <= r["day"] <= ref_day - timedelta(days=1) and r["rr_avg"] is not None
+        ]
         rr_baseline_30d: Optional[float] = (
-            round(float(rr_base_row["avg_rr"]), 1)
-            if rr_base_row and rr_base_row.get("avg_rr") is not None
-            else None
+            round(sum(rr_vals) / len(rr_vals), 1) if rr_vals else None
         )
 
-        # Active energy over last 14 days from samples_daily
-        ae_rows = conn.execute(
+        # Consolidated 30-day samples_daily read across Active Energy, BP, and Body Mass.
+        sd_rows = conn.execute(
             """
-            SELECT bucket::date AS day, sum_val
+            SELECT bucket::date AS day, metric_code, avg_val, sum_val
             FROM samples_daily
-            WHERE metric_code = 'HKQuantityTypeIdentifierActiveEnergyBurned'
+            WHERE metric_code IN (
+                'HKQuantityTypeIdentifierActiveEnergyBurned',
+                'HKQuantityTypeIdentifierBloodPressureSystolic',
+                'HKQuantityTypeIdentifierBloodPressureDiastolic',
+                'HKQuantityTypeIdentifierBodyMass'
+            )
               AND bucket::date BETWEEN ? AND ?
             ORDER BY day ASC
             """,
-            (start_14, ref_day),
+            (start_30, ref_day),
         ).fetchall()
-        ae_map = {r["day"]: round(float(r["sum_val"]), 0) for r in ae_rows if r["sum_val"] is not None}
+        ae_map: dict[date, float] = {}
+        bp_sys: list[dict[str, Any]] = []
+        bp_dia: list[dict[str, Any]] = []
+        w_rows: list[dict[str, Any]] = []
+        for r in sd_rows:
+            mc = r["metric_code"]
+            if mc == "HKQuantityTypeIdentifierActiveEnergyBurned":
+                if r["day"] >= start_14 and r["sum_val"] is not None:
+                    ae_map[r["day"]] = round(float(r["sum_val"]), 0)
+            elif mc == "HKQuantityTypeIdentifierBloodPressureSystolic":
+                if r["avg_val"] is not None:
+                    bp_sys.append(r)
+            elif mc == "HKQuantityTypeIdentifierBloodPressureDiastolic":
+                if r["avg_val"] is not None:
+                    bp_dia.append(r)
+            elif mc == "HKQuantityTypeIdentifierBodyMass":
+                if r["avg_val"] is not None:
+                    w_rows.append(r)
 
-        recent_workouts = conn.execute(
+        # Consolidated 60-day workouts + workout_analytics read (serves recent, effort cost, and 28d volumes).
+        workouts_60 = conn.execute(
             """
             SELECT
                 w.id, w.activity_type, w.display_type, w.start_at, w.end_at,
@@ -325,23 +363,50 @@ def get_summary(
             FROM workouts w
             LEFT JOIN workout_analytics wa ON wa.workout_id = w.id
             WHERE w.start_at >= ?::date AND w.start_at < (?::date + INTERVAL '1 day')
-            ORDER BY w.start_at DESC
-            LIMIT 25
+            ORDER BY w.start_at ASC
             """,
-            (start_14, ref_day),
+            (start_60, ref_day),
         ).fetchall()
 
-        # Latest VO2Max even if today had no VO2Max measurement
-        latest_vo2 = conn.execute(
-            """
-            SELECT day, vo2max, marathon_pred_vo2_min
-            FROM daily_analytics
-            WHERE day <= ? AND vo2max IS NOT NULL
-            ORDER BY day DESC
-            LIMIT 1
-            """,
-            (ref_day,),
-        ).fetchone()
+        cutoff_14_utc = datetime.combine(start_14, time.min, tzinfo=timezone.utc)
+        cutoff_28_utc = datetime.combine(start_28, time.min, tzinfo=timezone.utc)
+
+        recent_workouts: list[dict[str, Any]] = []
+        ec_rows: list[dict[str, Any]] = []
+        vol_rows: list[dict[str, Any]] = []
+        for w in workouts_60:
+            st_utc = _to_utc_dt(w.get("start_at"))
+            if st_utc is not None and st_utc >= cutoff_28_utc:
+                vol_rows.append(w)
+            ratio = w.get("srpe_per_trimp")
+            if ratio is not None and ratio > 0 and st_utc is not None:
+                ec_rows.append({"day": st_utc.date(), "srpe_per_trimp": ratio, "effort": w.get("effort")})
+        for w in reversed(workouts_60):
+            st_utc = _to_utc_dt(w.get("start_at"))
+            if st_utc is not None and st_utc >= cutoff_14_utc:
+                recent_workouts.append(w)
+                if len(recent_workouts) >= 25:
+                    break
+
+        vo2_rows = [r for r in daily_90 if r["vo2max"] is not None]
+        if vo2_rows:
+            latest_vo2: Optional[dict[str, Any]] = {
+                "day": vo2_rows[-1]["day"],
+                "vo2max": vo2_rows[-1]["vo2max"],
+                "marathon_pred_vo2_min": vo2_rows[-1]["marathon_pred_vo2_min"],
+            }
+        else:
+            # Fallback only when no VO2Max reading exists in the last 90 days.
+            latest_vo2 = conn.execute(
+                """
+                SELECT day, vo2max, marathon_pred_vo2_min
+                FROM daily_analytics
+                WHERE day <= ? AND vo2max IS NOT NULL
+                ORDER BY day DESC
+                LIMIT 1
+                """,
+                (ref_day,),
+            ).fetchone()
 
         latest_ingest = conn.execute(
             """
@@ -359,21 +424,14 @@ def get_summary(
             ref_day,
             forecast_meta.get("forecast") or {},
             forecast_meta.get("trimp_summary") or {},
+            cfg_yaml=cfg_yaml,
+            preloaded_rows=daily_90,
         )
 
         # Optional extra widget data for customizable Summary dashboard (FEAT-03)
         sleep_rhythm_widget: Optional[dict[str, Any]] = None
         try:
-            sr_rows = conn.execute(
-                """
-                SELECT day, sleep_total_min, sleep_bedtime_sd_min, sleep_regularity_min,
-                       sleep_bedtime, sleep_wake_time
-                FROM daily_analytics
-                WHERE day BETWEEN ? AND ? AND sleep_total_min IS NOT NULL
-                ORDER BY day ASC
-                """,
-                (start_14, ref_day),
-            ).fetchall()
+            sr_rows = [r for r in daily_90 if r["day"] >= start_14 and r["sleep_total_min"] is not None]
             if sr_rows:
                 durations = [float(r["sleep_total_min"]) for r in sr_rows]
                 debt_min = round(sum(slp_goal_min - d for d in durations), 0)
@@ -440,15 +498,6 @@ def get_summary(
 
         vo2max_widget: Optional[dict[str, Any]] = None
         try:
-            vo2_rows = conn.execute(
-                """
-                SELECT day, vo2max
-                FROM daily_analytics
-                WHERE day BETWEEN ? AND ? AND vo2max IS NOT NULL
-                ORDER BY day ASC
-                """,
-                (start_90, ref_day),
-            ).fetchall()
             if vo2_rows:
                 v_latest = float(vo2_rows[-1]["vo2max"])
                 v_first = float(vo2_rows[0]["vo2max"])
@@ -466,28 +515,6 @@ def get_summary(
 
         bp_widget: Optional[dict[str, Any]] = None
         try:
-            bp_sys = conn.execute(
-                """
-                SELECT bucket::date AS day, avg_val
-                FROM samples_daily
-                WHERE metric_code = 'HKQuantityTypeIdentifierBloodPressureSystolic'
-                  AND bucket::date BETWEEN ? AND ?
-                  AND avg_val IS NOT NULL
-                ORDER BY day ASC
-                """,
-                (start_30, ref_day),
-            ).fetchall()
-            bp_dia = conn.execute(
-                """
-                SELECT bucket::date AS day, avg_val
-                FROM samples_daily
-                WHERE metric_code = 'HKQuantityTypeIdentifierBloodPressureDiastolic'
-                  AND bucket::date BETWEEN ? AND ?
-                  AND avg_val IS NOT NULL
-                ORDER BY day ASC
-                """,
-                (start_30, ref_day),
-            ).fetchall()
             if bp_sys and bp_dia:
                 dia_map = {r["day"]: float(r["avg_val"]) for r in bp_dia}
                 latest_bp_day = None
@@ -512,17 +539,6 @@ def get_summary(
 
         weight_widget: Optional[dict[str, Any]] = None
         try:
-            w_rows = conn.execute(
-                """
-                SELECT bucket::date AS day, avg_val
-                FROM samples_daily
-                WHERE metric_code = 'HKQuantityTypeIdentifierBodyMass'
-                  AND bucket::date BETWEEN ? AND ?
-                  AND avg_val IS NOT NULL
-                ORDER BY day ASC
-                """,
-                (start_30, ref_day),
-            ).fetchall()
             if w_rows:
                 w_latest = float(w_rows[-1]["avg_val"])
                 w_first = float(w_rows[0]["avg_val"])
@@ -540,35 +556,9 @@ def get_summary(
 
         effort_cost_widget: Optional[dict[str, Any]] = None
         try:
-            start_60 = ref_day - timedelta(days=59)
-            ec_rows = conn.execute(
-                """
-                SELECT w.start_at::date AS day, wa.srpe_per_trimp, wa.effort
-                FROM workouts w
-                JOIN workout_analytics wa ON wa.workout_id = w.id
-                WHERE w.start_at >= ?::date AND w.start_at < (?::date + INTERVAL '1 day')
-                  AND wa.srpe_per_trimp IS NOT NULL
-                  AND wa.srpe_per_trimp > 0
-                ORDER BY w.start_at ASC
-                """,
-                (start_60, ref_day),
-            ).fetchall()
             effort_cost_widget = _compute_effort_cost_widget(ec_rows, ref_day)
         except Exception:
             effort_cost_widget = None
-
-        start_28 = ref_day - timedelta(days=27)
-        try:
-            vol_rows = conn.execute(
-                """
-                SELECT start_at, activity_type, duration_min, distance_km
-                FROM workouts
-                WHERE start_at >= ?::date AND start_at < (?::date + INTERVAL '1 day')
-                """,
-                (start_28, ref_day),
-            ).fetchall()
-        except Exception:
-            vol_rows = []
 
     recent_journal_widget: Optional[dict[str, Any]] = None
     try:

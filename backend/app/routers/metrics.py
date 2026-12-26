@@ -24,10 +24,19 @@ _BP_SYS_CODE = "HKQuantityTypeIdentifierBloodPressureSystolic"
 _BP_DIA_CODE = "HKQuantityTypeIdentifierBloodPressureDiastolic"
 
 
-def _get_athlete_gender() -> str:
-    cfg_yaml = load_config(str(get_athlete_config_path()))
+def _get_athlete_gender(cfg_yaml: Optional[dict[str, Any]] = None) -> str:
+    if cfg_yaml is None:
+        cfg_yaml = load_config(str(get_athlete_config_path()))
     personal_cfg = cfg_yaml.get("personal") or {}
     return "female" if str(personal_cfg.get("gender", "male")).strip().lower() == "female" else "male"
+
+
+_DERIVED_ANALYTICS_COLS = (
+    "day, recovery_score, trimp_daily, ctl, atl, tsb, acwr, acwr_risk, "
+    "monotony, strain, sleep_score, sleep_efficiency, sleep_regularity_min, "
+    "marathon_pred_vo2_min, marathon_pred_vdot_min, vo2max, "
+    "wrist_temp_delta, wrist_temp_c, rr_avg, temp_spike, rr_spike"
+)
 
 
 def _with_y_scale(
@@ -223,7 +232,7 @@ def get_metric_detail(
         m = _get_metric_row(conn, short_key)
         end_d = _default_end_date(conn, m)
         latest_daily = conn.execute(
-            "SELECT * FROM daily_analytics ORDER BY day DESC LIMIT 1"
+            "SELECT day FROM daily_analytics ORDER BY day DESC LIMIT 1"
         ).fetchone()
         latest_sample = None
         if not m["is_derived"] and m["code"] != "HKCategoryTypeIdentifierSleepAnalysis":
@@ -277,11 +286,13 @@ def get_metric_series(
     lang: Literal["en", "ru"] = Query(default="en"),
 ) -> dict[str, Any]:
     cfg = get_settings()
+    athlete_cfg = load_config(str(get_athlete_config_path()))
+    athlete_gender = _get_athlete_gender(athlete_cfg)
     pool = get_ro_pool()
 
     with pool.connection() as conn:
         m_raw = _get_metric_row(conn, short_key)
-        m = localize_metric(m_raw, lang, gender=_get_athlete_gender())
+        m = localize_metric(m_raw, lang, gender=athlete_gender)
         max_end_d = _default_end_date(conn, m_raw)
         if range == "ALL":
             end_d = max_end_d
@@ -465,9 +476,71 @@ def get_metric_series(
 
         # ── 1. Derived Training & Readiness Metrics ───────────────────────────
         if m["is_derived"]:
+            series: list[dict[str, Any]] = []
+            thresholds: dict[str, Any] = {}
+            vals: list[float] = []
+            prev_vals: list[float] = []
+            is_cum = False
+            baseline_val: Optional[float] = None
+
+            if code == "derived:workouts_efficiency":
+                w_rows = conn.execute(
+                    """
+                    SELECT w.id, w.display_type, w.start_at, w.duration_min, w.distance_km,
+                           w.hr_avg, wa.trimp, wa.ef, wa.decoupling_pct, wa.hrr1_bpm,
+                           wa.z1_min, wa.z2_min, wa.z3_min, wa.z4_min, wa.z5_min, wa.effort, wa.srpe
+                    FROM workouts w
+                    LEFT JOIN workout_analytics wa ON wa.workout_id = w.id
+                    WHERE w.start_at::date BETWEEN ? AND ?
+                    ORDER BY w.start_at ASC
+                    """,
+                    (start_d, end_d),
+                ).fetchall()
+                for w in w_rows:
+                    if w["ef"] is not None:
+                        vals.append(float(w["ef"]))
+                    series.append(
+                        {
+                            "t": w["start_at"].isoformat(),
+                            "id": w["id"],
+                            "display_type": localize_workout_type(w["display_type"], lang),
+                            "duration_min": w["duration_min"],
+                            "distance_km": w["distance_km"],
+                            "hr_avg": w["hr_avg"],
+                            "trimp": w["trimp"],
+                            "value": w["ef"],
+                            "decoupling_pct": w["decoupling_pct"],
+                            "hrr1_bpm": w["hrr1_bpm"],
+                            "z1_min": w["z1_min"],
+                            "z2_min": w["z2_min"],
+                            "z3_min": w["z3_min"],
+                            "z4_min": w["z4_min"],
+                            "z5_min": w["z5_min"],
+                            "effort": w["effort"],
+                            "srpe": w["srpe"],
+                        }
+                    )
+                resp_start, resp_end = _bounds(series)
+                return _with_y_scale(
+                    {
+                        "metric": m,
+                        "range": range,
+                        "start_date": resp_start,
+                        "end_date": resp_end,
+                        "max_end_date": max_end_d.isoformat(),
+                        "chart_type": m["chart_type"],
+                        "series": series,
+                        "thresholds": thresholds,
+                        "stats": _stats_from_values(vals, prev_vals, is_cumulative=is_cum, baseline=baseline_val),
+                    },
+                    m_raw,
+                    range,
+                    list(vals),
+                )
+
             rows = conn.execute(
-                """
-                SELECT * FROM daily_analytics
+                f"""
+                SELECT {_DERIVED_ANALYTICS_COLS} FROM daily_analytics
                 WHERE day BETWEEN ? AND ?
                 ORDER BY day ASC
                 """,
@@ -475,8 +548,8 @@ def get_metric_series(
             ).fetchall()
             prev_rows = (
                 conn.execute(
-                    """
-                    SELECT * FROM daily_analytics
+                    f"""
+                    SELECT {_DERIVED_ANALYTICS_COLS} FROM daily_analytics
                     WHERE day BETWEEN ? AND ?
                     ORDER BY day ASC
                     """,
@@ -486,16 +559,8 @@ def get_metric_series(
                 else []
             )
 
-            series: list[dict[str, Any]] = []
-            thresholds: dict[str, Any] = {}
-            vals: list[float] = []
-            prev_vals: list[float] = []
-            is_cum = False
-            baseline_val: Optional[float] = None
-
             if code == "derived:recovery_score":
                 baseline_val = 50.0
-                athlete_cfg = load_config(str(get_athlete_config_path()))
                 gate_cfg = athlete_cfg.get("readiness_gate") or {}
                 go_min = float(gate_cfg.get("go_recovery_min", 45))
                 caution_min = float(gate_cfg.get("caution_recovery_min", 35))
@@ -586,7 +651,6 @@ def get_metric_series(
 
             elif code == "derived:vitals_overview":
                 try:
-                    athlete_cfg = load_config(str(get_athlete_config_path()))
                     temp_spike_c = float(
                         (athlete_cfg.get("personal") or {}).get("wrist_temp_spike_threshold", 0.5)
                     )
@@ -614,44 +678,6 @@ def get_metric_series(
                             }
                         )
                 prev_vals = [float(r["wrist_temp_delta"]) for r in prev_rows if r["wrist_temp_delta"] is not None]
-
-            elif code == "derived:workouts_efficiency":
-                w_rows = conn.execute(
-                    """
-                    SELECT w.id, w.display_type, w.start_at, w.duration_min, w.distance_km,
-                           w.hr_avg, wa.trimp, wa.ef, wa.decoupling_pct, wa.hrr1_bpm,
-                           wa.z1_min, wa.z2_min, wa.z3_min, wa.z4_min, wa.z5_min, wa.effort, wa.srpe
-                    FROM workouts w
-                    LEFT JOIN workout_analytics wa ON wa.workout_id = w.id
-                    WHERE w.start_at::date BETWEEN ? AND ?
-                    ORDER BY w.start_at ASC
-                    """,
-                    (start_d, end_d),
-                ).fetchall()
-                for w in w_rows:
-                    if w["ef"] is not None:
-                        vals.append(float(w["ef"]))
-                    series.append(
-                        {
-                            "t": w["start_at"].isoformat(),
-                            "id": w["id"],
-                            "display_type": localize_workout_type(w["display_type"], lang),
-                            "duration_min": w["duration_min"],
-                            "distance_km": w["distance_km"],
-                            "hr_avg": w["hr_avg"],
-                            "trimp": w["trimp"],
-                            "value": w["ef"],
-                            "decoupling_pct": w["decoupling_pct"],
-                            "hrr1_bpm": w["hrr1_bpm"],
-                            "z1_min": w["z1_min"],
-                            "z2_min": w["z2_min"],
-                            "z3_min": w["z3_min"],
-                            "z4_min": w["z4_min"],
-                            "z5_min": w["z5_min"],
-                            "effort": w["effort"],
-                            "srpe": w["srpe"],
-                        }
-                    )
 
             resp_start, resp_end = _bounds(series)
             scale_vals: list[Optional[float]] = list(vals)
@@ -681,7 +707,6 @@ def get_metric_series(
 
         # ── 2. Sleep Analysis (Hypnogram on 1D, Stacked Nights on 1W..ALL) ────
         if code == "HKCategoryTypeIdentifierSleepAnalysis":
-            athlete_cfg = load_config(str(get_athlete_config_path()))
             try:
                 sleep_goal_min = int(round(float((athlete_cfg.get("personal") or {}).get("total_sleep_goal_min", 480))))
             except Exception:
