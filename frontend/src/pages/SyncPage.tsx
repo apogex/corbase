@@ -1,19 +1,27 @@
-import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import {
   AlertTriangle,
   ArrowUp,
   BookOpen,
-  CheckCircle2,
+  Check,
+  ChevronDown,
   ChevronRight,
   Cloud,
+  ExternalLink,
+  FileText,
   Folder,
   FolderDown,
   FolderOpen,
   FolderPlus,
-  HardDrive,
+  History,
+  Laptop,
   Loader2,
   Lock,
+  QrCode,
   RefreshCw,
+  ShieldCheck,
+  Smartphone,
+  Upload,
   UploadCloud,
   X,
 } from 'lucide-react'
@@ -24,10 +32,17 @@ import {
   type StoragePreviewResponse,
   type StorageStatusResponse,
 } from '../api/client'
-import { Alert, Button, Select } from '../components/ui'
+import { CorbaseSyncQrImage, CorbaseSyncQrModal } from '../components/CorbaseSyncQr'
+import { Alert, Badge, Button, ChoiceCard, FOCUS_RING_CLS, Modal, Select } from '../components/ui'
 import { useI18n } from '../i18n/context'
 import { formatDate, formatDateTime } from '../utils/format'
-import { isTauri, selectDirectory, subscribeFileDrop } from '../utils/platform'
+import {
+  CORBASE_SYNC_APP_STORE_URL,
+  isTauri,
+  openExternalUrl,
+  selectDirectory,
+  subscribeFileDrop,
+} from '../utils/platform'
 
 interface SyncPageProps {
   ingestStatus: IngestStatusResponse | null
@@ -35,32 +50,89 @@ interface SyncPageProps {
   onOpenOnboarding?: () => void
 }
 
+interface ToggleSwitchProps {
+  checked: boolean
+  disabled?: boolean
+  ariaLabel: string
+  onToggle: () => void
+}
+
+function ToggleSwitch({ checked, disabled = false, ariaLabel, onToggle }: ToggleSwitchProps) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      disabled={disabled}
+      onClick={onToggle}
+      className={`relative h-5 w-[34px] shrink-0 rounded-full border transition-colors ${FOCUS_RING_CLS} disabled:cursor-not-allowed disabled:opacity-45 ${
+        checked
+          ? 'border-orange-500 bg-orange-500'
+          : 'border-zinc-700 bg-[var(--color-segment-track)]'
+      }`}
+    >
+      <span
+        className={`pointer-events-none absolute top-[2px] left-[2px] h-3.5 w-3.5 rounded-full transition-transform ${
+          checked ? 'translate-x-[14px] bg-[#060608]' : 'translate-x-0 bg-zinc-400'
+        }`}
+      />
+    </button>
+  )
+}
+
+const SYNCED_CONFIG_FILES = [
+  'athlete.yaml',
+  'training_plan.json',
+  'journal.json',
+  'journal_tags.json',
+] as const
+
 export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPageProps) {
   const { lang, t } = useI18n()
-  const [dragging, setDragging] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const filesPopoverRef = useRef<HTMLSpanElement | null>(null)
+
   const [liveStatus, setLiveStatus] = useState<IngestStatusResponse | null>(ingestStatus)
+  const [dragging, setDragging] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [recomputing, setRecomputing] = useState(false)
+  const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const [manualLegacyDetected, setManualLegacyDetected] = useState(false)
 
-  const [folderInput, setFolderInput] = useState(ingestStatus?.icloud_subfolder || 'Corbase/Sync Data')
-  const [folderDirty, setFolderDirty] = useState(false)
-  const [savingFolder, setSavingFolder] = useState(false)
-  const [folderMsg, setFolderMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const [inlineQrDismissed, setInlineQrDismissed] = useState(false)
+  const [qrModalOpen, setQrModalOpen] = useState(false)
+  const [recentOpen, setRecentOpen] = useState(false)
 
+  const [scanning, setScanning] = useState(false)
+  const [scanMsg, setScanMsg] = useState<{ kind: 'ok' | 'warn' | 'err'; text: string } | null>(null)
+
+  // Channel 1: iCloud Drive · Corbase Sync
+  const [watchIcloud, setWatchIcloud] = useState(ingestStatus?.watch_icloud ?? false)
+  const [savingIcloud, setSavingIcloud] = useState(false)
+
+  // Channel 2: Custom folder
+  const [watchCustomSync, setWatchCustomSync] = useState(ingestStatus?.watch_custom_folder ?? false)
+  const [customSyncPath, setCustomSyncPath] = useState(ingestStatus?.custom_sync_path ?? '')
+  const [customSyncDraft, setCustomSyncDraft] = useState(ingestStatus?.custom_sync_path ?? '')
+  const [folderEditOpen, setFolderEditOpen] = useState(false)
+  const [savingCustomSync, setSavingCustomSync] = useState(false)
+  const [customSyncMsg, setCustomSyncMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+
+  // Channel 3: Auto-import from Downloads
   const [dlEnabled, setDlEnabled] = useState(ingestStatus?.watch_downloads ?? true)
-  const [dlPrefix, setDlPrefix] = useState(ingestStatus?.downloads_prefix || 'corbase-')
-  const [dlDirty, setDlDirty] = useState(false)
   const [savingDl, setSavingDl] = useState(false)
   const [dlMsg, setDlMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
+  // Manual Import XML options (collapsed by default)
+  const [xmlOpen, setXmlOpen] = useState(false)
   const [xmlReplaceWin, setXmlReplaceWin] = useState(ingestStatus?.xml_replace_window ?? false)
   const [xmlWinDays, setXmlWinDays] = useState(ingestStatus?.xml_replace_window_days ?? 90)
   const [savingXmlCfg, setSavingXmlCfg] = useState(false)
   const [xmlMsg, setXmlMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
-  const [scanning, setScanning] = useState(false)
-  const [scanMsg, setScanMsg] = useState<{ kind: 'ok' | 'warn' | 'err'; text: string } | null>(null)
   const prevXmlRunningRef = useRef(Boolean(ingestStatus?.xml_reimport?.running))
 
+  // Settings & Journal Storage
   const [storageStatus, setStorageStatus] = useState<StorageStatusResponse | null>(null)
   const [storageChoice, setStorageChoice] = useState<'local' | 'preset' | 'custom'>('local')
   const [customSelection, setCustomSelection] = useState<{
@@ -69,12 +141,13 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
     customPath?: string
     displayPath: string
   } | null>(null)
-  const [alsoSetSyncData, setAlsoSetSyncData] = useState(true)
   const [storageDirty, setStorageDirty] = useState(false)
   const [savingStorage, setSavingStorage] = useState(false)
   const [storageConflict, setStorageConflict] = useState<StoragePreviewResponse | null>(null)
   const [storageMsg, setStorageMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const [filesPopOpen, setFilesPopOpen] = useState(false)
 
+  // Web browse folder picker modal fallback
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pickerRoot, setPickerRoot] = useState<'sync_root' | 'custom_root'>('sync_root')
   const [browseData, setBrowseData] = useState<StorageBrowseResponse | null>(null)
@@ -89,39 +162,40 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
   }, [ingestStatus])
 
   useEffect(() => {
-    if (!folderDirty && liveStatus?.icloud_subfolder) {
-      setFolderInput(liveStatus.icloud_subfolder)
+    if (!liveStatus) return
+    if (typeof liveStatus.watch_icloud === 'boolean') setWatchIcloud(liveStatus.watch_icloud)
+    if (typeof liveStatus.watch_custom_folder === 'boolean') {
+      setWatchCustomSync(liveStatus.watch_custom_folder)
     }
-    if (!dlDirty && liveStatus) {
-      if (typeof liveStatus.watch_downloads === 'boolean') setDlEnabled(liveStatus.watch_downloads)
-      if (liveStatus.downloads_prefix) setDlPrefix(liveStatus.downloads_prefix)
+    if (typeof liveStatus.custom_sync_path === 'string' && !folderEditOpen) {
+      setCustomSyncPath(liveStatus.custom_sync_path)
+      setCustomSyncDraft(liveStatus.custom_sync_path)
     }
-    if (liveStatus) {
-      if (typeof liveStatus.xml_replace_window === 'boolean') setXmlReplaceWin(liveStatus.xml_replace_window)
-      if (typeof liveStatus.xml_replace_window_days === 'number') setXmlWinDays(liveStatus.xml_replace_window_days)
+    if (typeof liveStatus.watch_downloads === 'boolean') {
+      setDlEnabled(liveStatus.watch_downloads)
     }
-  }, [liveStatus, folderDirty, dlDirty])
+    if (typeof liveStatus.xml_replace_window === 'boolean') {
+      setXmlReplaceWin(liveStatus.xml_replace_window)
+    }
+    if (typeof liveStatus.xml_replace_window_days === 'number') {
+      setXmlWinDays(liveStatus.xml_replace_window_days)
+    }
+  }, [liveStatus, folderEditOpen])
 
   useEffect(() => {
     let active = true
-    const refresh = () => {
-      void api
-        .getIngestStatus()
-        .then((res) => {
-          if (active) setLiveStatus(res)
-        })
-        .catch(() => {})
-    }
-    const refreshStorage = () => {
-      void api
-        .getStorageConfig()
-        .then((res) => {
-          if (active) setStorageStatus(res)
-        })
-        .catch(() => {})
-    }
-    refresh()
-    refreshStorage()
+    void api
+      .getIngestStatus()
+      .then((res) => {
+        if (active) setLiveStatus(res)
+      })
+      .catch(() => {})
+    void api
+      .getStorageConfig()
+      .then((res) => {
+        if (active) setStorageStatus(res)
+      })
+      .catch(() => {})
     return () => {
       active = false
     }
@@ -162,22 +236,50 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
     prevXmlRunningRef.current = runningNow
   }, [liveStatus?.xml_reimport?.running, onIngested])
 
+  useEffect(() => {
+    if (!filesPopOpen) return
+    const handleOutside = (e: MouseEvent) => {
+      if (filesPopoverRef.current && !filesPopoverRef.current.contains(e.target as Node)) {
+        setFilesPopOpen(false)
+      }
+    }
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFilesPopOpen(false)
+    }
+    document.addEventListener('mousedown', handleOutside)
+    document.addEventListener('keydown', handleEsc)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      document.removeEventListener('keydown', handleEsc)
+    }
+  }, [filesPopOpen])
+
+  useEffect(() => {
+    if (!scanMsg || scanMsg.kind === 'err') return
+    const timer = window.setTimeout(() => setScanMsg(null), 6000)
+    return () => window.clearTimeout(timer)
+  }, [scanMsg])
+
+  useEffect(() => {
+    if (!message || message.kind === 'err') return
+    const timer = window.setTimeout(() => setMessage(null), 6000)
+    return () => window.clearTimeout(timer)
+  }, [message])
+
   const status = liveStatus ?? ingestStatus
-  const bgActive = Boolean(
-    status?.analytics_recompute?.running ||
-      status?.analytics_recompute?.pending ||
-      status?.watcher_ingesting ||
-      status?.xml_reimport?.running,
-  )
+  const inTauri = isTauri()
 
   const handleFile = async (file: File) => {
-    setBusy(true)
+    setUploading(true)
     setMessage(null)
     try {
       const res = await api.uploadExport(file, {
         replace_window: xmlReplaceWin,
         replace_window_days: xmlWinDays,
       })
+      if (res.ingest?.legacy_format === 'healthsave') {
+        setManualLegacyDetected(true)
+      }
       const st = String(res.ingest?.status ?? 'success')
       const ins = Number(res.ingest?.rows_inserted ?? 0)
       setMessage({
@@ -186,7 +288,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
           st === 'started'
             ? `"${file.name}" - ${t('xmlUploadStarted')}`
             : st === 'skipped'
-              ? `"${file.name}" - skipped duplicate`
+              ? `"${file.name}" - ${t('syncV2StatusSkip')}`
               : `"${file.name}" (+${ins.toLocaleString()} ${t('rowsSuffix')})`,
       })
       onIngested()
@@ -195,7 +297,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
     } catch (err) {
       setMessage({ kind: 'err', text: err instanceof Error ? err.message : 'Upload failed' })
     } finally {
-      setBusy(false)
+      setUploading(false)
     }
   }
 
@@ -207,21 +309,20 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
   }
 
   const handleNativePaths = async (paths: string[]) => {
-    if (busyRef.current || paths.length === 0) return
+    if (uploadingRef.current || paths.length === 0) return
     const supported = paths.filter((p) => /\.(csv|zip|xml)$/i.test(p.trim()))
     if (supported.length === 0) {
       setMessage({ kind: 'err', text: t('unsupportedDropFormat') })
       return
     }
 
-    setBusy(true)
+    setUploading(true)
     setMessage(null)
     let totalInserted = 0
     let processed = 0
     let skipped = 0
     let startedXmlName: string | null = null
     let lastName = ''
-    let errorText: string | null = null
 
     try {
       for (const filePath of supported) {
@@ -230,6 +331,9 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
           replace_window: xmlReplaceWinRef.current,
           replace_window_days: xmlWinDaysRef.current,
         })
+        if (res.ingest?.legacy_format === 'healthsave') {
+          setManualLegacyDetected(true)
+        }
         const st = String(res.ingest?.status ?? 'success')
         if (st === 'started') {
           startedXmlName = lastName
@@ -251,7 +355,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
       } else if (processed === 1 && skipped === 1) {
         setMessage({
           kind: 'ok',
-          text: `"${lastName}" - skipped duplicate`,
+          text: `"${lastName}" - ${t('syncV2StatusSkip')}`,
         })
       } else if (processed === 1) {
         setMessage({
@@ -268,20 +372,19 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
       const fresh = await api.getIngestStatus().catch(() => null)
       if (fresh) setLiveStatus(fresh)
     } catch (err) {
-      errorText = err instanceof Error ? err.message : 'Upload failed'
-      setMessage({ kind: 'err', text: errorText })
+      setMessage({ kind: 'err', text: err instanceof Error ? err.message : 'Upload failed' })
     } finally {
-      setBusy(false)
+      setUploading(false)
     }
   }
 
-  const busyRef = useRef(busy)
+  const uploadingRef = useRef(uploading)
   const xmlReplaceWinRef = useRef(xmlReplaceWin)
   const xmlWinDaysRef = useRef(xmlWinDays)
   const onIngestedRef = useRef(onIngested)
   const handleNativePathsRef = useRef(handleNativePaths)
 
-  busyRef.current = busy
+  uploadingRef.current = uploading
   xmlReplaceWinRef.current = xmlReplaceWin
   xmlWinDaysRef.current = xmlWinDays
   onIngestedRef.current = onIngested
@@ -294,7 +397,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
     void subscribeFileDrop((ev) => {
       if (!active) return
       if (ev.type === 'enter' || ev.type === 'over') {
-        if (!busyRef.current) setDragging(true)
+        if (!uploadingRef.current) setDragging(true)
       } else if (ev.type === 'leave') {
         setDragging(false)
       } else if (ev.type === 'drop') {
@@ -315,7 +418,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
   }, [])
 
   const handleRecompute = async () => {
-    setBusy(true)
+    setRecomputing(true)
     setMessage(null)
     try {
       await api.recomputeAnalytics()
@@ -326,7 +429,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
     } catch (err) {
       setMessage({ kind: 'err', text: err instanceof Error ? err.message : 'Recompute failed' })
     } finally {
-      setBusy(false)
+      setRecomputing(false)
     }
   }
 
@@ -359,46 +462,119 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
     }
   }
 
-  const handleSaveDownloads = async (e?: FormEvent, nextEnabled?: boolean) => {
-    e?.preventDefault()
-    const enabledVal = nextEnabled ?? dlEnabled
+  const handleToggleIcloud = async () => {
+    const icloudAvail = Boolean(status?.icloud_available ?? status?.corbase_icloud_mounted)
+    if (!icloudAvail || savingIcloud) return
+    const next = !watchIcloud
+    setWatchIcloud(next)
+    setSavingIcloud(true)
+    try {
+      const saved = await api.updateSyncSettings({ watch_icloud: next })
+      if (typeof saved.watch_icloud === 'boolean') setWatchIcloud(saved.watch_icloud)
+      const fresh = await api.getIngestStatus().catch(() => null)
+      if (fresh) setLiveStatus(fresh)
+      onIngested()
+    } catch (err) {
+      setWatchIcloud(!next)
+      setScanMsg({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Failed to update iCloud sync',
+      })
+    } finally {
+      setSavingIcloud(false)
+    }
+  }
+
+  const saveCustomSync = async (nextEnabled: boolean, nextPath?: string) => {
+    setSavingCustomSync(true)
+    setCustomSyncMsg(null)
+    try {
+      const patch: { watch_custom_folder: boolean; custom_sync_path?: string } = {
+        watch_custom_folder: nextEnabled,
+      }
+      if (nextPath !== undefined) patch.custom_sync_path = nextPath
+      const saved = await api.updateSyncSettings(patch)
+      setWatchCustomSync(Boolean(saved.watch_custom_folder))
+      const resolvedPath = saved.custom_sync_path ?? nextPath ?? ''
+      setCustomSyncPath(resolvedPath)
+      setCustomSyncDraft(resolvedPath)
+      setFolderEditOpen(false)
+      const fresh = await api.getIngestStatus().catch(() => null)
+      if (fresh) setLiveStatus(fresh)
+      onIngested()
+    } catch (err) {
+      setCustomSyncMsg({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Failed to update custom sync folder',
+      })
+    } finally {
+      setSavingCustomSync(false)
+    }
+  }
+
+  const handlePickCustomSyncFolder = async () => {
+    if (savingCustomSync) return
+    if (inTauri) {
+      try {
+        const picked = await selectDirectory({
+          title: t('syncV2CustomTitle'),
+          defaultPath: customSyncPath || undefined,
+          fallbackPicker: () => {},
+        })
+        if (picked) {
+          await saveCustomSync(true, picked)
+        }
+      } catch (err) {
+        setCustomSyncMsg({
+          kind: 'err',
+          text: err instanceof Error ? err.message : 'Failed to pick folder',
+        })
+      }
+      return
+    }
+    setCustomSyncDraft(customSyncPath)
+    setFolderEditOpen((prev) => !prev)
+  }
+
+  const handleToggleCustomSync = async () => {
+    if (savingCustomSync) return
+    if (watchCustomSync) {
+      setFolderEditOpen(false)
+      await saveCustomSync(false)
+      return
+    }
+    if (customSyncPath.trim()) {
+      await saveCustomSync(true)
+      return
+    }
+    await handlePickCustomSyncFolder()
+  }
+
+  const handleSaveCustomSyncForm = async (e: FormEvent) => {
+    e.preventDefault()
+    const clean = customSyncDraft.trim()
+    if (!clean) return
+    await saveCustomSync(true, clean)
+  }
+
+  const handleSaveDownloads = async (nextEnabled: boolean) => {
     setSavingDl(true)
     setDlMsg(null)
     try {
       const saved = await api.updateSyncSettings({
-        watch_downloads: enabledVal,
-        downloads_prefix: dlPrefix,
+        watch_downloads: nextEnabled,
       })
       setDlEnabled(saved.watch_downloads)
-      setDlPrefix(saved.downloads_prefix)
-      setDlDirty(false)
-      setDlMsg({ kind: 'ok', text: t('downloadsSettingsSaved') })
       const fresh = await api.getIngestStatus().catch(() => null)
       if (fresh) setLiveStatus(fresh)
       onIngested()
     } catch (err) {
-      setDlMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Failed to update Downloads sync' })
+      setDlMsg({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Failed to update Downloads sync',
+      })
     } finally {
       setSavingDl(false)
-    }
-  }
-
-  const handleSaveFolder = async (e: FormEvent) => {
-    e.preventDefault()
-    setSavingFolder(true)
-    setFolderMsg(null)
-    try {
-      const saved = await api.updateSyncSettings({ icloud_subfolder: folderInput })
-      setFolderInput(saved.icloud_subfolder)
-      setFolderDirty(false)
-      setFolderMsg({ kind: 'ok', text: `${t('icloudFolderSaved')}: ${saved.inbox_display_path}` })
-      const fresh = await api.getIngestStatus().catch(() => null)
-      if (fresh) setLiveStatus(fresh)
-      onIngested()
-    } catch (err) {
-      setFolderMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Failed to update folder' })
-    } finally {
-      setSavingFolder(false)
     }
   }
 
@@ -414,26 +590,35 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
       })
       setXmlReplaceWin(saved.xml_replace_window)
       setXmlWinDays(saved.xml_replace_window_days)
-      setXmlMsg({ kind: 'ok', text: t('xmlReimportSaved') })
       const fresh = await api.getIngestStatus().catch(() => null)
       if (fresh) setLiveStatus(fresh)
     } catch (err) {
-      setXmlMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Failed to update XML settings' })
+      setXmlMsg({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Failed to update XML settings',
+      })
     } finally {
       setSavingXmlCfg(false)
     }
   }
 
   const defaultConfigsSubfolder = storageStatus?.default_configs_subfolder || 'Corbase/Configs'
-  const defaultSyncDataSubfolder = storageStatus?.default_sync_data_subfolder || 'Corbase/Sync Data'
-
-  const inTauri = isTauri()
-  const downloadsActive = (status?.downloads_mounted ?? true) && dlEnabled
-  const syncRootLabel = storageStatus?.sync_root_label || status?.sync_root_label || 'Sync Folder'
-  const syncRootMounted = storageStatus?.sync_root_mounted ?? true
+  const syncRootLabel = storageStatus?.sync_root_label || status?.sync_root_label || 'iCloud Drive'
+  const syncRootMounted = storageStatus?.sync_root_mounted ?? false
   const customStorageMounted = storageStatus?.custom_storage_mounted ?? false
   const customStorageLabel = storageStatus?.custom_storage_label || 'Custom Folder'
   const customCardEnabled = inTauri || customStorageMounted || syncRootMounted
+
+  const icloudSyncAvailable = Boolean(status?.icloud_available ?? status?.corbase_icloud_mounted)
+  const anyAutoActive =
+    (icloudSyncAvailable && watchIcloud) ||
+    (watchCustomSync && Boolean(customSyncPath.trim())) ||
+    dlEnabled
+  const hasAnyImport = Boolean(
+    status?.has_any_import ?? ((status?.recent_logs?.length ?? 0) > 0 || status?.has_corbase_sync_import),
+  )
+  const showInlineQr = !hasAnyImport && !inlineQrDismissed
+  const showLegacyBanner = Boolean(status?.legacy_healthsave_active || manualLegacyDetected)
 
   const loadBrowse = async (root: 'sync_root' | 'custom_root', path: string) => {
     setPickerRoot(root)
@@ -449,7 +634,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
     }
   }
 
-  const openFolderPicker = async () => {
+  const openStorageFolderPicker = async () => {
     if (!customCardEnabled || savingStorage) return
     try {
       const nativePath = await selectDirectory({
@@ -529,6 +714,35 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
     setPickerOpen(false)
   }
 
+  const resetStorageDraft = () => {
+    setStorageConflict(null)
+    setStorageDirty(false)
+    setStorageMsg(null)
+    if (!storageStatus) return
+    if (storageStatus.mode === 'local') {
+      setStorageChoice('local')
+      setCustomSelection(null)
+    } else if (storageStatus.mode === 'custom_root') {
+      setStorageChoice('custom')
+      setCustomSelection({
+        mode: 'custom_root',
+        subfolder: storageStatus.configs_subfolder,
+        customPath: storageStatus.custom_path ?? undefined,
+        displayPath: storageStatus.active_display_path,
+      })
+    } else if (storageStatus.configs_subfolder === storageStatus.default_configs_subfolder) {
+      setStorageChoice('preset')
+      setCustomSelection(null)
+    } else {
+      setStorageChoice('custom')
+      setCustomSelection({
+        mode: 'sync_root',
+        subfolder: storageStatus.configs_subfolder,
+        displayPath: storageStatus.active_display_path,
+      })
+    }
+  }
+
   const handleApplyStorage = async (
     strategyOverride?: 'copy_to_target' | 'use_existing' | 'overwrite_target',
   ) => {
@@ -546,20 +760,14 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
           : undefined
     const targetCustomPath =
       storageChoice === 'custom' ? customSelection?.customPath : undefined
-    const syncDataToSet =
-      storageChoice === 'preset' && alsoSetSyncData ? defaultSyncDataSubfolder : undefined
 
-    if (storageChoice === 'custom' && !customSelection) {
-      return
-    }
-    if (targetMode === 'sync_root' && !targetSubfolder) {
-      return
-    }
+    if (storageChoice === 'custom' && !customSelection) return
+    if (targetMode === 'sync_root' && !targetSubfolder) return
 
     setSavingStorage(true)
     setStorageMsg(null)
     try {
-      let strategy: 'copy_to_target' | 'use_existing' | 'overwrite_target' =
+      const strategy: 'copy_to_target' | 'use_existing' | 'overwrite_target' =
         strategyOverride ?? 'copy_to_target'
 
       if (!strategyOverride) {
@@ -580,7 +788,6 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
         configs_subfolder: targetSubfolder,
         custom_path: targetCustomPath,
         strategy,
-        set_sync_data_subfolder: syncDataToSet,
       })
 
       if (res.conflict && res.preview) {
@@ -591,11 +798,6 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
       setStorageConflict(null)
       setStorageStatus(res)
       setStorageDirty(false)
-
-      if (res.sync_settings?.icloud_subfolder) {
-        setFolderInput(res.sync_settings.icloud_subfolder)
-        setFolderDirty(false)
-      }
 
       const detailNote =
         res.strategy_applied === 'use_existing'
@@ -621,21 +823,12 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
     }
   }
 
-  const formatTimestamp = (iso: string | null | undefined) => formatDateTime(iso, lang)
-
-  const formatSize = (bytes: number | null | undefined) => {
-    if (bytes == null) return ''
-    if (bytes < 1024) return `${bytes} B`
-    return `${(bytes / 1024).toFixed(1)} KB`
-  }
-
   const isStorageUnchanged =
     storageStatus != null &&
     ((storageChoice === 'local' && storageStatus.mode === 'local') ||
       (storageChoice === 'preset' &&
         storageStatus.mode === 'sync_root' &&
-        storageStatus.configs_subfolder === defaultConfigsSubfolder &&
-        (!alsoSetSyncData || status?.icloud_subfolder === defaultSyncDataSubfolder)) ||
+        storageStatus.configs_subfolder === defaultConfigsSubfolder) ||
       (storageChoice === 'custom' &&
         customSelection != null &&
         storageStatus.mode === customSelection.mode &&
@@ -650,543 +843,640 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
     (storageChoice === 'preset' && !syncRootMounted) ||
     (storageChoice === 'custom' && (!customCardEnabled || !customSelection))
 
+  const formatSize = (bytes: number | null | undefined) => {
+    if (bytes == null) return ''
+    if (bytes < 1024) return `${bytes} B`
+    return `${(bytes / 1024).toFixed(1)} KB`
+  }
+
+  const activeStorageLabel =
+    storageStatus?.mode === 'local'
+      ? t('onbStorageLocal')
+      : storageStatus?.active_display_path || t('onbStorageLocal')
+
+  const getLogSourceMeta = (
+    sourceKind: string,
+    filename: string,
+  ): { label: string; icon: ReactNode } => {
+    const lowName = filename.toLowerCase()
+    if (sourceKind === 'corbase_ios' || (sourceKind === 'downloads' && lowName.startsWith('corbase-'))) {
+      return {
+        label: sourceKind === 'downloads' ? t('syncV2SrcDownloads') : t('syncV2SrcCompanion'),
+        icon:
+          sourceKind === 'downloads' ? (
+            <FolderDown className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+          ) : (
+            <Smartphone className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+          ),
+      }
+    }
+    if (sourceKind === 'healthsave' || lowName.endsWith('.csv') || lowName.startsWith('healthsave')) {
+      return {
+        label: t('syncV2SrcLegacy'),
+        icon: <FileText className="h-3.5 w-3.5 shrink-0 text-amber-400" />,
+      }
+    }
+    if (sourceKind === 'downloads') {
+      return {
+        label: t('syncV2SrcDownloads'),
+        icon: <FolderDown className="h-3.5 w-3.5 shrink-0 text-sky-400" />,
+      }
+    }
+    return {
+      label: t('syncV2SrcHealth'),
+      icon: <UploadCloud className="h-3.5 w-3.5 shrink-0 text-zinc-400" />,
+    }
+  }
+
+  const xmlBadgeText = xmlReplaceWin
+    ? xmlWinDays === 0
+      ? t('syncV2XmlReplaceAll')
+      : `${t('syncV2XmlReplaceDaysPrefix')}${xmlWinDays}${t('syncV2XmlReplaceDaysSuffix')}`
+    : t('syncV2XmlSkipPill')
+
+  const managedFilesMap = new Map(
+    (storageStatus?.managed_files ?? []).map((f) => [f.name, f.exists]),
+  )
+  const recentLogs = status?.recent_logs ?? []
+
   return (
     <div className="space-y-5 p-6">
-      {/* Header Card */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
+      {/* A. Unified Framed Header Card */}
+      <header className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-zinc-800/90 bg-surface-card p-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-400">
-            <UploadCloud className="h-4 w-4" />
+            <Upload className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">{t('syncImportTitle')}</h2>
-              <span className="rounded-full border border-zinc-800 bg-zinc-900/80 px-2.5 py-0.5 text-[11px] text-zinc-400">
-                {t('latestSample')}{' '}
-                <span className="font-medium text-zinc-200">
-                  {formatDate(status?.latest_sample_day, lang, { alwaysShowYear: true })}
-                </span>
-              </span>
-            </div>
-            <p className="mt-0.5 text-xs text-zinc-400">{t('syncImportDesc')}</p>
+            <h1 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+              {t('syncV2Title')}
+            </h1>
+            <p className="mt-0.5 text-xs text-zinc-400">{t('syncV2Subtitle')}</p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {onOpenOnboarding && (
-            <Button variant="secondary" size="md" onClick={onOpenOnboarding}>
-              <BookOpen className="h-3.5 w-3.5 text-orange-400" />
-              <span>{t('syncSetupGuideBtn')}</span>
+            <Button variant="ghost" size="md" onClick={onOpenOnboarding}>
+              <BookOpen className="h-3.5 w-3.5" />
+              <span>{t('syncV2SetupGuide')}</span>
             </Button>
           )}
           <Button
             variant="secondary"
             size="md"
-            disabled={scanning || busy}
+            disabled={scanning || uploading || recomputing}
             onClick={() => void handleScanNow()}
           >
             <RefreshCw className={`h-3.5 w-3.5 text-emerald-400 ${scanning ? 'animate-spin' : ''}`} />
-            <span>{scanning ? t('checkingNowBtn') : t('checkNowBtn')}</span>
+            <span>{scanning ? t('syncV2Checking') : t('syncV2CheckNow')}</span>
           </Button>
-
           <Button
             variant="secondary"
             size="md"
+            disabled={recomputing || uploading}
             onClick={() => void handleRecompute()}
-            disabled={busy}
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
-            <span>{t('recomputeAnalytics')}</span>
+            <RefreshCw className={`h-3.5 w-3.5 ${recomputing ? 'animate-spin' : ''}`} />
+            <span>{t('syncV2Recompute')}</span>
           </Button>
         </div>
-      </div>
+      </header>
 
-      {/* Main 2-Column Layout */}
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-        {/* Left Column: Auto-Sync Channels + Status */}
-        <div className="space-y-4">
-          {/* Channel 1: Universal ~/Downloads Auto-Sync */}
-          <div className="rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
-                <FolderDown className="h-4 w-4 text-emerald-400" />
-                <span>{t('downloadsSyncTitle')}</span>
-              </div>
-              <span
-                className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                  downloadsActive
-                    ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                    : status?.downloads_mounted === false
-                      ? 'border border-amber-500/30 bg-amber-500/10 text-amber-300'
-                      : 'border border-zinc-700 bg-zinc-800 text-zinc-400'
-                }`}
-              >
-                {downloadsActive
-                  ? t('connectedBadge')
-                  : status?.downloads_mounted === false
-                    ? t('disconnectedBadge')
-                    : t('downloadsDisabledBadge')}
-              </span>
-            </div>
-            <p className="text-xs text-zinc-400">{t('downloadsHint')}</p>
-            <form onSubmit={(e) => void handleSaveDownloads(e)} className="mt-3 flex flex-wrap items-center gap-2">
-              <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950/60 px-2.5 py-1.5 text-[11px] text-zinc-300">
-                <input
-                  type="checkbox"
-                  checked={dlEnabled}
-                  disabled={savingDl}
-                  onChange={(e) => {
-                    const next = e.target.checked
-                    setDlEnabled(next)
-                    void handleSaveDownloads(undefined, next)
-                  }}
-                  className="accent-emerald-500"
-                />
-                <span>{t('downloadsEnabledLabel')}</span>
-              </label>
+      {/* B. Conditional Legacy HealthSave Deprecation Banner */}
+      {showLegacyBanner && (
+        <Alert
+          tone="caution"
+          icon={<AlertTriangle className="h-4 w-4 text-amber-400" />}
+          title={t('syncV2LegacyTitle')}
+          action={
+            <Button variant="secondary" size="sm" onClick={() => setQrModalOpen(true)}>
+              {t('syncV2LegacyCta')}
+            </Button>
+          }
+        >
+          {t('legacyHealthSaveDeprecation')}
+        </Alert>
+      )}
 
-              <div className="flex min-w-0 flex-1 items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950/70">
-                <span className="shrink-0 border-r border-zinc-800 bg-zinc-900 px-2 py-1.5 text-[11px] text-zinc-400">
-                  ~/Downloads/
-                </span>
-                <input
-                  type="text"
-                  value={dlPrefix}
-                  onChange={(e) => {
-                    setDlPrefix(e.target.value)
-                    setDlDirty(true)
-                  }}
-                  placeholder="corbase-"
-                  className="min-w-0 flex-1 bg-transparent px-2 py-1.5 font-mono text-xs text-zinc-200 focus:outline-none"
-                />
-                <span className="shrink-0 pr-2 font-mono text-[11px] text-zinc-500">*.csv|.zip</span>
-              </div>
+      {/* Active XML background import banner */}
+      {status?.xml_reimport?.running && (
+        <Alert
+          tone="info"
+          icon={<Loader2 className="h-4 w-4 animate-spin text-sky-400" />}
+          title={t('xmlImportingBanner')}
+        >
+          {status.xml_reimport.filename || 'export.xml'}
+        </Alert>
+      )}
 
-              <button
-                type="submit"
-                disabled={savingDl || dlPrefix.trim().length < 3}
-                className="shrink-0 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-[11px] font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-50"
-              >
-                {savingDl ? '...' : t('saveFolderBtn')}
-              </button>
-            </form>
-            {dlMsg && (
-              <div
-                className={`mt-2 text-[11px] ${
-                  dlMsg.kind === 'ok' ? 'text-emerald-300' : 'text-red-300'
-                }`}
-              >
-                {dlMsg.text}
-              </div>
-            )}
-          </div>
-
-          {/* Channel 2: Sync Folder Auto-Import */}
-          <div className="rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
-                <Cloud className="h-4 w-4 text-sky-400" />
-                <span>
-                  {t('icloudSyncTitle')} ({syncRootLabel})
-                </span>
-              </div>
-              <span
-                className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                  status?.inbox_mounted !== false
-                    ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                    : 'border border-amber-500/30 bg-amber-500/10 text-amber-300'
-                }`}
-              >
-                {status?.inbox_mounted !== false ? t('connectedBadge') : t('disconnectedBadge')}
-              </span>
-            </div>
-            <p className="text-xs text-zinc-400">
-              {t('icloudHint')}{' '}
-              <code className="rounded bg-zinc-800 px-1.5 py-0.5 text-sky-300">
-                {status?.inbox_display_path || `${syncRootLabel}/Corbase/Sync Data`}
-              </code>
-            </p>
-            <form onSubmit={(e) => void handleSaveFolder(e)} className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="text-[11px] text-zinc-500">{t('icloudFolderLabel')}:</span>
-              <div className="flex min-w-0 flex-1 items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950/70">
-                <span className="shrink-0 border-r border-zinc-800 bg-zinc-900 px-2 py-1.5 text-[11px] text-zinc-400">
-                  {syncRootLabel}/
-                </span>
-                <input
-                  type="text"
-                  list="icloud-folders-list"
-                  value={folderInput}
-                  onChange={(e) => {
-                    setFolderInput(e.target.value)
-                    setFolderDirty(true)
-                  }}
-                  placeholder="Corbase/Sync Data"
-                  className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-xs text-zinc-200 focus:outline-none"
-                />
-                <datalist id="icloud-folders-list">
-                  {(status?.available_folders ?? []).map((f) => (
-                    <option key={f} value={f} />
-                  ))}
-                </datalist>
-              </div>
-              <button
-                type="submit"
-                disabled={savingFolder || !folderInput.trim()}
-                className="shrink-0 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-[11px] font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-50"
-              >
-                {savingFolder ? '...' : t('saveFolderBtn')}
-              </button>
-            </form>
-            {folderMsg && (
-              <div
-                className={`mt-2 text-[11px] ${
-                  folderMsg.kind === 'ok' ? 'text-emerald-300' : 'text-red-300'
-                }`}
-              >
-                {folderMsg.text}
-              </div>
-            )}
-            {status && status.icloud_stubs.length > 0 && (
-              <div className="mt-2 text-[11px] text-amber-300">
-                {t('icloudPendingStubs')} {status.icloud_stubs.length}
-              </div>
-            )}
-          </div>
-
-          {/* Shared Auto-Sync Status Bar */}
-          <div className="rounded-2xl border border-zinc-800/90 bg-surface-card px-4 py-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs text-zinc-400">
-                {bgActive && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-sky-400" />}
-                <span>
-                  {t('lastScanLabel')}{' '}
-                  <span className="text-zinc-200">{formatTimestamp(status?.watcher_last_scan_at)}</span>
-                </span>
-              </div>
-              <div className="text-[11px] text-zinc-500">
-                {t('autoSyncSourcesHint')} {syncRootLabel}
-              </div>
-            </div>
-            {(status?.ignored_files?.length ?? 0) > 0 && (
-              <div className="mt-2.5 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
-                <span>
-                  {t('scanUnsupportedWarning')}{' '}
-                  <span className="font-mono text-amber-100">
-                    {(status?.ignored_files ?? []).map((f) => f.filename).join(', ')}
-                  </span>
-                </span>
-              </div>
-            )}
-            {scanMsg && (scanMsg.kind !== 'warn' || (status?.ignored_files?.length ?? 0) === 0) && (
-              <div
-                className={`mt-2 text-[11px] ${
-                  scanMsg.kind === 'ok'
-                    ? 'text-emerald-300'
-                    : scanMsg.kind === 'warn'
-                      ? 'text-amber-300'
-                      : 'text-red-300'
-                }`}
-              >
-                {scanMsg.text}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Right Column: Manual Upload Dropzone + XML Overwrite Options */}
-        <div className="space-y-4 rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
-          <div className="space-y-4">
-            <div
-              onDragOver={(e) => {
-                e.preventDefault()
-                setDragging(true)
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={handleDrop}
-              className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-5 py-6 text-center transition ${
-                dragging
-                  ? 'border-orange-500 bg-orange-500/10'
-                  : 'border-zinc-700 bg-zinc-950/40 hover:border-zinc-600'
-              }`}
+      {/* Transient header scan / upload feedback */}
+      {(scanMsg || message) && (
+        <div className="space-y-2">
+          {scanMsg && (
+            <Alert
+              tone={scanMsg.kind === 'err' ? 'danger' : scanMsg.kind === 'warn' ? 'caution' : 'positive'}
+              className="items-center px-4 py-2.5"
+              action={
+                <button
+                  type="button"
+                  onClick={() => setScanMsg(null)}
+                  aria-label={t('aboutClose')}
+                  className={`shrink-0 rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              }
             >
-              <UploadCloud className="mb-2.5 h-8 w-8 text-orange-400" />
-              <p className="text-xs text-zinc-300">
-                {t('dropExportPrefix')} <code className="text-orange-300">.csv</code> /{' '}
-                <code className="text-orange-300">.zip</code> /{' '}
-                <code className="text-violet-300">.xml</code> {t('dropExportSuffix')}
-              </p>
-              <p className="mt-1.5 text-[11px] text-zinc-500">{t('uploadFormatsHint')}</p>
-              <label className="mt-4 cursor-pointer rounded-lg bg-orange-500 px-4 py-2 text-xs font-semibold text-black hover:bg-orange-400">
-                {busy ? '...' : t('chooseExportFile')}
-                <input
-                  type="file"
-                  accept=".csv,.zip,.xml,text/csv,application/zip,text/xml,application/xml"
-                  className="hidden"
-                  disabled={busy}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0]
-                    if (f) void handleFile(f)
-                    e.target.value = ''
-                  }}
-                />
-              </label>
-            </div>
-
-            {/* Apple Health XML overwrite options */}
-            <div className="border-t border-zinc-800/80 pt-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950/60 px-2.5 py-1.5 text-[11px] text-zinc-200">
-                  <input
-                    type="checkbox"
-                    checked={xmlReplaceWin}
-                    disabled={savingXmlCfg || Boolean(status?.xml_reimport?.running)}
-                    onChange={(e) => void handleSaveXmlSettings(e.target.checked, xmlWinDays)}
-                    className="accent-violet-500"
-                  />
-                  <span>{t('xmlReplaceWindowLabel')}</span>
-                </label>
-
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] text-zinc-400">{t('xmlWindowDaysLabel')}:</span>
-                  <Select
-                    size="sm"
-                    value={xmlWinDays}
-                    disabled={!xmlReplaceWin || savingXmlCfg || Boolean(status?.xml_reimport?.running)}
-                    onChange={(e) => void handleSaveXmlSettings(xmlReplaceWin, Number(e.target.value))}
-                    wrapperClassName="w-32"
-                  >
-                    <option value={30}>{t('xmlWindow30d')}</option>
-                    <option value={90}>{t('xmlWindow90d')}</option>
-                    <option value={180}>{t('xmlWindow180d')}</option>
-                    <option value={365}>{t('xmlWindow365d')}</option>
-                    <option value={0}>{t('xmlWindowAll')}</option>
-                  </Select>
-                </div>
+              <div className="flex items-center">
+                <span className="w-6 shrink-0" aria-hidden="true" />
+                <span className="flex-1 text-center text-[13px] font-medium leading-snug">
+                  {scanMsg.text}
+                </span>
               </div>
-              <p className="mt-2 text-[11px] text-zinc-400">
-                {xmlReplaceWin ? t('xmlReplaceHint') : t('xmlSkipHint')}
-              </p>
-              {xmlMsg && (
-                <div className={`mt-2 text-[11px] ${xmlMsg.kind === 'ok' ? 'text-emerald-300' : 'text-red-300'}`}>
-                  {xmlMsg.text}
-                </div>
-              )}
-              {status?.xml_reimport?.running && (
-                <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-violet-500/30 bg-violet-500/10 px-2.5 py-1.5 text-[11px] text-violet-200">
-                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-violet-300" />
-                  <span className="truncate">
-                    {t('xmlImportingBanner')}
-                    {status.xml_reimport.filename ? ` (${status.xml_reimport.filename})` : ''}
-                  </span>
-                </div>
-              )}
-              {status?.xml_reimport?.last_error && !status?.xml_reimport?.running && (
-                <div className="mt-2 text-[11px] text-red-300">{status.xml_reimport.last_error}</div>
-              )}
-              {status?.xml_reimport?.last_result && !status?.xml_reimport?.running && (
-                <div className="mt-2 text-[11px] text-zinc-400">
-                  {t('xmlReimportDonePrefix')}{' '}
-                  <span className="text-zinc-200">
-                    +{Number(status.xml_reimport.last_result.rows_inserted ?? 0).toLocaleString()} {t('rowsSuffix')}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-
+            </Alert>
+          )}
           {message && (
-            <div
-              className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${
-                message.kind === 'ok'
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                  : 'border-red-500/30 bg-red-500/10 text-red-300'
-              }`}
+            <Alert
+              tone={message.kind === 'err' ? 'danger' : 'positive'}
+              className="items-center px-4 py-2.5"
+              action={
+                <button
+                  type="button"
+                  onClick={() => setMessage(null)}
+                  aria-label={t('aboutClose')}
+                  className={`shrink-0 rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              }
             >
-              {message.kind === 'ok' ? (
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              ) : (
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              )}
-              <span>{message.text}</span>
-            </div>
+              <div className="flex items-center">
+                <span className="w-6 shrink-0" aria-hidden="true" />
+                <span className="flex-1 text-center text-[13px] font-medium leading-snug">
+                  {message.text}
+                </span>
+              </div>
+            </Alert>
           )}
         </div>
-      </div>
+      )}
 
-      {/* Config Storage & Backup */}
-      <div className="rounded-2xl border border-zinc-800/90 bg-surface-card p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <HardDrive className="h-4 w-4 shrink-0 text-violet-400" />
-              <h3 className="text-xs font-semibold text-zinc-100">{t('storageSectionTitle')}</h3>
-              {storageStatus?.active_display_path && (
-                <span className="rounded-full border border-violet-500/30 bg-violet-500/10 px-2.5 py-0.5 text-[11px] font-medium text-violet-200">
-                  {t('storageActiveLabel')}{' '}
-                  <span className="font-mono">{storageStatus.active_display_path}</span>
-                </span>
+      {/* C. Primary 2-Column Row (7 / 5) */}
+      <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12">
+        {/* Left: Automatic Sync Card */}
+        <section className="flex flex-col rounded-card border border-zinc-800 bg-surface-card p-5 lg:col-span-7">
+          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-semibold tracking-[-0.01em] text-zinc-100">
+                {t('syncV2AutoTitle')}
+              </h2>
+              <Badge tone={anyAutoActive ? 'positive' : 'neutral'}>
+                {anyAutoActive ? t('syncV2Active') : t('syncV2Off')}
+              </Badge>
+            </div>
+            {!showInlineQr && (
+              <Button variant="secondary" size="sm" onClick={() => setQrModalOpen(true)}>
+                <QrCode className="h-3.5 w-3.5 text-zinc-300" />
+                <span>{t('syncV2FooterQrBtn')}</span>
+              </Button>
+            )}
+          </div>
+
+          {/* Inline QR ONLY at 0 imports and not dismissed */}
+          {showInlineQr && (
+            <div className="mb-3 grid grid-cols-1 items-center gap-4 rounded-panel border border-zinc-800 bg-surface-canvas px-4 py-3.5 sm:grid-cols-[1fr_auto]">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2 text-[12.5px] font-semibold text-zinc-100">
+                  <Smartphone className="h-4 w-4 shrink-0 text-emerald-400" />
+                  <span>{t('corbaseSyncModalTitle')}</span>
+                  <Badge tone="positive">{t('syncV2FreeBadge')}</Badge>
+                </div>
+                <p className="mt-1.5 max-w-[380px] text-[11px] leading-relaxed text-zinc-400">
+                  {t('syncV2CompanionDesc')}
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void openExternalUrl(CORBASE_SYNC_APP_STORE_URL)}
+                  >
+                    <span>{t('corbaseSyncOpenAppStore')}</span>
+                    <ExternalLink className="h-3 w-3 text-zinc-400" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setInlineQrDismissed(true)}
+                  >
+                    {t('syncV2Hide')}
+                  </Button>
+                </div>
+              </div>
+              <div className="flex justify-center sm:justify-end">
+                <CorbaseSyncQrImage size={108} />
+              </div>
+            </div>
+          )}
+
+          {/* 3 Independent Toggleable Sync Channels: iCloud -> Custom -> Downloads */}
+          <div className="mb-3.5 divide-y divide-zinc-800/70 overflow-hidden rounded-panel border border-zinc-800 bg-surface-canvas">
+            {/* Row 1: iCloud Drive · Corbase Sync */}
+            <div className={`px-3.5 py-3 ${!icloudSyncAvailable ? 'opacity-55' : ''}`}>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-zinc-800/80 bg-surface-card ${
+                      icloudSyncAvailable && watchIcloud ? 'text-sky-400' : 'text-zinc-500'
+                    }`}
+                  >
+                    <Cloud className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium text-zinc-100">{t('syncV2CloudTitle')}</div>
+                    <div className="mt-0.5 text-[11px] leading-snug text-zinc-400">
+                      {icloudSyncAvailable ? t('syncV2CloudSub') : t('onbStorageSyncUnavailable')}
+                    </div>
+                  </div>
+                </div>
+                <ToggleSwitch
+                  checked={icloudSyncAvailable && watchIcloud}
+                  disabled={!icloudSyncAvailable || savingIcloud}
+                  ariaLabel={t('syncV2CloudTitle')}
+                  onToggle={() => void handleToggleIcloud()}
+                />
+              </div>
+            </div>
+
+            {/* Row 2: Custom folder */}
+            <div className="px-3.5 py-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-zinc-800/80 bg-surface-card ${
+                      watchCustomSync && customSyncPath ? 'text-sky-400' : 'text-zinc-500'
+                    }`}
+                  >
+                    <Folder className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium text-zinc-100">
+                      {t('syncV2CustomTitle')}
+                    </div>
+                    <div className="mt-0.5 text-[11px] leading-snug text-zinc-400">
+                      {t('syncV2CustomSub')}
+                    </div>
+                  </div>
+                </div>
+                <ToggleSwitch
+                  checked={watchCustomSync}
+                  disabled={savingCustomSync}
+                  ariaLabel={t('syncV2CustomTitle')}
+                  onToggle={() => void handleToggleCustomSync()}
+                />
+              </div>
+
+              {watchCustomSync && customSyncPath && !folderEditOpen && (
+                <div className="mt-2.5 ml-11 flex items-center gap-2">
+                  <div
+                    title={customSyncPath}
+                    className="flex h-7 min-w-0 flex-1 items-center rounded-control border border-zinc-800/80 bg-surface-card px-2.5 font-mono text-[11px] text-zinc-300"
+                  >
+                    <span className="truncate">{customSyncPath}</span>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={savingCustomSync}
+                    onClick={() => void handlePickCustomSyncFolder()}
+                  >
+                    <FolderOpen className="h-3.5 w-3.5" />
+                    <span>{t('storageChangeFolderBtn')}</span>
+                  </Button>
+                </div>
+              )}
+
+              {folderEditOpen && (
+                <form
+                  onSubmit={(e) => void handleSaveCustomSyncForm(e)}
+                  className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-800/70 pt-3"
+                >
+                  <div className="flex h-8 min-w-[210px] flex-1 items-center overflow-hidden rounded-control border border-zinc-800 bg-surface-card focus-within:border-zinc-500">
+                    <span className="flex h-full shrink-0 items-center border-r border-zinc-800/80 bg-surface-canvas px-2.5 text-[11px] text-zinc-500">
+                      {t('syncV2PathPrefix')}
+                    </span>
+                    <input
+                      type="text"
+                      value={customSyncDraft}
+                      onChange={(e) => setCustomSyncDraft(e.target.value)}
+                      placeholder={t('syncV2CustomPlaceholder')}
+                      className="h-full min-w-0 flex-1 bg-transparent px-2.5 font-mono text-[11px] text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+                    />
+                  </div>
+                  <Button
+                    type="submit"
+                    variant="secondary"
+                    size="md"
+                    disabled={savingCustomSync || !customSyncDraft.trim()}
+                  >
+                    {t('saveFolderBtn')}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    onClick={() => {
+                      setCustomSyncDraft(customSyncPath)
+                      setFolderEditOpen(false)
+                      setCustomSyncMsg(null)
+                    }}
+                  >
+                    {t('storageCancelBtn')}
+                  </Button>
+                </form>
+              )}
+              {customSyncMsg && (
+                <p
+                  className={`mt-2 text-[11px] ${
+                    customSyncMsg.kind === 'err' ? 'text-rose-400' : 'text-emerald-400'
+                  }`}
+                >
+                  {customSyncMsg.text}
+                </p>
               )}
             </div>
-            <p className="mt-1 text-xs text-zinc-400">{t('storageSectionDesc')}</p>
+
+            {/* Row 3: Auto-import from Downloads */}
+            <div className="px-3.5 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-zinc-800/80 bg-surface-card ${
+                      dlEnabled ? 'text-emerald-400' : 'text-zinc-500'
+                    }`}
+                  >
+                    <FolderDown className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium text-zinc-100">{t('syncV2DlTitle')}</div>
+                    <div className="mt-0.5 text-[11px] leading-snug text-zinc-400">
+                      {t('syncV2DlSub')}
+                    </div>
+                  </div>
+                </div>
+                <ToggleSwitch
+                  checked={dlEnabled}
+                  disabled={savingDl}
+                  ariaLabel={t('syncV2DlTitle')}
+                  onToggle={() => {
+                    const next = !dlEnabled
+                    setDlEnabled(next)
+                    void handleSaveDownloads(next)
+                  }}
+                />
+              </div>
+
+              {dlMsg && (
+                <p
+                  className={`mt-2 text-[11px] ${
+                    dlMsg.kind === 'err' ? 'text-rose-400' : 'text-emerald-400'
+                  }`}
+                >
+                  {dlMsg.text}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {status?.icloud_stubs && status.icloud_stubs.length > 0 && (
+            <Alert
+              tone="caution"
+              icon={<AlertTriangle className="h-4 w-4 text-amber-400" />}
+              className="mt-3"
+            >
+              {t('icloudPendingStubs')} {status.icloud_stubs.join(', ')}
+            </Alert>
+          )}
+
+          {/* Footer */}
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/70 pt-3.5 text-[11px] text-zinc-500">
+            <span className="tabular-nums">
+              {!anyAutoActive
+                ? t('syncV2AllSourcesOff')
+                : status?.watcher_last_scan_at
+                  ? `${t('syncV2LastChecked')} ${formatDateTime(status.watcher_last_scan_at, lang)}`
+                  : t('syncV2WaitingFirst')}
+            </span>
+            <Badge tone="neutral">
+              {status?.latest_sample_day
+                ? `${t('syncV2DataThrough')} ${formatDate(status.latest_sample_day, lang, { alwaysShowYear: true })}`
+                : t('syncV2NoData')}
+            </Badge>
+          </div>
+        </section>
+
+        {/* Right: Manual Import Card */}
+        <section className="flex flex-col rounded-card border border-zinc-800 bg-surface-card p-5 lg:col-span-5">
+          <div className="mb-3.5">
+            <h2 className="text-sm font-semibold tracking-[-0.01em] text-zinc-100">
+              {t('syncV2ManualTitle')}
+            </h2>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".csv,.zip,.xml"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              if (f) void handleFile(f)
+              e.target.value = ''
+            }}
+          />
+
+          <div
+            onDragOver={(e) => {
+              e.preventDefault()
+              if (!uploading) setDragging(true)
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={handleDrop}
+            className={`flex min-h-[156px] flex-1 flex-col items-center justify-center rounded-panel border-[1.5px] border-dashed px-4 py-4 text-center transition ${
+              dragging
+                ? 'border-orange-500/75 bg-surface-elevated'
+                : 'border-zinc-700/80 bg-surface-canvas hover:border-orange-500/75 hover:bg-surface-elevated'
+            }`}
+          >
+            <div
+              className={`mb-2.5 flex h-9 w-9 items-center justify-center rounded-[10px] border border-zinc-800 bg-surface-card ${
+                dragging ? 'text-orange-400' : 'text-zinc-300'
+              }`}
+            >
+              <UploadCloud className="h-[18px] w-[18px]" />
+            </div>
+            <div className="text-[13px] font-medium text-zinc-100">{t('syncV2DropTitle')}</div>
+            <div className="mt-1.5 max-w-xs space-y-0.5 text-[11px] leading-snug text-zinc-400">
+              <div>Corbase Sync (.zip)</div>
+              <div>Apple Health (export.zip / export.xml)</div>
+            </div>
+            {/* Strictly the ONLY primary orange CTA on Import & Sync */}
+            <Button
+              variant="primary"
+              size="lg"
+              disabled={uploading}
+              onClick={() => fileInputRef.current?.click()}
+              className="mt-3"
+            >
+              {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              <span>{t('syncV2ChooseFile')}</span>
+            </Button>
+          </div>
+
+          {/* Collapsible Apple Health XML options (collapsed by default) */}
+          <div className="mt-3 overflow-hidden rounded-panel border border-zinc-800 bg-surface-canvas">
+            <button
+              type="button"
+              aria-expanded={xmlOpen}
+              onClick={() => setXmlOpen((v) => !v)}
+              className={`flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-xs font-medium text-zinc-300 transition hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+            >
+              <span className="flex items-center gap-1.5">
+                {xmlOpen ? (
+                  <ChevronDown className="h-3.5 w-3.5 text-zinc-400" />
+                ) : (
+                  <ChevronRight className="h-3.5 w-3.5 text-zinc-400" />
+                )}
+                <span>{t('syncV2XmlOpts')}</span>
+              </span>
+              <Badge tone="neutral">{xmlBadgeText}</Badge>
+            </button>
+
+            {xmlOpen && (
+              <div className="space-y-2.5 border-t border-zinc-800/70 p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[11.5px] text-zinc-200">{t('syncV2XmlReplaceLabel')}</span>
+                  <ToggleSwitch
+                    checked={xmlReplaceWin}
+                    disabled={savingXmlCfg}
+                    ariaLabel={t('syncV2XmlReplaceLabel')}
+                    onToggle={() => void handleSaveXmlSettings(!xmlReplaceWin, xmlWinDays)}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[11.5px] text-zinc-400">{t('xmlWindowDaysLabel')}</span>
+                  <Select
+                    size="sm"
+                    disabled={!xmlReplaceWin || savingXmlCfg}
+                    value={String(xmlWinDays)}
+                    onChange={(e) => void handleSaveXmlSettings(xmlReplaceWin, Number(e.target.value))}
+                    className="w-[160px]"
+                  >
+                    <option value="30">{t('xmlWindow30d')}</option>
+                    <option value="90">{t('xmlWindow90d')}</option>
+                    <option value="180">{t('xmlWindow180d')}</option>
+                    <option value="365">{t('xmlWindow365d')}</option>
+                    <option value="0">{t('xmlWindowAll')}</option>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-2 pt-0.5 text-[11px] leading-snug text-zinc-300">
+                  {xmlReplaceWin ? (
+                    <RefreshCw className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  ) : (
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  )}
+                  <span>{xmlReplaceWin ? t('syncV2XmlHintReplace') : t('syncV2XmlHintSkip')}</span>
+                </div>
+                {xmlMsg && (
+                  <p className={`text-[11px] ${xmlMsg.kind === 'err' ? 'text-rose-400' : 'text-emerald-400'}`}>
+                    {xmlMsg.text}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* D. Settings & Journal Storage Card */}
+      <section className="rounded-card border border-zinc-800 bg-surface-card p-5">
+        <div className="mb-3.5 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold tracking-[-0.01em] text-zinc-100">
+              {t('syncV2StorageTitle')}
+            </h2>
+            <p className="mt-0.5 text-[11.5px] text-zinc-400">{t('syncV2StorageSub')}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
+            <Badge tone="neutral" className="font-mono">
+              {t('storageActiveLabel')} {activeStorageLabel}
+            </Badge>
+            <span ref={filesPopoverRef} className="relative inline-flex">
+              <button
+                type="button"
+                onClick={() => setFilesPopOpen((v) => !v)}
+                className={`rounded-control-sm px-2 py-1 text-[11px] font-medium text-zinc-400 transition hover:bg-zinc-800/70 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+              >
+                {t('syncV2SyncedFilesBtn')}
+              </button>
+              {filesPopOpen && (
+                <div className="absolute right-0 top-[calc(100%+6px)] z-20 w-[236px] rounded-panel border border-zinc-800 bg-surface-elevated p-3 shadow-xl">
+                  <div className="mb-1.5 text-[11px] font-semibold text-zinc-200">
+                    {t('syncV2SyncedFilesHead')}
+                  </div>
+                  <div className="space-y-1">
+                    {SYNCED_CONFIG_FILES.map((fileName) => {
+                      const exists = managedFilesMap.get(fileName) ?? false
+                      return (
+                        <div
+                          key={fileName}
+                          className="flex items-center gap-2 font-mono text-[11px] text-zinc-300"
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                              exists ? 'bg-emerald-400' : 'bg-zinc-600'
+                            }`}
+                          />
+                          <span>{fileName}</span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+            </span>
           </div>
         </div>
 
-        {/* Synced managed files strip */}
-        {storageStatus && (
-          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
-            <span className="mr-1 text-zinc-500">{t('storageManagedFilesLabel')}</span>
-            {storageStatus.managed_files.map((f) => (
-              <span
-                key={f.name}
-                className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-950/70 px-2 py-0.5 font-mono text-[11px] text-zinc-300"
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    f.exists ? 'bg-emerald-400' : 'bg-zinc-600'
-                  }`}
-                />
-                {f.name}
-              </span>
-            ))}
-          </div>
-        )}
-
-        {/* 3 Mode Option Cards */}
-        <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
-          {/* Option 1: Local */}
-          <button
-            type="button"
-            disabled={savingStorage}
+        {/* 3 Horizontal Choice Cards: iCloud -> Custom -> Local */}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          {/* Option 1: iCloud Drive */}
+          <ChoiceCard
+            selected={storageChoice === 'preset'}
+            hideCheck
+            disabled={!syncRootMounted || savingStorage}
+            icon={<Cloud className="h-4 w-4 shrink-0 text-zinc-300" />}
+            title={syncRootLabel}
+            description={syncRootMounted ? t('syncV2OptCloudDesc') : t('onbStorageSyncUnavailable')}
             onClick={() => {
-              setStorageChoice('local')
-              setStorageDirty(true)
-              setStorageConflict(null)
-              setStorageMsg(null)
-            }}
-            className={`flex flex-col rounded-xl border p-3.5 text-left transition ${
-              storageChoice === 'local'
-                ? 'border-violet-500/70 bg-violet-500/10'
-                : 'border-zinc-800 bg-zinc-950/50 hover:border-zinc-700'
-            }`}
-          >
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-zinc-100">{t('storageOptLocalTitle')}</span>
-                <span
-                  className={`h-3.5 w-3.5 rounded-full border ${
-                    storageChoice === 'local'
-                      ? 'border-4 border-violet-400 bg-zinc-950'
-                      : 'border-zinc-600'
-                  }`}
-                />
-              </div>
-              <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
-                {t('storageOptLocalDesc')}
-              </p>
-            </div>
-          </button>
-
-          {/* Option 2: Sync Root / Corbase preset */}
-          <div
-            role="button"
-            tabIndex={syncRootMounted ? 0 : -1}
-            onClick={() => {
-              if (!syncRootMounted || savingStorage) return
+              if (!syncRootMounted) return
               setStorageChoice('preset')
               setStorageDirty(true)
               setStorageConflict(null)
               setStorageMsg(null)
             }}
-            onKeyDown={(e) => {
-              if ((e.key === 'Enter' || e.key === ' ') && syncRootMounted && !savingStorage) {
-                e.preventDefault()
-                setStorageChoice('preset')
-                setStorageDirty(true)
-                setStorageConflict(null)
-                setStorageMsg(null)
-              }
-            }}
-            className={`flex flex-col justify-between rounded-xl border p-3.5 text-left transition ${
-              !syncRootMounted
-                ? 'cursor-not-allowed border-zinc-800/70 bg-zinc-950/30 opacity-55'
-                : storageChoice === 'preset'
-                  ? 'cursor-pointer border-sky-500/70 bg-sky-500/10'
-                  : 'cursor-pointer border-zinc-800 bg-zinc-950/50 hover:border-zinc-700'
-            }`}
-          >
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs font-semibold text-zinc-100">
-                    {syncRootLabel}
-                  </span>
-                  <span className="rounded-full border border-sky-500/30 bg-sky-500/15 px-1.5 py-0.5 text-[11px] font-medium text-sky-300">
-                    {t('storageOptPresetBadge')}
-                  </span>
-                </div>
-                <span
-                  className={`h-3.5 w-3.5 shrink-0 rounded-full border ${
-                    storageChoice === 'preset'
-                      ? 'border-4 border-sky-400 bg-zinc-950'
-                      : 'border-zinc-600'
-                  }`}
-                />
-              </div>
-              <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
-                {t('storageOptPresetDesc')}
-              </p>
-              <div className="mt-2 space-y-1 rounded-lg bg-zinc-900/70 px-2.5 py-1.5 font-mono text-[11px] text-zinc-300">
-                <div className="flex items-center gap-1.5">
-                  <FolderOpen className="h-3 w-3 text-violet-400" />
-                  <span>{defaultConfigsSubfolder}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <FolderOpen className="h-3 w-3 text-sky-400" />
-                  <span>{defaultSyncDataSubfolder}</span>
-                </div>
-              </div>
-            </div>
-            <div className="mt-2.5 space-y-2">
-              <label
-                onClick={(e) => e.stopPropagation()}
-                className="flex cursor-pointer items-center gap-1.5 text-[11px] text-zinc-300"
-              >
-                <input
-                  type="checkbox"
-                  disabled={!syncRootMounted || savingStorage}
-                  checked={alsoSetSyncData}
-                  onChange={(e) => {
-                    setAlsoSetSyncData(e.target.checked)
-                    if (storageChoice !== 'preset') {
-                      setStorageChoice('preset')
-                    }
-                    setStorageDirty(true)
-                    setStorageConflict(null)
-                  }}
-                  className="accent-sky-500"
-                />
-                <span>{t('storageAlsoSetSyncData')}</span>
-              </label>
-              <div className="rounded-lg border border-sky-500/20 bg-sky-500/5 px-2.5 py-1.5 text-[11px] leading-snug text-sky-200/80">
-                {t('storageIcloudTip')}
-              </div>
-            </div>
-          </div>
+          />
 
-          {/* Option 3: Platform-agnostic custom folder picker */}
+          {/* Option 2: Custom folder */}
           <div
             role="button"
-            tabIndex={customCardEnabled ? 0 : -1}
+            tabIndex={0}
+            aria-pressed={storageChoice === 'custom'}
             onClick={() => {
               if (!customCardEnabled || savingStorage) return
               setStorageChoice('custom')
               setStorageDirty(true)
               setStorageConflict(null)
               setStorageMsg(null)
-              if (!customSelection) {
-                void openFolderPicker()
-              }
             }}
             onKeyDown={(e) => {
               if ((e.key === 'Enter' || e.key === ' ') && customCardEnabled && !savingStorage) {
@@ -1195,423 +1485,403 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                 setStorageDirty(true)
                 setStorageConflict(null)
                 setStorageMsg(null)
-                if (!customSelection) {
-                  void openFolderPicker()
-                }
               }
             }}
-            className={`flex flex-col justify-between rounded-xl border p-3.5 text-left transition ${
-              !customCardEnabled
-                ? 'cursor-not-allowed border-zinc-800/70 bg-zinc-950/30 opacity-55'
-                : storageChoice === 'custom'
-                  ? 'cursor-pointer border-emerald-500/70 bg-emerald-500/10'
-                  : 'cursor-pointer border-zinc-800 bg-zinc-950/50 hover:border-zinc-700'
-            }`}
+            className={`group flex cursor-pointer flex-col justify-between gap-2.5 rounded-panel border p-3.5 text-left transition ${FOCUS_RING_CLS} ${
+              storageChoice === 'custom'
+                ? 'border-orange-500/75 bg-surface-elevated shadow-sm'
+                : 'border-zinc-800 bg-surface-canvas hover:border-zinc-700'
+            } ${!customCardEnabled ? 'cursor-not-allowed opacity-45' : ''}`}
           >
             <div>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs font-semibold text-zinc-100">
-                    {t('storageOptCustomTitle')}
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Folder className="h-4 w-4 shrink-0 text-zinc-300" />
+                  <span className="truncate text-xs font-semibold text-zinc-100">
+                    {t('onbStorageCustom')}
                   </span>
-                  {customStorageMounted && (
-                    <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.5 text-[11px] font-medium text-emerald-300">
-                      {customStorageLabel}
-                    </span>
-                  )}
                 </div>
-                <span
-                  className={`h-3.5 w-3.5 shrink-0 rounded-full border ${
-                    storageChoice === 'custom'
-                      ? 'border-4 border-emerald-400 bg-zinc-950'
-                      : 'border-zinc-600'
-                  }`}
-                />
               </div>
               <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
-                {inTauri || customStorageMounted ? t('storageCustomMountedDesc') : t('storageOptCustomDesc')}
+                {t('syncV2OptCustomDesc')}
               </p>
-              {!customStorageMounted && !inTauri && (
-                <p className="mt-1.5 text-[11px] leading-snug text-zinc-500">
-                  {t('storageCustomEnvHint')}
-                </p>
-              )}
-            </div>
-
-            <div className="mt-3" onClick={(e) => e.stopPropagation()}>
-              {customSelection ? (
-                <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-zinc-950/80 px-2.5 py-1.5">
-                  <div className="min-w-0">
-                    <div className="text-[11px] text-zinc-500">{t('storageSelectedPathLabel')}</div>
-                    <div className="truncate font-mono text-[11px] text-emerald-300">
-                      {customSelection.displayPath}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={!customCardEnabled || savingStorage}
-                    onClick={() => void openFolderPicker()}
-                    className="shrink-0 rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1 text-[11px] font-medium text-zinc-200 transition hover:bg-zinc-700 disabled:opacity-50"
-                  >
-                    {t('storageChangeFolderBtn')}
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  disabled={!customCardEnabled || savingStorage}
-                  onClick={() => void openFolderPicker()}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-emerald-500/50 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+              {storageChoice === 'custom' && customSelection && (
+                <div
+                  title={customSelection.displayPath}
+                  className="mt-2 truncate rounded-control-sm border border-zinc-800/80 bg-surface-card px-2 py-1 font-mono text-[11px] text-zinc-300"
                 >
-                  <FolderOpen className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>{t('storageChooseFolderBtn')}</span>
-                </button>
+                  {customSelection.displayPath}
+                </div>
               )}
             </div>
+            {storageChoice === 'custom' && (
+              <div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={!customCardEnabled || savingStorage}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    void openStorageFolderPicker()
+                  }}
+                >
+                  <FolderOpen className="h-3.5 w-3.5" />
+                  <span>{customSelection ? t('storageChangeFolderBtn') : t('onbStorageChooseBtn')}</span>
+                </Button>
+              </div>
+            )}
           </div>
+
+          {/* Option 3: Local on this computer */}
+          <ChoiceCard
+            selected={storageChoice === 'local'}
+            hideCheck
+            disabled={savingStorage}
+            icon={<Laptop className="h-4 w-4 shrink-0 text-zinc-300" />}
+            title={t('onbStorageLocal')}
+            description={t('syncV2OptLocalDesc')}
+            onClick={() => {
+              setStorageChoice('local')
+              setStorageDirty(true)
+              setStorageConflict(null)
+              setStorageMsg(null)
+            }}
+          />
         </div>
 
-        {/* Not mounted warning */}
-        {!syncRootMounted && (
-          <Alert
-            tone="caution"
-            icon={<AlertTriangle className="h-3.5 w-3.5 text-amber-400" />}
-            className="mt-3 text-[11px]"
-          >
-            {t('storageNotMountedHint')}
-          </Alert>
-        )}
-
-        {/* iCloud stubs warning */}
-        {(storageStatus?.icloud_stubs?.length ?? 0) > 0 && (
-          <Alert
-            tone="caution"
-            icon={<AlertTriangle className="h-3.5 w-3.5 text-amber-400" />}
-            className="mt-3 text-[11px]"
-          >
-            {t('storageIcloudStubsWarn')}{' '}
-            <span className="font-mono text-amber-100">
-              {(storageStatus?.icloud_stubs ?? []).join(', ')}
-            </span>
-          </Alert>
-        )}
-
-        {/* Conflict / Restore resolution panel */}
+        {/* High-Visibility Conflict Resolution Panel */}
         {storageConflict && (
-          <div className="mt-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
+          <div
+            role="alert"
+            className="mt-3.5 rounded-panel border-[1.5px] border-amber-400 border-l-4 border-l-amber-400 bg-amber-500/15 p-4 shadow-lg"
+          >
             <div className="flex items-start gap-2.5">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-semibold text-amber-200">
-                  {t('storageConflictTitle')}:{' '}
-                  <span className="font-mono text-amber-100">
-                    {storageConflict.target_display_path}
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[13px] font-bold text-zinc-100">
+                    {t('syncV2ConflictTitle')}
+                  </span>
+                  <span className="inline-flex items-center rounded-pill bg-amber-400 px-2 py-0.5 text-[11px] font-semibold text-black">
+                    {t('syncV2ConflictBadge')}
                   </span>
                 </div>
-                <p className="mt-1 text-[11px] text-amber-100/80">{t('storageConflictDesc')}</p>
-                <div className="mt-2.5 text-[11px] text-amber-200/90">
-                  {t('storageConflictFilesLabel')}
-                </div>
-                <div className="mt-1.5 flex flex-wrap gap-2">
-                  {storageConflict.target_files.map((f) => (
-                    <span
-                      key={f.name}
-                      className="rounded-md border border-amber-500/30 bg-zinc-950/60 px-2 py-1 font-mono text-[11px] text-amber-100"
-                    >
-                      {f.name}
-                      {f.size_bytes != null ? ` · ${formatSize(f.size_bytes)}` : ''}
-                      {f.modified_at ? ` · ${formatTimestamp(f.modified_at)}` : ''}
-                    </span>
-                  ))}
-                  {storageConflict.icloud_stubs.map((stubName) => (
-                    <span
-                      key={stubName}
-                      className="rounded-md border border-amber-500/30 bg-zinc-950/60 px-2 py-1 font-mono text-[11px] text-amber-200"
-                    >
-                      .{stubName}.icloud
-                    </span>
-                  ))}
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <Button
-                    variant="primary"
-                    size="md"
-                    disabled={savingStorage}
-                    onClick={() => void handleApplyStorage('use_existing')}
-                  >
-                    {savingStorage ? t('storageApplyingBtn') : t('storageRestoreBtn')}
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="md"
-                    disabled={savingStorage}
-                    onClick={() => void handleApplyStorage('overwrite_target')}
-                  >
-                    {t('storageOverwriteBtn')}
-                  </Button>
-                  <button
-                    type="button"
-                    disabled={savingStorage}
-                    onClick={() => setStorageConflict(null)}
-                    className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 transition hover:bg-zinc-800 disabled:opacity-50"
-                  >
-                    {t('storageCancelBtn')}
-                  </button>
-                </div>
+                <p className="mt-1 text-xs leading-relaxed text-zinc-200">
+                  {t('syncV2ConflictDesc')}
+                </p>
               </div>
+            </div>
+
+            {storageConflict.target_files.length > 0 && (
+              <div className="mt-2.5 ml-6 flex flex-wrap gap-1.5">
+                {storageConflict.target_files.map((f) => (
+                  <span
+                    key={f.name}
+                    className="rounded-control-sm border border-amber-500/40 bg-surface-card px-2 py-0.5 font-mono text-[11px] tabular-nums text-zinc-100"
+                  >
+                    {f.name}
+                    {f.size_bytes != null ? ` · ${formatSize(f.size_bytes)}` : ''}
+                    {f.modified_at ? ` · ${formatDate(f.modified_at, lang)}` : ''}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <div className="mt-3.5 ml-6 flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                size="md"
+                disabled={savingStorage}
+                onClick={() => void handleApplyStorage('use_existing')}
+              >
+                <Check className="h-3.5 w-3.5 text-emerald-400" />
+                <span>{t('syncV2RestoreExisting')}</span>
+              </Button>
+              <Button
+                variant="danger"
+                size="md"
+                disabled={savingStorage}
+                onClick={() => void handleApplyStorage('overwrite_target')}
+              >
+                <AlertTriangle className="h-3.5 w-3.5" />
+                <span>{t('syncV2OverwriteTarget')}</span>
+              </Button>
+              <Button
+                variant="secondary"
+                size="md"
+                disabled={savingStorage}
+                onClick={() => setStorageConflict(null)}
+              >
+                {t('storageCancelBtn')}
+              </Button>
             </div>
           </div>
         )}
-
-        {/* Action bar + footnotes */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/80 pt-3">
-          <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
-            <Lock className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-            <span>{t('storageSecurityNote')}</span>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            {isStorageUnchanged && (
-              <span className="text-[11px] text-zinc-500">{t('storageUnchangedHint')}</span>
-            )}
-            <button
-              type="button"
-              disabled={applyStorageDisabled}
-              onClick={() => void handleApplyStorage()}
-              className="rounded-lg bg-violet-600 px-3.5 py-1.5 text-xs font-semibold text-[#ffffff] transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:bg-violet-600"
-            >
-              {savingStorage ? t('storageApplyingBtn') : t('storageApplyBtn')}
-            </button>
-          </div>
-        </div>
 
         {storageMsg && (
-          <div
-            className={`mt-3 flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${
-              storageMsg.kind === 'ok'
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                : 'border-red-500/30 bg-red-500/10 text-red-300'
-            }`}
+          <Alert
+            tone={storageMsg.kind === 'err' ? 'danger' : 'positive'}
+            className="mt-3"
           >
-            {storageMsg.kind === 'ok' ? (
-              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            ) : (
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            )}
-            <span>{storageMsg.text}</span>
-          </div>
+            {storageMsg.text}
+          </Alert>
         )}
-      </div>
 
-      {/* Recent Imports Log */}
-      {status && status.recent_logs.length > 0 && (
-        <div className="rounded-2xl border border-zinc-800/90 bg-surface-card p-4">
-          <div className="mb-2.5 text-xs font-semibold text-zinc-200">{t('recentImports')}</div>
-          <div className="space-y-1.5 text-xs">
-            {status.recent_logs.slice(0, 7).map((log) => (
-              <div
-                key={log.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-zinc-900/60 px-3 py-1.5 text-zinc-300"
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-                    {log.source_kind}
-                  </span>
-                  <span className="truncate font-mono text-[11px]">{log.filename}</span>
-                </div>
-                <div className="flex shrink-0 items-center gap-3 text-[11px] text-zinc-400 tabular-nums">
-                  <span>{formatTimestamp(log.ingested_at)}</span>
-                  <span>
-                    +{log.rows_inserted.toLocaleString()} {t('rowsSuffix')}
-                    {log.workouts_upserted > 0
-                      ? ` · +${log.workouts_upserted.toLocaleString()} ${t('workoutsSuffix')}`
-                      : ''}{' '}
-                    · <span className={log.status === 'success' ? 'text-emerald-400' : 'text-amber-300'}>{log.status}</span>
-                  </span>
-                </div>
-              </div>
-            ))}
+        {/* Storage Footer */}
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/70 pt-3">
+          <div className="flex items-center gap-2 text-[11px] text-zinc-400">
+            <Lock className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+            <span>{t('syncV2PrivNote')}</span>
           </div>
+          {storageDirty && !storageConflict && !isStorageUnchanged && (
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={savingStorage}
+                onClick={resetStorageDraft}
+              >
+                {t('storageCancelBtn')}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={applyStorageDisabled}
+                onClick={() => void handleApplyStorage()}
+              >
+                {savingStorage ? t('storageApplyingBtn') : t('syncV2ApplyChanges')}
+              </Button>
+            </div>
+          )}
         </div>
+      </section>
+
+      {/* E. Recent Imports (collapsible accordion, collapsed by default) */}
+      {recentLogs.length > 0 && (
+        <section className="overflow-hidden rounded-card border border-zinc-800 bg-surface-card">
+          <button
+            type="button"
+            aria-expanded={recentOpen}
+            onClick={() => setRecentOpen((v) => !v)}
+            className={`flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition hover:bg-surface-elevated/40 ${FOCUS_RING_CLS}`}
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-zinc-800 bg-surface-canvas text-zinc-300">
+                <History className="h-4 w-4" />
+              </div>
+              <span className="text-sm font-semibold tracking-[-0.01em] text-zinc-100">
+                {t('recentImports')}
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-2.5">
+              <span className="text-xs tabular-nums text-zinc-500">
+                {t('syncV2RecentCountPrefix')}
+                {recentLogs.length}
+                {t('syncV2RecentCountSuffix')}
+              </span>
+              <ChevronDown
+                className={`h-4 w-4 text-zinc-500 transition-transform duration-150 ${
+                  recentOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </div>
+          </button>
+          {recentOpen && (
+            <div className="border-t border-zinc-800/70 p-4">
+              <div className="divide-y divide-zinc-800/70 overflow-hidden rounded-panel border border-zinc-800 bg-surface-canvas">
+                {recentLogs.map((log) => {
+                  const srcMeta = getLogSourceMeta(log.source_kind, log.filename)
+                  const countParts: string[] = [`+${log.rows_inserted.toLocaleString()} ${t('rowsSuffix')}`]
+                  if (log.workouts_upserted > 0) {
+                    countParts.push(`+${log.workouts_upserted} ${t('workoutsSuffix')}`)
+                  }
+                  const tone =
+                    log.status === 'success'
+                      ? 'positive'
+                      : log.status === 'skipped'
+                        ? 'neutral'
+                        : 'danger'
+                  const statusLabel =
+                    log.status === 'success'
+                      ? t('syncV2StatusOk')
+                      : log.status === 'skipped'
+                        ? t('syncV2StatusSkip')
+                        : t('syncV2StatusError')
+                  return (
+                    <div
+                      key={log.id}
+                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3.5 py-2.5 text-[11.5px] md:grid-cols-[120px_minmax(0,1fr)_auto_auto_auto]"
+                    >
+                      <span className="hidden items-center gap-1.5 font-medium text-zinc-300 md:inline-flex">
+                        {srcMeta.icon}
+                        <span className="truncate">{srcMeta.label}</span>
+                      </span>
+                      <span className="truncate font-mono text-[11px] text-zinc-200" title={log.filename}>
+                        {log.filename}
+                      </span>
+                      <span className="hidden whitespace-nowrap text-[11px] tabular-nums text-zinc-500 md:inline">
+                        {formatDateTime(log.ingested_at, lang)}
+                      </span>
+                      <span className="hidden min-w-[116px] whitespace-nowrap text-right text-[11px] tabular-nums text-zinc-400 md:inline">
+                        {countParts.join(' · ')}
+                      </span>
+                      <Badge tone={tone}>{statusLabel}</Badge>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+        </section>
       )}
 
-      {/* Folder Picker Modal */}
-      {pickerOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-          onClick={() => setPickerOpen(false)}
-        >
-          <div
-            className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-surface-card p-5 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
+      {/* Web Folder Browser Modal Fallback */}
+      <Modal
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        maxWidthClass="max-w-lg"
+        ariaLabel={t('storagePickerTitle')}
+        className="p-0"
+      >
+        <div className="flex items-center justify-between border-b border-zinc-800/80 px-5 py-3.5">
+          <div className="flex items-center gap-2">
+            <FolderOpen className="h-4 w-4 text-zinc-300" />
+            <h3 className="text-sm font-semibold text-zinc-100">{t('storagePickerTitle')}</h3>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPickerOpen(false)}
+            aria-label={t('aboutClose')}
+            className={`shrink-0 rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
           >
-            <div className="flex items-center justify-between gap-2 border-b border-zinc-800/80 pb-3">
-              <div className="flex items-center gap-2 text-sm font-semibold text-white">
-                <FolderOpen className="h-4 w-4 text-emerald-400" />
-                <span>{t('storagePickerTitle')}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPickerOpen(false)}
-                className="rounded-lg p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="space-y-3 p-5">
+          <div className="flex flex-wrap items-center gap-2">
+            {syncRootMounted && (
+              <Button
+                variant={pickerRoot === 'sync_root' ? 'secondary' : 'ghost'}
+                size="sm"
+                onClick={() => void loadBrowse('sync_root', '')}
               >
-                <X className="h-4 w-4" />
-              </button>
+                <Cloud className="h-3.5 w-3.5" />
+                <span>{syncRootLabel}</span>
+              </Button>
+            )}
+            {customStorageMounted && (
+              <Button
+                variant={pickerRoot === 'custom_root' ? 'secondary' : 'ghost'}
+                size="sm"
+                onClick={() => void loadBrowse('custom_root', '')}
+              >
+                <Folder className="h-3.5 w-3.5" />
+                <span>{customStorageLabel}</span>
+              </Button>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-2 rounded-control border border-zinc-800 bg-surface-canvas px-3 py-2 text-xs">
+            <span className="truncate font-mono text-[11px] text-zinc-300">
+              {browseData?.display_path || '...'}
+            </span>
+            <div className="flex shrink-0 items-center gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={!browseData?.can_go_up || browseLoading}
+                onClick={() => browseData && void loadBrowse(pickerRoot, browseData.parent_subpath)}
+              >
+                <ArrowUp className="h-3.5 w-3.5" />
+                <span>{t('storagePickerUpBtn')}</span>
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={browseLoading}
+                onClick={() => setShowNewFolderForm((v) => !v)}
+              >
+                <FolderPlus className="h-3.5 w-3.5" />
+                <span>{t('storagePickerNewFolderBtn')}</span>
+              </Button>
             </div>
+          </div>
 
-            {/* Root switcher when multiple mounted roots are available */}
-            {syncRootMounted && customStorageMounted && (
-              <div className="mt-3 flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void loadBrowse('sync_root', '')}
-                  className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-                    pickerRoot === 'sync_root'
-                      ? 'border-sky-500/60 bg-sky-500/15 text-sky-200'
-                      : 'border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  {syncRootLabel}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void loadBrowse('custom_root', '')}
-                  className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-                    pickerRoot === 'custom_root'
-                      ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
-                      : 'border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  {customStorageLabel}
-                </button>
+          {showNewFolderForm && (
+            <form onSubmit={(e) => void handleCreateFolder(e)} className="flex items-center gap-2">
+              <input
+                type="text"
+                value={newFolderName}
+                onChange={(e) => setNewFolderName(e.target.value)}
+                placeholder={t('storagePickerNewFolderPlaceholder')}
+                className="h-8 flex-1 rounded-control border border-zinc-800 bg-surface-canvas px-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-500 focus:outline-none"
+              />
+              <Button
+                type="submit"
+                variant="secondary"
+                size="md"
+                disabled={creatingFolder || !newFolderName.trim()}
+              >
+                {t('storagePickerCreateBtn')}
+              </Button>
+            </form>
+          )}
+
+          {browseError && <Alert tone="danger">{browseError}</Alert>}
+
+          <div className="max-h-60 overflow-y-auto rounded-panel border border-zinc-800 bg-surface-canvas">
+            {browseLoading ? (
+              <div className="flex items-center justify-center gap-2 py-8 text-xs text-zinc-400">
+                <Loader2 className="h-4 w-4 animate-spin" />
               </div>
-            )}
-
-            {/* Path bar + Up + New folder */}
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0 flex-1 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1.5 font-mono text-xs text-zinc-200">
-                <span className="block truncate">
-                  {browseData?.display_path || (pickerRoot === 'custom_root' ? customStorageLabel : syncRootLabel)}
-                </span>
+            ) : !browseData || browseData.folders.length === 0 ? (
+              <div className="py-8 text-center text-xs text-zinc-500">
+                {t('storagePickerEmptyDir')}
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={browseLoading || !browseData?.can_go_up}
-                  onClick={() => browseData && void loadBrowse(pickerRoot, browseData.parent_subpath)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-200 transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <ArrowUp className="h-3 w-3" />
-                  <span>{t('storagePickerUpBtn')}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={browseLoading}
-                  onClick={() => {
-                    setShowNewFolderForm((prev) => !prev)
-                    setBrowseError(null)
-                  }}
-                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-200 transition hover:bg-zinc-800 disabled:opacity-40"
-                >
-                  <FolderPlus className="h-3 w-3 text-emerald-400" />
-                  <span>{t('storagePickerNewFolderBtn')}</span>
-                </button>
-              </div>
-            </div>
-
-            {showNewFolderForm && (
-              <form onSubmit={(e) => void handleCreateFolder(e)} className="mt-2.5 flex items-center gap-2">
-                <input
-                  type="text"
-                  autoFocus
-                  value={newFolderName}
-                  onChange={(e) => setNewFolderName(e.target.value)}
-                  placeholder={t('storagePickerNewFolderPlaceholder')}
-                  className="min-w-0 flex-1 rounded-control border border-zinc-800 bg-surface-canvas px-2.5 py-1.5 text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
-                />
-                <Button
-                  type="submit"
-                  variant="secondary"
-                  size="md"
-                  disabled={creatingFolder || !newFolderName.trim()}
-                >
-                  {creatingFolder ? '...' : t('storagePickerCreateBtn')}
-                </Button>
-              </form>
-            )}
-
-            {browseError && (
-              <div className="mt-2.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] text-red-300">
-                {browseError}
-              </div>
-            )}
-
-            {/* Subfolders list */}
-            <div className="mt-3 max-h-64 space-y-1 overflow-y-auto rounded-xl border border-zinc-800/80 bg-zinc-950/50 p-2">
-              {browseLoading ? (
-                <div className="flex items-center justify-center py-8 text-xs text-zinc-400">
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin text-emerald-400" />
-                  <span>Loading...</span>
-                </div>
-              ) : (browseData?.folders?.length ?? 0) === 0 ? (
-                <div className="py-8 text-center text-xs text-zinc-500">
-                  {t('storagePickerEmptyDir')}
-                </div>
-              ) : (
-                browseData?.folders.map((folder) => (
+            ) : (
+              <div className="divide-y divide-zinc-800/70">
+                {browseData.folders.map((folder) => (
                   <button
                     key={folder.subpath}
                     type="button"
                     onClick={() => void loadBrowse(pickerRoot, folder.subpath)}
-                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:bg-zinc-900"
+                    className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs text-zinc-200 hover:bg-surface-elevated"
                   >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Folder className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                      <span className="truncate font-medium">{folder.name}</span>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Folder className="h-4 w-4 shrink-0 text-zinc-400" />
+                      <span className="truncate">{folder.name}</span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
                       {folder.has_configs && (
-                        <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] text-emerald-300">
-                          {t('storagePickerHasConfigsBadge')}
-                        </span>
+                        <Badge tone="info">{t('storagePickerHasConfigsBadge')}</Badge>
                       )}
                       <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />
-                    </div>
+                    </span>
                   </button>
-                ))
-              )}
-            </div>
-
-            {browseData && browseData.current_config_files.length > 0 && (
-              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-emerald-300">
-                <span>{t('storageConflictFilesLabel')}</span>
-                <span className="font-mono text-emerald-200">
-                  {browseData.current_config_files.join(', ')}
-                </span>
+                ))}
               </div>
             )}
-
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/80 pt-3">
-              <div className="text-[11px] text-zinc-500">
-                {browseData && !browseData.can_select_current ? t('storagePickerRootSelectHint') : ''}
-              </div>
-              <div className="flex items-center gap-2">
-                <Button variant="secondary" size="md" onClick={() => setPickerOpen(false)}>
-                  {t('storageCancelBtn')}
-                </Button>
-                <Button
-                  variant="primary"
-                  size="md"
-                  disabled={browseLoading || !browseData?.can_select_current}
-                  onClick={handleConfirmFolder}
-                >
-                  {t('storagePickerSelectCurrentBtn')}
-                </Button>
-              </div>
-            </div>
           </div>
         </div>
-      )}
+
+        <div className="flex items-center justify-end gap-2 border-t border-zinc-800/80 px-5 py-3.5">
+          <Button variant="secondary" size="md" onClick={() => setPickerOpen(false)}>
+            {t('storageCancelBtn')}
+          </Button>
+          <Button
+            variant="primary"
+            size="md"
+            disabled={!browseData?.can_select_current || browseLoading}
+            onClick={handleConfirmFolder}
+          >
+            {t('storagePickerSelectCurrentBtn')}
+          </Button>
+        </div>
+      </Modal>
+
+      {/* Centered Corbase Sync QR Modal */}
+      <CorbaseSyncQrModal open={qrModalOpen} onClose={() => setQrModalOpen(false)} />
     </div>
   )
 }

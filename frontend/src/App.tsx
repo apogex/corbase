@@ -1024,7 +1024,7 @@ export default function App() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Utility Bar (exact h-14 match with Sidebar header) */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-zinc-800/80 bg-surface-rail/80 px-6 backdrop-blur">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-zinc-800/80 bg-surface-rail/80 pl-6 pr-[30px] backdrop-blur">
           <div className="flex min-w-0 items-center gap-2.5">
             {activeView.type === 'metric' && sidebarCollapsed && (
               <button

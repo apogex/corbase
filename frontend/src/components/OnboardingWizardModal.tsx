@@ -938,12 +938,12 @@ export function OnboardingWizardModal({
               <div className="flex flex-col items-center gap-3">
                 <CorbaseSyncQrImage size={184} />
                 <Button
-                  variant="secondary"
-                  size="sm"
+                  variant="primary"
+                  size="md"
                   onClick={() => void openExternalUrl(CORBASE_SYNC_APP_STORE_URL)}
                 >
                   <span>{t('onbHsDownloadBtn')}</span>
-                  <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
+                  <ExternalLink className="h-3.5 w-3.5" />
                 </Button>
               </div>
             </div>

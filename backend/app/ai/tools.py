@@ -263,7 +263,8 @@ def build_compact_snapshot(context: Optional[dict[str, Any]] = None) -> str:
             pass
 
     try:
-        end_d = date.fromisoformat(as_of_str) if as_of_str else None
+        parsed_as_of = date.fromisoformat(as_of_str) if as_of_str else None
+        end_d = max(parsed_as_of, today) if parsed_as_of is not None else today
         journal_block = format_ai_journal_block(end_day=end_d, days=14, max_days=10)
         if journal_block:
             lines.append(journal_block)

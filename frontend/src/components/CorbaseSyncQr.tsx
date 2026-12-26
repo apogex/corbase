@@ -2,7 +2,7 @@ import { ExternalLink, X } from 'lucide-react'
 import corbaseSyncQrSvg from '../assets/corbase-sync-qr.svg'
 import { useI18n } from '../i18n/context'
 import { CORBASE_SYNC_APP_STORE_URL, openExternalUrl } from '../utils/platform'
-import { Button, Modal } from './ui'
+import { Button, FOCUS_RING_CLS, Modal } from './ui'
 
 interface CorbaseSyncQrImageProps {
   size?: number
@@ -47,20 +47,19 @@ export function CorbaseSyncQrModal({ open, onClose }: CorbaseSyncQrModalProps) {
       ariaLabel={t('corbaseSyncModalTitle')}
       className="p-0"
     >
-      <div className="flex items-start justify-between gap-3 border-b border-zinc-800/80 px-5 py-4">
+      <div className="flex items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-4">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-zinc-100">{t('corbaseSyncModalTitle')}</h2>
           <p className="mt-0.5 text-xs text-zinc-400">{t('corbaseSyncModalSub')}</p>
         </div>
-        <Button
-          variant="ghost"
-          size="sm"
+        <button
+          type="button"
           onClick={onClose}
-          aria-label="Close"
-          className="h-7 w-7 shrink-0 p-0"
+          aria-label={t('aboutClose')}
+          className={`shrink-0 rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
         >
           <X className="h-4 w-4" />
-        </Button>
+        </button>
       </div>
 
       <div className="flex flex-col items-center gap-4 px-6 py-6 text-center">

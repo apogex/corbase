@@ -15,10 +15,11 @@ from app.config import get_settings
 from app.ingest.corbase_zip import ingest_corbase_zip_path, is_corbase_ios_zip
 from app.ingest.healthsave import extract_csv_payloads_from_zip, ingest_csv_bytes
 from app.ingest.trash import move_to_trash
+from app.ingest import sync_config as _sync_config
 from app.ingest.sync_config import (
     get_active_corbase_icloud_dir,
+    get_active_custom_sync_dir,
     get_active_downloads_dir,
-    get_active_inbox_dir,
     load_sync_settings,
 )
 
@@ -138,13 +139,21 @@ class InboxWatcher:
 
     def _scan_once_locked(self, force_immediate: bool = False) -> list[dict]:
         self.last_scan_at = datetime.now(timezone.utc)
-        inbox = get_active_inbox_dir()
-        downloads = get_active_downloads_dir()
+        cfg = get_settings()
+        default_inbox = (
+            _sync_config._DEFAULT_INBOX_DIR
+            if _sync_config._DEFAULT_INBOX_DIR is not None
+            else cfg.default_path("inbox_dir")
+        )
+        explicit_inbox = Path(cfg.inbox_dir) if Path(cfg.inbox_dir) != default_inbox else None
         corbase_icloud = get_active_corbase_icloud_dir()
+        custom_dir = get_active_custom_sync_dir()
+        downloads = get_active_downloads_dir()
 
         ready_items: list[tuple[Path, str]] = []
         stubs: list[str] = []
         ignored: list[dict[str, str]] = []
+        scanned_dirs: list[Path] = []
 
         def _is_same_dir(a: Path, b: Path) -> bool:
             try:
@@ -152,42 +161,61 @@ class InboxWatcher:
             except OSError:
                 return False
 
-        if inbox.exists():
-            inbox_ready, stubs, inbox_ignored = self._collect_stable_files(
-                inbox,
+        def _already_scanned(candidate: Path) -> bool:
+            return any(_is_same_dir(candidate, prev) for prev in scanned_dirs)
+
+        if explicit_inbox is not None and explicit_inbox.exists():
+            inbox_ready, inbox_stubs, inbox_ignored = self._collect_stable_files(
+                explicit_inbox,
                 source_kind="healthsave",
                 collect_stubs=True,
                 force_immediate=force_immediate,
             )
             ready_items.extend(inbox_ready)
+            stubs.extend(inbox_stubs)
             ignored.extend(inbox_ignored)
+            scanned_dirs.append(explicit_inbox)
 
-        if downloads is not None and downloads.exists():
-            if not _is_same_dir(downloads, inbox):
-                prefix = str(load_sync_settings()["downloads_prefix"])
-                dl_ready, _, dl_ignored = self._collect_stable_files(
-                    downloads,
-                    source_kind="downloads",
-                    prefixes=tuple(dict.fromkeys((prefix, CORBASE_DOWNLOADS_PREFIX, LEGACY_HEALTHSAVE_PREFIX))),
-                    collect_stubs=False,
-                    force_immediate=force_immediate,
-                )
-                ready_items.extend(dl_ready)
-                ignored.extend(dl_ignored)
+        # Channel 1: iCloud Drive · Corbase Sync container (watch_icloud)
+        if corbase_icloud is not None and corbase_icloud.exists() and not _already_scanned(corbase_icloud):
+            cb_ready, cb_stubs, cb_ignored = self._collect_stable_files(
+                corbase_icloud,
+                source_kind="corbase_ios",
+                prefixes=(CORBASE_DOWNLOADS_PREFIX,),
+                collect_stubs=True,
+                force_immediate=force_immediate,
+            )
+            ready_items.extend(cb_ready)
+            stubs.extend(cb_stubs)
+            ignored.extend(cb_ignored)
+            scanned_dirs.append(corbase_icloud)
 
-        if corbase_icloud is not None and corbase_icloud.exists():
-            dup_with_dl = downloads is not None and _is_same_dir(corbase_icloud, downloads)
-            if not _is_same_dir(corbase_icloud, inbox) and not dup_with_dl:
-                cb_ready, cb_stubs, cb_ignored = self._collect_stable_files(
-                    corbase_icloud,
-                    source_kind="corbase_ios",
-                    prefixes=(CORBASE_DOWNLOADS_PREFIX,),
-                    collect_stubs=True,
-                    force_immediate=force_immediate,
-                )
-                ready_items.extend(cb_ready)
-                stubs.extend(cb_stubs)
-                ignored.extend(cb_ignored)
+        # Channel 2: Custom folder (watch_custom_folder)
+        if custom_dir is not None and custom_dir.exists() and not _already_scanned(custom_dir):
+            cf_ready, cf_stubs, cf_ignored = self._collect_stable_files(
+                custom_dir,
+                source_kind="custom_folder",
+                collect_stubs=True,
+                force_immediate=force_immediate,
+            )
+            ready_items.extend(cf_ready)
+            stubs.extend(cf_stubs)
+            ignored.extend(cf_ignored)
+            scanned_dirs.append(custom_dir)
+
+        # Channel 3: Auto-import from Downloads (watch_downloads, default ON)
+        if downloads is not None and downloads.exists() and not _already_scanned(downloads):
+            prefix = str(load_sync_settings()["downloads_prefix"])
+            dl_ready, _, dl_ignored = self._collect_stable_files(
+                downloads,
+                source_kind="downloads",
+                prefixes=tuple(dict.fromkeys((prefix, CORBASE_DOWNLOADS_PREFIX, LEGACY_HEALTHSAVE_PREFIX))),
+                collect_stubs=False,
+                force_immediate=force_immediate,
+            )
+            ready_items.extend(dl_ready)
+            ignored.extend(dl_ignored)
+            scanned_dirs.append(downloads)
 
         self.icloud_stubs = list(dict.fromkeys(stubs))
         self.ignored_files = ignored[:10]
@@ -231,8 +259,9 @@ class InboxWatcher:
                                 self._size_cache.pop(cache_key, None)
                             continue
                         all_ok = True
+                        csv_source_kind = "healthsave" if source_kind == "custom_folder" else source_kind
                         for inner_name, inner_raw in payloads:
-                            res = ingest_csv_bytes(inner_raw, filename=inner_name, source_kind=source_kind)
+                            res = ingest_csv_bytes(inner_raw, filename=inner_name, source_kind=csv_source_kind)
                             results.append(res)
                             if res.get("status") not in ("success", "skipped"):
                                 all_ok = False
@@ -248,7 +277,8 @@ class InboxWatcher:
                             )
                             continue
                         raw = path.read_bytes()
-                        res = ingest_csv_bytes(raw, filename=path.name, source_kind=source_kind)
+                        csv_source_kind = "healthsave" if source_kind == "custom_folder" else source_kind
+                        res = ingest_csv_bytes(raw, filename=path.name, source_kind=csv_source_kind)
                         results.append(res)
                         if res.get("status") in ("success", "skipped"):
                             move_to_trash(path)

@@ -912,6 +912,11 @@ def test_watcher_catches_corbase_icloud_container_and_stubs(tmp_path):
             patch("app.ingest.watcher.move_to_trash", side_effect=lambda p: p.unlink(missing_ok=True)),
         ):
             w = InboxWatcher()
+            # Clean-install default keeps watch_icloud=False so container is ignored until enabled
+            assert w.scan_once(force_immediate=True) == []
+            assert (cb_icloud_dir / cb_name).exists()
+
+            sync_file.write_text(json.dumps({"watch_icloud": True}), encoding="utf-8")
             results = w.scan_once(force_immediate=True)
             assert len(results) == 1
             assert results[0]["status"] == "success"

@@ -586,3 +586,30 @@ def test_ai_share_journal_global_toggle_blocks_entries(tmp_path):
         assert r_on.status_code == 200
         assert r_on.json()["share_journal_with_ai"] is True
         assert len(get_ai_safe_entries(days=7)) == 1
+
+
+def test_compact_snapshot_includes_today_journal_when_as_of_is_yesterday():
+    from datetime import date, timedelta
+
+    from app.ai.tools import build_compact_snapshot
+
+    today = date(2026, 12, 26)
+    yesterday = today - timedelta(days=1)
+    fake_summary = {
+        "has_data": True,
+        "as_of": yesterday.isoformat(),
+        "readiness": {"status": "GO", "recovery_score": 78, "components": {}, "reasons": []},
+    }
+
+    with (
+        patch("app.ai.tools.get_local_today", return_value=today),
+        patch("app.ai.tools.get_summary", return_value=fake_summary),
+        patch("app.ai.tools.format_ai_journal_block", return_value="Journal(14d):\n- 2026-12-26: rested") as mock_j,
+        patch("app.ai.tools.format_ai_plan_block", return_value=""),
+    ):
+        snap = build_compact_snapshot()
+
+    assert mock_j.called
+    assert mock_j.call_args.kwargs["end_day"] == today
+    assert "Journal(14d):" in snap
+    assert "2026-12-26: rested" in snap

@@ -768,3 +768,108 @@ def test_upload_export_path_csv_zip_and_preserves_source(tmp_path):
             )
             conn.commit()
         _cleanup_test_rows(unique_src)
+
+
+def test_v2_independent_sync_channels_defaults_and_legacy_migration(tmp_path: Path):
+    from app.ingest import sync_config as sync_cfg_mod
+
+    cfg = get_settings()
+    sync_file = tmp_path / "sync.json"
+    icloud_root = tmp_path / "icloud"
+    cb_icloud = tmp_path / "corbase-sync"
+    custom_dir = tmp_path / "custom-sync"
+    dl_dir = tmp_path / "downloads"
+    for d in (icloud_root, cb_icloud, custom_dir, dl_dir):
+        d.mkdir(parents=True)
+
+    src_cf = f"CustomSync-{uuid.uuid4().hex[:6]}"
+    src_hs = f"HsLegacy-{uuid.uuid4().hex[:6]}"
+    cf_csv = f"cf_{uuid.uuid4().hex[:6]}.csv"
+    hs_csv = f"healthsave_{uuid.uuid4().hex[:6]}.csv"
+    (custom_dir / cf_csv).write_text(
+        f"Date,Metric,Value,Unit,Source\n2099-02-05T08:00:00Z,step_count,111,count,{src_cf}\n",
+        encoding="utf-8",
+    )
+    (dl_dir / hs_csv).write_text(
+        f"Date,Metric,Value,Unit,Source\n2099-02-05T08:05:00Z,step_count,222,count,{src_hs}\n",
+        encoding="utf-8",
+    )
+
+    try:
+        with (
+            patch.object(cfg, "sync_config_path", sync_file),
+            patch.object(cfg, "icloud_root_dir", icloud_root),
+            patch.object(cfg, "corbase_icloud_dir", cb_icloud),
+            patch.object(cfg, "downloads_dir", dl_dir),
+            patch("app.ingest.watcher.move_to_trash", side_effect=lambda p: p.unlink(missing_ok=True)),
+        ):
+            # 1. Clean-install defaults: only Downloads ON
+            defaults = sync_cfg_mod.load_sync_settings()
+            assert defaults["watch_downloads"] is True
+            assert defaults["watch_icloud"] is False
+            assert defaults["watch_custom_folder"] is False
+            assert defaults["custom_sync_path"] == ""
+            assert defaults["downloads_prefix"] == "corbase-"
+
+            # 2. Legacy sync.json with non-existent icloud_subfolder does NOT migrate,
+            # and legacy downloads_prefix="healthsave" silently normalizes to "corbase-"
+            sync_file.write_text(
+                json.dumps(
+                    {
+                        "icloud_subfolder": "Corbase/Sync Data",
+                        "watch_downloads": True,
+                        "downloads_prefix": "healthsave",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            no_mig = sync_cfg_mod.load_sync_settings()
+            assert no_mig["watch_custom_folder"] is False
+            assert no_mig["custom_sync_path"] == ""
+            assert no_mig["downloads_prefix"] == "corbase-"
+
+            # 3. Legacy sync.json with existing icloud_subfolder silently migrates to custom_sync_path
+            legacy_dir = icloud_root / "Corbase" / "Sync Data"
+            legacy_dir.mkdir(parents=True)
+            mig = sync_cfg_mod.load_sync_settings()
+            assert mig["watch_custom_folder"] is True
+            assert mig["custom_sync_path"] == str(legacy_dir.resolve())
+
+            # 4. API toggles custom_folder + downloads independently & HealthSave fallback still works
+            with TestClient(app) as client:
+                r = client.put(
+                    "/api/ingest/settings",
+                    json={
+                        "watch_icloud": False,
+                        "watch_custom_folder": True,
+                        "custom_sync_path": str(custom_dir),
+                        "watch_downloads": False,
+                        "downloads_prefix": "corbase-",
+                    },
+                )
+                assert r.status_code == 200
+                body = r.json()
+                assert body["watch_icloud"] is False
+                assert body["watch_custom_folder"] is True
+                assert body["custom_sync_path"] == str(custom_dir.resolve())
+                assert body["watch_downloads"] is False
+
+                # Custom folder file is ingested on immediate scan, Downloads HealthSave file waits because watch_downloads=False
+                w = InboxWatcher()
+                res_cf = w.scan_once(force_immediate=True)
+                assert any(x.get("filename") == cf_csv and x.get("status") == "success" for x in res_cf)
+                assert not (custom_dir / cf_csv).exists()
+                assert (dl_dir / hs_csv).exists()
+
+                # Turn Downloads ON -> HealthSave fallback in ~/Downloads is still ingested
+                r2 = client.put("/api/ingest/settings", json={"watch_downloads": True})
+                assert r2.status_code == 200
+                res = w.scan_once(force_immediate=True)
+                assert any(x.get("filename") == hs_csv and x.get("status") == "success" for x in res)
+                assert not (dl_dir / hs_csv).exists()
+    finally:
+        with open_writer_connection() as conn:
+            conn.execute("DELETE FROM ingest_log WHERE filename IN (?, ?)", (cf_csv, hs_csv))
+            conn.commit()
+        _cleanup_test_rows(src_cf)
+        _cleanup_test_rows(src_hs)

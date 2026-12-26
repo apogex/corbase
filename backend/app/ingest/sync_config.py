@@ -75,10 +75,43 @@ def sanitize_replace_window_days(raw: Any) -> int:
     return raw
 
 
+def sanitize_custom_sync_path(raw: str) -> str:
+    """Validate an explicit directory path for the Custom folder sync channel."""
+    s = raw.strip()
+    if not s:
+        return ""
+    candidate = Path(s).expanduser()
+    if not candidate.is_absolute():
+        raise ValueError("Custom sync folder path must be an absolute path.")
+    for part in candidate.parts:
+        if part in ("/", "\\", ""):
+            continue
+        if part in (".", ".."):
+            raise ValueError(f"Invalid folder segment: {part!r}")
+    resolved = candidate.resolve()
+    for part in resolved.parts:
+        if part in ("/", "\\", ""):
+            continue
+        if part in (".", ".."):
+            raise ValueError(f"Invalid resolved folder segment: {part!r}")
+    if resolved == resolved.parent:
+        raise ValueError("Cannot use filesystem root as custom sync folder.")
+    return str(resolved)
+
+
+def is_icloud_available() -> bool:
+    """Return True when iCloud Drive root or the Corbase Sync iOS container is mounted."""
+    cfg = get_settings()
+    return Path(cfg.icloud_root_dir).exists() or Path(cfg.corbase_icloud_dir).exists()
+
+
 def load_sync_settings() -> dict[str, Any]:
     cfg = get_settings()
     settings: dict[str, Any] = {
         "icloud_subfolder": sanitize_subfolder(cfg.default_icloud_subfolder),
+        "watch_icloud": bool(cfg.default_watch_icloud),
+        "watch_custom_folder": bool(cfg.default_watch_custom_folder),
+        "custom_sync_path": str(cfg.default_custom_sync_path or ""),
         "watch_downloads": bool(cfg.default_watch_downloads),
         "downloads_prefix": sanitize_prefix(cfg.default_downloads_prefix),
         "xml_replace_window": False,
@@ -90,18 +123,39 @@ def load_sync_settings() -> dict[str, Any]:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(data, dict):
+                has_v2_channel_keys = any(
+                    k in data for k in ("watch_icloud", "watch_custom_folder", "custom_sync_path")
+                )
+                legacy_sub_migrated_allowed = False
                 if isinstance(data.get("icloud_subfolder"), str):
                     loaded_sub = sanitize_subfolder(data["icloud_subfolder"])
                     if loaded_sub.lower() == _LEGACY_SYNC_SUBFOLDER.lower():
                         legacy_dir = Path(cfg.icloud_root_dir) / loaded_sub
                         if _has_visible_files(legacy_dir):
                             settings["icloud_subfolder"] = loaded_sub
+                            legacy_sub_migrated_allowed = True
                     else:
                         settings["icloud_subfolder"] = loaded_sub
+                        legacy_sub_migrated_allowed = True
+                if isinstance(data.get("watch_icloud"), bool):
+                    settings["watch_icloud"] = data["watch_icloud"]
+                if isinstance(data.get("watch_custom_folder"), bool):
+                    settings["watch_custom_folder"] = data["watch_custom_folder"]
+                if isinstance(data.get("custom_sync_path"), str):
+                    settings["custom_sync_path"] = sanitize_custom_sync_path(data["custom_sync_path"])
+                if not has_v2_channel_keys and legacy_sub_migrated_allowed:
+                    candidate = Path(cfg.icloud_root_dir) / settings["icloud_subfolder"]
+                    if candidate.is_dir():
+                        settings["watch_custom_folder"] = True
+                        settings["custom_sync_path"] = str(candidate.resolve())
                 if isinstance(data.get("watch_downloads"), bool):
                     settings["watch_downloads"] = data["watch_downloads"]
                 if isinstance(data.get("downloads_prefix"), str):
-                    settings["downloads_prefix"] = sanitize_prefix(data["downloads_prefix"])
+                    loaded_prefix = sanitize_prefix(data["downloads_prefix"])
+                    if loaded_prefix.lower() == "healthsave":
+                        settings["downloads_prefix"] = sanitize_prefix(cfg.default_downloads_prefix)
+                    else:
+                        settings["downloads_prefix"] = loaded_prefix
                 if isinstance(data.get("xml_replace_window"), bool):
                     settings["xml_replace_window"] = data["xml_replace_window"]
                 if "xml_replace_window_days" in data:
@@ -169,7 +223,7 @@ def get_active_downloads_dir() -> Optional[Path]:
 
 
 def get_active_corbase_icloud_dir() -> Optional[Path]:
-    """Return the Corbase Sync iOS iCloud Documents container when mounted and not isolated."""
+    """Return the Corbase Sync iOS iCloud Documents container when enabled, mounted, and not isolated."""
     cfg = get_settings()
     default_inbox = _DEFAULT_INBOX_DIR if _DEFAULT_INBOX_DIR is not None else cfg.default_path("inbox_dir")
     default_corbase_icloud = (
@@ -180,8 +234,22 @@ def get_active_corbase_icloud_dir() -> Optional[Path]:
     # Isolate tests that only override inbox_dir unless corbase_icloud_dir is also overridden
     if Path(cfg.inbox_dir) != default_inbox and Path(cfg.corbase_icloud_dir) == default_corbase_icloud:
         return None
+    if not load_sync_settings()["watch_icloud"]:
+        return None
     p = Path(cfg.corbase_icloud_dir)
     return p if p.exists() else None
+
+
+def get_active_custom_sync_dir() -> Optional[Path]:
+    """Return the user-selected custom sync directory when enabled and existing."""
+    sync_settings = load_sync_settings()
+    if not sync_settings["watch_custom_folder"]:
+        return None
+    raw_path = str(sync_settings.get("custom_sync_path") or "").strip()
+    if not raw_path:
+        return None
+    p = Path(raw_path)
+    return p if p.is_dir() else None
 
 
 def _write_sync_json(payload: dict[str, Any]) -> None:
@@ -232,6 +300,9 @@ def record_corbase_ios_sync(ts_iso: Optional[str] = None) -> str:
     next_iso = candidate_dt.isoformat()
     payload = {
         "icloud_subfolder": str(current["icloud_subfolder"]),
+        "watch_icloud": bool(current["watch_icloud"]),
+        "watch_custom_folder": bool(current["watch_custom_folder"]),
+        "custom_sync_path": str(current["custom_sync_path"]),
         "watch_downloads": bool(current["watch_downloads"]),
         "downloads_prefix": str(current["downloads_prefix"]),
         "xml_replace_window": bool(current["xml_replace_window"]),
@@ -248,6 +319,9 @@ def save_sync_settings(
     downloads_prefix: Optional[str] = None,
     xml_replace_window: Optional[bool] = None,
     xml_replace_window_days: Optional[int] = None,
+    watch_icloud: Optional[bool] = None,
+    watch_custom_folder: Optional[bool] = None,
+    custom_sync_path: Optional[str] = None,
 ) -> dict[str, Any]:
     cfg = get_settings()
     current = load_sync_settings()
@@ -256,6 +330,21 @@ def save_sync_settings(
         sanitize_subfolder(icloud_subfolder)
         if icloud_subfolder is not None
         else str(current["icloud_subfolder"])
+    )
+    watch_ic = (
+        bool(watch_icloud)
+        if watch_icloud is not None
+        else bool(current["watch_icloud"])
+    )
+    watch_cf = (
+        bool(watch_custom_folder)
+        if watch_custom_folder is not None
+        else bool(current["watch_custom_folder"])
+    )
+    cf_path = (
+        sanitize_custom_sync_path(custom_sync_path)
+        if custom_sync_path is not None
+        else str(current["custom_sync_path"])
     )
     watch_dl = (
         bool(watch_downloads)
@@ -289,6 +378,9 @@ def save_sync_settings(
 
     payload: dict[str, Any] = {
         "icloud_subfolder": subfolder,
+        "watch_icloud": watch_ic,
+        "watch_custom_folder": watch_cf,
+        "custom_sync_path": cf_path,
         "watch_downloads": watch_dl,
         "downloads_prefix": prefix,
         "xml_replace_window": replace_win,
@@ -305,6 +397,12 @@ def save_sync_settings(
         "inbox_display_path": f"{root_label}/{subfolder}",
         "inbox_mounted": get_active_inbox_dir().exists(),
         "available_folders": list_icloud_folders(),
+        "watch_icloud": watch_ic,
+        "icloud_available": is_icloud_available(),
+        "corbase_icloud_mounted": Path(cfg.corbase_icloud_dir).exists(),
+        "watch_custom_folder": watch_cf,
+        "custom_sync_path": cf_path,
+        "custom_sync_mounted": bool(cf_path) and Path(cf_path).is_dir(),
         "watch_downloads": watch_dl,
         "downloads_prefix": prefix,
         "downloads_mounted": Path(cfg.downloads_dir).exists(),

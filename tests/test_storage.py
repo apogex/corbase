@@ -523,3 +523,28 @@ def test_legacy_health_monitor_sync_subfolders_preserved_when_populated(tmp_path
 
         assert load_storage_settings()["configs_subfolder"] == "Health Monitor/Configs"
         assert load_sync_settings()["icloud_subfolder"] == "Health Monitor/Sync Data"
+
+
+def test_sync_root_switch_does_not_create_sync_data_folder(tmp_path: Path):
+    from app.storage import apply_storage_settings
+
+    cfg = get_settings()
+    local_dir = tmp_path / "local_cfg"
+    sync_root = tmp_path / "icloud_root"
+    local_dir.mkdir()
+    sync_root.mkdir()
+    (local_dir / "athlete.yaml").write_text("personal:\n  age: 34\n", encoding="utf-8")
+
+    with (
+        patch.object(cfg, "storage_config_path", local_dir / "storage.json"),
+        patch.object(cfg, "sync_config_path", local_dir / "sync.json"),
+        patch.object(cfg, "icloud_root_dir", sync_root),
+    ):
+        res = apply_storage_settings(
+            mode="sync_root",
+            configs_subfolder="Corbase/Configs",
+            strategy="copy_to_target",
+        )
+        assert res["mode"] == "sync_root"
+        assert (sync_root / "Corbase" / "Configs" / "athlete.yaml").is_file()
+        assert not (sync_root / "Corbase" / "Sync Data").exists()

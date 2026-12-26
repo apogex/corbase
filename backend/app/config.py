@@ -300,6 +300,9 @@ class Settings(BaseSettings):
     journal_entries_path: Path = Path("journal.json")
     training_plan_path: Path = Path("training_plan.json")
     default_icloud_subfolder: str = "Corbase/Sync Data"
+    default_watch_icloud: bool = False
+    default_watch_custom_folder: bool = False
+    default_custom_sync_path: str = ""
     default_watch_downloads: bool = True
     default_downloads_prefix: str = "corbase-"
     sync_root_label: str = "Sync Folder"

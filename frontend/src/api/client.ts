@@ -391,6 +391,12 @@ export interface IngestStatusResponse {
   inbox_mounted?: boolean
   inbox_display_path?: string
   available_folders?: string[]
+  watch_icloud?: boolean
+  icloud_available?: boolean
+  corbase_icloud_mounted?: boolean
+  watch_custom_folder?: boolean
+  custom_sync_path?: string
+  custom_sync_mounted?: boolean
   watch_downloads?: boolean
   downloads_prefix?: string
   downloads_mounted?: boolean
@@ -956,6 +962,9 @@ export const api = {
     }>('/api/ingest/scan', { method: 'POST' }),
   updateSyncSettings: (patch: {
     icloud_subfolder?: string
+    watch_icloud?: boolean
+    watch_custom_folder?: boolean
+    custom_sync_path?: string
     watch_downloads?: boolean
     downloads_prefix?: string
     xml_replace_window?: boolean
@@ -967,6 +976,12 @@ export const api = {
       inbox_display_path: string
       inbox_mounted: boolean
       available_folders: string[]
+      watch_icloud?: boolean
+      icloud_available?: boolean
+      corbase_icloud_mounted?: boolean
+      watch_custom_folder?: boolean
+      custom_sync_path?: string
+      custom_sync_mounted?: boolean
       watch_downloads: boolean
       downloads_prefix: string
       downloads_mounted: boolean

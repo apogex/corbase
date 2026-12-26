@@ -27,6 +27,7 @@ from app.ingest.normalize import MAX_INGEST_LOG_ENTRIES
 from app.ingest.sync_config import (
     get_active_inbox_dir,
     get_sync_root_label,
+    is_icloud_available,
     list_icloud_folders,
     load_sync_settings,
     record_corbase_ios_sync,
@@ -146,6 +147,7 @@ def get_ingest_status() -> dict[str, Any]:
     has_any_import = bool(logs) or has_corbase_sync_import
 
     subfolder = sync_settings["icloud_subfolder"]
+    custom_sync_path = str(sync_settings.get("custom_sync_path") or "")
     active_inbox = get_active_inbox_dir()
     root_label = get_sync_root_label()
 
@@ -159,6 +161,12 @@ def get_ingest_status() -> dict[str, Any]:
         "inbox_mounted": active_inbox.exists(),
         "inbox_display_path": f"{root_label}/{subfolder}",
         "available_folders": list_icloud_folders(),
+        "watch_icloud": bool(sync_settings["watch_icloud"]),
+        "icloud_available": is_icloud_available(),
+        "corbase_icloud_mounted": Path(cfg.corbase_icloud_dir).exists(),
+        "watch_custom_folder": bool(sync_settings["watch_custom_folder"]),
+        "custom_sync_path": custom_sync_path,
+        "custom_sync_mounted": bool(custom_sync_path) and Path(custom_sync_path).is_dir(),
         "watch_downloads": sync_settings["watch_downloads"],
         "downloads_prefix": sync_settings["downloads_prefix"],
         "downloads_mounted": Path(cfg.downloads_dir).exists(),
@@ -180,6 +188,9 @@ def get_ingest_status() -> dict[str, Any]:
 
 class SyncSettingsUpdate(BaseModel):
     icloud_subfolder: Optional[str] = None
+    watch_icloud: Optional[bool] = None
+    watch_custom_folder: Optional[bool] = None
+    custom_sync_path: Optional[str] = None
     watch_downloads: Optional[bool] = None
     downloads_prefix: Optional[str] = None
     xml_replace_window: Optional[bool] = None
@@ -191,6 +202,9 @@ async def update_ingest_settings(req: SyncSettingsUpdate) -> dict[str, Any]:
     try:
         saved = save_sync_settings(
             icloud_subfolder=req.icloud_subfolder,
+            watch_icloud=req.watch_icloud,
+            watch_custom_folder=req.watch_custom_folder,
+            custom_sync_path=req.custom_sync_path,
             watch_downloads=req.watch_downloads,
             downloads_prefix=req.downloads_prefix,
             xml_replace_window=req.xml_replace_window,

@@ -15,6 +15,7 @@ export interface ChoiceCardProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
   description?: ReactNode
   icon?: ReactNode
   badge?: ReactNode
+  hideCheck?: boolean
 }
 
 /** Neutral radio-style choice card following Quiet Precision 90/8/2 outline-only selection. */
@@ -24,6 +25,7 @@ export function ChoiceCard({
   description,
   icon,
   badge,
+  hideCheck = false,
   type = 'button',
   className = '',
   children,
@@ -42,7 +44,7 @@ export function ChoiceCard({
           <span className="truncate text-xs font-semibold text-zinc-100">{title}</span>
           {badge}
         </div>
-        {selected && (
+        {selected && !hideCheck && (
           <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-orange-400" />
         )}
       </div>
