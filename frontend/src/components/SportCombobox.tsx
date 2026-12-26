@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronUp } from 'lucide-react'
 import { SportIcon } from './SportIcon'
+import { FOCUS_RING_CLS } from './ui'
 
 interface SportComboboxProps {
   value: string
@@ -53,9 +54,9 @@ export function SportCombobox({
   return (
     <div ref={containerRef} className="relative w-full">
       <div
-        className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 transition ${inputBgClass} ${
+        className={`flex h-9 items-center gap-2 rounded-control border px-2.5 transition ${inputBgClass} ${
           open
-            ? 'border-orange-500/70'
+            ? 'border-zinc-500'
             : 'border-zinc-800 focus-within:border-zinc-500'
         }`}
       >
@@ -127,16 +128,16 @@ export function SportCombobox({
               inputRef.current?.focus()
             }
           }}
-          className="shrink-0 rounded p-0.5 text-zinc-400 transition hover:text-white"
+          className={`shrink-0 rounded-control-sm p-0.5 text-zinc-400 transition hover:text-zinc-100 ${FOCUS_RING_CLS}`}
         >
           <ChevronUp
-            className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-180 text-orange-400' : ''}`}
+            className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-180 text-zinc-200' : ''}`}
           />
         </button>
       </div>
 
       {open && filtered.length > 0 && (
-        <div className="absolute bottom-full left-0 z-40 mb-1.5 max-h-60 w-full min-w-[210px] overflow-y-auto rounded-xl border border-zinc-700/80 bg-surface-elevated p-1 shadow-2xl shadow-black/80">
+        <div className="absolute bottom-full left-0 z-40 mb-1.5 max-h-60 w-full min-w-[210px] overflow-y-auto rounded-panel border border-zinc-700/80 bg-surface-elevated p-1 shadow-2xl">
           {filtered.map((sp, idx) => {
             const isSelected = sp.toLowerCase() === value.trim().toLowerCase()
             const isHighlighted = idx === highlightIdx
@@ -149,12 +150,12 @@ export function SportCombobox({
                   selectOption(sp)
                 }}
                 onMouseEnter={() => setHighlightIdx(idx)}
-                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                className={`flex w-full items-center justify-between gap-2 rounded-control-sm px-2.5 py-1.5 text-left text-xs transition ${
                   isSelected
-                    ? 'bg-orange-500/20 font-medium text-orange-200'
+                    ? 'bg-[var(--color-segment-thumb)] font-medium text-zinc-100 shadow-[var(--shadow-segment-thumb)]'
                     : isHighlighted
-                      ? 'bg-zinc-800/90 text-white'
-                      : 'text-zinc-200 hover:bg-zinc-800/80 hover:text-white'
+                      ? 'bg-zinc-800/80 text-zinc-100'
+                      : 'text-zinc-200 hover:bg-zinc-800/70 hover:text-zinc-100'
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-2">
