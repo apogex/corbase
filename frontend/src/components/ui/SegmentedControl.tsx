@@ -35,6 +35,7 @@ export function getSegmentedTrackClassName(
   size: SegmentedSize,
   opts?: {
     fullWidth?: boolean
+    equalWidth?: boolean
     wrap?: boolean
     shape?: SegmentedShape
     dirty?: boolean
@@ -44,7 +45,11 @@ export function getSegmentedTrackClassName(
   const { track: trackSizeCls } = getSegmentedSizeClasses(size)
   const resolvedTrackCls =
     opts?.shape === 'pill' ? 'gap-1 rounded-pill p-1' : trackSizeCls
-  const layout = opts?.fullWidth ? 'flex w-full' : 'inline-flex'
+  const layout = opts?.fullWidth
+    ? 'flex w-full'
+    : opts?.equalWidth
+      ? 'inline-grid grid-flow-col auto-cols-[1fr]'
+      : 'inline-flex'
   const wrapCls = opts?.wrap ? 'flex-wrap' : ''
   const borderCls = opts?.dirty ? 'border-amber-500/55' : 'border-zinc-800/70'
   const extra = opts?.className ?? ''
@@ -59,6 +64,7 @@ interface SegmentedControlProps<T extends string> {
   size?: SegmentedSize
   shape?: SegmentedShape
   fullWidth?: boolean
+  equalWidth?: boolean
   wrap?: boolean
   dirty?: boolean
   className?: string
@@ -73,6 +79,7 @@ export function SegmentedControl<T extends string>({
   size = 'sm',
   shape = 'default',
   fullWidth = false,
+  equalWidth = false,
   wrap = false,
   dirty = false,
   className = '',
@@ -107,7 +114,7 @@ export function SegmentedControl<T extends string>({
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className={getSegmentedTrackClassName(size, { fullWidth, wrap, shape, dirty, className })}
+      className={getSegmentedTrackClassName(size, { fullWidth, equalWidth, wrap, shape, dirty, className })}
     >
       {options.map((opt, idx) => {
         const active = opt.value === value
@@ -139,7 +146,7 @@ export function SegmentedControl<T extends string>({
               fullWidth ? 'flex-1' : ''
             } inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition ${FOCUS_RING_CLS} ${resolvedBtnCls} ${
               active
-                ? 'bg-[var(--color-segment-thumb)] font-medium text-zinc-100 ring-1 ring-[var(--color-segment-thumb-border)] shadow-[var(--shadow-segment-thumb)]'
+                ? 'bg-[var(--color-segment-thumb)] font-medium text-zinc-100 ring-1 ring-inset ring-[var(--color-segment-thumb-border)] shadow-[var(--shadow-segment-thumb)]'
                 : 'font-medium text-zinc-400 hover:text-zinc-100'
             }`}
           >

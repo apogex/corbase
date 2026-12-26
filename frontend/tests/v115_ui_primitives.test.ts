@@ -123,6 +123,12 @@ test('SegmentedControl track classes support default, fullWidth, and wrap modes'
 
   const wrapped = getSegmentedTrackClassName('sm', { wrap: true })
   assert.ok(wrapped.includes('flex-wrap'))
+
+  const equal = getSegmentedTrackClassName('md', { equalWidth: true })
+  assert.ok(equal.includes('inline-grid'))
+  assert.ok(equal.includes('grid-flow-col'))
+  assert.ok(equal.includes('auto-cols-[1fr]'))
+  assert.equal(equal.includes('inline-flex'), false)
 })
 
 test('computeDatePopoverPosition opens below, flips above, and clamps inside short viewports', () => {

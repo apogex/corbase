@@ -44,6 +44,7 @@ import {
 } from '../utils/metricsTreeNav'
 import { MOD_KEY } from '../utils/platform'
 import { computeAutoFitSidebarWidth } from '../utils/sidebarWidth'
+import { FOCUS_RING_CLS } from './ui'
 
 export const RAIL_WIDTH = 58
 
@@ -526,7 +527,7 @@ export function Sidebar({
               onClick={onToggleCollapse}
               title={`${t('collapseMetricsPanel')} (${MOD_KEY}B)`}
               aria-label={t('collapseMetricsPanel')}
-              className="shrink-0 rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
+              className={`shrink-0 rounded-control p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
             >
               <PanelLeftClose className="h-4 w-4" />
             </button>
@@ -566,7 +567,7 @@ export function Sidebar({
                   }}
                   aria-label={lang === 'ru' ? 'Очистить поиск' : 'Clear filter'}
                   title={lang === 'ru' ? 'Очистить' : 'Clear'}
-                  className="absolute inset-y-0 right-1.5 flex items-center rounded p-0.5 text-zinc-400 transition hover:text-zinc-100"
+                  className={`absolute inset-y-0 right-1.5 flex items-center rounded-control-sm p-0.5 text-zinc-400 transition hover:text-zinc-100 ${FOCUS_RING_CLS}`}
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -609,22 +610,22 @@ export function Sidebar({
                       setKeyboardFocusId(null)
                       toggleCat(catKey)
                     }}
-                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500/70 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-panel ${
+                    className={`flex w-full items-center justify-between rounded-control px-2.5 py-1.5 text-left text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500/70 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-panel ${
                       isCatKbFocused
-                        ? 'bg-zinc-800/70 text-white ring-1 ring-orange-400/80'
-                        : 'text-zinc-300 hover:bg-zinc-800/50 hover:text-white'
+                        ? 'bg-zinc-800/70 text-zinc-100 ring-1 ring-zinc-500/80'
+                        : 'text-zinc-300 hover:bg-zinc-800/50 hover:text-zinc-100'
                     }`}
                   >
                     <span className="flex items-center gap-2 truncate">
                       <Icon className={`h-3.5 w-3.5 shrink-0 ${color}`} />
                       <span className="truncate">{cat.name}</span>
                     </span>
-                    <span className="flex items-center gap-1.5 text-[10px] text-zinc-500">
+                    <span className="flex items-center gap-1.5 text-[11px] text-zinc-500">
                       <span
-                        className={`rounded px-1.5 py-0.5 tabular-nums ${
+                        className={`rounded-control-sm px-1.5 py-0.5 tabular-nums ${
                           cat.available_count > 0
                             ? 'bg-zinc-800/80 text-zinc-400'
-                            : 'bg-zinc-900/80 text-zinc-600'
+                            : 'bg-surface-canvas/70 text-zinc-500'
                         }`}
                       >
                         {cat.available_count}
@@ -662,15 +663,15 @@ export function Sidebar({
                                 onSelectMetric(m.short_key)
                               }}
                               title={m.display_name}
-                              className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[11.5px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500/70 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-panel ${
+                              className={`flex w-full items-center justify-between gap-2 rounded-control-sm px-2 py-1.5 text-left text-[11.5px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500/70 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-panel ${
                                 isMetricKbFocused
                                   ? isActive
-                                    ? 'bg-surface-active font-medium text-orange-200 ring-1 ring-orange-400'
-                                    : 'bg-zinc-800/70 text-white ring-1 ring-orange-400/80'
+                                    ? 'bg-surface-active font-medium text-orange-300 ring-1 ring-orange-500/70'
+                                    : 'bg-zinc-800/70 text-zinc-100 ring-1 ring-zinc-500/80'
                                   : isActive
                                     ? 'bg-surface-active font-medium text-orange-300 ring-1 ring-orange-500/50'
                                     : m.has_data
-                                      ? 'text-zinc-300 hover:bg-zinc-800/40 hover:text-white'
+                                      ? 'text-zinc-300 hover:bg-zinc-800/40 hover:text-zinc-100'
                                       : 'text-zinc-600 hover:bg-zinc-800/30 hover:text-zinc-400'
                               }`}
                             >
@@ -688,7 +689,7 @@ export function Sidebar({
 
           {/* Pinned Footer inside Metrics Panel (exact h-12 match with Icon Rail footer) */}
           <div className="flex h-12 shrink-0 items-center border-t border-zinc-800/80 px-2.5">
-            <label className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] text-zinc-400 hover:bg-zinc-800/40 hover:text-zinc-300">
+            <label className="flex w-full cursor-pointer items-center justify-between rounded-control px-2.5 py-1.5 text-[11px] text-zinc-400 hover:bg-zinc-800/40 hover:text-zinc-200">
               <span>{t('showEmptyCategories')}</span>
               <input
                 type="checkbox"

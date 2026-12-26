@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { echarts, escapeHtml, type ECharts, type EChartsCoreOption } from '../utils/echarts'
+import { Badge } from './ui'
 import type { MetricSeriesResponse, MetricYScale, ThemeMode } from '../api/client'
 import { useI18n } from '../i18n/context'
 import type { Lang } from '../i18n/translations'
@@ -1441,7 +1442,7 @@ export const MetricChart = memo(function MetricChart({
 
   if (!chartSpec) {
     return (
-      <div className="flex h-80 items-center justify-center rounded-xl border border-zinc-800/80 bg-zinc-900/30 text-sm text-zinc-400">
+      <div className="flex h-80 items-center justify-center rounded-panel border border-zinc-800/80 bg-surface-canvas/50 text-sm text-zinc-400">
         {t('noDataRange')} ({formatDateRange(data.start_date, data.end_date, lang)}).
       </div>
     )
@@ -1459,13 +1460,10 @@ export const MetricChart = memo(function MetricChart({
     <div className="space-y-1.5">
       {oobCount > 0 && effectiveYScale && (
         <div className="flex justify-end">
-          <span
-            title={t('chartOutsideScaleTip').replace('{range}', oobRangeLabel)}
-            className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-300"
-          >
+          <Badge tone="caution" title={t('chartOutsideScaleTip').replace('{range}', oobRangeLabel)}>
             <span>{t('chartOutsideScale')}</span>
-            <span className="tabular-nums">{oobCount}</span>
-          </span>
+            <span>{oobCount}</span>
+          </Badge>
         </div>
       )}
       <EChartBox option={chartSpec.option} height={chartSpec.height} />
