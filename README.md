@@ -36,7 +36,7 @@ If you wear an Apple Watch to track sleep, recovery, running, or endurance train
 - **Training Load & Expandable Running Race Goals (`5K`..`Marathon` & Custom)**: Banister TRIMP, `CTL` / `ATL` / `TSB`, EWMA `ACWR`, Monotony & Strain, weekly Mon-Sun safe TRIMP budget, Run-VDOT predictions for `5K`, `10K`, `Half Marathon`, `Marathon`, and custom distances up to 42.2 km, plus Event Readiness & Countdown for ultra (`> 42.2 km`) and custom endurance targets.
 - **Display Units (`Metric` / `Imperial` / `Custom`) & Smart Y-Axis Scales**: Instant client-side unit conversion across 25 convertible metrics, Summary KPIs, workouts, training plan, settings, AI context, and Obsidian exports (with inverted running pace Y-axis), plus physiological Y-axis bounds across all 76 catalog metrics with non-destructive outlier badges.
 - **Deep Telemetry Explorer & Multi-Sport Training Plan**: Full Apple Health catalog across `1D`..`1Y` + `ALL` with rolling personal baselines, deduplicated steps/sleep, unified Blood Pressure charts, keyboard tree navigation (`↑` `↓` `←` `→` `Enter`), and a drag-and-drop weekly workout calendar matched against real workouts (`Done`, `Partial / Over`, `Missed`, `Bonus`).
-- **Daily Journal, `corbase-*.zip` Ingest & Encrypted Backups**: Plain JSON logs outside DuckDB with per-tag privacy locks (`private`), Markdown notes (`⌘N` / `Ctrl+N`), native `corbase-*.zip` sync archive ingestion (plus `export.zip`), and unified full **AES-256-GCM** encrypted `.corbase` snapshots (DuckDB + all configs, password required; backward-compatible restore for legacy `.zip`, `.duckdb`, and `.hmjournal`).
+- **Daily Journal, `corbase-*.zip` Ingest & Encrypted Backups**: Plain JSON logs outside DuckDB with per-tag privacy locks (`private`), Markdown notes (`⌘N` / `Ctrl+N`), native `corbase-*.zip` sync archive ingestion (plus `export.zip`), and unified full **AES-256-GCM** encrypted `.corbase` snapshots (DuckDB + all configs, password required; backward-compatible restore for legacy `.zip`, `.duckdb`, and `.corbase-journal` journal archives).
 - **Optional Gemini AI Analyst (`⌘K` / `Ctrl+K`) & Signed Notarized Builds**: Compact physiological snapshot + read-only DuckDB query tools (`ROLLBACK`-sandboxed), streaming answers, Obsidian `.md` export, guided first-run onboarding, manual signed in-app updates in **App Settings → About**, and Developer ID signed + Apple notarized macOS releases.
 
 > Full setup guides, sports-science formulas, and privacy details live at [**corbase.app/docs**](https://corbase.app/docs/) ([Methodology](https://corbase.app/docs/methodology/), [Import & Sync](https://corbase.app/docs/import-and-sync/), [AI & Privacy](https://corbase.app/docs/ai-and-privacy/)).
@@ -147,16 +147,16 @@ brew install --cask apogex/tap/corbase
 - **Ongoing automatic sync:** Use **[Corbase Sync](https://apps.apple.com/app/id6850810423)** on iPhone:
   - **iCloud Drive / Custom folder:** Export `corbase-*.zip` directly into iCloud Drive or any folder you choose on your computer.
   - **Downloads watcher:** Send `corbase-*.zip` files into `~/Downloads` - Corbase imports and moves them to Trash automatically.
-- **Syncing settings & journal across machines:** In **Import & Sync → User Configs & Backup Location**, keep `athlete.yaml`, `training_plan.json`, `journal.json`, and `journal_tags.json` in `Corbase/Configs` inside iCloud Drive or any custom folder you choose while keeping `ai.json` (your Gemini key), `sync.json`, `storage.json`, `ui.json`, and `dashboard.json` strictly local.
+- **Syncing settings & journal across machines:** In **Import & Sync → User Configs & Backup Location**, keep `athlete.json`, `preferences.json`, `training_plan.json`, `journal.json`, and `journal_tags.json` in `Corbase/Configs` inside iCloud Drive or any custom folder you choose while keeping `device.json`, `desktop.json`, and `secrets.json` (your Gemini key) strictly local.
 
 ### Where Your Data Lives
 
 | Data | macOS | Linux |
 | :--- | :--- | :--- |
 | DuckDB database, inbox, backups | `~/Library/Application Support/Corbase/` | `~/.local/share/corbase/` (`$XDG_DATA_HOME`) |
-| Local configs (`ai.json`, `sync.json`, `storage.json`, `ui.json`, `dashboard.json`, journal) | `~/Library/Application Support/Corbase/config/` | `~/.config/corbase/` (`$XDG_CONFIG_HOME`) |
+| Local configs (`device.json`, `desktop.json`, `secrets.json`, and synced files when local) | `~/Library/Application Support/Corbase/config/` | `~/.config/corbase/` (`$XDG_CONFIG_HOME`) |
 
-> Upgrading from an earlier **Health Monitor** build? Corbase automatically migrates `~/Library/Application Support/Health Monitor` (macOS) and `~/.local/share/health-monitor` + `~/.config/health-monitor` (Linux) on first launch when the new `Corbase` / `corbase` folder is empty or does not exist yet. Set `CORBASE_DATA_DIR=/custom/path` to use a portable folder instead (legacy `HEALTH_MONITOR_*` env vars remain supported as fallbacks).
+> Set `CORBASE_DATA_DIR=/custom/path` to use a portable data folder.
 
 ## Keyboard Shortcuts
 

@@ -1778,12 +1778,12 @@ function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
       const parsed = JSON.parse(text) as Record<string, unknown>
       setImportPayload(parsed)
       setImportFilename(file.name)
-      setImportEncrypted(parsed?.format === 'hmjournal')
+      setImportEncrypted(Boolean(parsed?.ciphertext && parsed?.nonce && parsed?.salt))
     } catch {
       setImportPayload(null)
       setImportFilename('')
       setImportEncrypted(false)
-      setModalError('Invalid JSON or .hmjournal file')
+      setModalError('Invalid JSON or .corbase-journal file')
     }
   }
 
@@ -1908,7 +1908,7 @@ function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".json,.hmjournal,application/json"
+              accept=".json,.corbase-journal,application/json"
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0]

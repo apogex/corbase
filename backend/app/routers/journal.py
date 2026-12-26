@@ -191,7 +191,7 @@ def export_journal(body: Optional[ExportJournalRequest] = None) -> dict[str, Any
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {
             "encrypted": True,
-            "filename": f"corbase-journal-{today_str}.hmjournal",
+            "filename": f"corbase-journal-{today_str}.corbase-journal",
             "payload": encrypted,
         }
 
@@ -205,7 +205,7 @@ def export_journal(body: Optional[ExportJournalRequest] = None) -> dict[str, Any
 @router.post("/import")
 def import_journal(body: ImportJournalRequest) -> dict[str, Any]:
     payload = body.payload
-    if payload.get("format") == "hmjournal":
+    if payload.get("format") in ("corbase-journal", "hmjournal"):
         password = (body.password or "").strip()
         if not password:
             raise HTTPException(status_code=400, detail="Password is required for encrypted backup.")

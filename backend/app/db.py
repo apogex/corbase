@@ -303,24 +303,9 @@ def close_pools() -> None:
 
 
 def _atomic_stream_copy(src: Path, dst: Path) -> None:
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{dst.stem}_", suffix=f"{dst.suffix}.tmp", dir=str(dst.parent))
-    try:
-        with src.open("rb") as src_fh, os.fdopen(fd, "wb") as dst_fh:
-            shutil.copyfileobj(src_fh, dst_fh, length=1024 * 1024)
-            dst_fh.flush()
-            os.fsync(dst_fh.fileno())
-        try:
-            os.chmod(tmp_name, 0o600)
-        except OSError:
-            pass
-        os.replace(tmp_name, dst)
-    except Exception:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
+    from app.fs_atomic import atomic_stream_copy
+
+    atomic_stream_copy(src, dst, mode=0o600, chunk_bytes=1024 * 1024)
 
 
 def checkpoint_database() -> None:

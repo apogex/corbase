@@ -1,15 +1,13 @@
-"""Persistent AI settings (Gemini API key & model) with .env fallback."""
+"""Persistent AI settings backed by secrets.json (API key) and preferences.json (UI prefs)."""
 
 from __future__ import annotations
 
-import json
-import os
 import re
-import tempfile
-from pathlib import Path
 from typing import Any, Optional
 
 from app.config import get_settings
+from app.config_store.preferences import load_ai_preferences, save_ai_preferences
+from app.config_store.secrets import load_gemini_key_info, save_gemini_api_key
 
 _MODEL_RE = re.compile(r"^(?:models/)?[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
 VALID_RESPONSE_STYLES = ("concise", "detailed")
@@ -21,6 +19,7 @@ def sanitize_response_style(raw: str) -> str:
     if s not in VALID_RESPONSE_STYLES:
         raise ValueError("Invalid response_style. Use 'concise' or 'detailed'.")
     return s
+
 
 AVAILABLE_MODELS: list[dict[str, str]] = [
     {"id": "gemini-3.1-pro-preview", "label": "Gemini 3.1 Pro Preview", "tier": "pro"},
@@ -65,37 +64,14 @@ def mask_api_key(key: str) -> Optional[str]:
     return f"{s[:4]}...{s[-4:]}"
 
 
-def _read_ai_file(path: Path) -> dict[str, Any]:
-    if not path.exists():
-        return {}
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except Exception:
-        return {}
-
-
 def load_ai_settings() -> dict[str, Any]:
-    """Load effective Gemini API key and model (UI config/ai.json overrides .env)."""
+    """Load effective Gemini API key (secrets.json/.env) and prefs (preferences.json)."""
     cfg = get_settings()
-    file_data = _read_ai_file(Path(cfg.ai_config_path))
-
-    ui_key = file_data.get("api_key")
-    ui_key_clean = ui_key.strip() if isinstance(ui_key, str) else ""
-    env_key_clean = (cfg.gemini_api_key or "").strip()
-
-    if ui_key_clean:
-        api_key = ui_key_clean
-        key_source = "ui"
-    elif env_key_clean:
-        api_key = env_key_clean
-        key_source = "env"
-    else:
-        api_key = ""
-        key_source = "none"
+    key_info = load_gemini_key_info()
+    prefs = load_ai_preferences()
 
     default_model = (cfg.gemini_model or "gemini-2.5-pro").strip() or "gemini-2.5-pro"
-    ui_model = file_data.get("model")
+    ui_model = prefs.get("model")
     if isinstance(ui_model, str) and ui_model.strip():
         try:
             model = sanitize_model_name(ui_model)
@@ -105,7 +81,7 @@ def load_ai_settings() -> dict[str, Any]:
         model = default_model
 
     enabled_models: list[str] = []
-    raw_enabled = file_data.get("enabled_models")
+    raw_enabled = prefs.get("enabled_models")
     if isinstance(raw_enabled, list):
         seen_enabled: set[str] = set()
         for item in raw_enabled:
@@ -118,20 +94,20 @@ def load_ai_settings() -> dict[str, Any]:
                     seen_enabled.add(norm)
                     enabled_models.append(norm)
 
-    raw_style = file_data.get("response_style")
+    raw_style = prefs.get("response_style")
     if isinstance(raw_style, str) and raw_style.strip().lower() in VALID_RESPONSE_STYLES:
         response_style = raw_style.strip().lower()
     else:
         response_style = "concise"
 
-    raw_share_journal = file_data.get("share_journal_with_ai")
+    raw_share_journal = prefs.get("share_journal_with_ai")
     share_journal_with_ai = raw_share_journal if isinstance(raw_share_journal, bool) else True
 
     return {
-        "api_key": api_key,
-        "key_source": key_source,
-        "has_ui_key": bool(ui_key_clean),
-        "has_env_key": bool(env_key_clean),
+        "api_key": key_info["api_key"],
+        "key_source": key_info["key_source"],
+        "has_ui_key": key_info["has_ui_key"],
+        "has_env_key": key_info["has_env_key"],
         "model": model,
         "response_style": response_style,
         "share_journal_with_ai": share_journal_with_ai,
@@ -164,52 +140,44 @@ def save_ai_settings(
     response_style: Optional[str] = None,
     share_journal_with_ai: Optional[bool] = None,
 ) -> dict[str, Any]:
-    """Persist AI settings atomically to config/ai.json with 0o600 permissions."""
-    cfg = get_settings()
-    ai_path = Path(cfg.ai_config_path)
-    payload = _read_ai_file(ai_path)
-
+    """Persist API key in secrets.json (0o600) and preferences in synced preferences.json."""
     if clear_api_key:
-        payload.pop("api_key", None)
+        save_gemini_api_key(clear=True)
     elif api_key is not None:
-        cleaned = api_key.strip()
-        if not cleaned:
-            raise ValueError("API key cannot be empty.")
-        payload["api_key"] = cleaned
+        save_gemini_api_key(api_key=api_key)
+
+    current_prefs = load_ai_preferences()
+    next_enabled: Optional[list[str]] = None
+    next_model: Optional[str] = None
+    next_style: Optional[str] = None
 
     if enabled_models is not None:
         cleaned_enabled = sanitize_enabled_models(enabled_models)
-        payload["enabled_models"] = cleaned_enabled
+        next_enabled = cleaned_enabled
         if cleaned_enabled and model is None:
-            current_model = payload.get("model") or load_ai_settings()["model"]
+            current_model = current_prefs.get("model") or load_ai_settings()["model"]
             if current_model not in cleaned_enabled:
-                payload["model"] = cleaned_enabled[0]
+                next_model = cleaned_enabled[0]
 
     if model is not None:
         clean_model = sanitize_model_name(model)
-        payload["model"] = clean_model
-        existing_enabled = payload.get("enabled_models")
+        next_model = clean_model
+        existing_enabled = next_enabled if next_enabled is not None else current_prefs.get("enabled_models")
         if isinstance(existing_enabled, list) and len(existing_enabled) > 0 and clean_model not in existing_enabled:
-            payload["enabled_models"] = [*existing_enabled, clean_model]
+            next_enabled = [*existing_enabled, clean_model]
 
     if response_style is not None:
-        payload["response_style"] = sanitize_response_style(response_style)
+        next_style = sanitize_response_style(response_style)
 
-    if share_journal_with_ai is not None:
-        payload["share_journal_with_ai"] = bool(share_journal_with_ai)
-
-    ai_path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=".ai_", suffix=".json.tmp", dir=str(ai_path.parent))
-    try:
-        os.chmod(tmp_name, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(json.dumps(payload, indent=2) + "\n")
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(tmp_name, ai_path)
-    except Exception:
-        if os.path.exists(tmp_name):
-            os.unlink(tmp_name)
-        raise
+    if any(
+        val is not None
+        for val in (next_model, next_enabled, next_style, share_journal_with_ai)
+    ):
+        save_ai_preferences(
+            model=next_model,
+            enabled_models=next_enabled,
+            response_style=next_style,
+            share_journal_with_ai=share_journal_with_ai,
+        )
 
     return get_public_ai_settings()

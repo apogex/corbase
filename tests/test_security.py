@@ -167,7 +167,6 @@ def test_validate_bind_security_blocks_non_loopback_without_token(monkeypatch):
     from app.server import validate_bind_security
 
     monkeypatch.delenv("CORBASE_TOKEN", raising=False)
-    monkeypatch.delenv("HEALTH_MONITOR_TOKEN", raising=False)
 
     for loopback in ("127.0.0.1", "localhost", "::1", "[::1]"):
         validate_bind_security(loopback, None)
@@ -198,11 +197,11 @@ def test_crypto_iterations_and_min_password_len_backward_compat(tmp_path):
     assert env["iterations"] == 600_000
     assert jcrypto.decrypt_journal_bundle(env, "12345678") == {"ok": True}
 
-    # Journal: legacy 4-char / 250k envelope still decrypts
+    # Journal: legacy 4-char / 250k .hmjournal envelope still decrypts silently
     salt = os.urandom(16)
     nonce = os.urandom(12)
     key = jcrypto._derive_key("pass", salt, 250_000)
-    ct = AESGCM(key).encrypt(nonce, json.dumps({"legacy": 1}).encode("utf-8"), jcrypto._AAD)
+    ct = AESGCM(key).encrypt(nonce, json.dumps({"legacy": 1}).encode("utf-8"), jcrypto._LEGACY_AAD)
     legacy_env = {
         "format": "hmjournal",
         "version": 1,

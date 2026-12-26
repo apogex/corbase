@@ -18,11 +18,11 @@ from app.main import app
 
 def test_ai_settings_save_mask_and_clear(tmp_path):
     cfg = get_settings()
-    ai_file = tmp_path / "ai.json"
+    secrets_file = tmp_path / "secrets.json"
 
     with TestClient(app) as client:
         with (
-            patch.object(cfg, "ai_config_path", ai_file),
+            patch.object(cfg, "config_dir", tmp_path),
             patch.object(cfg, "gemini_api_key", "AIzaEnvFallbackKey9999"),
             patch.object(cfg, "gemini_model", "gemini-2.5-pro"),
         ):
@@ -49,7 +49,7 @@ def test_ai_settings_save_mask_and_clear(tmp_path):
             assert b1["has_ui_key"] is True
             assert b1["model"] == "gemini-2.5-flash"
             assert "api_key" not in b1
-            assert stat.S_IMODE(os.stat(ai_file).st_mode) == 0o600
+            assert stat.S_IMODE(os.stat(secrets_file).st_mode) == 0o600
 
             h_ui = client.get("/api/health").json()
             assert h_ui["gemini_configured"] is True
@@ -88,9 +88,12 @@ def test_ai_chat_streams_with_tool_calls_and_disables_afc(tmp_path):
     from google.genai import types
 
     cfg = get_settings()
-    ai_file = tmp_path / "ai.json"
-    ai_file.write_text(
-        json.dumps({"api_key": "AIzaTestStreamKey5678", "model": "gemini-2.5-flash"}),
+    (tmp_path / "secrets.json").write_text(
+        json.dumps({"version": 1, "gemini_api_key": "AIzaTestStreamKey5678"}),
+        encoding="utf-8",
+    )
+    (tmp_path / "preferences.json").write_text(
+        json.dumps({"version": 1, "ai": {"model": "gemini-2.5-flash"}}),
         encoding="utf-8",
     )
 
@@ -165,7 +168,7 @@ def test_ai_chat_streams_with_tool_calls_and_disables_afc(tmp_path):
     try:
         with TestClient(app) as client:
             with (
-                patch.object(cfg, "ai_config_path", ai_file),
+                patch.object(cfg, "config_dir", tmp_path),
                 patch.object(genai, "Client", return_value=fake_client),
                 patch.dict(
                     gemini_mod.TOOL_REGISTRY,
@@ -253,8 +256,10 @@ def test_ai_models_live_discovery_filters_and_sorts(tmp_path):
     from google import genai
 
     cfg = get_settings()
-    ai_file = tmp_path / "ai.json"
-    ai_file.write_text(json.dumps({"api_key": "AIzaLiveModelsKey1234"}), encoding="utf-8")
+    (tmp_path / "secrets.json").write_text(
+        json.dumps({"version": 1, "gemini_api_key": "AIzaLiveModelsKey1234"}),
+        encoding="utf-8",
+    )
 
     fake_models = [
         SimpleNamespace(
@@ -337,7 +342,7 @@ def test_ai_models_live_discovery_filters_and_sorts(tmp_path):
 
     with TestClient(app) as client:
         with (
-            patch.object(cfg, "ai_config_path", ai_file),
+            patch.object(cfg, "config_dir", tmp_path),
             patch.object(genai, "Client", return_value=fake_client),
         ):
             resp = client.get("/api/ai/models")
@@ -457,7 +462,7 @@ def test_ai_response_style_persists_in_settings(tmp_path):
     cfg = get_settings()
     ai_file = tmp_path / "ai.json"
     with (
-        patch.object(cfg, "ai_config_path", ai_file),
+        patch.object(cfg, "config_dir", tmp_path),
         patch.object(cfg, "gemini_api_key", None),
         TestClient(app) as client,
     ):
@@ -557,7 +562,7 @@ def test_ai_share_journal_global_toggle_blocks_entries(tmp_path):
     tags_file = tmp_path / "journal_tags.json"
 
     with (
-        patch.object(cfg, "ai_config_path", ai_cfg),
+        patch.object(cfg, "config_dir", tmp_path),
         patch("app.journal.store.get_journal_entries_path", return_value=entries_file),
         patch("app.journal.store.get_journal_tags_path", return_value=tags_file),
         TestClient(app) as client,

@@ -82,7 +82,8 @@ function ToggleSwitch({ checked, disabled = false, ariaLabel, onToggle }: Toggle
 }
 
 const SYNCED_CONFIG_FILES = [
-  'athlete.yaml',
+  'athlete.json',
+  'preferences.json',
   'training_plan.json',
   'journal.json',
   'journal_tags.json',
@@ -145,6 +146,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
   const [savingStorage, setSavingStorage] = useState(false)
   const [storageConflict, setStorageConflict] = useState<StoragePreviewResponse | null>(null)
   const [storageMsg, setStorageMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const [dismissedStubsKey, setDismissedStubsKey] = useState<string | null>(null)
   const [filesPopOpen, setFilesPopOpen] = useState(false)
 
   // Web browse folder picker modal fallback
@@ -265,6 +267,16 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
     const timer = window.setTimeout(() => setMessage(null), 6000)
     return () => window.clearTimeout(timer)
   }, [message])
+
+  useEffect(() => {
+    if (!storageMsg || storageMsg.kind === 'err') return
+    const timer = window.setTimeout(() => setStorageMsg(null), 6000)
+    return () => window.clearTimeout(timer)
+  }, [storageMsg])
+
+  const icloudStubsKey = storageStatus?.icloud_stubs?.length
+    ? storageStatus.icloud_stubs.join('|')
+    : ''
 
   const status = liveStatus ?? ingestStatus
   const inTauri = isTauri()
@@ -1441,6 +1453,24 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                       )
                     })}
                   </div>
+                  {(storageStatus?.local_only_files?.length ?? 0) > 0 && (
+                    <div className="mt-2.5 border-t border-zinc-800/80 pt-2">
+                      <div className="mb-1.5 text-[11px] font-semibold text-zinc-400">
+                        {t('syncV2LocalFilesHead')}
+                      </div>
+                      <div className="space-y-1">
+                        {storageStatus!.local_only_files.map((fileName) => (
+                          <div
+                            key={fileName}
+                            className="flex items-center gap-2 font-mono text-[11px] text-zinc-400"
+                          >
+                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-600" />
+                            <span>{fileName}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </span>
@@ -1618,10 +1648,44 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
           </div>
         )}
 
+        {icloudStubsKey && dismissedStubsKey !== icloudStubsKey && (
+          <Alert
+            tone="caution"
+            icon={<AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />}
+            className="mt-3 items-center"
+            action={
+              <button
+                type="button"
+                onClick={() => setDismissedStubsKey(icloudStubsKey)}
+                aria-label={t('aboutClose')}
+                className={`shrink-0 rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            }
+          >
+            <div>
+              <span className="font-medium">{t('storageIcloudStubsWarn')}</span>{' '}
+              <span className="font-mono">{storageStatus!.icloud_stubs.join(', ')}</span>
+            </div>
+            <div className="mt-0.5 text-[11px] opacity-85">{t('storageIcloudTip')}</div>
+          </Alert>
+        )}
+
         {storageMsg && (
           <Alert
             tone={storageMsg.kind === 'err' ? 'danger' : 'positive'}
-            className="mt-3"
+            className="mt-3 items-center"
+            action={
+              <button
+                type="button"
+                onClick={() => setStorageMsg(null)}
+                aria-label={t('aboutClose')}
+                className={`shrink-0 rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            }
           >
             {storageMsg.text}
           </Alert>

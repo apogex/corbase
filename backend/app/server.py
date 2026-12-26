@@ -64,18 +64,18 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run standalone Corbase server")
     parser.add_argument(
         "--host",
-        default=os.environ.get("CORBASE_HOST") or os.environ.get("HEALTH_MONITOR_HOST", "127.0.0.1"),
+        default=os.environ.get("CORBASE_HOST", "127.0.0.1"),
         help="Bind interface (default: 127.0.0.1)",
     )
     parser.add_argument(
         "--port",
         type=int,
-        default=int(os.environ.get("CORBASE_PORT") or os.environ.get("HEALTH_MONITOR_PORT", "8000")),
+        default=int(os.environ.get("CORBASE_PORT", "8000")),
         help="Bind port (use 0 for an OS-assigned ephemeral port)",
     )
     parser.add_argument(
         "--log-level",
-        default=os.environ.get("CORBASE_LOG_LEVEL") or os.environ.get("HEALTH_MONITOR_LOG_LEVEL", "info"),
+        default=os.environ.get("CORBASE_LOG_LEVEL", "info"),
         help="Uvicorn log level",
     )
     parser.add_argument(
@@ -123,7 +123,7 @@ def validate_bind_security(host: str, token: Optional[str] = None) -> None:
     effective_token = (
         token
         if token is not None
-        else (os.environ.get("CORBASE_TOKEN") or os.environ.get("HEALTH_MONITOR_TOKEN") or "")
+        else (os.environ.get("CORBASE_TOKEN") or "")
     )
     if not _is_loopback_host(host) and not effective_token.strip():
         raise SystemExit(

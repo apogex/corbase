@@ -149,7 +149,7 @@ def test_summary_redesign_additive_fields(tmp_path):
     athlete_file = tmp_path / "athlete.yaml"
 
     with (
-        patch.object(cfg, "athlete_config_path", athlete_file),
+        patch.object(cfg, "config_dir", tmp_path),
         TestClient(app) as client,
     ):
         # Default athlete.yaml (no daily_steps_goal explicitly written yet) -> fallback 10000
@@ -426,7 +426,7 @@ def test_summary_includes_readiness_thresholds(tmp_path):
 
     with (
         patch.object(cfg, "duckdb_path", db_file),
-        patch.object(cfg, "athlete_config_path", athlete_file),
+        patch.object(cfg, "config_dir", tmp_path),
     ):
         close_pools()
         init_pools()

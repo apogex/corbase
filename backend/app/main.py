@@ -19,7 +19,9 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.ai.config import load_ai_settings
 from app.analytics.scheduler import analytics_scheduler
 from app.catalog.seed import seed_catalog
-from app.config import get_settings, migrate_legacy_os_dirs
+from app.config import get_settings
+from app.config_store import get_active_config_dir, trigger_icloud_download
+from app.config_store.migration import migrate_configs_v1_to_v2
 from app.db import close_pools, get_ro_pool, init_pools, open_writer_connection, run_migrations
 from app.ingest.watcher import watcher
 from app.routers import (
@@ -217,12 +219,8 @@ def resolve_static_dir() -> Optional[Path]:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     cfg = get_settings()
-    if (
-        cfg.corbase_data_dir is None
-        and cfg.corbase_config_dir is None
-        and cfg.duckdb_path == cfg.default_path("duckdb_path")
-    ):
-        migrate_legacy_os_dirs()
+    migrate_configs_v1_to_v2()
+    trigger_icloud_download(get_active_config_dir())
     run_migrations()
     init_pools()
     with open_writer_connection() as conn:

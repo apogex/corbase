@@ -12,7 +12,7 @@ import {
   type UnitPreferences,
 } from '../utils/units'
 
-export const UNITS_STORAGE_KEY = 'corbase_units_v1'
+export const UNITS_STORAGE_KEY = 'corbase_units'
 
 interface UnitsContextValue {
   units: UnitPreferences

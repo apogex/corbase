@@ -617,7 +617,7 @@ def test_watcher_catches_corbase_prefix_in_downloads_and_inbox(tmp_path):
     inbox_dir = tmp_path / "inbox"
     dl_dir.mkdir()
     inbox_dir.mkdir()
-    sync_file = tmp_path / "sync.json"
+    device_file = tmp_path / "device.json"
 
     src_dl = f"DlCorbase-{uuid.uuid4().hex[:6]}"
     src_hs = f"DlHs-{uuid.uuid4().hex[:6]}"
@@ -684,7 +684,7 @@ def test_watcher_catches_corbase_prefix_in_downloads_and_inbox(tmp_path):
         with (
             patch.object(cfg, "inbox_dir", inbox_dir),
             patch.object(cfg, "downloads_dir", dl_dir),
-            patch.object(cfg, "sync_config_path", sync_file),
+            patch.object(cfg, "config_dir", tmp_path),
             patch("app.ingest.watcher.move_to_trash", side_effect=_fake_trash),
         ):
             w = InboxWatcher()
@@ -876,7 +876,7 @@ def test_watcher_catches_corbase_icloud_container_and_stubs(tmp_path):
     inbox_dir.mkdir()
     dl_dir.mkdir()
     cb_icloud_dir.mkdir()
-    sync_file = tmp_path / "sync.json"
+    device_file = tmp_path / "device.json"
 
     src = f"IcloudContainer-{uuid.uuid4().hex[:6]}"
     cb_name = f"corbase-20990218-{uuid.uuid4().hex[:6]}.zip"
@@ -908,7 +908,7 @@ def test_watcher_catches_corbase_icloud_container_and_stubs(tmp_path):
             patch.object(cfg, "inbox_dir", inbox_dir),
             patch.object(cfg, "downloads_dir", dl_dir),
             patch.object(cfg, "corbase_icloud_dir", cb_icloud_dir),
-            patch.object(cfg, "sync_config_path", sync_file),
+            patch.object(cfg, "config_dir", tmp_path),
             patch("app.ingest.watcher.move_to_trash", side_effect=lambda p: p.unlink(missing_ok=True)),
         ):
             w = InboxWatcher()
@@ -916,7 +916,7 @@ def test_watcher_catches_corbase_icloud_container_and_stubs(tmp_path):
             assert w.scan_once(force_immediate=True) == []
             assert (cb_icloud_dir / cb_name).exists()
 
-            sync_file.write_text(json.dumps({"watch_icloud": True}), encoding="utf-8")
+            device_file.write_text(json.dumps({"version": 1, "sync": {"watch_icloud": True}}), encoding="utf-8")
             results = w.scan_once(force_immediate=True)
             assert len(results) == 1
             assert results[0]["status"] == "success"

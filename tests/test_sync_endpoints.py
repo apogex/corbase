@@ -185,7 +185,7 @@ def test_watcher_deletes_processed_file(tmp_path):
 
 def test_icloud_folder_settings_api_and_sanitization(tmp_path):
     cfg = get_settings()
-    sync_file = tmp_path / "sync.json"
+    device_file = tmp_path / "device.json"
     icloud_root = tmp_path / "icloud"
     icloud_root.mkdir()
     (icloud_root / "Corbase" / "Sync Data").mkdir(parents=True)
@@ -193,7 +193,7 @@ def test_icloud_folder_settings_api_and_sanitization(tmp_path):
     with TestClient(app) as client:
         with (
             patch.object(cfg, "icloud_root_dir", icloud_root),
-            patch.object(cfg, "sync_config_path", sync_file),
+            patch.object(cfg, "config_dir", tmp_path),
             patch.object(cfg, "downloads_dir", tmp_path / "downloads"),
             patch.object(cfg, "sync_root_label", "Sync Folder"),
         ):
@@ -207,7 +207,7 @@ def test_icloud_folder_settings_api_and_sanitization(tmp_path):
             assert body["sync_root_label"] == "Sync Folder"
             assert body["inbox_display_path"] == "Sync Folder/CustomSync"
             assert (icloud_root / "CustomSync").is_dir()
-            assert json.loads(sync_file.read_text(encoding="utf-8"))["icloud_subfolder"] == "CustomSync"
+            assert json.loads(device_file.read_text(encoding="utf-8"))["sync"]["icloud_subfolder"] == "CustomSync"
 
             r_ok2 = client.put(
                 "/api/ingest/settings",
@@ -268,7 +268,7 @@ def test_active_inbox_fallback_and_samefile_dedup(tmp_path):
         patch.object(sync_cfg_mod, "_DEFAULT_INBOX_DIR", shared_inbox),
         patch.object(cfg, "inbox_dir", shared_inbox),
         patch.object(cfg, "icloud_root_dir", shared_inbox),
-        patch.object(cfg, "sync_config_path", sync_file),
+        patch.object(cfg, "config_dir", tmp_path),
     ):
         assert sync_cfg_mod.get_active_inbox_dir() == shared_inbox
         (shared_inbox / "Corbase" / "Sync Data").mkdir(parents=True)
@@ -278,7 +278,7 @@ def test_active_inbox_fallback_and_samefile_dedup(tmp_path):
         patch.object(sync_cfg_mod, "_DEFAULT_INBOX_DIR", shared_inbox),
         patch.object(cfg, "inbox_dir", shared_inbox),
         patch.object(cfg, "icloud_root_dir", other_root),
-        patch.object(cfg, "sync_config_path", sync_file),
+        patch.object(cfg, "config_dir", tmp_path),
     ):
         assert sync_cfg_mod.get_active_inbox_dir() == other_root / "Corbase" / "Sync Data"
 
@@ -290,7 +290,7 @@ def test_active_inbox_fallback_and_samefile_dedup(tmp_path):
     with (
         patch.object(cfg, "inbox_dir", shared_inbox),
         patch.object(cfg, "downloads_dir", dl_alias),
-        patch.object(cfg, "sync_config_path", sync_file),
+        patch.object(cfg, "config_dir", tmp_path),
         patch("app.ingest.watcher.os.path.samefile", return_value=True),
         patch("app.ingest.watcher.ingest_csv_bytes", return_value={"status": "skipped"}) as mock_ingest,
         patch("app.ingest.watcher.move_to_trash", side_effect=lambda p: p.unlink(missing_ok=True)),
@@ -324,7 +324,7 @@ def test_downloads_watcher_filters_prefix_and_preserves_other_files(tmp_path):
         with (
             patch.object(cfg, "downloads_dir", dl_dir),
             patch.object(cfg, "icloud_root_dir", icloud_dir),
-            patch.object(cfg, "sync_config_path", sync_file),
+            patch.object(cfg, "config_dir", tmp_path),
             patch("app.ingest.watcher.move_to_trash", side_effect=lambda p: p.unlink(missing_ok=True)),
         ):
             watcher = InboxWatcher()
@@ -370,12 +370,11 @@ def test_downloads_watcher_filters_prefix_and_preserves_other_files(tmp_path):
         _cleanup_test_rows(unique_src)
 
 
-def test_corbase_sync_status_persistence_and_legacy_healthsave_flag(tmp_path):
+def test_corbase_sync_status_from_duckdb_and_legacy_healthsave_flag(tmp_path):
     from datetime import datetime, timedelta, timezone
-    from app.ingest.sync_config import load_sync_settings, record_corbase_ios_sync
+    from app.ingest.sync_config import load_sync_settings
 
     cfg = get_settings()
-    sync_file = tmp_path / "sync.json"
     now = datetime.now(timezone.utc)
     hs_name = "test_legacy_hs_status_1.csv"
     cb_name = "corbase-20261225-090000.zip"
@@ -383,7 +382,7 @@ def test_corbase_sync_status_persistence_and_legacy_healthsave_flag(tmp_path):
     recent_hs_ts = (now - timedelta(days=1)).isoformat()
     newer_cb_ts = now.isoformat()
 
-    with patch.object(cfg, "sync_config_path", sync_file):
+    with patch.object(cfg, "config_dir", tmp_path):
         assert cfg.default_downloads_prefix == "corbase-"
         assert load_sync_settings()["downloads_prefix"] == "corbase-"
 
@@ -405,22 +404,37 @@ def test_corbase_sync_status_persistence_and_legacy_healthsave_flag(tmp_path):
                 assert st1["legacy_healthsave_active"] is True
                 assert st1["has_any_import"] is True
 
-                # Older Corbase Sync timestamp must not clear newer HealthSave flag
-                record_corbase_ios_sync(old_cb_ts)
+                # Older Corbase Sync import in DuckDB must not clear newer HealthSave flag
+                with open_writer_connection() as conn:
+                    conn.execute(
+                        """
+                        INSERT INTO ingest_log (sha256, filename, source_kind, rows_read, rows_inserted, workouts_upserted, status, ingested_at)
+                        VALUES (?, ?, 'corbase_ios', 5, 5, 0, 'success', ?)
+                        """,
+                        ("sha_cb_old", cb_name, old_cb_ts),
+                    )
+                    conn.commit()
                 st2 = client.get("/api/ingest/status").json()
                 assert st2["has_corbase_sync_import"] is True
                 assert st2["legacy_healthsave_active"] is True
 
-                # Newer Corbase Sync timestamp persists across log pruning and clears legacy flag
-                record_corbase_ios_sync(newer_cb_ts)
+                # Newer Corbase Sync import clears legacy flag and NEVER writes timestamp into device.json
+                with open_writer_connection() as conn:
+                    conn.execute(
+                        """
+                        INSERT INTO ingest_log (sha256, filename, source_kind, rows_read, rows_inserted, workouts_upserted, status, ingested_at)
+                        VALUES (?, ?, 'corbase_ios', 5, 5, 0, 'success', ?)
+                        """,
+                        ("sha_cb_new", cb_name, newer_cb_ts),
+                    )
+                    conn.commit()
                 st3 = client.get("/api/ingest/status").json()
                 assert st3["has_corbase_sync_import"] is True
                 assert st3["legacy_healthsave_active"] is False
                 assert st3["corbase_ios_last_sync_at"] is not None
-                # Saving unrelated sync setting must preserve corbase_ios_last_sync_at
                 r_put = client.put("/api/ingest/settings", json={"watch_downloads": True})
                 assert r_put.status_code == 200
-                assert load_sync_settings()["corbase_ios_last_sync_at"] is not None
+                assert "corbase_ios_last_sync_at" not in load_sync_settings()
         finally:
             with open_writer_connection() as conn:
                 conn.execute("DELETE FROM ingest_log WHERE filename IN (?, ?)", (hs_name, cb_name))
@@ -434,7 +448,7 @@ def test_xml_replace_window_settings_and_missing_reimport(tmp_path):
 
     with TestClient(app) as client:
         with (
-            patch.object(cfg, "sync_config_path", sync_file),
+            patch.object(cfg, "config_dir", tmp_path),
             patch.object(cfg, "export_xml_path", missing_xml),
         ):
             r_ok = client.put(
@@ -667,7 +681,7 @@ def test_manual_scan_immediate_and_reports_unsupported_json(tmp_path):
         with (
             patch.object(cfg, "inbox_dir", inbox_dir),
             patch.object(cfg, "downloads_dir", downloads_dir),
-            patch.object(cfg, "sync_config_path", tmp_path / "sync.json"),
+            patch.object(cfg, "config_dir", tmp_path),
             patch.object(analytics_scheduler, "run_now", new=AsyncMock(return_value={"status": "mocked"})),
             TestClient(app) as client,
         ):
@@ -771,6 +785,7 @@ def test_upload_export_path_csv_zip_and_preserves_source(tmp_path):
 
 
 def test_v2_independent_sync_channels_defaults_and_legacy_migration(tmp_path: Path):
+    from app.config_store import migrate_configs_v1_to_v2
     from app.ingest import sync_config as sync_cfg_mod
 
     cfg = get_settings()
@@ -797,7 +812,7 @@ def test_v2_independent_sync_channels_defaults_and_legacy_migration(tmp_path: Pa
 
     try:
         with (
-            patch.object(cfg, "sync_config_path", sync_file),
+            patch.object(cfg, "config_dir", tmp_path),
             patch.object(cfg, "icloud_root_dir", icloud_root),
             patch.object(cfg, "corbase_icloud_dir", cb_icloud),
             patch.object(cfg, "downloads_dir", dl_dir),
@@ -823,6 +838,7 @@ def test_v2_independent_sync_channels_defaults_and_legacy_migration(tmp_path: Pa
                 ),
                 encoding="utf-8",
             )
+            migrate_configs_v1_to_v2(overwrite_v2=True)
             no_mig = sync_cfg_mod.load_sync_settings()
             assert no_mig["watch_custom_folder"] is False
             assert no_mig["custom_sync_path"] == ""
@@ -831,6 +847,17 @@ def test_v2_independent_sync_channels_defaults_and_legacy_migration(tmp_path: Pa
             # 3. Legacy sync.json with existing icloud_subfolder silently migrates to custom_sync_path
             legacy_dir = icloud_root / "Corbase" / "Sync Data"
             legacy_dir.mkdir(parents=True)
+            sync_file.write_text(
+                json.dumps(
+                    {
+                        "icloud_subfolder": "Corbase/Sync Data",
+                        "watch_downloads": True,
+                        "downloads_prefix": "healthsave",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            migrate_configs_v1_to_v2(overwrite_v2=True)
             mig = sync_cfg_mod.load_sync_settings()
             assert mig["watch_custom_folder"] is True
             assert mig["custom_sync_path"] == str(legacy_dir.resolve())

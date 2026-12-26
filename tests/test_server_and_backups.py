@@ -209,7 +209,7 @@ def test_uvicorn_sse_chat_streams_without_buffering(tmp_path: Path):
 
     session_id = None
     with (
-        patch.object(cfg, "ai_config_path", ai_file),
+        patch.object(cfg, "config_dir", tmp_path),
         patch.object(genai, "Client", return_value=fake_client),
     ):
         thread = threading.Thread(target=server.run, daemon=True)
@@ -382,14 +382,14 @@ def test_reset_all_data_preserves_or_deletes_synced_configs(tmp_path: Path):
     # Seed a local DuckDB backup, inbox file, local configs, and synced managed files
     (backups_dir / "health_20261219_000000.duckdb").write_bytes(b"backup")
     (inbox_dir / "healthsave.csv").write_text("a,b\n1,2\n", encoding="utf-8")
-    (local_cfg_dir / "ai.json").write_text('{"api_key":"secret"}', encoding="utf-8")
-    (local_cfg_dir / "dashboard.json").write_text('{"onboarding_completed":true}', encoding="utf-8")
-    (local_cfg_dir / "desktop.json").write_text('{"zoom":1.2}', encoding="utf-8")
-    (local_cfg_dir / "storage.json").write_text(
-        json.dumps({"mode": "custom_root", "custom_path": str(sync_dir)}),
+    (local_cfg_dir / "secrets.json").write_text('{"version":1,"gemini_api_key":"secret"}', encoding="utf-8")
+    (local_cfg_dir / "desktop.json").write_text('{"version":1,"zoom":1.2}', encoding="utf-8")
+    (local_cfg_dir / "device.json").write_text(
+        json.dumps({"version": 1, "onboarding_completed": True, "storage": {"mode": "custom_root", "custom_path": str(sync_dir)}}),
         encoding="utf-8",
     )
-    (sync_dir / "athlete.yaml").write_text("personal:\n  age: 35\n", encoding="utf-8")
+    (sync_dir / "athlete.json").write_text('{"version":1,"personal":{"age":35}}', encoding="utf-8")
+    (sync_dir / "preferences.json").write_text('{"version":1,"lang":"en"}', encoding="utf-8")
     (sync_dir / "journal.json").write_text("[]", encoding="utf-8")
     (sync_dir / "notes.txt").write_text("keep me", encoding="utf-8")
 
@@ -403,7 +403,7 @@ def test_reset_all_data_preserves_or_deletes_synced_configs(tmp_path: Path):
         patch.object(cfg, "duckdb_path", db_path),
         patch.object(cfg, "backups_dir", backups_dir),
         patch.object(cfg, "inbox_dir", inbox_dir),
-        patch.object(cfg, "storage_config_path", local_cfg_dir / "storage.json"),
+        patch.object(cfg, "config_dir", local_cfg_dir),
         patch("app.backup.get_storage_status", return_value=fake_status),
         patch("app.backup.get_active_config_dir", return_value=sync_dir),
         patch("app.backup.get_local_config_dir", return_value=local_cfg_dir),
@@ -422,12 +422,12 @@ def test_reset_all_data_preserves_or_deletes_synced_configs(tmp_path: Path):
             assert (backups_dir / "health_20261219_000000.duckdb").is_file()
             assert body1["synced_configs_preserved"] is True
             assert body1["deleted_synced_files"] == []
-            assert not (local_cfg_dir / "ai.json").exists()
-            assert not (local_cfg_dir / "dashboard.json").exists()
+            assert not (local_cfg_dir / "secrets.json").exists()
+            assert not (local_cfg_dir / "device.json").exists()
             assert not (local_cfg_dir / "desktop.json").exists()
-            assert not (local_cfg_dir / "storage.json").exists()
             assert not (inbox_dir / "healthsave.csv").exists()
-            assert (sync_dir / "athlete.yaml").exists()
+            assert (sync_dir / "athlete.json").exists()
+            assert (sync_dir / "preferences.json").exists()
             assert (sync_dir / "journal.json").exists()
             assert (sync_dir / "notes.txt").exists()
 
@@ -447,8 +447,9 @@ def test_reset_all_data_preserves_or_deletes_synced_configs(tmp_path: Path):
             assert body2["deleted_backups"] == 1
             assert body2["backups_preserved"] is False
             assert not (backups_dir / "health_20261219_000000.duckdb").exists()
-            assert set(body2["deleted_synced_files"]) == {"athlete.yaml", "journal.json"}
-            assert not (sync_dir / "athlete.yaml").exists()
+            assert set(body2["deleted_synced_files"]) == {"athlete.json", "preferences.json", "journal.json"}
+            assert not (sync_dir / "athlete.json").exists()
+            assert not (sync_dir / "preferences.json").exists()
             assert not (sync_dir / "journal.json").exists()
             assert (sync_dir / "notes.txt").exists()
 
@@ -463,21 +464,28 @@ def test_full_backup_and_encrypted_backup_restore_with_configs(tmp_path: Path):
 
     db_path = data_dir / "health.duckdb"
     secret_key = "SUPER-SECRET-GEMINI-KEY-999"
-    (local_cfg_dir / "ai.json").write_text(
-        json.dumps({"api_key": secret_key, "model": "gemini-2.5-flash"}),
+    (local_cfg_dir / "secrets.json").write_text(
+        json.dumps({"version": 1, "gemini_api_key": secret_key}),
         encoding="utf-8",
     )
-    (local_cfg_dir / "dashboard.json").write_text(
-        json.dumps({"onboarding_completed": True, "summary_layout": None}),
+    (local_cfg_dir / "preferences.json").write_text(
+        json.dumps({"version": 1, "lang": "en", "ai": {"model": "gemini-2.5-flash"}}),
         encoding="utf-8",
     )
-    (local_cfg_dir / "athlete.yaml").write_text("personal:\n  age: 33\n", encoding="utf-8")
+    (local_cfg_dir / "device.json").write_text(
+        json.dumps({"version": 1, "onboarding_completed": True}),
+        encoding="utf-8",
+    )
+    (local_cfg_dir / "athlete.json").write_text(
+        json.dumps({"version": 1, "personal": {"age": 33}}),
+        encoding="utf-8",
+    )
     (local_cfg_dir / "journal.json").write_text('[{"date":"2026-12-01","note":"great"}]', encoding="utf-8")
 
     with (
         patch.object(cfg, "duckdb_path", db_path),
         patch.object(cfg, "backups_dir", backups_dir),
-        patch.object(cfg, "storage_config_path", local_cfg_dir / "storage.json"),
+        patch.object(cfg, "config_dir", local_cfg_dir),
         patch("app.backup.get_local_config_dir", return_value=local_cfg_dir),
         patch("app.backup.get_active_config_dir", return_value=local_cfg_dir),
     ):
@@ -504,9 +512,10 @@ def test_full_backup_and_encrypted_backup_restore_with_configs(tmp_path: Path):
             checkpoint_and_copy(legacy_db_tmp)
             with zipfile.ZipFile(legacy_zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
                 zf.write(legacy_db_tmp, arcname="health.duckdb")
-                zf.writestr("configs/local/ai.json", (local_cfg_dir / "ai.json").read_text(encoding="utf-8"))
-                zf.writestr("configs/local/dashboard.json", (local_cfg_dir / "dashboard.json").read_text(encoding="utf-8"))
-                zf.writestr("configs/managed/athlete.yaml", (local_cfg_dir / "athlete.yaml").read_text(encoding="utf-8"))
+                zf.writestr("configs/local/secrets.json", (local_cfg_dir / "secrets.json").read_text(encoding="utf-8"))
+                zf.writestr("configs/local/device.json", (local_cfg_dir / "device.json").read_text(encoding="utf-8"))
+                zf.writestr("configs/managed/athlete.json", (local_cfg_dir / "athlete.json").read_text(encoding="utf-8"))
+                zf.writestr("configs/managed/preferences.json", (local_cfg_dir / "preferences.json").read_text(encoding="utf-8"))
                 zf.writestr("configs/managed/journal.json", (local_cfg_dir / "journal.json").read_text(encoding="utf-8"))
 
             # 3. Short password rejected
@@ -526,10 +535,10 @@ def test_full_backup_and_encrypted_backup_restore_with_configs(tmp_path: Path):
             assert secret_key.encode("utf-8") not in enc_bytes
 
             # 5. Mutate DB and configs
-            (local_cfg_dir / "ai.json").write_text('{"api_key":"CHANGED"}', encoding="utf-8")
-            (local_cfg_dir / "athlete.yaml").write_text("personal:\n  age: 99\n", encoding="utf-8")
+            (local_cfg_dir / "secrets.json").write_text('{"version":1,"gemini_api_key":"CHANGED"}', encoding="utf-8")
+            (local_cfg_dir / "athlete.json").write_text('{"version":1,"personal":{"age":99}}', encoding="utf-8")
             (local_cfg_dir / "journal.json").write_text("[]", encoding="utf-8")
-            (local_cfg_dir / "dashboard.json").unlink()
+            (local_cfg_dir / "device.json").unlink()
             with open_writer_connection() as conn:
                 conn.execute("DELETE FROM ingest_log")
                 conn.commit()
@@ -545,15 +554,15 @@ def test_full_backup_and_encrypted_backup_restore_with_configs(tmp_path: Path):
                 p.name.startswith("corbase_") and p.suffix == ".zip"
                 for p in backups_dir.iterdir()
             )
-            assert "ai.json" in r_restore_zip.json()["restored_configs"]
-            assert json.loads((local_cfg_dir / "ai.json").read_text())["api_key"] == secret_key
-            assert "age: 33" in (local_cfg_dir / "athlete.yaml").read_text()
-            assert (local_cfg_dir / "dashboard.json").is_file()
+            assert "secrets.json" in r_restore_zip.json()["restored_configs"]
+            assert json.loads((local_cfg_dir / "secrets.json").read_text())["gemini_api_key"] == secret_key
+            assert json.loads((local_cfg_dir / "athlete.json").read_text())["personal"]["age"] == 33
+            assert (local_cfg_dir / "device.json").is_file()
             with open_ro_connection() as conn:
                 assert conn.execute("SELECT COUNT(*) FROM ingest_log WHERE filename='orig.csv'").fetchone()[0] == 1
 
             # 7. Mutate again and test encrypted restore password checks
-            (local_cfg_dir / "ai.json").write_text('{"api_key":"WIPED"}', encoding="utf-8")
+            (local_cfg_dir / "secrets.json").write_text('{"version":1,"gemini_api_key":"WIPED"}', encoding="utf-8")
             assert (
                 client.post(
                     "/api/backups/restore",
@@ -583,7 +592,7 @@ def test_full_backup_and_encrypted_backup_restore_with_configs(tmp_path: Path):
             )
             assert r_restore_enc.status_code == 200
             assert r_restore_enc.json()["encrypted"] is True
-            assert json.loads((local_cfg_dir / "ai.json").read_text())["api_key"] == secret_key
+            assert json.loads((local_cfg_dir / "secrets.json").read_text())["gemini_api_key"] == secret_key
             assert "great" in (local_cfg_dir / "journal.json").read_text()
 
             # 8. Oversized config member inside archive is rejected before anything is replaced
@@ -591,7 +600,7 @@ def test_full_backup_and_encrypted_backup_restore_with_configs(tmp_path: Path):
             bomb_zip = backups_dir / "corbase_20990101_000000_bomb.zip"
             with zipfile.ZipFile(src_zip) as zin, zipfile.ZipFile(bomb_zip, "w", zipfile.ZIP_DEFLATED) as zout:
                 for info in zin.infolist():
-                    if info.filename == "configs/local/ai.json":
+                    if info.filename == "configs/local/secrets.json":
                         zout.writestr(info.filename, b"x" * 4096)
                     else:
                         zout.writestr(info, zin.read(info))
@@ -601,7 +610,7 @@ def test_full_backup_and_encrypted_backup_restore_with_configs(tmp_path: Path):
                     json={"filename": bomb_zip.name, "create_safety_backup": False},
                 )
             assert r_bomb.status_code == 400
-            assert json.loads((local_cfg_dir / "ai.json").read_text())["api_key"] == secret_key
+            assert json.loads((local_cfg_dir / "secrets.json").read_text())["gemini_api_key"] == secret_key
 
 
 def test_server_accepts_token_via_stdin_without_env(tmp_path: Path):
@@ -612,7 +621,6 @@ def test_server_accepts_token_via_stdin_without_env(tmp_path: Path):
 
     env = dict(os.environ)
     env.pop("CORBASE_TOKEN", None)
-    env.pop("HEALTH_MONITOR_TOKEN", None)
     env["PYTHONPATH"] = str(backend_dir)
     env["CORBASE_DATA_DIR"] = str(data_dir)
     env["CORBASE_STATIC_DIR"] = str(static_dir)

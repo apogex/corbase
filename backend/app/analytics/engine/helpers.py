@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import date
+from pathlib import Path
 from typing import Optional
 
 import numpy as np
@@ -22,18 +24,45 @@ _MISSING_CONFIG_WARNED: set[str] = set()
 
 
 def load_config(path: str) -> dict:
-    try:
-        with open(path, encoding="utf-8") as f:
-            data = yaml.safe_load(f) or {}
-        _MISSING_CONFIG_WARNED.discard(path)
-        return data
-    except FileNotFoundError:
-        if path not in _MISSING_CONFIG_WARNED:
-            _MISSING_CONFIG_WARNED.add(path)
-            logger.warning("Athlete config '%s' not found - using defaults.", path)
-        else:
-            logger.debug("Athlete config '%s' not found - using defaults.", path)
-        return {}
+    """Load athlete configuration from JSON, falling back silently to legacy YAML."""
+    target = Path(path)
+    # 1. Explicit YAML path (legacy callers/tests)
+    if target.suffix.lower() in (".yaml", ".yml"):
+        try:
+            with target.open(encoding="utf-8") as f:
+                data = yaml.safe_load(f) or {}
+            _MISSING_CONFIG_WARNED.discard(path)
+            return data if isinstance(data, dict) else {}
+        except FileNotFoundError:
+            pass
+    else:
+        # 2. Primary JSON path
+        try:
+            with target.open(encoding="utf-8") as f:
+                data = json.load(f)
+            _MISSING_CONFIG_WARNED.discard(path)
+            return data if isinstance(data, dict) else {}
+        except FileNotFoundError:
+            # 3. Silent Stage 1 fallback to sibling athlete.yaml
+            sibling_yaml = target.with_suffix(".yaml")
+            if sibling_yaml.is_file():
+                try:
+                    with sibling_yaml.open(encoding="utf-8") as f:
+                        data = yaml.safe_load(f) or {}
+                    _MISSING_CONFIG_WARNED.discard(path)
+                    return data if isinstance(data, dict) else {}
+                except Exception as exc:
+                    logger.warning("Failed to read fallback YAML config '%s': %s", sibling_yaml, exc)
+        except json.JSONDecodeError as exc:
+            logger.warning("Failed to parse JSON athlete config '%s': %s", target, exc)
+            return {}
+
+    if path not in _MISSING_CONFIG_WARNED:
+        _MISSING_CONFIG_WARNED.add(path)
+        logger.warning("Athlete config '%s' not found - using defaults.", path)
+    else:
+        logger.debug("Athlete config '%s' not found - using defaults.", path)
+    return {}
 
 
 def daily_steps(df_health: pd.DataFrame, start_day: Optional[date] = None) -> pd.Series:

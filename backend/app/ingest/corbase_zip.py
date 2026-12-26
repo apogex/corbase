@@ -1113,13 +1113,6 @@ def _ingest_zipfile(
             conn.commit()
             raise
 
-    try:
-        from app.ingest.sync_config import record_corbase_ios_sync
-
-        record_corbase_ios_sync()
-    except Exception:
-        pass
-
     if min_start is not None and max_start is not None:
         with open_writer_connection() as aconn:
             w_start = min_start - timedelta(days=1)

@@ -21,8 +21,7 @@ def test_journal_seeding_custom_tags_and_permanent_delete(tmp_path):
     entries_file = tmp_path / "journal.json"
 
     with (
-        patch.object(cfg, "journal_tags_path", tags_file),
-        patch.object(cfg, "journal_entries_path", entries_file),
+        patch.object(cfg, "config_dir", tmp_path),
         TestClient(app) as client,
     ):
         r0 = client.get("/api/journal")
@@ -86,8 +85,7 @@ def test_journal_entries_and_ai_privacy_filtering(tmp_path):
     entries_file = tmp_path / "journal.json"
 
     with (
-        patch.object(cfg, "journal_tags_path", tags_file),
-        patch.object(cfg, "journal_entries_path", entries_file),
+        patch.object(cfg, "config_dir", tmp_path),
         TestClient(app) as client,
     ):
         # Day shared with AI: contains public tags + private 'sex' tag
@@ -153,8 +151,7 @@ def test_journal_plain_and_encrypted_export_import(tmp_path):
     entries_file = tmp_path / "journal.json"
 
     with (
-        patch.object(cfg, "journal_tags_path", tags_file),
-        patch.object(cfg, "journal_entries_path", entries_file),
+        patch.object(cfg, "config_dir", tmp_path),
         TestClient(app) as client,
     ):
         client.post(
@@ -173,13 +170,13 @@ def test_journal_plain_and_encrypted_export_import(tmp_path):
         plain_payload = r_plain.json()["payload"]
         assert "2026-12-10" in plain_payload["entries"]
 
-        # Encrypted export (.hmjournal)
+        # Encrypted export (.corbase-journal)
         r_enc = client.post("/api/journal/export", json={"password": "my-secret-pass"})
         assert r_enc.status_code == 200
         assert r_enc.json()["encrypted"] is True
-        assert r_enc.json()["filename"].endswith(".hmjournal")
+        assert r_enc.json()["filename"].endswith(".corbase-journal")
         enc_payload = r_enc.json()["payload"]
-        assert enc_payload["format"] == "hmjournal"
+        assert enc_payload["format"] == "corbase-journal"
         assert "Great contrast session" not in str(enc_payload)
 
         # Wipe local files to simulate moving to a new machine
@@ -210,8 +207,7 @@ def test_journal_category_crud_drag_move_and_reassignment(tmp_path):
     entries_file = tmp_path / "journal.json"
 
     with (
-        patch.object(cfg, "journal_tags_path", tags_file),
-        patch.object(cfg, "journal_entries_path", entries_file),
+        patch.object(cfg, "config_dir", tmp_path),
         TestClient(app) as client,
     ):
         # 1. Create a custom category
@@ -277,8 +273,7 @@ def test_journal_note_length_limit_16000(tmp_path):
     entries_file = tmp_path / "journal.json"
 
     with (
-        patch.object(cfg, "journal_tags_path", tags_file),
-        patch.object(cfg, "journal_entries_path", entries_file),
+        patch.object(cfg, "config_dir", tmp_path),
         TestClient(app) as client,
     ):
         long_note = "a" * 6000

@@ -23,6 +23,15 @@ from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
 from app.catalog.seed import seed_catalog
 from app.config import get_settings
+from app.config_store.migration import migrate_configs_v1_to_v2
+from app.config_store.registry import (
+    LEGACY_V1_ARCHIVE_DIR,
+    LEGACY_V1_CONFIG_FILES,
+    LEGACY_V1_MANAGED_FILES,
+    LOCAL_BACKUP_CONFIG_FILES,
+    MANAGED_CONFIG_FILES,
+    RESET_LOCAL_CONFIG_FILES,
+)
 from app.db import (
     checkpoint_and_copy,
     open_ro_connection,
@@ -30,13 +39,11 @@ from app.db import (
     replace_database_file,
     wipe_database_file,
 )
+from app.fs_atomic import atomic_write_bytes, safe_chmod
 from app.storage import (
-    LOCAL_ONLY_CONFIG_FILES,
-    MANAGED_CONFIG_FILES,
     get_active_config_dir,
     get_local_config_dir,
     get_storage_status,
-    safe_chmod,
 )
 
 logger = logging.getLogger(__name__)
@@ -46,13 +53,10 @@ BACKUP_SUFFIXES: tuple[str, ...] = (".corbase", ".zip", ".duckdb")
 _BACKUP_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,112}\.(?:corbase|zip|duckdb)$")
 _REQUIRED_TABLES = frozenset({"metric_catalog", "health_samples", "workouts", "schema_migrations"})
 
-LOCAL_BACKUP_CONFIG_FILES: tuple[str, ...] = (
-    *LOCAL_ONLY_CONFIG_FILES,
-    "dashboard.json",
-    "desktop.json",
-)
-_ALLOWED_LOCAL_SET = frozenset(LOCAL_BACKUP_CONFIG_FILES)
-_ALLOWED_MANAGED_SET = frozenset(MANAGED_CONFIG_FILES)
+_V1_ONLY_LOCAL_FILES: frozenset[str] = frozenset({"storage.json", "sync.json", "ui.json", "dashboard.json", "ai.json"})
+_ALLOWED_LOCAL_SET = frozenset(LOCAL_BACKUP_CONFIG_FILES) | _V1_ONLY_LOCAL_FILES
+_ALLOWED_MANAGED_SET = frozenset(MANAGED_CONFIG_FILES) | frozenset(LEGACY_V1_MANAGED_FILES)
+_V2_CONFIG_NAMES = frozenset({"athlete.json", "preferences.json", "device.json", "secrets.json"})
 
 _MAX_CONFIG_MEMBER_BYTES = 32 * 1024 * 1024
 _MAX_BACKUP_DB_BYTES = 4 * 1024 * 1024 * 1024
@@ -217,25 +221,7 @@ def _decrypt_file_streaming(src_path: Path, dst_path: Path, password: Optional[s
 
 
 def _atomic_write_bytes(dest: Path, data: bytes) -> None:
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(
-        prefix=f".{dest.stem}_",
-        suffix=f"{dest.suffix}.tmp",
-        dir=str(dest.parent),
-    )
-    try:
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(data)
-            fh.flush()
-            os.fsync(fh.fileno())
-        safe_chmod(tmp_name, 0o600)
-        os.replace(tmp_name, dest)
-    except Exception:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
+    atomic_write_bytes(dest, data, mode=0o600)
 
 
 def _is_backup_file(path: Path) -> bool:
@@ -400,6 +386,7 @@ def create_backup(
             manifest = {
                 "format": "corbase-backup",
                 "version": 1,
+                "config_layout_version": 2,
                 "created_at": datetime.now(timezone.utc).isoformat(),
                 "managed_configs": managed_included,
                 "local_configs": local_included,
@@ -619,6 +606,27 @@ def restore_backup_from_file(
 
         pre_restore_managed_dir = get_active_config_dir()
         restored_storage_mode: Optional[str] = None
+        if "device.json" in local_payloads:
+            try:
+                dev_data = json.loads(local_payloads["device.json"].decode("utf-8"))
+                if not isinstance(dev_data, dict):
+                    raise ValueError("device.json must be a JSON object.")
+                st_data = dev_data.get("storage")
+                if isinstance(st_data, dict):
+                    restored_storage_mode = str(st_data.get("mode") or "local")
+                    if restored_storage_mode not in ("local", "sync_root", "custom_root"):
+                        raise ValueError("Invalid storage mode in backup device.json.")
+                    if restored_storage_mode == "custom_root" and st_data.get("custom_path"):
+                        _sanitize_custom_abs_path(str(st_data["custom_path"]))
+                sy_data = dev_data.get("sync")
+                if isinstance(sy_data, dict):
+                    if isinstance(sy_data.get("icloud_subfolder"), str) and sy_data["icloud_subfolder"].strip():
+                        sanitize_subfolder(sy_data["icloud_subfolder"])
+                    if isinstance(sy_data.get("downloads_prefix"), str) and sy_data["downloads_prefix"].strip():
+                        sanitize_prefix(sy_data["downloads_prefix"])
+            except Exception as exc:
+                raise ValueError(f"Invalid device.json in backup: {exc}") from exc
+
         if "storage.json" in local_payloads:
             try:
                 st_data = json.loads(local_payloads["storage.json"].decode("utf-8"))
@@ -651,12 +659,12 @@ def restore_backup_from_file(
 
         restored_configs: list[str] = []
         local_cfg_dir = get_local_config_dir()
-        # Restore local configs first so storage.json points to the right managed dir.
+        # Restore local configs first so storage pointer points to the right managed dir.
         for fname, data in local_payloads.items():
             _atomic_write_bytes(local_cfg_dir / fname, data)
             restored_configs.append(fname)
 
-        # Never let a restored custom_root storage.json redirect managed config writes outside
+        # Never let a restored custom_root config redirect managed config writes outside
         # the pre-restore managed dir / local config dir.
         target_managed_dir = (
             pre_restore_managed_dir
@@ -666,6 +674,12 @@ def restore_backup_from_file(
         for fname, data in managed_payloads.items():
             _atomic_write_bytes(target_managed_dir / fname, data)
             restored_configs.append(fname)
+
+        restored_names = set(restored_configs)
+        has_legacy_v1 = bool(restored_names & set(LEGACY_V1_CONFIG_FILES))
+        has_v2_files = bool(restored_names & _V2_CONFIG_NAMES)
+        if has_legacy_v1 and not has_v2_files:
+            migrate_configs_v1_to_v2(overwrite_v2=True)
 
         with open_ro_connection(dict_rows=True) as rconn:
             counts = rconn.execute(
@@ -741,7 +755,8 @@ def reset_all_data(
 
     deleted_synced_files: list[str] = []
     if include_synced_configs and is_external_sync:
-        for name in MANAGED_CONFIG_FILES:
+        synced_candidates = tuple(dict.fromkeys([*MANAGED_CONFIG_FILES, *LEGACY_V1_MANAGED_FILES]))
+        for name in synced_candidates:
             target = active_config_dir / name
             try:
                 if target.is_file():
@@ -751,8 +766,7 @@ def reset_all_data(
                 logger.warning("Failed to remove synced file %s: %s", target, exc)
 
     deleted_local_files: list[str] = []
-    local_names = (*MANAGED_CONFIG_FILES, *LOCAL_ONLY_CONFIG_FILES, "dashboard.json", "desktop.json")
-    for name in local_names:
+    for name in RESET_LOCAL_CONFIG_FILES:
         target = local_config_dir / name
         try:
             if target.is_file():
@@ -760,6 +774,10 @@ def reset_all_data(
                 deleted_local_files.append(name)
         except OSError as exc:
             logger.warning("Failed to remove local config file %s: %s", target, exc)
+
+    archive_dir = local_config_dir / LEGACY_V1_ARCHIVE_DIR
+    if archive_dir.is_dir():
+        shutil.rmtree(archive_dir, ignore_errors=True)
 
     if local_config_dir.is_dir():
         for entry in local_config_dir.iterdir():

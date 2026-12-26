@@ -235,9 +235,7 @@ def _isolated_duckdb_test_session(tmp_path_factory: pytest.TempPathFactory):
     orig_values = {
         "duckdb_path": cfg.duckdb_path,
         "backups_dir": cfg.backups_dir,
-        "storage_config_path": cfg.storage_config_path,
-        "sync_config_path": cfg.sync_config_path,
-        "ai_config_path": cfg.ai_config_path,
+        "config_dir": cfg.config_dir,
         "inbox_dir": cfg.inbox_dir,
         "downloads_dir": cfg.downloads_dir,
         "icloud_root_dir": cfg.icloud_root_dir,
@@ -251,9 +249,7 @@ def _isolated_duckdb_test_session(tmp_path_factory: pytest.TempPathFactory):
 
     cfg.duckdb_path = tmp_root / "test_health.duckdb"
     cfg.backups_dir = backups_dir
-    cfg.storage_config_path = cfg_dir / "storage.json"
-    cfg.sync_config_path = cfg_dir / "sync.json"
-    cfg.ai_config_path = cfg_dir / "ai.json"
+    cfg.config_dir = cfg_dir
     cfg.inbox_dir = inbox_dir
     cfg.downloads_dir = downloads_dir
     cfg.icloud_root_dir = icloud_dir

@@ -411,7 +411,7 @@ export function SettingsPage({
             </span>
           ) : (
             <code className="truncate font-mono text-[11px] text-zinc-500">
-              {configPath || 'config/athlete.yaml'}
+              {configPath || 'config/athlete.json'}
             </code>
           )}
         </div>

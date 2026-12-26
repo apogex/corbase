@@ -3,20 +3,19 @@
 from __future__ import annotations
 
 import asyncio
-import os
+import json
 import re
-import tempfile
 from datetime import date as DateType
 from pathlib import Path
 from typing import Any, Literal, Optional
 
-import yaml
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.analytics.engine.marathon import STANDARD_RACE_DISTANCES_KM
 from app.analytics.scheduler import analytics_scheduler
+from app.config_store.athlete import load_athlete_dict, save_athlete_dict
 from app.db import open_ro_connection
 from app.ingest.watcher import watcher
 from app.storage import (
@@ -31,7 +30,6 @@ from app.storage import (
     inspect_storage_target,
     load_dashboard_config,
     load_ui_preferences,
-    safe_chmod,
     save_dashboard_config,
     save_ui_preferences,
 )
@@ -418,37 +416,24 @@ _DEFAULT_ATHLETE_CONFIG: dict[str, Any] = {
 
 
 def _load_raw_athlete_config(path: Path) -> AthleteConfig:
-    if not path.exists():
-        example_path = path.parent / "athlete.example.yaml"
+    raw = load_athlete_dict(path)
+    if raw is None:
+        example_path = path.parent / "athlete.example.json"
         if not example_path.exists():
-            local_example = get_local_config_dir() / "athlete.example.yaml"
+            local_example = get_local_config_dir() / "athlete.example.json"
             if local_example.exists():
                 example_path = local_example
         if example_path.exists():
-            raw = yaml.safe_load(example_path.read_text(encoding="utf-8")) or _DEFAULT_ATHLETE_CONFIG
+            try:
+                loaded = json.loads(example_path.read_text(encoding="utf-8"))
+                raw = loaded if isinstance(loaded, dict) else _DEFAULT_ATHLETE_CONFIG
+            except Exception:
+                raw = _DEFAULT_ATHLETE_CONFIG
         else:
             raw = _DEFAULT_ATHLETE_CONFIG
-        _atomic_write_yaml(path, raw)
-    else:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or _DEFAULT_ATHLETE_CONFIG
-    return AthleteConfig.model_validate(raw)
-
-
-def _atomic_write_yaml(path: Path, data: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    text = yaml.safe_dump(data, sort_keys=False, allow_unicode=True, default_flow_style=False)
-    fd, tmp_name = tempfile.mkstemp(prefix=".athlete_", suffix=".yaml.tmp", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(text)
-            fh.flush()
-            os.fsync(fh.fileno())
-        safe_chmod(tmp_name, 0o600)
-        os.replace(tmp_name, path)
-    except Exception:
-        if os.path.exists(tmp_name):
-            os.unlink(tmp_name)
-        raise
+        save_athlete_dict(raw, path)
+    cleaned = {k: v for k, v in raw.items() if k != "version"}
+    return AthleteConfig.model_validate(cleaned)
 
 
 def _query_observed_max_hr() -> Optional[dict[str, Any]]:
@@ -488,7 +473,7 @@ def get_athlete_config() -> dict[str, Any]:
     athlete_path = get_athlete_config_path()
     model = _load_raw_athlete_config(athlete_path)
     return {
-        "path": get_display_config_path("athlete.yaml"),
+        "path": get_display_config_path("athlete.json"),
         "config": model.model_dump(mode="json"),
         "observed_max_hr": _query_observed_max_hr(),
     }
@@ -497,8 +482,7 @@ def get_athlete_config() -> dict[str, Any]:
 @router.put("/athlete")
 async def update_athlete_config(req: AthleteConfigUpdateRequest) -> dict[str, Any]:
     athlete_path = get_athlete_config_path()
-    payload = req.config.model_dump(mode="python")
-    # Convert tuple -> list so yaml.safe_dump emits standard YAML sequences
+    payload = req.config.model_dump(mode="json")
     payload["personal"]["hrv_night_hours"] = list(payload["personal"]["hrv_night_hours"])
     if payload.get("reference_race") and payload["reference_race"].get("date") is None:
         payload["reference_race"] = None
@@ -506,7 +490,7 @@ async def update_athlete_config(req: AthleteConfigUpdateRequest) -> dict[str, An
         payload["race_goal"]["race_date"] = payload["race_goal"]["race_date"].isoformat()
 
     try:
-        _atomic_write_yaml(athlete_path, payload)
+        save_athlete_dict(payload, athlete_path)
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"Failed to write config file: {exc}") from exc
 
@@ -516,7 +500,7 @@ async def update_athlete_config(req: AthleteConfigUpdateRequest) -> dict[str, An
 
     return {
         "saved": True,
-        "path": get_display_config_path("athlete.yaml"),
+        "path": get_display_config_path("athlete.json"),
         "config": req.config.model_dump(mode="json"),
         "analytics": analytics_res,
     }

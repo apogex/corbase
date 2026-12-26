@@ -1,35 +1,19 @@
-"""Persistent sync configuration (sync root subfolder + Downloads auto-sync) and safe path resolution."""
+"""Persistent sync configuration backed by device.json['sync'] and read-only DuckDB sync state."""
 
 from __future__ import annotations
 
-import json
 import os
 import re
-import tempfile
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
 from app.config import get_settings
+from app.config_store.device import load_device_sync_section, save_device_sync_section
 
 _PREFIX_RE = re.compile(r"^[A-Za-z0-9._-]+$")
-_LEGACY_SYNC_SUBFOLDER = "Health Monitor/Sync Data"
 _DEFAULT_INBOX_DIR: Optional[Path] = None
 _DEFAULT_DOWNLOADS_DIR: Optional[Path] = None
 _DEFAULT_CORBASE_ICLOUD_DIR: Optional[Path] = None
-
-
-def _has_visible_files(directory: Path) -> bool:
-    """Return True when directory exists and contains at least one non-hidden file."""
-    if not directory.is_dir():
-        return False
-    try:
-        return any(
-            entry.is_file() and not entry.name.startswith(".")
-            for entry in directory.iterdir()
-        )
-    except OSError:
-        return False
 
 
 def get_sync_root_label() -> str:
@@ -105,8 +89,36 @@ def is_icloud_available() -> bool:
     return Path(cfg.icloud_root_dir).exists() or Path(cfg.corbase_icloud_dir).exists()
 
 
+def query_corbase_ios_last_sync_at() -> Optional[str]:
+    """Read-only lookup of the latest successful Corbase Sync iOS import from DuckDB ingest_log."""
+    try:
+        from app.db import open_ro_connection
+
+        with open_ro_connection(dict_rows=True) as conn:
+            row = conn.execute(
+                """
+                SELECT MAX(ingested_at) AS last_ts
+                FROM ingest_log
+                WHERE status = 'success'
+                  AND (
+                    source_kind = 'corbase_ios'
+                    OR LOWER(filename) LIKE 'corbase-%.zip'
+                    OR (source_kind = 'downloads' AND LOWER(filename) LIKE 'corbase-%')
+                  )
+                """
+            ).fetchone()
+    except Exception:
+        return None
+    if not row or row.get("last_ts") is None:
+        return None
+    val = row["last_ts"]
+    return val.isoformat() if hasattr(val, "isoformat") else str(val)
+
+
 def load_sync_settings() -> dict[str, Any]:
+    """Load persisted sync settings from device.json['sync'] (no runtime timestamps stored)."""
     cfg = get_settings()
+    raw = load_device_sync_section()
     settings: dict[str, Any] = {
         "icloud_subfolder": sanitize_subfolder(cfg.default_icloud_subfolder),
         "watch_icloud": bool(cfg.default_watch_icloud),
@@ -116,56 +128,32 @@ def load_sync_settings() -> dict[str, Any]:
         "downloads_prefix": sanitize_prefix(cfg.default_downloads_prefix),
         "xml_replace_window": False,
         "xml_replace_window_days": 90,
-        "corbase_ios_last_sync_at": None,
     }
-    path = Path(cfg.sync_config_path)
-    if path.exists():
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                has_v2_channel_keys = any(
-                    k in data for k in ("watch_icloud", "watch_custom_folder", "custom_sync_path")
-                )
-                legacy_sub_migrated_allowed = False
-                if isinstance(data.get("icloud_subfolder"), str):
-                    loaded_sub = sanitize_subfolder(data["icloud_subfolder"])
-                    if loaded_sub.lower() == _LEGACY_SYNC_SUBFOLDER.lower():
-                        legacy_dir = Path(cfg.icloud_root_dir) / loaded_sub
-                        if _has_visible_files(legacy_dir):
-                            settings["icloud_subfolder"] = loaded_sub
-                            legacy_sub_migrated_allowed = True
-                    else:
-                        settings["icloud_subfolder"] = loaded_sub
-                        legacy_sub_migrated_allowed = True
-                if isinstance(data.get("watch_icloud"), bool):
-                    settings["watch_icloud"] = data["watch_icloud"]
-                if isinstance(data.get("watch_custom_folder"), bool):
-                    settings["watch_custom_folder"] = data["watch_custom_folder"]
-                if isinstance(data.get("custom_sync_path"), str):
-                    settings["custom_sync_path"] = sanitize_custom_sync_path(data["custom_sync_path"])
-                if not has_v2_channel_keys and legacy_sub_migrated_allowed:
-                    candidate = Path(cfg.icloud_root_dir) / settings["icloud_subfolder"]
-                    if candidate.is_dir():
-                        settings["watch_custom_folder"] = True
-                        settings["custom_sync_path"] = str(candidate.resolve())
-                if isinstance(data.get("watch_downloads"), bool):
-                    settings["watch_downloads"] = data["watch_downloads"]
-                if isinstance(data.get("downloads_prefix"), str):
-                    loaded_prefix = sanitize_prefix(data["downloads_prefix"])
-                    if loaded_prefix.lower() == "healthsave":
-                        settings["downloads_prefix"] = sanitize_prefix(cfg.default_downloads_prefix)
-                    else:
-                        settings["downloads_prefix"] = loaded_prefix
-                if isinstance(data.get("xml_replace_window"), bool):
-                    settings["xml_replace_window"] = data["xml_replace_window"]
-                if "xml_replace_window_days" in data:
-                    settings["xml_replace_window_days"] = sanitize_replace_window_days(
-                        data["xml_replace_window_days"]
-                    )
-                if isinstance(data.get("corbase_ios_last_sync_at"), str) and data["corbase_ios_last_sync_at"].strip():
-                    settings["corbase_ios_last_sync_at"] = data["corbase_ios_last_sync_at"].strip()
-        except Exception:
-            pass
+    try:
+        if isinstance(raw.get("icloud_subfolder"), str) and raw["icloud_subfolder"].strip():
+            settings["icloud_subfolder"] = sanitize_subfolder(raw["icloud_subfolder"])
+        if isinstance(raw.get("watch_icloud"), bool):
+            settings["watch_icloud"] = raw["watch_icloud"]
+        if isinstance(raw.get("watch_custom_folder"), bool):
+            settings["watch_custom_folder"] = raw["watch_custom_folder"]
+        if isinstance(raw.get("custom_sync_path"), str):
+            settings["custom_sync_path"] = sanitize_custom_sync_path(raw["custom_sync_path"])
+        if isinstance(raw.get("watch_downloads"), bool):
+            settings["watch_downloads"] = raw["watch_downloads"]
+        if isinstance(raw.get("downloads_prefix"), str) and raw["downloads_prefix"].strip():
+            loaded_prefix = sanitize_prefix(raw["downloads_prefix"])
+            if loaded_prefix.lower() == "healthsave":
+                settings["downloads_prefix"] = sanitize_prefix(cfg.default_downloads_prefix)
+            else:
+                settings["downloads_prefix"] = loaded_prefix
+        if isinstance(raw.get("xml_replace_window"), bool):
+            settings["xml_replace_window"] = raw["xml_replace_window"]
+        if "xml_replace_window_days" in raw:
+            settings["xml_replace_window_days"] = sanitize_replace_window_days(
+                raw["xml_replace_window_days"]
+            )
+    except Exception:
+        pass
     return settings
 
 
@@ -252,67 +240,6 @@ def get_active_custom_sync_dir() -> Optional[Path]:
     return p if p.is_dir() else None
 
 
-def _write_sync_json(payload: dict[str, Any]) -> None:
-    cfg = get_settings()
-    sync_path = Path(cfg.sync_config_path)
-    sync_path.parent.mkdir(parents=True, exist_ok=True)
-    raw = json.dumps(payload, indent=2) + "\n"
-    fd, tmp_name = tempfile.mkstemp(prefix=".sync_", suffix=".json.tmp", dir=str(sync_path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(raw)
-        try:
-            os.chmod(tmp_name, 0o600)
-        except OSError:
-            pass
-        os.replace(tmp_name, sync_path)
-    except Exception:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
-
-
-def _parse_iso_utc(raw: Optional[str]) -> Optional[datetime]:
-    if not raw or not isinstance(raw, str):
-        return None
-    s = raw.strip()
-    if s.endswith("Z"):
-        s = s[:-1] + "+00:00"
-    try:
-        dt = datetime.fromisoformat(s)
-    except ValueError:
-        return None
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
-
-
-def record_corbase_ios_sync(ts_iso: Optional[str] = None) -> str:
-    """Persist the latest successful Corbase Sync timestamp in sync.json (monotonic)."""
-    current = load_sync_settings()
-    candidate_dt = _parse_iso_utc(ts_iso) or datetime.now(timezone.utc)
-    existing_raw = current.get("corbase_ios_last_sync_at")
-    existing_dt = _parse_iso_utc(existing_raw) if isinstance(existing_raw, str) else None
-    if existing_dt is not None and existing_dt >= candidate_dt:
-        return existing_dt.isoformat()
-    next_iso = candidate_dt.isoformat()
-    payload = {
-        "icloud_subfolder": str(current["icloud_subfolder"]),
-        "watch_icloud": bool(current["watch_icloud"]),
-        "watch_custom_folder": bool(current["watch_custom_folder"]),
-        "custom_sync_path": str(current["custom_sync_path"]),
-        "watch_downloads": bool(current["watch_downloads"]),
-        "downloads_prefix": str(current["downloads_prefix"]),
-        "xml_replace_window": bool(current["xml_replace_window"]),
-        "xml_replace_window_days": int(current["xml_replace_window_days"]),
-        "corbase_ios_last_sync_at": next_iso,
-    }
-    _write_sync_json(payload)
-    return next_iso
-
-
 def save_sync_settings(
     icloud_subfolder: Optional[str] = None,
     watch_downloads: Optional[bool] = None,
@@ -386,9 +313,7 @@ def save_sync_settings(
         "xml_replace_window": replace_win,
         "xml_replace_window_days": replace_days,
     }
-    if current.get("corbase_ios_last_sync_at"):
-        payload["corbase_ios_last_sync_at"] = current["corbase_ios_last_sync_at"]
-    _write_sync_json(payload)
+    save_device_sync_section(payload)
 
     root_label = get_sync_root_label()
     return {
@@ -408,5 +333,5 @@ def save_sync_settings(
         "downloads_mounted": Path(cfg.downloads_dir).exists(),
         "xml_replace_window": replace_win,
         "xml_replace_window_days": replace_days,
-        "corbase_ios_last_sync_at": current.get("corbase_ios_last_sync_at"),
+        "corbase_ios_last_sync_at": query_corbase_ios_last_sync_at(),
     }

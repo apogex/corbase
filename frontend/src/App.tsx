@@ -13,7 +13,9 @@ import { MarathonCelebrationOverlay } from './components/MarathonCelebrationOver
 import { Sidebar, RAIL_WIDTH } from './components/Sidebar'
 import { Button, Modal } from './components/ui'
 import { SUPPORTED_LANGUAGES, useI18n } from './i18n/context'
-import { useTheme } from './theme/context'
+import { useTheme, isThemePreference } from './theme/context'
+import { useUnits } from './units/context'
+import { sanitizeUnitPreferences } from './utils/units'
 import { SummaryPage } from './pages/SummaryPage'
 
 const AiDrawer = lazy(() => import('./components/AiDrawer').then((m) => ({ default: m.AiDrawer })))
@@ -83,13 +85,13 @@ type ActiveView =
   | { type: 'sync' }
   | { type: 'metric'; shortKey: string }
 
-const SIDEBAR_WIDTH_KEY = 'hm_sidebar_width'
-const SIDEBAR_COLLAPSED_KEY = 'hm_sidebar_collapsed'
+const SIDEBAR_WIDTH_KEY = 'corbase_sidebar_width'
+const SIDEBAR_COLLAPSED_KEY = 'corbase_sidebar_collapsed'
 
 const DEFAULT_AI_WIDTH = 384
 const MIN_AI_WIDTH = 320
 const MAX_AI_WIDTH = 720
-const AI_WIDTH_KEY = 'hm_ai_width'
+const AI_WIDTH_KEY = 'corbase_ai_width'
 
 function readStoredWidth(key: string, fallback: number, min: number, max: number): number {
   try {
@@ -117,7 +119,8 @@ function isSameIngestUiState(
 
 export default function App() {
   const { lang, setLang, setGender, t } = useI18n()
-  const { toggleTheme } = useTheme()
+  const { setThemePreference, toggleTheme } = useTheme()
+  const { replaceUnits } = useUnits()
   const [categories, setCategories] = useState<CategoryGroup[]>([])
   const [summary, setSummary] = useState<SummaryResponse | null>(null)
   const [summaryLoading, setSummaryLoading] = useState(true)
@@ -1230,7 +1233,23 @@ export default function App() {
             onTabChange={setAppSettingsTab}
             isAppleOs={IS_APPLE_OS}
             onClose={() => setAppSettingsOpen(false)}
-            onDataRestored={() => void loadGlobalData()}
+            onDataRestored={() => {
+              void loadGlobalData()
+              void api
+                .getUiPreferences()
+                .then((prefs) => {
+                  if (prefs.persisted && (prefs.lang === 'ru' || prefs.lang === 'en')) {
+                    setLang(prefs.lang)
+                  }
+                  if (prefs.theme_persisted && isThemePreference(prefs.theme)) {
+                    setThemePreference(prefs.theme)
+                  }
+                  if (prefs.units_persisted && prefs.units) {
+                    replaceUnits(sanitizeUnitPreferences(prefs.units))
+                  }
+                })
+                .catch(() => {})
+            }}
             updateCheckTrigger={updateCheckTrigger}
           />
         </Suspense>

@@ -135,7 +135,7 @@ def test_athlete_config_api_persists_race_goals_and_summary_returns_readiness(tm
     athlete_file = tmp_path / "athlete.yaml"
 
     with (
-        patch.object(cfg, "athlete_config_path", athlete_file),
+        patch.object(cfg, "config_dir", tmp_path),
         TestClient(app) as client,
     ):
         base = client.get("/api/config/athlete").json()["config"]

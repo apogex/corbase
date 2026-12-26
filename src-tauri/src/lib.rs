@@ -353,7 +353,6 @@ fn install_signal_handlers(app_handle: AppHandle, sidecar: Arc<SidecarManager>) 
 }
 
 pub fn run() {
-    paths::migrate_legacy_dirs_if_needed();
     let sidecar_mgr = Arc::new(SidecarManager::new());
     let zoom_state = Arc::new(ZoomState::load_initial());
     let updater_state = Arc::new(UpdaterState::new());

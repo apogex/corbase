@@ -14,10 +14,10 @@ from app.main import app
 
 def test_get_and_update_athlete_config(tmp_path):
     cfg = get_settings()
-    athlete_file = tmp_path / "athlete.yaml"
+    athlete_file = tmp_path / "athlete.json"
 
     with (
-        patch.object(cfg, "athlete_config_path", athlete_file),
+        patch.object(cfg, "config_dir", tmp_path),
         TestClient(app) as client,
     ):
         # First read auto-seeds generic athlete.yaml when missing
@@ -49,14 +49,13 @@ def test_get_and_update_athlete_config(tmp_path):
 
 def test_get_and_update_ui_preferences(tmp_path):
     cfg = get_settings()
-    storage_file = tmp_path / "config" / "storage.json"
 
     with (
-        patch.object(cfg, "storage_config_path", storage_file),
+        patch.object(cfg, "config_dir", tmp_path),
         TestClient(app) as client,
     ):
-        ui_file = tmp_path / "config" / "ui.json"
-        assert not ui_file.exists()
+        prefs_file = tmp_path / "preferences.json"
+        assert not prefs_file.exists()
 
         default_units = {
             "preset": "metric",
@@ -103,7 +102,7 @@ def test_get_and_update_ui_preferences(tmp_path):
         }
         import json as _json
 
-        assert "theme" not in _json.loads(ui_file.read_text(encoding="utf-8"))
+        assert "theme" not in _json.loads(prefs_file.read_text(encoding="utf-8"))
 
         # Partial update persists theme and preserves lang without persisting units
         r_theme = client.put("/api/config/ui", json={"theme": "light"})
@@ -116,8 +115,8 @@ def test_get_and_update_ui_preferences(tmp_path):
             "units": default_units,
             "units_persisted": False,
         }
-        assert ui_file.is_file()
-        assert stat.S_IMODE(os.stat(ui_file).st_mode) == 0o600
+        assert prefs_file.is_file()
+        assert stat.S_IMODE(os.stat(prefs_file).st_mode) == 0o600
 
         # Subsequent partial update preserves theme and updates lang
         r_lang = client.put("/api/config/ui", json={"lang": "ru"})
@@ -182,8 +181,8 @@ def test_get_and_update_ui_preferences(tmp_path):
             "units_persisted": True,
         }
 
-        # Legacy ui.json (only theme & lang) loads cleanly with units_persisted=False
-        ui_file.write_text(_json.dumps({"theme": "light", "lang": "en"}), encoding="utf-8")
+        # Legacy preferences.json (only theme & lang) loads cleanly with units_persisted=False
+        prefs_file.write_text(_json.dumps({"theme": "light", "lang": "en"}), encoding="utf-8")
         r_legacy = client.get("/api/config/ui")
         assert r_legacy.status_code == 200
         assert r_legacy.json() == {
@@ -195,8 +194,8 @@ def test_get_and_update_ui_preferences(tmp_path):
             "units_persisted": False,
         }
 
-        # ui.json with only lang leaves theme_persisted=False
-        ui_file.write_text(_json.dumps({"lang": "en"}), encoding="utf-8")
+        # preferences.json with only lang leaves theme_persisted=False
+        prefs_file.write_text(_json.dumps({"lang": "en"}), encoding="utf-8")
         r_no_theme = client.get("/api/config/ui")
         assert r_no_theme.status_code == 200
         assert r_no_theme.json() == {
@@ -208,8 +207,8 @@ def test_get_and_update_ui_preferences(tmp_path):
             "units_persisted": False,
         }
 
-        # Corrupt ui.json falls back cleanly to defaults
-        ui_file.write_text("{not valid json", encoding="utf-8")
+        # Corrupt preferences.json falls back cleanly to defaults
+        prefs_file.write_text("{not valid json", encoding="utf-8")
         r_corrupt = client.get("/api/config/ui")
         assert r_corrupt.status_code == 200
         assert r_corrupt.json() == {
@@ -228,10 +227,10 @@ def test_optional_marathon_goal_validation_and_vo2_trend(tmp_path):
     from app.analytics.engine.marathon import compute_vo2max_trend
 
     cfg = get_settings()
-    athlete_file = tmp_path / "athlete.yaml"
+    athlete_file = tmp_path / "athlete.json"
 
     with (
-        patch.object(cfg, "athlete_config_path", athlete_file),
+        patch.object(cfg, "config_dir", tmp_path),
         TestClient(app) as client,
     ):
         base = client.get("/api/config/athlete").json()["config"]
@@ -269,7 +268,7 @@ def test_dashboard_config_and_summary_widgets(tmp_path):
     storage_file = tmp_path / "config" / "storage.json"
 
     with (
-        patch.object(cfg, "storage_config_path", storage_file),
+        patch.object(cfg, "config_dir", tmp_path),
         TestClient(app) as client,
     ):
         r0 = client.get("/api/config/dashboard")
@@ -336,11 +335,10 @@ def test_dashboard_config_and_summary_widgets(tmp_path):
 def test_dashboard_v2_migration_and_multitab_validation(tmp_path):
     """Auto-migrates legacy v1 dashboard.json -> v2 and validates 1..5 tabs, active id, preset & names."""
     import json
+    from app.config_store import migrate_configs_v1_to_v2
 
     cfg = get_settings()
-    storage_file = tmp_path / "config" / "storage.json"
-    dash_file = tmp_path / "config" / "dashboard.json"
-    dash_file.parent.mkdir(parents=True, exist_ok=True)
+    dash_file = tmp_path / "dashboard.json"
     dash_file.write_text(
         json.dumps(
             {
@@ -357,12 +355,14 @@ def test_dashboard_v2_migration_and_multitab_validation(tmp_path):
     )
 
     with (
-        patch.object(cfg, "storage_config_path", storage_file),
+        patch.object(cfg, "config_dir", tmp_path),
         TestClient(app) as client,
     ):
+        migrate_configs_v1_to_v2()
         migrated = client.get("/api/config/dashboard").json()
         assert migrated["version"] == 2
         assert migrated["customized"] is True
+        assert migrated["onboarding_completed"] is True
         assert migrated["active_dashboard_id"] == "default"
         assert len(migrated["dashboards"]) == 1
         assert migrated["dashboards"][0]["id"] == "default"
@@ -520,7 +520,7 @@ def test_observed_max_hr_and_daily_steps_goal_validation(tmp_path):
 
     with (
         patch.object(cfg, "duckdb_path", db_file),
-        patch.object(cfg, "athlete_config_path", athlete_file),
+        patch.object(cfg, "config_dir", tmp_path),
     ):
         close_pools()
         init_pools()

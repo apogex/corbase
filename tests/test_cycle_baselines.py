@@ -421,7 +421,6 @@ def test_recompute_analytics_end_to_end_cycle_baselines(tmp_path: Path):
     try:
         with (
             patch.object(cfg, "duckdb_path", temp_db),
-            patch.object(cfg, "athlete_config_path", athlete_cfg),
             patch("app.analytics.pipeline.get_athlete_config_path", return_value=athlete_cfg),
         ):
             run_migrations()

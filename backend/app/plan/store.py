@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import json
-import os
 import secrets
-import tempfile
 import threading
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -42,22 +40,9 @@ def _parse_iso_day(raw: Any) -> date:
 
 
 def _atomic_write_json(path: Path, payload: dict[str, Any], mode: int = 0o600) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    raw = json.dumps(payload, indent=2, ensure_ascii=False)
-    fd, tmp_name = tempfile.mkstemp(prefix=".training_plan_", suffix=".tmp", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(raw)
-            fh.flush()
-            os.fsync(fh.fileno())
-        safe_chmod(tmp_name, mode)
-        os.replace(tmp_name, path)
-    except Exception:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
+    from app.fs_atomic import atomic_write_json
+
+    atomic_write_json(path, payload, mode=mode, ensure_ascii=False)
 
 
 def _sanitize_session_dict(raw: Any) -> Optional[dict[str, Any]]:

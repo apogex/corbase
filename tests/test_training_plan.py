@@ -21,7 +21,7 @@ def test_training_plan_crud_move_and_apply(tmp_path):
     plan_file = tmp_path / "training_plan.json"
 
     with (
-        patch.object(cfg, "training_plan_path", plan_file),
+        patch.object(cfg, "config_dir", tmp_path),
         patch("app.plan.store.get_local_today", return_value=date(2026, 12, 17)),
         TestClient(app) as client,
     ):
@@ -230,7 +230,7 @@ def test_training_plan_ai_snapshot_and_tool(tmp_path):
     fixed_today = date(2026, 12, 17)
 
     with (
-        patch.object(cfg, "training_plan_path", plan_file),
+        patch.object(cfg, "config_dir", tmp_path),
         patch("app.plan.store.get_local_today", return_value=fixed_today),
         patch("app.ai.tools.get_local_today", return_value=fixed_today),
         patch("app.ai.tools.get_summary", return_value={"has_data": False}),

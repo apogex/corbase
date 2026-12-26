@@ -30,7 +30,6 @@ from app.ingest.sync_config import (
     is_icloud_available,
     list_icloud_folders,
     load_sync_settings,
-    record_corbase_ios_sync,
     sanitize_replace_window_days,
     save_sync_settings,
 )
@@ -104,6 +103,7 @@ def get_ingest_status() -> dict[str, Any]:
             WHERE status = 'success'
               AND (
                 source_kind = 'corbase_ios'
+                OR LOWER(filename) LIKE 'corbase-%.zip'
                 OR (source_kind = 'downloads' AND LOWER(filename) LIKE 'corbase-%')
               )
             """
@@ -122,20 +122,7 @@ def get_ingest_status() -> dict[str, Any]:
         ).fetchone()
 
     sync_settings = load_sync_settings()
-    corbase_ios_last_sync_at: Optional[str] = sync_settings.get("corbase_ios_last_sync_at")
-    corbase_log_dt = _to_utc_dt(corbase_log_row["last_ts"]) if corbase_log_row else None
-    if not corbase_ios_last_sync_at and corbase_log_dt is not None:
-        corbase_ios_last_sync_at = corbase_log_dt.isoformat()
-        try:
-            record_corbase_ios_sync(corbase_ios_last_sync_at)
-        except Exception:
-            pass
-
-    persisted_cb_dt = _to_utc_dt(corbase_ios_last_sync_at)
-    latest_cb_dt = max(
-        (dt for dt in (persisted_cb_dt, corbase_log_dt) if dt is not None),
-        default=None,
-    )
+    latest_cb_dt = _to_utc_dt(corbase_log_row["last_ts"]) if corbase_log_row else None
     hs_log_dt = _to_utc_dt(hs_log_row["last_ts"]) if hs_log_row else None
     cutoff_30d = datetime.now(timezone.utc) - timedelta(days=30)
     legacy_healthsave_active = bool(
@@ -624,7 +611,7 @@ async def upload_health_export(
             raise HTTPException(status_code=400, detail="Uploaded file is empty.")
         return await _ingest_csv_payload(raw, fname)
 
-    tmp_dir = Path(tempfile.mkdtemp(prefix="hm_upload_"))
+    tmp_dir = Path(tempfile.mkdtemp(prefix="corbase_upload_"))
     upload_path = tmp_dir / ("upload.xml" if low_name.endswith(".xml") else "upload.zip")
     task_dispatched = False
     try:
@@ -769,7 +756,7 @@ async def upload_health_export_path(req: LocalPathImportRequest) -> dict[str, An
         _ensure_xml_import_idle()
         effective_days = _resolve_xml_replace_days(req.replace_window, req.replace_window_days)
         display_name = f"{fname}:{xml_entry}"
-        tmp_dir = Path(tempfile.mkdtemp(prefix="hm_zip_extract_"))
+        tmp_dir = Path(tempfile.mkdtemp(prefix="corbase_zip_extract_"))
         try:
             _start_xml_import(
                 local_path,

@@ -20,8 +20,8 @@ interface LanguageContextValue {
   t: (key: TranslationKey) => string
 }
 
-export const LANG_STORAGE_KEY = 'hm_lang'
-export const GENDER_STORAGE_KEY = 'hm_gender'
+export const LANG_STORAGE_KEY = 'corbase_lang'
+export const GENDER_STORAGE_KEY = 'corbase_gender'
 
 export function readStoredLang(): Lang {
   try {

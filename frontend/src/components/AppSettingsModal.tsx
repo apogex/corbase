@@ -460,7 +460,7 @@ export function AppSettingsModal({
           ? [
               {
                 key: 'config' as const,
-                label: t('aboutConfigFolder'),
+                label: hasSyncedFolder ? t('aboutLocalDeviceConfigFolder') : t('aboutConfigFolder'),
                 path: info.configDir,
                 openLabel: t('aboutOpenFolder'),
                 subfolder: 'config' as const,

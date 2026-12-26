@@ -1,4 +1,5 @@
-use std::fs;
+use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -12,10 +13,18 @@ pub const MIN_ZOOM: f64 = 0.70;
 pub const MAX_ZOOM: f64 = 1.60;
 pub const ZOOM_STEP: f64 = 0.10;
 
+const PREFS_VERSION: u32 = 1;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 struct DesktopPrefs {
+    #[serde(default = "default_version")]
+    version: u32,
     #[serde(default = "default_zoom")]
     zoom: f64,
+}
+
+fn default_version() -> u32 {
+    PREFS_VERSION
 }
 
 fn default_zoom() -> f64 {
@@ -24,7 +33,10 @@ fn default_zoom() -> f64 {
 
 impl Default for DesktopPrefs {
     fn default() -> Self {
-        Self { zoom: DEFAULT_ZOOM }
+        Self {
+            version: PREFS_VERSION,
+            zoom: DEFAULT_ZOOM,
+        }
     }
 }
 
@@ -56,11 +68,20 @@ fn save_prefs_to_path(path: &Path, prefs: &DesktopPrefs) -> Result<(), String> {
         fs::create_dir_all(parent)
             .map_err(|err| format!("Failed to create config dir {}: {err}", parent.display()))?;
     }
-    let payload = serde_json::to_string_pretty(prefs)
+    let normalized = DesktopPrefs {
+        version: PREFS_VERSION,
+        zoom: clamp_and_round(prefs.zoom),
+    };
+    let payload = serde_json::to_string_pretty(&normalized)
         .map_err(|err| format!("Failed to serialize desktop prefs: {err}"))?;
     let tmp_path = path.with_extension(format!("json.tmp.{}", std::process::id()));
-    fs::write(&tmp_path, format!("{payload}\n"))
+    let mut file = File::create(&tmp_path)
+        .map_err(|err| format!("Failed to create {}: {err}", tmp_path.display()))?;
+    file.write_all(format!("{payload}\n").as_bytes())
         .map_err(|err| format!("Failed to write {}: {err}", tmp_path.display()))?;
+    file.sync_all()
+        .map_err(|err| format!("Failed to sync {}: {err}", tmp_path.display()))?;
+    drop(file);
     fs::rename(&tmp_path, path)
         .map_err(|err| format!("Failed to save {}: {err}", path.display()))?;
     Ok(())
@@ -96,7 +117,13 @@ impl ZoomState {
                 .set_zoom(next)
                 .map_err(|err| format!("Failed to set webview zoom: {err}"))?;
         }
-        if let Err(err) = save_prefs_to_path(&self.path, &DesktopPrefs { zoom: next }) {
+        if let Err(err) = save_prefs_to_path(
+            &self.path,
+            &DesktopPrefs {
+                version: PREFS_VERSION,
+                zoom: next,
+            },
+        ) {
             eprintln!("[tauri] warning: {err}");
         }
         let _ = app.emit("zoom-changed", next);
@@ -129,13 +156,23 @@ mod tests {
 
     #[test]
     fn persists_and_reloads_desktop_prefs_with_corrupt_fallback() {
-        let dir = std::env::temp_dir().join(format!("hm_zoom_test_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("corbase_zoom_test_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let path = dir.join("desktop.json");
 
         assert_eq!(load_prefs_from_path(&path).zoom, DEFAULT_ZOOM);
 
-        save_prefs_to_path(&path, &DesktopPrefs { zoom: 1.2 }).unwrap();
+        save_prefs_to_path(
+            &path,
+            &DesktopPrefs {
+                version: PREFS_VERSION,
+                zoom: 1.2,
+            },
+        )
+        .unwrap();
+        let raw_json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(raw_json["version"], 1);
         assert_eq!(load_prefs_from_path(&path).zoom, 1.2);
 
         fs::write(&path, "{corrupt json").unwrap();
