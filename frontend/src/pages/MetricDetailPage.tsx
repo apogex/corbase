@@ -30,7 +30,7 @@ interface MetricDetailPageProps {
   range: TimeRange
   onChangeRange: (r: TimeRange) => void
   onAskAi: (prompt: string) => void
-  onOpenSleepRhythm?: () => void
+  onOpenSleepRhythm?: (focusDay?: string) => void
   keyboardDisabled?: boolean
 }
 
@@ -287,7 +287,11 @@ export function MetricDetailPage({
             </div>
           )}
           {shortKey === 'sleep' && onOpenSleepRhythm && (
-            <Button variant="secondary" size="md" onClick={onOpenSleepRhythm}>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => onOpenSleepRhythm(data?.end_date ?? endDate)}
+            >
               <Moon className="h-3.5 w-3.5 text-indigo-400" />
               <span>{t('openSleepRhythm')}</span>
             </Button>

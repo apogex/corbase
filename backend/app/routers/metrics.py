@@ -712,8 +712,11 @@ def get_metric_series(
             except Exception:
                 sleep_goal_min = 480
             if range == "1D":
-                # Night waking up on end_d: window from end_d - 1 day 14:00 to end_d 14:00 local
-                win_start = datetime.combine(end_d - timedelta(days=1), datetime.min.time()) + timedelta(hours=14)
+                from app.routers.sleep import filter_main_sleep_segments
+
+                # Night waking up on end_d: window from end_d - 1 day 12:00 to end_d 14:00 local,
+                # filtered strictly to Main Sleep nights labelled end_d (excludes previous-day naps).
+                win_start = datetime.combine(end_d - timedelta(days=1), datetime.min.time()) + timedelta(hours=12)
                 win_end = datetime.combine(end_d, datetime.min.time()) + timedelta(hours=14)
                 segs = conn.execute(
                     """
@@ -730,6 +733,7 @@ def get_metric_series(
                     """,
                     (win_start, win_end, win_start, win_end),
                 ).fetchall()
+                segs = filter_main_sleep_segments(segs, end_d)
                 daily_row = conn.execute(
                     "SELECT * FROM daily_analytics WHERE day = ?",
                     (end_d,),

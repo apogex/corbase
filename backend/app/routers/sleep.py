@@ -9,18 +9,19 @@ from typing import Any, Optional
 from fastapi import APIRouter, Query
 
 from app.analytics.engine.helpers import load_config
+from app.analytics.engine.sleep import (
+    _ASLEEP_PHASES,
+    _MORNING_CUTOFF_HOUR,
+    _SESSION_GAP_HOURS,
+    _STAGE_PHASES,
+    classify_sleep_session,
+)
 from app.db import get_ro_pool
 from app.storage import get_athlete_config_path
 
 router = APIRouter(prefix="/api", tags=["sleep"])
 
-_STAGE_PHASES = frozenset({"Deep", "Core", "REM", "Awake", "Sleep"})
-_ASLEEP_PHASES = frozenset({"Deep", "Core", "REM", "Sleep"})
-_SESSION_GAP = timedelta(hours=3)
-_MORNING_CUTOFF_HOUR = 12
-_NAP_START_HOUR = 9
-_NAP_END_HOUR = 19
-_NAP_MAX_ASLEEP_MIN = 90.0
+_SESSION_GAP = timedelta(hours=_SESSION_GAP_HOURS)
 
 
 def _read_sleep_goal_min() -> int:
@@ -67,12 +68,68 @@ def _dedupe_intervals(
     return out
 
 
+def filter_main_sleep_segments(
+    raw_segments: list[dict[str, Any]],
+    target_day: date,
+) -> list[dict[str, Any]]:
+    """Keep only raw segment rows belonging to Main Sleep nights labelled `target_day`."""
+    valid: list[tuple[datetime, datetime, str, dict[str, Any]]] = []
+    for row in raw_segments:
+        s_start = _to_naive_local(row.get("start_local"))
+        s_end = _to_naive_local(row.get("end_local"))
+        stage = str(row.get("stage") or "")
+        if s_start is None or s_end is None or stage not in _STAGE_PHASES or s_end <= s_start:
+            continue
+        valid.append((s_start, s_end, stage, row))
+
+    if not valid:
+        return []
+
+    valid.sort(key=lambda item: (item[0], item[1]))
+
+    sessions: list[list[tuple[datetime, datetime, str, dict[str, Any]]]] = []
+    current_session: list[tuple[datetime, datetime, str, dict[str, Any]]] = []
+    session_max_end: Optional[datetime] = None
+
+    for item in valid:
+        s_start, s_end, _, _ = item
+        if current_session and session_max_end is not None and (s_start - session_max_end) > _SESSION_GAP:
+            sessions.append(current_session)
+            current_session = [item]
+            session_max_end = s_end
+        else:
+            current_session.append(item)
+            session_max_end = s_end if session_max_end is None or s_end > session_max_end else session_max_end
+    if current_session:
+        sessions.append(current_session)
+
+    kept: list[tuple[datetime, datetime, dict[str, Any]]] = []
+    for sess in sessions:
+        first_start = sess[0][0]
+        deduped = _dedupe_intervals([(st, en, stage) for st, en, stage, _ in sess])
+        if not deduped:
+            continue
+        asleep_min = sum(dur for _, _, st, dur in deduped if st in _ASLEEP_PHASES)
+        if classify_sleep_session(first_start.hour, asleep_min) != "main":
+            continue
+        night_day = (
+            (first_start + timedelta(days=1)).date()
+            if first_start.hour >= _MORNING_CUTOFF_HOUR
+            else first_start.date()
+        )
+        if night_day == target_day:
+            kept.extend((st, en, row) for st, en, _, row in sess)
+
+    kept.sort(key=lambda item: (item[0], item[1]))
+    return [row for _, _, row in kept]
+
+
 def _build_night_segments(
     raw_segments: list[dict[str, Any]],
     start_d: date,
     end_d: date,
-) -> dict[date, list[dict[str, Any]]]:
-    """Group raw local sleep segments into wake-up nights, drop naps, and dedupe overlaps."""
+) -> tuple[dict[date, list[dict[str, Any]]], dict[date, list[dict[str, Any]]]]:
+    """Group raw local sleep segments into wake-up main nights and same-day naps."""
     cleaned: list[tuple[datetime, datetime, str]] = []
     for row in raw_segments:
         s_start = _to_naive_local(row.get("start_local"))
@@ -83,7 +140,7 @@ def _build_night_segments(
         cleaned.append((s_start, s_end, stage))
 
     if not cleaned:
-        return {}
+        return {}, {}
 
     cleaned.sort(key=lambda item: (item[0], item[1]))
 
@@ -104,15 +161,41 @@ def _build_night_segments(
         sessions.append(current_session)
 
     raw_by_night: dict[date, list[tuple[datetime, datetime, str]]] = {}
+    naps_by_day: dict[date, list[dict[str, Any]]] = {}
     for sess in sessions:
         first_start = sess[0][0]
         deduped = _dedupe_intervals(sess)
         if not deduped:
             continue
         asleep_min = sum(dur for _, _, st, dur in deduped if st in _ASLEEP_PHASES)
-        if _NAP_START_HOUR <= first_start.hour < _NAP_END_HOUR and asleep_min < _NAP_MAX_ASLEEP_MIN:
+        kind = classify_sleep_session(first_start.hour, asleep_min)
+        if kind == "ignore":
             continue
-        night_day = (first_start + timedelta(days=1)).date() if first_start.hour >= _MORNING_CUTOFF_HOUR else first_start.date()
+        if kind == "nap":
+            nap_day = first_start.date()
+            if start_d <= nap_day <= end_d:
+                last_end = max(en_dt for _, en_dt, _, _ in deduped)
+                naps_by_day.setdefault(nap_day, []).append(
+                    {
+                        "start_local": first_start.strftime("%H:%M"),
+                        "end_local": last_end.strftime("%H:%M"),
+                        "start_h": round(
+                            first_start.hour + first_start.minute / 60.0 + first_start.second / 3600.0,
+                            4,
+                        ),
+                        "end_h": round(
+                            last_end.hour + last_end.minute / 60.0 + last_end.second / 3600.0,
+                            4,
+                        ),
+                        "duration_min": round(asleep_min, 1),
+                    }
+                )
+            continue
+        night_day = (
+            (first_start + timedelta(days=1)).date()
+            if first_start.hour >= _MORNING_CUTOFF_HOUR
+            else first_start.date()
+        )
         if start_d <= night_day <= end_d:
             raw_by_night.setdefault(night_day, []).extend(
                 (st_dt, en_dt, stage) for st_dt, en_dt, stage, _ in deduped
@@ -130,7 +213,9 @@ def _build_night_segments(
             }
             for st_dt, en_dt, stage, dur_min in merged
         ]
-    return result
+    for nap_day in naps_by_day:
+        naps_by_day[nap_day].sort(key=lambda item: item["start_h"])
+    return result, naps_by_day
 
 
 def _bucket_avg(items: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
@@ -162,12 +247,16 @@ def _compute_rhythm_summary(
     debt_series: list[dict[str, Any]] = []
     for n in chron:
         asleep = float(n.get("asleep_min") or 0.0)
-        delta = asleep - float(goal_min)
+        nap_min = float(n.get("nap_min") or 0.0)
+        effective_asleep = asleep + nap_min
+        delta = effective_asleep - float(goal_min)
         bal += delta
         debt_series.append(
             {
                 "day": n["day"],
                 "asleep_min": round(asleep, 1),
+                "nap_min": round(nap_min, 1),
+                "total_asleep_min": round(effective_asleep, 1),
                 "delta_min": round(delta, 1),
                 "cumulative_min": round(bal, 1),
             }
@@ -211,10 +300,15 @@ def _compute_rhythm_summary(
     ):
         social_jetlag_min = int(round((weekend_avg["midpoint_h"] - weekday_avg["midpoint_h"]) * 60.0))
 
+    total_nap_min = round(sum(float(n.get("nap_min") or 0.0) for n in recorded), 1)
+    nap_days = sum(1 for n in recorded if float(n.get("nap_min") or 0.0) > 0)
+
     summary = {
         "window_days": window_days,
         "recorded_nights": len(recorded),
         "cumulative_debt_min": round(bal, 1),
+        "total_nap_min": total_nap_min,
+        "nap_days": nap_days,
         "avg_asleep_min": round(sum(durs) / len(durs), 1) if durs else None,
         "avg_efficiency_pct": round(sum(effs) / len(effs), 1) if effs else None,
         "avg_bed_h": round(avg_bed, 3) if avg_bed is not None else None,
@@ -276,7 +370,7 @@ def get_sleep_rhythm(
             """
             SELECT
                 day, sleep_total_min, sleep_deep_min, sleep_core_min, sleep_rem_min,
-                sleep_awake_min, sleep_inbed_min, sleep_score, sleep_efficiency,
+                sleep_awake_min, sleep_inbed_min, sleep_nap_min, sleep_score, sleep_efficiency,
                 sleep_bedtime, sleep_wake_time, sleep_bedtime_sd_min, sleep_wake_sd_min,
                 sleep_regularity_min, hrv_overnight, rhr, recovery_score
             FROM daily_analytics
@@ -287,7 +381,7 @@ def get_sleep_rhythm(
         ).fetchall()
 
         win_start = datetime.combine(start_d - timedelta(days=1), time(12, 0))
-        win_end = datetime.combine(end_d, time(14, 0))
+        win_end = datetime.combine(end_d, time(23, 59, 59))
         raw_segs = conn.execute(
             """
             SELECT
@@ -305,13 +399,25 @@ def get_sleep_rhythm(
         ).fetchall()
 
     daily_map: dict[date, dict[str, Any]] = {r["day"]: r for r in daily_rows}
-    segs_by_night = _build_night_segments(raw_segs, start_d, end_d)
+    segs_by_night, naps_by_day = _build_night_segments(raw_segs, start_d, end_d)
 
     nights: list[dict[str, Any]] = []
     for offset in range(days):
         d = end_d - timedelta(days=offset)
         dr = daily_map.get(d)
         segs = segs_by_night.get(d, [])
+        day_naps = naps_by_day.get(d, [])
+        daily_nap = (
+            float(dr["sleep_nap_min"])
+            if dr and dr.get("sleep_nap_min") is not None
+            else 0.0
+        )
+        nap_min = (
+            round(sum(float(item["duration_min"]) for item in day_naps), 1)
+            if day_naps
+            else round(max(0.0, daily_nap), 1)
+        )
+        has_nap = bool(nap_min > 0 or day_naps)
 
         daily_asleep = (
             float(dr["sleep_total_min"])
@@ -349,6 +455,9 @@ def get_sleep_rhythm(
                     "rhr_bpm": rhr_bpm,
                     "recovery_score": recovery_score,
                     "segments": [],
+                    "nap_min": nap_min,
+                    "naps": day_naps,
+                    "has_nap": has_nap,
                 }
             )
             continue
@@ -433,6 +542,9 @@ def get_sleep_rhythm(
                 "rhr_bpm": rhr_bpm,
                 "recovery_score": recovery_score,
                 "segments": segs,
+                "nap_min": nap_min,
+                "naps": day_naps,
+                "has_nap": has_nap,
             }
         )
 
@@ -454,8 +566,8 @@ def get_sleep_rhythm(
 @router.get("/sleep/{day}")
 def get_sleep_night(day: date) -> dict[str, Any]:
     pool = get_ro_pool()
-    win_start = datetime.combine(day - timedelta(days=1), datetime.min.time()) + timedelta(hours=14)
-    win_end = datetime.combine(day, datetime.min.time()) + timedelta(hours=14)
+    win_start = datetime.combine(day - timedelta(days=1), time(12, 0))
+    win_end = datetime.combine(day, time(14, 0))
     with pool.connection() as conn:
         segs = conn.execute(
             """
@@ -475,6 +587,7 @@ def get_sleep_night(day: date) -> dict[str, Any]:
             "SELECT * FROM daily_analytics WHERE day = ?",
             (day,),
         ).fetchone()
+    segs = filter_main_sleep_segments(segs, day)
     return {
         "day": day.isoformat(),
         "summary": summary,

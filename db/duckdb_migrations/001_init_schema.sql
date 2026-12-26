@@ -156,6 +156,7 @@ CREATE TABLE IF NOT EXISTS daily_analytics (
     sleep_core_min         DOUBLE,
     sleep_awake_min        DOUBLE,
     sleep_inbed_min        DOUBLE,
+    sleep_nap_min          DOUBLE,
     sleep_score            DOUBLE,
     sleep_efficiency       DOUBLE,
     sleep_bedtime          TIMESTAMPTZ,

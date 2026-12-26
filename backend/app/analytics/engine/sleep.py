@@ -26,11 +26,14 @@ Sleep score (0–100) - goal-referenced, configurable in config.yaml:
 
 from __future__ import annotations
 
-import numpy as np
-import pandas as pd
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 # Phases to include in analysis (raw value strings from CSV)
-_STAGE_PHASES = {"Deep", "Core", "REM", "Awake"}
+_STAGE_PHASES = frozenset({"Deep", "Core", "REM", "Awake", "Sleep"})
+_ASLEEP_PHASES = frozenset({"Deep", "Core", "REM", "Sleep"})
 _VALID_PHASES = _STAGE_PHASES | {"InBed"}
 
 # Legacy (no endDate): cap for the last record in a session / any record
@@ -43,16 +46,28 @@ _SESSION_GAP_HOURS = 3
 # A session starting at or after this hour belongs to the *next* calendar date (wake-up day)
 _MORNING_CUTOFF_HOUR = 12
 
-# Daytime sessions shorter than this are naps and are skipped
-_NAP_START_HOURS = (9, 19)
-_NAP_MAX_ASLEEP_MIN = 90
+# Daytime nap classification window (09:00–19:00 local time)
+NAP_START_HOUR = 9
+NAP_END_HOUR = 19
+NAP_MIN_ASLEEP_MIN = 15.0
+NAP_MAX_ASLEEP_MIN = 180.0
 
 SLEEP_COLUMNS = [
     "night_date", "deep_min", "rem_min", "core_min", "awake_min", "inbed_min",
-    "total_asleep_min", "sleep_score", "sleep_efficiency", "awake_events",
+    "nap_min", "total_asleep_min", "sleep_score", "sleep_efficiency", "awake_events",
     "bedtime", "wake_time", "bedtime_hour", "bedtime_sd_min", "wake_sd_min",
     "sleep_regularity_min", "exact_durations",
 ]
+
+
+def classify_sleep_session(first_start_hour: int, asleep_min: float) -> str:
+    """Return 'nap', 'main', or 'ignore' for a deduplicated sleep session."""
+    in_day_window = NAP_START_HOUR <= first_start_hour < NAP_END_HOUR
+    if in_day_window and asleep_min < NAP_MIN_ASLEEP_MIN:
+        return "ignore"
+    if in_day_window and asleep_min < NAP_MAX_ASLEEP_MIN:
+        return "nap"
+    return "main"
 
 
 def _label_night(dt: pd.Timestamp) -> pd.Timestamp | None:
@@ -61,6 +76,8 @@ def _label_night(dt: pd.Timestamp) -> pd.Timestamp | None:
     A session starting at 22:00 on July 19 → labelled July 20 (morning wake-up date).
     A session starting at 01:30 on July 20 → labelled July 20 (same morning).
     """
+    import pandas as pd
+
     if dt is pd.NaT or pd.isna(dt):
         return None
     if dt.hour >= _MORNING_CUTOFF_HOUR:
@@ -83,6 +100,8 @@ def _durations(sleep: pd.DataFrame) -> pd.Series:
 
 def _dedupe_overlaps(stages: pd.DataFrame) -> pd.DataFrame:
     """Clip overlapping stage intervals so each minute is counted once."""
+    import pandas as pd
+
     stages = stages.sort_values("date").copy()
     ends = stages["date"] + pd.to_timedelta(stages["duration_min"], unit="m")
     running_end = ends.cummax().shift(1)
@@ -100,20 +119,16 @@ def compute_sleep_sessions(
     rem_goal_min: float = 90,
 ) -> pd.DataFrame:
     """
-    Given the full health DataFrame, compute per-night sleep summaries.
+    Given the full health DataFrame, compute per-night sleep summaries plus
+    daytime naps attributed to their calendar date.
 
-    Returns
-    -------
-    DataFrame with columns SLEEP_COLUMNS, sorted by night_date:
-        night_date       – morning wake-up date the sleep powers (Timestamp, normalised)
-        deep/rem/core/awake/inbed_min
-        total_asleep_min – Deep + REM + Core
-        sleep_score      – goal-referenced score 0–100 (see module docstring)
-        sleep_efficiency – asleep / (asleep + awake) (%)
-        awake_events     – number of Awake records (fragmentation)
-        bedtime / wake_time / bedtime_hour
-        exact_durations  – True if durations came from endDate
+    Main Sleep drives sleep_score, sleep_efficiency, bedtime/wake_time and
+    regularity metrics; daytime naps (15–180 min starting in 09:00–19:00) are
+    tracked separately in ``nap_min`` to offset Sleep Debt.
     """
+    import numpy as np
+    import pandas as pd
+
     sleep = df_health[
         (df_health["type"] == "Sleep") &
         (df_health["value"].isin(_VALID_PHASES))
@@ -131,33 +146,43 @@ def compute_sleep_sessions(
     sleep["session_id"] = gaps.cumsum()
     sleep["duration_min"] = _durations(sleep)
 
-    first_records = sleep.groupby("session_id")["date"].first()
-    sleep["night_date"] = sleep["session_id"].map(first_records.map(_label_night))
-    sleep = sleep.dropna(subset=["night_date"])
-
-    rows = []
-    for (night, sid), grp in sleep.groupby(["night_date", "session_id"]):
+    main_rows = []
+    nap_rows = []
+    for _, grp in sleep.groupby("session_id"):
         stages = _dedupe_overlaps(grp[grp["value"].isin(_STAGE_PHASES)])
         by_phase = stages.groupby("value")["duration_min"].sum()
-        deep  = float(by_phase.get("Deep", 0.0))
-        rem   = float(by_phase.get("REM", 0.0))
-        core  = float(by_phase.get("Core", 0.0))
-        awake = float(by_phase.get("Awake", 0.0))
-        inbed = float(grp.loc[grp["value"] == "InBed", "duration_min"].sum())
-        asleep = deep + rem + core
+        deep   = float(by_phase.get("Deep", 0.0))
+        rem    = float(by_phase.get("REM", 0.0))
+        core   = float(by_phase.get("Core", 0.0))
+        unspec = float(by_phase.get("Sleep", 0.0))
+        awake  = float(by_phase.get("Awake", 0.0))
+        inbed  = float(grp.loc[grp["value"] == "InBed", "duration_min"].sum())
+        asleep = deep + rem + core + unspec
 
         bedtime = grp["date"].iloc[0]
         ends = grp["date"] + pd.to_timedelta(grp["duration_min"], unit="m")
         wake = ends.max()
 
-        if _NAP_START_HOURS[0] <= bedtime.hour < _NAP_START_HOURS[1] and asleep < _NAP_MAX_ASLEEP_MIN:
+        kind = classify_sleep_session(int(bedtime.hour), asleep)
+        if kind == "ignore":
+            continue
+        if kind == "nap":
+            nap_rows.append({
+                "night_date": bedtime.normalize(),
+                "nap_min": asleep,
+            })
             continue
 
-        rows.append({
+        night = _label_night(bedtime)
+        if night is None:
+            continue
+
+        main_rows.append({
             "night_date":       night,
             "deep_min":         deep,
             "rem_min":          rem,
             "core_min":         core,
+            "unspec_min":       unspec,
             "awake_min":        awake,
             "inbed_min":        inbed,
             "total_asleep_min": asleep,
@@ -168,50 +193,79 @@ def compute_sleep_sessions(
             "exact_durations":  bool(grp["end"].notna().all()),
         })
 
-    if not rows:
+    if not main_rows and not nap_rows:
         return pd.DataFrame(columns=SLEEP_COLUMNS)
 
-    # Several sessions on the same night (e.g. woke up for 3h+) → sum them
-    df = pd.DataFrame(rows)
-    summary = df.groupby("night_date").agg({
-        "deep_min": "sum", "rem_min": "sum", "core_min": "sum", "awake_min": "sum",
-        "inbed_min": "sum", "total_asleep_min": "sum", "awake_events": "sum",
-        "bedtime": "min", "wake_time": "max", "bedtime_hour": "first",
-        "exact_durations": "all",
-    }).reset_index()
+    if main_rows:
+        # Several main sessions on the same night (e.g. woke up for 3h+) → sum them
+        df_main = pd.DataFrame(main_rows)
+        summary = df_main.groupby("night_date").agg({
+            "deep_min": "sum", "rem_min": "sum", "core_min": "sum", "unspec_min": "sum",
+            "awake_min": "sum", "inbed_min": "sum", "total_asleep_min": "sum",
+            "awake_events": "sum", "bedtime": "min", "wake_time": "max",
+            "bedtime_hour": "first", "exact_durations": "all",
+        }).reset_index()
 
-    # ── Goal-referenced sleep score ───────────────────────────────────────────
-    summary["sleep_score"] = 100 * (
-        0.6 * (summary["total_asleep_min"] / total_goal_min).clip(upper=1) +
-        0.2 * (summary["deep_min"] / deep_goal_min).clip(upper=1) +
-        0.2 * (summary["rem_min"] / rem_goal_min).clip(upper=1)
-    )
+        # ── Goal-referenced sleep score (stage-less fallback for Sleep-only nights) ──
+        stage_score = 100 * (
+            0.6 * (summary["total_asleep_min"] / total_goal_min).clip(upper=1) +
+            0.2 * (summary["deep_min"] / deep_goal_min).clip(upper=1) +
+            0.2 * (summary["rem_min"] / rem_goal_min).clip(upper=1)
+        )
+        stageless_mask = (
+            (summary["deep_min"] == 0)
+            & (summary["rem_min"] == 0)
+            & (summary["core_min"] == 0)
+            & (summary["unspec_min"] > 0)
+        )
+        stageless_score = 100 * (summary["total_asleep_min"] / total_goal_min).clip(upper=1)
+        summary["sleep_score"] = np.where(stageless_mask, stageless_score, stage_score)
 
-    # ── Sleep efficiency: asleep / (asleep + awake) ───────────────────────────
-    denom = summary["total_asleep_min"] + summary["awake_min"]
-    summary["sleep_efficiency"] = np.where(
-        denom > 0, (summary["total_asleep_min"] / denom * 100).clip(0, 100), np.nan
-    )
+        # ── Sleep efficiency: asleep / (asleep + awake) ───────────────────────────
+        denom = summary["total_asleep_min"] + summary["awake_min"]
+        summary["sleep_efficiency"] = np.where(
+            denom > 0, (summary["total_asleep_min"] / denom * 100).clip(0, 100), np.nan
+        )
 
-    # ── Sleep regularity (7-day rolling SD of bedtime & wake time, minutes) ──
-    summary = summary.sort_values("night_date").reset_index(drop=True)
-    # Centre bedtime around midnight so 23:30 (-30m) and 00:30 (+30m) are 60m apart
-    bed_min = np.where(
-        summary["bedtime_hour"] >= 12,
-        (summary["bedtime_hour"] - 24.0) * 60.0,
-        summary["bedtime_hour"] * 60.0,
-    )
-    wake_dt = pd.to_datetime(summary["wake_time"])
-    wake_min = wake_dt.dt.hour * 60.0 + wake_dt.dt.minute
-    idx = pd.to_datetime(summary["night_date"])
-    summary["bedtime_sd_min"] = (
-        pd.Series(bed_min, index=idx).rolling("7D", min_periods=4).std().round(0).to_numpy()
-    )
-    summary["wake_sd_min"] = (
-        pd.Series(wake_min.to_numpy(dtype=float), index=idx).rolling("7D", min_periods=4).std().round(0).to_numpy()
-    )
-    summary["sleep_regularity_min"] = (
-        (summary["bedtime_sd_min"] + summary["wake_sd_min"]) / 2.0
-    ).round(0)
+        # ── Sleep regularity (7-day rolling SD of bedtime & wake time, minutes) ──
+        summary = summary.sort_values("night_date").reset_index(drop=True)
+        bed_min = np.where(
+            summary["bedtime_hour"] >= 12,
+            (summary["bedtime_hour"] - 24.0) * 60.0,
+            summary["bedtime_hour"] * 60.0,
+        )
+        wake_dt = pd.to_datetime(summary["wake_time"])
+        wake_min = wake_dt.dt.hour * 60.0 + wake_dt.dt.minute
+        idx = pd.to_datetime(summary["night_date"])
+        summary["bedtime_sd_min"] = (
+            pd.Series(bed_min, index=idx).rolling("7D", min_periods=4).std().round(0).to_numpy()
+        )
+        summary["wake_sd_min"] = (
+            pd.Series(wake_min.to_numpy(dtype=float), index=idx).rolling("7D", min_periods=4).std().round(0).to_numpy()
+        )
+        summary["sleep_regularity_min"] = (
+            (summary["bedtime_sd_min"] + summary["wake_sd_min"]) / 2.0
+        ).round(0)
+        summary = summary.drop(columns=["unspec_min"])
+    else:
+        summary = pd.DataFrame(columns=[c for c in SLEEP_COLUMNS if c != "nap_min"])
 
-    return summary[SLEEP_COLUMNS]
+    if nap_rows:
+        df_naps = pd.DataFrame(nap_rows).groupby("night_date", as_index=False)["nap_min"].sum()
+        if summary.empty:
+            merged = df_naps.copy()
+            for col in SLEEP_COLUMNS:
+                if col not in merged.columns:
+                    merged[col] = np.nan
+        else:
+            merged = pd.merge(summary, df_naps, on="night_date", how="outer")
+            has_main = merged["total_asleep_min"].notna()
+            merged["nap_min"] = merged["nap_min"].where(
+                merged["nap_min"].notna() | ~has_main, 0.0
+            )
+    else:
+        merged = summary.copy()
+        merged["nap_min"] = 0.0
+
+    merged = merged.sort_values("night_date").reset_index(drop=True)
+    return merged[SLEEP_COLUMNS]

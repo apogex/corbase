@@ -8,6 +8,7 @@ import {
   Moon,
   RotateCcw,
   Save,
+  Sun,
 } from 'lucide-react'
 import { api, type SleepRhythmNight, type SleepRhythmResponse } from '../api/client'
 import { EChartBox } from '../components/MetricChart'
@@ -21,6 +22,7 @@ import {
   computeGanttAxisBounds,
   computeSleepRhythmStats,
   formatClockH,
+  formatDaysCount,
   formatDeltaMinShort,
   formatNightsCount,
   formatShiftDurationMin,
@@ -33,6 +35,8 @@ import {
 
 interface SleepRhythmPageProps {
   onConfigSaved?: () => void
+  focusDay?: string | null
+  onClearFocusDay?: () => void
 }
 
 type TimelineMode = 'stages' | 'window'
@@ -54,23 +58,37 @@ const DELTA_TEXT_CLASS: Record<'met' | 'mild' | 'severe', string> = {
   severe: 'text-rose-400',
 }
 
-export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
+export function SleepRhythmPage({
+  onConfigSaved,
+  focusDay,
+  onClearFocusDay,
+}: SleepRhythmPageProps) {
   const { lang, t } = useI18n()
   const { theme } = useTheme()
   const isLight = theme === 'light'
   const [days, setDays] = useState<WindowDays>(14)
-  const [endDate, setEndDate] = useState<string | undefined>(undefined)
+  const [endDate, setEndDate] = useState<string | undefined>(() =>
+    focusDay ? shiftIsoDate(focusDay, 6) : undefined,
+  )
   const [mode, setMode] = useState<TimelineMode>('stages')
   const [data, setData] = useState<SleepRhythmResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [goalMin, setGoalMin] = useState<number>(480)
   const [configGoalMin, setConfigGoalMin] = useState<number>(480)
-  const [selectedDay, setSelectedDay] = useState<string | null>(null)
+  const [selectedDay, setSelectedDay] = useState<string | null>(focusDay ?? null)
+  const pendingFocusDayRef = useRef<string | null>(focusDay ?? null)
   const [savingGoal, setSavingGoal] = useState(false)
   const [goalSaved, setGoalSaved] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const initializedGoalRef = useRef(false)
+
+  useEffect(() => {
+    if (!focusDay) return
+    pendingFocusDayRef.current = focusDay
+    setEndDate(shiftIsoDate(focusDay, 6))
+    setSelectedDay(focusDay)
+  }, [focusDay])
 
   const fetchRhythm = useCallback(
     async (wDays: WindowDays, end?: string) => {
@@ -128,26 +146,60 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
     }
   }, [])
 
-  // Keep selectedDay pinned to a valid recorded night in the current window
+  // Keep selectedDay pinned to a valid selectable night/nap-day in the current window
+  // and honor any deep-linked focusDay once its target window has loaded.
   useEffect(() => {
-    const recorded = nights.filter((n) => n.has_data)
-    if (recorded.length === 0) {
-      setSelectedDay(null)
+    const selectable = nights.filter((n) => n.has_data || n.has_nap)
+    if (selectable.length === 0) {
+      if (!pendingFocusDayRef.current) {
+        setSelectedDay(null)
+      }
       return
     }
-    if (!selectedDay || !recorded.some((n) => n.day === selectedDay)) {
-      setSelectedDay(recorded[0].day)
+    const target = pendingFocusDayRef.current
+    if (target) {
+      const winStart = data?.start_date
+      const winEnd = data?.end_date
+      const inLoadedWindow =
+        Boolean(winStart && winEnd && target >= winStart && target <= winEnd) ||
+        nights.some((n) => n.day === target)
+      if (!inLoadedWindow && loading) {
+        return
+      }
+      const exact = selectable.find((n) => n.day === target)
+      if (exact) {
+        setSelectedDay(exact.day)
+      } else {
+        const targetMs = new Date(`${target}T12:00:00Z`).getTime()
+        let nearest = selectable[0]
+        let bestDiff = Math.abs(new Date(`${nearest.day}T12:00:00Z`).getTime() - targetMs)
+        for (let i = 1; i < selectable.length; i += 1) {
+          const diff = Math.abs(new Date(`${selectable[i].day}T12:00:00Z`).getTime() - targetMs)
+          if (diff < bestDiff) {
+            bestDiff = diff
+            nearest = selectable[i]
+          }
+        }
+        setSelectedDay(nearest.day)
+      }
+      pendingFocusDayRef.current = null
+      onClearFocusDay?.()
+      return
     }
-  }, [nights, selectedDay])
+    if (!selectedDay || !selectable.some((n) => n.day === selectedDay)) {
+      setSelectedDay(selectable[0].day)
+    }
+  }, [nights, selectedDay, data?.start_date, data?.end_date, loading, onClearFocusDay])
 
   const stats = useMemo(() => computeSleepRhythmStats(nights, goalMin), [nights, goalMin])
   const axisBounds = useMemo(() => computeGanttAxisBounds(nights), [nights])
 
   const selectedNight: SleepRhythmNight | null = useMemo(() => {
-    if (!selectedDay) return nights.find((n) => n.has_data) ?? null
+    const isSelectable = (n: SleepRhythmNight) => Boolean(n.has_data || n.has_nap)
+    if (!selectedDay) return nights.find(isSelectable) ?? null
     return (
-      nights.find((n) => n.day === selectedDay && n.has_data) ??
-      nights.find((n) => n.has_data) ??
+      nights.find((n) => n.day === selectedDay && isSelectable(n)) ??
+      nights.find(isSelectable) ??
       null
     )
   }, [nights, selectedDay])
@@ -310,6 +362,17 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
           if (!pt) return ''
           const deltaStr = formatDeltaMinShort(pt.delta_min, lang)
           const balStr = formatSignedDurationMin(pt.cumulative_min, lang, { signed: true })
+          const napMin = pt.nap_min ?? 0
+          if (napMin > 0) {
+            const totalMin = pt.total_asleep_min ?? pt.asleep_min + napMin
+            return [
+              `<b>${formatDate(pt.day, lang)}</b>`,
+              `${t('chartNightSleep')}: ${formatSignedDurationMin(pt.asleep_min, lang, { alwaysShowHours: true })}`,
+              `${t('sleepNapLabel')}: +${formatSignedDurationMin(napMin, lang)}`,
+              `${t('chartTotalVsGoal')}: ${formatSignedDurationMin(totalMin, lang, { alwaysShowHours: true })} (${deltaStr})`,
+              `${t('kpiSleepDebt')}: <b>${balStr}</b>`,
+            ].join('<br/>')
+          }
           return [
             `<b>${formatDate(pt.day, lang)}</b>`,
             `${t('chartAsleep')}: ${formatSignedDurationMin(pt.asleep_min, lang, { alwaysShowHours: true })} (${deltaStr})`,
@@ -693,6 +756,13 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
             {t('debtSubtitlePrefix')} {formatNightsCount(stats.recordedNights, lang)}{' '}
             {t('debtSubtitleVsGoal')} {formatSignedDurationMin(goalMin, lang, { alwaysShowHours: true })}
           </div>
+          {stats.totalNapMin > 0 && (
+            <div className="text-xs text-sky-400 tabular-nums">
+              {t('sleepDebtInclNaps')
+                .replace('{dur}', formatSignedDurationMin(stats.totalNapMin, lang))
+                .replace('{days}', formatDaysCount(stats.napDays, lang))}
+            </div>
+          )}
         </div>
 
         {/* 2. Bedtime Consistency */}
@@ -871,99 +941,142 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
 
                 {/* Night rows */}
                 <div className="relative z-10 space-y-0.5">
-                  {nights.map((n) => {
-                    const labelText = `${formatDate(n.day, lang)} ${getWeekdayLabel(n.weekday, lang)}`
-                    const rowPy = days <= 14 ? 'py-1' : 'py-[2px]'
-                    const barHeightClass = days <= 14 ? 'h-[14px]' : 'h-[11px]'
+                  {(() => {
+                    const hasAnyNaps = nights.some((x) => (x.nap_min ?? 0) > 0)
+                    const rightColCls = hasAnyNaps ? 'w-[184px]' : 'w-[132px]'
+                    return nights.map((n) => {
+                      const labelText = `${formatDate(n.day, lang)} ${getWeekdayLabel(n.weekday, lang)}`
+                      const rowPy = days <= 14 ? 'py-1' : 'py-[2px]'
+                      const barHeightClass = days <= 14 ? 'h-[14px]' : 'h-[11px]'
+                      const napMin = n.nap_min ?? 0
+                      const isSel = selectedNight?.day === n.day
 
-                    if (!n.has_data || n.bed_h === null || n.wake_h === null) {
-                      return (
-                        <div key={n.day} className={`flex w-full items-center ${rowPy}`}>
-                          <span className="w-[82px] shrink-0 truncate pl-2.5 pr-1 text-[11px] tabular-nums text-faint">
-                            {labelText}
-                          </span>
-                          <div className="flex flex-1 items-center">
-                            <div className="w-full border-t border-dashed border-subtle" />
+                      if (!n.has_data || n.bed_h === null || n.wake_h === null) {
+                        if (n.has_nap && napMin > 0) {
+                          return (
+                            <button
+                              key={n.day}
+                              type="button"
+                              onClick={() => setSelectedDay(n.day)}
+                              aria-pressed={isSel}
+                              className={`relative flex w-full items-center rounded-control-sm text-left transition ${rowPy} ${FOCUS_RING_CLS} ${
+                                isSel
+                                  ? 'bg-surface-canvas ring-1 ring-inset ring-orange-500/75'
+                                  : 'hover:bg-surface-subtle/45'
+                              }`}
+                            >
+                              <span
+                                className={`w-[82px] shrink-0 truncate pl-2.5 pr-1 text-[11px] tabular-nums ${
+                                  n.is_weekend ? 'text-sky-400' : 'text-body-muted'
+                                }`}
+                              >
+                                {labelText}
+                              </span>
+                              <div className="flex flex-1 items-center">
+                                <div className="w-full border-t border-dashed border-subtle" />
+                              </div>
+                              <span
+                                className={`${rightColCls} shrink-0 pl-1.5 pr-2 text-right text-[11px] font-medium tabular-nums whitespace-nowrap text-sky-400`}
+                              >
+                                +{formatSignedDurationMin(napMin, lang)}
+                              </span>
+                            </button>
+                          )
+                        }
+                        return (
+                          <div key={n.day} className={`flex w-full items-center ${rowPy}`}>
+                            <span className="w-[82px] shrink-0 truncate pl-2.5 pr-1 text-[11px] tabular-nums text-faint">
+                              {labelText}
+                            </span>
+                            <div className="flex flex-1 items-center">
+                              <div className="w-full border-t border-dashed border-subtle" />
+                            </div>
+                            <span
+                              className={`${rightColCls} shrink-0 pl-1.5 pr-2 text-right text-[11px] whitespace-nowrap text-faint`}
+                            >
+                              {t('ganttNoDataRow')}
+                            </span>
                           </div>
-                          <span className="w-[132px] shrink-0 pl-1.5 pr-2 text-right text-[11px] whitespace-nowrap text-faint">
-                            {t('ganttNoDataRow')}
-                          </span>
-                        </div>
-                      )
-                    }
+                        )
+                      }
 
-                    const isSel = selectedNight?.day === n.day
-                    const deltaMin = Math.round((n.asleep_min ?? 0) - goalMin)
-                    const deltaClass = DELTA_TEXT_CLASS[getNightDeltaLevel(deltaMin)]
-                    const bedPct = barPct(n.bed_h)
-                    const wakePct = barPct(n.wake_h)
-                    const barWidthPct = Math.max(0.8, wakePct - bedPct)
+                      const deltaMin = Math.round((n.asleep_min ?? 0) + napMin - goalMin)
+                      const deltaClass = DELTA_TEXT_CLASS[getNightDeltaLevel(deltaMin)]
+                      const bedPct = barPct(n.bed_h)
+                      const wakePct = barPct(n.wake_h)
+                      const barWidthPct = Math.max(0.8, wakePct - bedPct)
 
-                    return (
-                      <button
-                        key={n.day}
-                        type="button"
-                        onClick={() => setSelectedDay(n.day)}
-                        aria-pressed={isSel}
-                        className={`relative flex w-full items-center rounded-control-sm text-left transition ${rowPy} ${FOCUS_RING_CLS} ${
-                          isSel
-                            ? 'bg-surface-canvas ring-1 ring-inset ring-orange-500/75'
-                            : 'hover:bg-surface-subtle/45'
-                        }`}
-                      >
-                        <span
-                          className={`w-[82px] shrink-0 truncate pl-2.5 pr-1 text-[11px] tabular-nums ${
-                            n.is_weekend
-                              ? isSel
-                                ? 'font-semibold text-sky-300'
-                                : 'text-sky-400'
-                              : isSel
-                                ? 'font-semibold text-primary'
-                                : 'text-body-muted'
+                      return (
+                        <button
+                          key={n.day}
+                          type="button"
+                          onClick={() => setSelectedDay(n.day)}
+                          aria-pressed={isSel}
+                          className={`relative flex w-full items-center rounded-control-sm text-left transition ${rowPy} ${FOCUS_RING_CLS} ${
+                            isSel
+                              ? 'bg-surface-canvas ring-1 ring-inset ring-orange-500/75'
+                              : 'hover:bg-surface-subtle/45'
                           }`}
                         >
-                          {labelText}
-                        </span>
+                          <span
+                            className={`w-[82px] shrink-0 truncate pl-2.5 pr-1 text-[11px] tabular-nums ${
+                              n.is_weekend
+                                ? isSel
+                                  ? 'font-semibold text-sky-300'
+                                  : 'text-sky-400'
+                                : isSel
+                                  ? 'font-semibold text-primary'
+                                  : 'text-body-muted'
+                            }`}
+                          >
+                            {labelText}
+                          </span>
 
-                        <div className={`relative flex-1 ${barHeightClass}`}>
-                          {mode === 'window' || n.segments.length === 0 ? (
-                            <div
-                              className="absolute inset-y-0 rounded-[3px] bg-[#3b82f6]/90"
-                              style={{
-                                left: `${bedPct.toFixed(2)}%`,
-                                width: `${barWidthPct.toFixed(2)}%`,
-                              }}
-                            />
-                          ) : (
-                            n.segments.map((seg, sIdx) => {
-                              const sx1 = barPct(seg.start_h)
-                              const sx2 = barPct(seg.end_h)
-                              const sw = Math.max(0.25, sx2 - sx1)
-                              return (
-                                <div
-                                  key={`${n.day}-${sIdx}`}
-                                  className="absolute inset-y-0"
-                                  style={{
-                                    left: `${sx1.toFixed(2)}%`,
-                                    width: `${sw.toFixed(2)}%`,
-                                    minWidth: '1.5px',
-                                    backgroundColor: STAGE_COLORS[seg.stage] ?? '#818cf8',
-                                  }}
-                                />
-                              )
-                            })
-                          )}
-                        </div>
+                          <div className={`relative flex-1 ${barHeightClass}`}>
+                            {mode === 'window' || n.segments.length === 0 ? (
+                              <div
+                                className="absolute inset-y-0 rounded-[3px] bg-[#3b82f6]/90"
+                                style={{
+                                  left: `${bedPct.toFixed(2)}%`,
+                                  width: `${barWidthPct.toFixed(2)}%`,
+                                }}
+                              />
+                            ) : (
+                              n.segments.map((seg, sIdx) => {
+                                const sx1 = barPct(seg.start_h)
+                                const sx2 = barPct(seg.end_h)
+                                const sw = Math.max(0.25, sx2 - sx1)
+                                return (
+                                  <div
+                                    key={`${n.day}-${sIdx}`}
+                                    className="absolute inset-y-0"
+                                    style={{
+                                      left: `${sx1.toFixed(2)}%`,
+                                      width: `${sw.toFixed(2)}%`,
+                                      minWidth: '1.5px',
+                                      backgroundColor: STAGE_COLORS[seg.stage] ?? '#818cf8',
+                                    }}
+                                  />
+                                )
+                              })
+                            )}
+                          </div>
 
-                        <span
-                          className={`w-[132px] shrink-0 pl-1.5 pr-2 text-right text-[11px] font-medium tabular-nums whitespace-nowrap ${deltaClass}`}
-                        >
-                          {formatSignedDurationMin(n.asleep_min, lang, { alwaysShowHours: true })} (
-                          {formatDeltaMinShort(deltaMin, lang)})
-                        </span>
-                      </button>
-                    )
-                  })}
+                          <span
+                            className={`${rightColCls} shrink-0 pl-1.5 pr-2 text-right text-[11px] font-medium tabular-nums whitespace-nowrap ${deltaClass}`}
+                          >
+                            {formatSignedDurationMin(n.asleep_min, lang, { alwaysShowHours: true })}
+                            {napMin > 0 && (
+                              <span className="ml-1 text-sky-400">
+                                +{formatSignedDurationMin(napMin, lang)}
+                              </span>
+                            )}{' '}
+                            ({formatDeltaMinShort(deltaMin, lang)})
+                          </span>
+                        </button>
+                      )
+                    })
+                  })()}
                 </div>
               </div>
             </div>
@@ -994,8 +1107,9 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums">
-                  {(() => {
-                    const delta = Math.round((selectedNight.asleep_min ?? 0) - goalMin)
+                  {selectedNight.has_data && (() => {
+                    const napMin = selectedNight.nap_min ?? 0
+                    const delta = Math.round((selectedNight.asleep_min ?? 0) + napMin - goalMin)
                     const deltaClass = DELTA_TEXT_CLASS[getNightDeltaLevel(delta)]
                     return (
                       <span className="rounded-control border border-subtle bg-surface-canvas px-2.5 py-1 font-medium text-primary">
@@ -1021,16 +1135,26 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                 </div>
               </div>
 
-              {/* Embedded Hypnogram */}
-              <div className="rounded-panel border border-subtle/80 bg-surface-canvas px-2 py-2">
-                {hypnogramOption ? (
-                  <EChartBox option={hypnogramOption} height={188} />
-                ) : (
-                  <div className="flex h-[188px] items-center justify-center text-xs text-muted">
-                    {t('nightViewerNoStages')}
+              {/* Embedded Hypnogram (compacts when a Daytime Nap strip is visible so card height stays locked) */}
+              {(() => {
+                const hasSelectedNap =
+                  (selectedNight.naps?.length ?? 0) > 0 || (selectedNight.nap_min ?? 0) > 0
+                const hypnogramHeight = hasSelectedNap ? 140 : 188
+                return (
+                  <div className="rounded-panel border border-subtle/80 bg-surface-canvas px-2 py-2">
+                    {hypnogramOption ? (
+                      <EChartBox option={hypnogramOption} height={hypnogramHeight} />
+                    ) : (
+                      <div
+                        style={{ height: hypnogramHeight }}
+                        className="flex items-center justify-center text-xs text-muted"
+                      >
+                        {t('nightViewerNoStages')}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                )
+              })()}
 
               {/* Stage Breakdown (2x2) */}
               <div className="grid grid-cols-2 gap-2.5">
@@ -1066,6 +1190,37 @@ export function SleepRhythmPage({ onConfigSaved }: SleepRhythmPageProps) {
                   )
                 })}
               </div>
+
+              {/* Daytime Naps Strip (compact single line) */}
+              {((selectedNight.naps?.length ?? 0) > 0 || (selectedNight.nap_min ?? 0) > 0) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-subtle/80 bg-surface-canvas px-3 py-2 text-xs">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <Sun className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                    <span className="font-medium text-body">{t('sleepNapLabel')}</span>
+                    {selectedNight.naps && selectedNight.naps.length > 0 && (
+                      <span className="tabular-nums text-body-muted">
+                        {selectedNight.naps
+                          .map((nap) => `${nap.start_local} → ${nap.end_local}`)
+                          .join(', ')}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5 tabular-nums">
+                    <span className="font-semibold text-sky-400">
+                      +
+                      {formatSignedDurationMin(
+                        selectedNight.naps && selectedNight.naps.length > 0
+                          ? selectedNight.naps.reduce((acc, nap) => acc + nap.duration_min, 0)
+                          : (selectedNight.nap_min ?? 0),
+                        lang,
+                      )}
+                    </span>
+                    <span className="text-[11px] text-secondary">
+                      · {t('sleepNapCreditedHint')}
+                    </span>
+                  </div>
+                </div>
+              )}
 
               {/* Next-Morning Recovery Strip */}
               <div className="grid grid-cols-3 gap-2.5">

@@ -175,6 +175,7 @@ Strict rules:
 4. Ground every interpretation in the athlete's actual model parameters:
    - {goal_line}
    - Recovery Score (0-100%, baseline = 50%): HRV {w_hrv}% (7d lnSDNN vs {hrv_base_days}d baseline), RHR {w_rhr}% (vs {rhr_base_days}d baseline), Sleep {w_sleep}% (goal {sleep_total_h}h / {deep_goal}m Deep / {rem_goal}m REM), TSB {w_tsb}%.
+   - Daytime naps (`daily_analytics.sleep_nap_min`): 15-180 min sessions starting between 09:00 and 19:00 local time. They offset Sleep Debt separately from nightly `sleep_total_min` without affecting morning Sleep Score or Recovery Score.
    - Readiness Gate: GO (>={go_min}%), CAUTION ({caution_min}-{go_min}% or isolated <{caution_min}% or HRV z < {hrv_z_caut} or RHR >= +3.0 bpm or Wrist Temp +0.35..+{float(temp_spike)-0.01:.2f}C or RR spike >= +{rr_spike} br/min or Asymmetry >= {asym_caution}%), NO-GO (sustained <{caution_min}% for >={low_days}/{trend_win} days, ACWR > {acwr_danger}, Asymmetry >= {asym_nogo}%, or Wrist Temp spike >= +{temp_spike}C).
    - EWMA ACWR sweet spot: {acwr_low:.2f} - {acwr_high:.2f}; weekly TRIMP ramp cap +{ramp_pct}%.
 5. Note available derived metrics such as `blood-pressure` (unified systolic/diastolic) and `vitals-overview` (overnight wrist temperature & respiratory rate). When evaluating training volume or recovery after a break or physiological strain, inspect `days_since_last_workout` and `most_recent_workouts` returned by `get_workouts_detail`.

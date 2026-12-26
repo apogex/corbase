@@ -164,6 +164,7 @@ export default function App() {
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null)
   const [planRefreshKey, setPlanRefreshKey] = useState(0)
   const [planFocusWeek, setPlanFocusWeek] = useState<string | null>(null)
+  const [sleepFocusDay, setSleepFocusDay] = useState<string | null>(null)
   const [sidebarWidth, setSidebarWidth] = useState<number>(() =>
     readStoredWidth(SIDEBAR_WIDTH_KEY, DEFAULT_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH),
   )
@@ -1000,7 +1001,7 @@ export default function App() {
         onSelectMetrics={handleSelectMetrics}
         onSelectPlan={() => navigateWithGuard(() => setActiveView({ type: 'plan' }))}
         onSelectJournal={() => navigateWithGuard(() => setActiveView({ type: 'journal' }))}
-        onSelectSleep={() => navigateWithGuard(() => setActiveView({ type: 'sleep' }))}
+        onSelectSleep={() => navigateWithGuard(() => { setSleepFocusDay(null); setActiveView({ type: 'sleep' }) })}
         onSelectSettings={() => setActiveView({ type: 'settings' })}
         onSelectSync={() => navigateWithGuard(() => setActiveView({ type: 'sync' }))}
         onSelectMetric={handleSelectMetric}
@@ -1138,7 +1139,7 @@ export default function App() {
               onApplyPresetAddTab={handleApplyPresetAddTab}
               onApplyPresetRemoveTab={handleApplyPresetRemoveTab}
               onSelectMetric={handleSelectMetric}
-              onOpenSleepRhythm={() => setActiveView({ type: 'sleep' })}
+              onOpenSleepRhythm={() => { setSleepFocusDay(null); setActiveView({ type: 'sleep' }) }}
               onOpenJournal={() => setActiveView({ type: 'journal' })}
               onOpenPlan={() => navigateWithGuard(() => setActiveView({ type: 'plan' }))}
               onOpenUpload={() => setActiveView({ type: 'sync' })}
@@ -1164,7 +1165,11 @@ export default function App() {
                   keyboardDisabled={aiOpen || appSettingsOpen || onboardingOpen}
                 />
               ) : activeView.type === 'sleep' ? (
-                <SleepRhythmPage onConfigSaved={() => void loadGlobalData()} />
+                <SleepRhythmPage
+                  onConfigSaved={() => void loadGlobalData()}
+                  focusDay={sleepFocusDay}
+                  onClearFocusDay={() => setSleepFocusDay(null)}
+                />
               ) : activeView.type === 'settings' ? (
                 <SettingsPage
                   onConfigSaved={() => void loadGlobalData()}
@@ -1184,7 +1189,10 @@ export default function App() {
                   range={range}
                   onChangeRange={setRange}
                   onAskAi={openAiWithPrompt}
-                  onOpenSleepRhythm={() => setActiveView({ type: 'sleep' })}
+                  onOpenSleepRhythm={(focusDay) => {
+                    setSleepFocusDay(focusDay ?? null)
+                    setActiveView({ type: 'sleep' })
+                  }}
                   keyboardDisabled={aiOpen || appSettingsOpen || onboardingOpen}
                 />
               )}

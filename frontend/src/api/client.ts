@@ -116,7 +116,7 @@ export interface SummaryResponse {
   kpis?: {
     hrv: { value: number | null; baseline: number | null; z_score: number | null; cv_7d: number | null; sparkline: { day: string; value: number }[] }
     rhr: { value: number | null; baseline: number | null; sparkline: { day: string; value: number }[] }
-    sleep: { total_min: number | null; deep_min: number | null; rem_min: number | null; core_min: number | null; awake_min: number | null; score: number | null; efficiency: number | null; regularity_min: number | null; goal_min?: number; sparkline: { day: string; value: number }[] }
+    sleep: { total_min: number | null; nap_min?: number | null; deep_min: number | null; rem_min: number | null; core_min: number | null; awake_min: number | null; score: number | null; efficiency: number | null; regularity_min: number | null; goal_min?: number; sparkline: { day: string; value: number }[] }
     load: { ctl: number | null; atl: number | null; tsb: number | null; acwr: number | null; acwr_risk: string | null; monotony: number | null; strain: number | null; sparkline: { day: string; value: number }[] }
     vitals: { wrist_temp_c: number | null; wrist_temp_delta: number | null; temp_spike: boolean; rr_avg: number | null; rr_baseline_30d?: number | null; rr_spike: boolean; asymmetry_7d: number | null; asymmetry_caution?: number; asymmetry_nogo?: number }
     activity: { steps: number | null; steps_yesterday?: number | null; steps_7d_avg?: number | null; steps_goal?: number; active_energy: number | null; sparkline: { day: string; value: number }[] }
@@ -176,6 +176,8 @@ export interface SummaryResponse {
       goal_min: number
       avg_duration_min: number
       debt_min: number
+      nap_min_14d?: number
+      nap_days_14d?: number
       bedtime_sd_min: number | null
       regularity_min: number | null
       social_jetlag_min?: number | null
@@ -269,6 +271,14 @@ export interface SleepRhythmSegment {
   duration_min: number
 }
 
+export interface SleepRhythmNap {
+  start_local: string
+  end_local: string
+  start_h: number
+  end_h: number
+  duration_min: number
+}
+
 export interface SleepRhythmNight {
   day: string
   weekday: number
@@ -288,6 +298,9 @@ export interface SleepRhythmNight {
   rhr_bpm: number | null
   recovery_score: number | null
   segments: SleepRhythmSegment[]
+  nap_min?: number
+  naps?: SleepRhythmNap[]
+  has_nap?: boolean
 }
 
 export interface SleepRhythmBucketAvg {
@@ -302,6 +315,8 @@ export interface SleepRhythmSummary {
   window_days: number
   recorded_nights: number
   cumulative_debt_min: number
+  total_nap_min?: number
+  nap_days?: number
   avg_asleep_min: number | null
   avg_efficiency_pct: number | null
   avg_bed_h: number | null
@@ -318,6 +333,8 @@ export interface SleepRhythmSummary {
 export interface SleepRhythmDebtPoint {
   day: string
   asleep_min: number
+  nap_min?: number
+  total_asleep_min?: number
   delta_min: number
   cumulative_min: number
 }

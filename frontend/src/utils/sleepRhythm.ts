@@ -20,6 +20,8 @@ export interface ComputedSleepRhythmStats {
   windowDays: number
   recordedNights: number
   cumulativeDebtMin: number
+  totalNapMin: number
+  napDays: number
   debtLevel: SleepDebtLevel
   avgAsleepMin: number | null
   avgEfficiencyPct: number | null
@@ -57,6 +59,25 @@ export function getWeekdayLabel(weekday: number, lang: Lang = 'en'): string {
 export function getFullWeekdayLabel(weekday: number, lang: Lang = 'en'): string {
   const list = lang === 'ru' ? WEEKDAYS_FULL_RU : WEEKDAYS_FULL_EN
   return list[weekday] ?? ''
+}
+
+export function formatDaysCount(count: number, lang: Lang = 'en'): string {
+  const abs = Math.abs(Math.trunc(count))
+  if (lang !== 'ru') {
+    return `${count} ${abs === 1 ? 'day' : 'days'}`
+  }
+  const mod100 = abs % 100
+  const mod10 = abs % 10
+  if (mod100 >= 11 && mod100 <= 14) {
+    return `${count} дней`
+  }
+  if (mod10 === 1) {
+    return `${count} день`
+  }
+  if (mod10 >= 2 && mod10 <= 4) {
+    return `${count} дня`
+  }
+  return `${count} дней`
 }
 
 export function formatNightsCount(count: number, lang: Lang = 'en'): string {
@@ -179,13 +200,21 @@ export function computeSleepRhythmStats(
   const chron = [...recorded].reverse()
 
   let bal = 0
+  let totalNapMin = 0
+  let napDays = 0
   const debtSeries: SleepRhythmDebtPoint[] = chron.map((n) => {
     const asleep = Number(n.asleep_min ?? 0)
-    const delta = asleep - goalMin
+    const napMin = Number(n.nap_min ?? 0)
+    const effectiveAsleep = asleep + napMin
+    const delta = effectiveAsleep - goalMin
     bal += delta
+    totalNapMin += napMin
+    if (napMin > 0) napDays += 1
     return {
       day: n.day,
       asleep_min: Math.round(asleep * 10) / 10,
+      nap_min: Math.round(napMin * 10) / 10,
+      total_asleep_min: Math.round(effectiveAsleep * 10) / 10,
       delta_min: Math.round(delta * 10) / 10,
       cumulative_min: Math.round(bal * 10) / 10,
     }
@@ -259,6 +288,8 @@ export function computeSleepRhythmStats(
     windowDays: nights.length,
     recordedNights: recorded.length,
     cumulativeDebtMin,
+    totalNapMin: Math.round(totalNapMin * 10) / 10,
+    napDays,
     debtLevel,
     avgAsleepMin,
     avgEfficiencyPct,

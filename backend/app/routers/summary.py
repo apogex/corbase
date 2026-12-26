@@ -292,7 +292,7 @@ def get_summary(
         daily_90 = conn.execute(
             """
             SELECT day, recovery_score, hrv_overnight, rhr, sleep_score, sleep_total_min,
-                   sleep_bedtime_sd_min, sleep_regularity_min, sleep_bedtime, sleep_wake_time,
+                   sleep_nap_min, sleep_bedtime_sd_min, sleep_regularity_min, sleep_bedtime, sleep_wake_time,
                    trimp_daily, ctl, atl, tsb, acwr, wrist_temp_delta, rr_avg, steps_dedup,
                    vo2max, marathon_pred_vo2_min
             FROM daily_analytics
@@ -430,7 +430,13 @@ def get_summary(
             sr_rows = [r for r in daily_90 if r["day"] >= start_14 and r["sleep_total_min"] is not None]
             if sr_rows:
                 durations = [float(r["sleep_total_min"]) for r in sr_rows]
-                debt_min = round(sum(slp_goal_min - d for d in durations), 0)
+                nap_vals = [float(r.get("sleep_nap_min") or 0.0) for r in sr_rows]
+                debt_min = round(
+                    sum(slp_goal_min - (d + nap) for d, nap in zip(durations, nap_vals)),
+                    0,
+                )
+                nap_min_14d = round(sum(nap_vals), 1)
+                nap_days_14d = sum(1 for v in nap_vals if v > 0)
                 last_sr = sr_rows[-1]
 
                 bed_hours: list[float] = []
@@ -479,6 +485,8 @@ def get_summary(
                     "goal_min": slp_goal_min,
                     "avg_duration_min": round(sum(durations) / len(durations), 0),
                     "debt_min": debt_min,
+                    "nap_min_14d": nap_min_14d,
+                    "nap_days_14d": nap_days_14d,
                     "bedtime_sd_min": round(float(last_sr["sleep_bedtime_sd_min"]), 0)
                     if last_sr["sleep_bedtime_sd_min"] is not None
                     else None,
@@ -814,6 +822,7 @@ def get_summary(
             },
             "sleep": {
                 "total_min": latest.get("sleep_total_min"),
+                "nap_min": latest.get("sleep_nap_min"),
                 "deep_min": latest.get("sleep_deep_min"),
                 "rem_min": latest.get("sleep_rem_min"),
                 "core_min": latest.get("sleep_core_min"),

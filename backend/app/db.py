@@ -442,6 +442,9 @@ def run_migrations() -> None:
                 (path.name,),
             )
             logger.info("Applied migration %s", path.name)
+        conn.execute(
+            "ALTER TABLE daily_analytics ADD COLUMN IF NOT EXISTS sleep_nap_min DOUBLE"
+        )
         conn.commit()
 
 

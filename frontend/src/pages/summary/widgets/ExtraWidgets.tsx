@@ -3,7 +3,7 @@ import { Sparkline } from '../../../components/MetricChart'
 import { SPARKLINE_Y_SCALES } from '../../../utils/chartScale'
 import { formatDate, formatDurationHM, formatSessionsCount, formatUnit } from '../../../utils/format'
 import { localTodayIso } from '../../../utils/quickCheckin'
-import { formatNightsCount } from '../../../utils/sleepRhythm'
+import { formatNightsCount, formatSignedDurationMin } from '../../../utils/sleepRhythm'
 import { KM_TO_MI, convertValue, getConversionSpec, transformYScale } from '../../../utils/units'
 import {
   classifyBloodPressure,
@@ -94,6 +94,11 @@ export function renderExtraWidget(
                     if (hasJetlag) {
                       parts.push(
                         `${t('sleepRhythmSocialJetlag')} ${Math.abs(sr.social_jetlag_min!)}${mUnit}`,
+                      )
+                    }
+                    if ((sr.nap_min_14d ?? 0) > 0) {
+                      parts.push(
+                        `${t('sleepNapPluralLabel')} +${formatSignedDurationMin(sr.nap_min_14d, lang)}`,
                       )
                     }
                     return parts.length > 0 ? parts.join(' · ') : t('wDescSleepRhythm')

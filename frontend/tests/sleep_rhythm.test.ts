@@ -7,6 +7,7 @@ import {
   computeGanttAxisBounds,
   computeSleepRhythmStats,
   formatClockH,
+  formatDaysCount,
   formatDeltaMinShort,
   formatNightsCount,
   formatShiftDurationMin,
@@ -169,4 +170,59 @@ test('computeAlignedMarkerPositions keeps well-spaced markers exact and separate
   assert.ok(tight.mid - tight.bed >= 22)
   assert.ok(tight.wake - tight.mid >= 22)
   assert.ok(tight.bed >= 4 && tight.wake <= 96)
+})
+
+test('formatDaysCount handles Russian and English plural forms', () => {
+  assert.equal(formatDaysCount(1, 'ru'), '1 день')
+  assert.equal(formatDaysCount(2, 'ru'), '2 дня')
+  assert.equal(formatDaysCount(4, 'ru'), '4 дня')
+  assert.equal(formatDaysCount(5, 'ru'), '5 дней')
+  assert.equal(formatDaysCount(11, 'ru'), '11 дней')
+  assert.equal(formatDaysCount(21, 'ru'), '21 день')
+  assert.equal(formatDaysCount(22, 'ru'), '22 дня')
+
+  assert.equal(formatDaysCount(1, 'en'), '1 day')
+  assert.equal(formatDaysCount(2, 'en'), '2 days')
+})
+
+test('computeSleepRhythmStats credits daytime naps to sleep debt while preserving main sleep KPIs', () => {
+  const nights: SleepRhythmNight[] = [
+    makeNight({
+      day: '2026-12-26',
+      weekday: 5,
+      is_weekend: true,
+      has_data: false,
+      has_nap: true,
+      nap_min: 70,
+      bed_h: null,
+      wake_h: null,
+      midpoint_h: null,
+      asleep_min: null,
+      efficiency_pct: null,
+    }),
+    makeNight({
+      day: '2026-12-25',
+      weekday: 4,
+      is_weekend: false,
+      bed_h: 22.7,
+      wake_h: 29.98,
+      midpoint_h: 26.34,
+      asleep_min: 437,
+      nap_min: 67.7,
+      has_nap: true,
+    }),
+  ]
+
+  const stats480 = computeSleepRhythmStats(nights, 480)
+  assert.equal(stats480.recordedNights, 1)
+  assert.equal(stats480.avgAsleepMin, 437)
+  assert.equal(stats480.totalNapMin, 67.7)
+  assert.equal(stats480.napDays, 1)
+  assert.equal(stats480.cumulativeDebtMin, 24.7)
+  assert.equal(stats480.debtSeries.length, 1)
+  assert.equal(stats480.debtSeries[0].nap_min, 67.7)
+  assert.equal(stats480.debtSeries[0].total_asleep_min, 504.7)
+
+  const stats510 = computeSleepRhythmStats(nights, 510)
+  assert.equal(stats510.cumulativeDebtMin, -5.3)
 })

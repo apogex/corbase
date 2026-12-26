@@ -348,7 +348,7 @@ def get_sleep_breakdown(days: Optional[int] = 7) -> dict[str, Any]:
     with pool.connection() as conn:
         rows = conn.execute(
             """
-            SELECT day, sleep_total_min, sleep_deep_min, sleep_core_min, sleep_rem_min,
+            SELECT day, sleep_total_min, sleep_nap_min, sleep_deep_min, sleep_core_min, sleep_rem_min,
                    sleep_awake_min, sleep_score, sleep_efficiency,
                    sleep_bedtime_sd_min, sleep_wake_sd_min, sleep_regularity_min
             FROM daily_analytics

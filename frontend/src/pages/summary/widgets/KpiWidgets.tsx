@@ -3,7 +3,7 @@ import { Sparkline } from '../../../components/MetricChart'
 import { SPARKLINE_Y_SCALES } from '../../../utils/chartScale'
 import { formatDurationHM, formatUnit } from '../../../utils/format'
 import { localTodayIso } from '../../../utils/quickCheckin'
-import { formatDeltaMinShort } from '../../../utils/sleepRhythm'
+import { formatDeltaMinShort, formatSignedDurationMin } from '../../../utils/sleepRhythm'
 import { convertDelta, convertValue, getConversionSpec } from '../../../utils/units'
 import {
   classifyVitalsStatus,
@@ -124,7 +124,12 @@ export function renderKpiWidget(
       }
     }
     case 'sleep': {
-      const sleepDelta = computeSleepGoalDelta(kpis.sleep.total_min, kpis.sleep.goal_min)
+      const napMin = kpis.sleep.nap_min ?? 0
+      const effectiveSleepMin =
+        kpis.sleep.total_min !== null && kpis.sleep.total_min !== undefined
+          ? kpis.sleep.total_min + napMin
+          : null
+      const sleepDelta = computeSleepGoalDelta(effectiveSleepMin, kpis.sleep.goal_min)
       return {
         onClick: () => openSummaryKpiMetric('sleep', onSelectMetric),
         hoverCls: 'hover:border-indigo-500/40',
@@ -153,6 +158,12 @@ export function renderKpiWidget(
             <div className="mt-1 min-h-[16px] text-[11px] tabular-nums text-secondary">
               {t('deepLabel')} {formatDurationHM(kpis.sleep.deep_min, lang)} · {t('remLabel')}{' '}
               {formatDurationHM(kpis.sleep.rem_min, lang)}
+              {napMin > 0 && (
+                <span className="text-sky-400">
+                  {' '}
+                  · +{formatSignedDurationMin(napMin, lang)} {t('sleepNapWord')}
+                </span>
+              )}
             </div>
             <div className="mt-2">
               <Sparkline
