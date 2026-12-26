@@ -101,6 +101,10 @@ export interface SummaryResponse {
       rhr?: number
       stress?: number
     }
+    thresholds?: {
+      caution_recovery_min: number
+      go_recovery_min: number
+    }
     cycle_baseline?: {
       phase?: string | null
       cycle_day?: number | null
@@ -484,6 +488,12 @@ export interface AiTestResponse {
   latency_ms?: number
   reply?: string
   error?: string
+}
+
+export interface ObservedMaxHrHint {
+  bpm: number
+  date: string
+  workout_type: string
 }
 
 export interface AthleteConfig {
@@ -1085,7 +1095,10 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(opts ?? {}),
     }),
-  getAthleteConfig: () => fetchJson<{ path: string; config: AthleteConfig }>('/api/config/athlete'),
+  getAthleteConfig: () =>
+    fetchJson<{ path: string; config: AthleteConfig; observed_max_hr?: ObservedMaxHrHint | null }>(
+      '/api/config/athlete',
+    ),
   updateAthleteConfig: (config: AthleteConfig, recompute = false) =>
     fetchJson<{ saved: boolean; path: string; config: AthleteConfig; analytics: Record<string, unknown> | null }>(
       '/api/config/athlete',

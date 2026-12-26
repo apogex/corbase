@@ -357,3 +357,104 @@ def test_build_readiness_signals_scenarios_and_sorting():
         gate_st, gate_rs = compute_readiness_gate(70.0, 1.0, normal_asym, cfg)
         assert gate_st == "GO"
         assert not any("Asymmetry" in r for r in gate_rs)
+
+
+def test_summary_includes_readiness_thresholds(tmp_path):
+    from datetime import date
+    from unittest.mock import patch
+
+    import yaml
+
+    from app.config import get_settings
+    from app.db import close_pools, get_writer_pool, init_pools, run_migrations
+
+    cfg = get_settings()
+    db_file = tmp_path / "summary_thresholds.duckdb"
+    athlete_file = tmp_path / "athlete.yaml"
+
+    athlete_data = {
+        "personal": {
+            "age": 34,
+            "gender": "male",
+            "hrv_baseline_days": 60,
+            "hrv_night_hours": [22, 9],
+            "resting_hr_baseline_days": 30,
+            "rr_baseline_days": 14,
+            "rr_spike_threshold": 1.5,
+            "wrist_temp_baseline_days": 30,
+            "wrist_temp_spike_threshold": 0.5,
+            "deep_sleep_goal_min": 60,
+            "rem_sleep_goal_min": 90,
+            "total_sleep_goal_min": 480,
+            "max_safe_asymmetry": 3.0,
+            "max_hard_asymmetry": 5.0,
+            "max_hr": 186,
+            "daily_steps_goal": 10000,
+            "calibration_factor": 1.0,
+        },
+        "recovery_weights": {"hrv": 0.30, "rhr": 0.25, "sleep": 0.45, "stress": 0.0},
+        "acwr": {
+            "acute_days": 7,
+            "chronic_days": 42,
+            "seed_days": 28,
+            "sweet_spot_low": 0.8,
+            "sweet_spot_high": 1.3,
+            "danger_threshold": 1.5,
+            "detraining_below": 0.5,
+            "target_acwr": 1.1,
+            "max_weekly_increase": 0.15,
+            "max_gap_fill_days": 14,
+        },
+        "workout_intensity": {"default": 1.0},
+        "readiness_gate": {
+            "go_recovery_min": 58,
+            "caution_recovery_min": 42,
+            "low_days_nogo": 3,
+            "trend_window_days": 4,
+            "hrv_z_caution": -0.5,
+        },
+        "run_vdot": {
+            "window_days": 42,
+            "min_runs": 3,
+            "min_distance_km": 3.0,
+            "min_duration_min": 15,
+            "calibration_factor": 1.0,
+        },
+        "gap_lookback_days": 90,
+    }
+    athlete_file.write_text(yaml.safe_dump(athlete_data, sort_keys=False), encoding="utf-8")
+
+    with (
+        patch.object(cfg, "duckdb_path", db_file),
+        patch.object(cfg, "athlete_config_path", athlete_file),
+    ):
+        close_pools()
+        init_pools()
+        run_migrations()
+        try:
+            pool = get_writer_pool()
+            with pool.connection() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO daily_analytics (day, recovery_score, readiness_status)
+                    VALUES (?, ?, ?)
+                    """,
+                    (date(2026, 12, 20), 61.0, "GO"),
+                )
+            with TestClient(app) as client:
+                r = client.get("/api/summary?lang=en")
+                assert r.status_code == 200
+                payload = r.json()
+                assert payload["has_data"] is True
+                assert payload["readiness"]["thresholds"] == {
+                    "caution_recovery_min": 42.0,
+                    "go_recovery_min": 58.0,
+                }
+                assert payload["readiness"]["weights"] == {
+                    "hrv": 0.30,
+                    "rhr": 0.25,
+                    "sleep": 0.45,
+                    "stress": 0.0,
+                }
+        finally:
+            close_pools()

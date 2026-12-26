@@ -5,6 +5,7 @@ interface TimeHMSInputProps {
   value: string
   onChange: (next: string) => void
   hasError?: boolean
+  dirty?: boolean
   ariaLabel?: string
   className?: string
   allowEmpty?: boolean
@@ -24,6 +25,7 @@ export function TimeHMSInput({
   value,
   onChange,
   hasError = false,
+  dirty = false,
   ariaLabel = 'Time H:MM:SS',
   className = '',
   allowEmpty = false,
@@ -67,7 +69,9 @@ export function TimeHMSInput({
       className={`flex h-9 w-full items-center gap-0.5 rounded-control border bg-surface-canvas px-1.5 text-xs tabular-nums transition focus-within:outline-none ${
         hasError
           ? 'border-rose-500/70 focus-within:border-rose-400'
-          : 'border-zinc-800 focus-within:border-zinc-500'
+          : dirty
+            ? 'border-amber-500/55 focus-within:border-zinc-500'
+            : 'border-zinc-800 focus-within:border-zinc-500'
       } ${className}`}
     >
       <div className={selectWrapCls}>

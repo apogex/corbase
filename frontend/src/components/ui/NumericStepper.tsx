@@ -1,4 +1,5 @@
 import { Minus, Plus } from 'lucide-react'
+import { FOCUS_RING_CLS } from './Button'
 import {
   sanitizeDecimalInput,
   sanitizeIntInput,
@@ -14,7 +15,9 @@ interface NumericStepperProps {
   max?: number
   maxDecimals?: number
   fallback?: number
+  step?: number
   hasError?: boolean
+  dirty?: boolean
   ariaLabel?: string
   placeholder?: string
   suffix?: string
@@ -24,8 +27,8 @@ interface NumericStepperProps {
 
 /**
  * Centered numeric input with '-' and '+' buttons on either side.
- * Supports manual editing (up to maxDecimals, default 2) and adaptive stepping:
- * 2.25 -> ±0.01, 2.2 -> ±0.1, 3 -> ±1.
+ * Supports manual editing (up to maxDecimals, default 2), optional explicit step,
+ * and adaptive stepping: 2.25 -> ±0.01, 2.2 -> ±0.1, 3 -> ±1.
  */
 export function NumericStepper({
   value,
@@ -36,7 +39,9 @@ export function NumericStepper({
   max,
   maxDecimals = 2,
   fallback = 0,
+  step: explicitStep,
   hasError = false,
+  dirty = false,
   ariaLabel,
   placeholder,
   suffix,
@@ -59,28 +64,31 @@ export function NumericStepper({
         max,
         maxDecimals,
         fallback,
+        step: explicitStep,
       }),
     )
   }
 
+  const borderCls = hasError
+    ? 'border-rose-500/70 focus-within:border-rose-400'
+    : dirty
+      ? 'border-amber-500/55 focus-within:border-zinc-500'
+      : 'border-zinc-800 focus-within:border-zinc-500'
+
   return (
     <div
-      className={`flex h-9 w-full items-center overflow-hidden rounded-control border bg-surface-canvas transition ${
-        hasError
-          ? 'border-rose-500/70 focus-within:border-rose-400'
-          : 'border-zinc-800 focus-within:border-zinc-500'
-      } ${className}`}
+      className={`flex h-9 w-full items-center overflow-hidden rounded-control border bg-surface-canvas transition ${borderCls} ${className}`}
     >
       <button
         type="button"
         aria-label={ariaLabel ? `Decrease ${ariaLabel}` : 'Decrease'}
         disabled={atMin}
         onClick={() => step(-1)}
-        className={`flex h-full ${btnW} shrink-0 items-center justify-center border-r border-zinc-800 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35`}
+        className={`flex h-full ${btnW} shrink-0 items-center justify-center border-r border-zinc-800 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35 ${FOCUS_RING_CLS}`}
       >
         <Minus className="h-3 w-3" />
       </button>
-      <div className="flex min-w-0 flex-1 items-center justify-center gap-1 px-1">
+      <div className="relative flex h-full min-w-0 flex-1 items-center">
         <input
           type="text"
           inputMode={allowDecimal ? 'decimal' : 'numeric'}
@@ -94,10 +102,12 @@ export function NumericStepper({
                 : sanitizeIntInput(e.target.value),
             )
           }
-          className="min-w-0 flex-1 bg-transparent text-center text-xs tabular-nums text-zinc-100 placeholder-zinc-500 focus:outline-none"
+          className="h-full w-full bg-transparent px-2 text-center text-xs tabular-nums text-zinc-100 placeholder-zinc-500 focus:outline-none"
         />
         {suffix && (
-          <span className="shrink-0 select-none text-[11px] text-zinc-400">{suffix}</span>
+          <span className="pointer-events-none absolute right-3 select-none text-[11px] text-zinc-400">
+            {suffix}
+          </span>
         )}
       </div>
       <button
@@ -105,7 +115,7 @@ export function NumericStepper({
         aria-label={ariaLabel ? `Increase ${ariaLabel}` : 'Increase'}
         disabled={atMax}
         onClick={() => step(1)}
-        className={`flex h-full ${btnW} shrink-0 items-center justify-center border-l border-zinc-800 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35`}
+        className={`flex h-full ${btnW} shrink-0 items-center justify-center border-l border-zinc-800 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35 ${FOCUS_RING_CLS}`}
       >
         <Plus className="h-3 w-3" />
       </button>

@@ -1,4 +1,4 @@
-import { Flag, Info, Minus, Plus } from 'lucide-react'
+import { Flag, Info } from 'lucide-react'
 import { useI18n } from '../i18n/context'
 import { useUnits } from '../units/context'
 import { formatDaysCount, formatUnit, formatWeeksCount } from '../utils/format'
@@ -20,7 +20,7 @@ import {
   type RaceGoalKind,
 } from '../utils/raceGoal'
 import type { ProfilePresetId } from '../utils/summaryLayout'
-import { DateInput, NumericStepper, SegmentedControl, TimeHMSInput } from './ui'
+import { DateInput, FOCUS_RING_CLS, NumericStepper, SegmentedControl, TimeHMSInput } from './ui'
 
 interface RaceGoalEditorProps {
   value: RaceGoalDraft
@@ -31,6 +31,7 @@ interface RaceGoalEditorProps {
   headerTitle?: string
   headerSub?: string
   distanceUnitOverride?: 'km' | 'mi'
+  hideToggle?: boolean
 }
 
 export function RaceGoalEditor({
@@ -42,6 +43,7 @@ export function RaceGoalEditor({
   headerTitle,
   headerSub,
   distanceUnitOverride,
+  hideToggle = false,
 }: RaceGoalEditorProps) {
   const { lang, t } = useI18n()
   const { units } = useUnits()
@@ -104,14 +106,8 @@ export function RaceGoalEditor({
     })
   }
 
-  const stepWeeklyHours = (delta: -1 | 1) => {
-    const base = effectiveWeeklyVol > 0 ? effectiveWeeklyVol : DEFAULT_WEEKLY_HOURS[value.kind] || 10
-    const next = Math.min(50, Math.max(1, Math.round(base + delta)))
-    onChange({ ...value, weekly_hours_target: String(next) })
-  }
-
   const inputCls =
-    'h-9 w-full rounded-control border border-zinc-800 bg-surface-canvas px-2.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-500 focus:outline-none'
+    'h-9 w-full rounded-control border border-zinc-800 bg-surface-card px-2.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-500 focus:outline-none'
 
   const countdownBadge =
     daysLeft !== null && daysLeft > 0
@@ -140,20 +136,21 @@ export function RaceGoalEditor({
   return (
     <div className="space-y-3.5">
       {/* Header row aligned with rest of Corbase wizard + compact inline SegmentedControl */}
-      {headerTitle ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-white">{headerTitle}</h3>
-            {headerSub && <p className="mt-0.5 text-xs text-zinc-400">{headerSub}</p>}
+      {!hideToggle &&
+        (headerTitle ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-zinc-100">{headerTitle}</h3>
+              {headerSub && <p className="mt-0.5 text-xs text-zinc-400">{headerSub}</p>}
+            </div>
+            {toggle}
           </div>
-          {toggle}
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center">{toggle}</div>
-      )}
+        ) : (
+          <div className="flex flex-wrap items-center">{toggle}</div>
+        ))}
 
       {value.enabled && (
-        <div className="space-y-3 rounded-xl border border-zinc-800 bg-surface-canvas p-3.5">
+        <div className="space-y-3 rounded-panel border border-zinc-800 bg-surface-canvas p-3.5">
           {/* Running goal segmented bar */}
           <div className="max-w-full space-y-1.5">
             <div className="text-xs font-medium text-zinc-400">{t('goalGroupRun')}</div>
@@ -214,7 +211,7 @@ export function RaceGoalEditor({
                                   value.weekly_hours_target || String(DEFAULT_WEEKLY_HOURS.custom_event),
                               })
                             }
-                            className="text-[10.5px] text-zinc-500 hover:text-zinc-300"
+                            className={`rounded-control-sm px-1 text-[11px] text-zinc-500 hover:text-zinc-300 ${FOCUS_RING_CLS}`}
                           >
                             {ru ? 'Сбросить' : 'Clear'}
                           </button>
@@ -253,7 +250,7 @@ export function RaceGoalEditor({
                         }}
                       />
                       {errors['race_goal.distance_km'] && (
-                        <p className="text-[10.5px] text-rose-400">{errors['race_goal.distance_km']}</p>
+                        <p className="text-[11px] text-rose-400">{errors['race_goal.distance_km']}</p>
                       )}
                     </div>
                   )}
@@ -276,10 +273,10 @@ export function RaceGoalEditor({
                         hasError={Boolean(errors['race_goal.target_time'])}
                         ariaLabel={t('goalTargetTimeLabel')}
                         allowEmpty
-                        className="rounded-lg bg-surface-card"
+                        className="bg-surface-card"
                       />
                       {errors['race_goal.target_time'] && (
-                        <p className="text-[10.5px] text-rose-400">{errors['race_goal.target_time']}</p>
+                        <p className="text-[11px] text-rose-400">{errors['race_goal.target_time']}</p>
                       )}
                     </div>
 
@@ -292,7 +289,7 @@ export function RaceGoalEditor({
                         hasError={Boolean(errors['race_goal.race_date'])}
                       />
                       {errors['race_goal.race_date'] && (
-                        <p className="text-[10.5px] text-rose-400">{errors['race_goal.race_date']}</p>
+                        <p className="text-[11px] text-rose-400">{errors['race_goal.race_date']}</p>
                       )}
                     </div>
                   </div>
@@ -316,39 +313,25 @@ export function RaceGoalEditor({
                             <button
                               type="button"
                               onClick={() => onChange({ ...value, weekly_hours_target: '' })}
-                              className="text-[10.5px] text-zinc-500 hover:text-zinc-300"
+                              className={`rounded-control-sm px-1 text-[11px] text-zinc-500 hover:text-zinc-300 ${FOCUS_RING_CLS}`}
                             >
                               {ru ? 'Сбросить' : 'Clear'}
                             </button>
                           )}
                         </div>
-                        <div
-                          className={`flex h-9 items-center overflow-hidden rounded-lg border bg-surface-card ${
-                            errors['race_goal.weekly_hours_target'] ? 'border-rose-500/70' : 'border-zinc-800'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            aria-label="Decrease weekly hours"
-                            onClick={() => stepWeeklyHours(-1)}
-                            className="flex h-full w-8 shrink-0 items-center justify-center border-r border-zinc-800 text-zinc-400 transition hover:text-zinc-100"
-                          >
-                            <Minus className="h-3.5 w-3.5" />
-                          </button>
-                          <span className="flex-1 text-center text-xs font-semibold tabular-nums text-zinc-100">
-                            {effectiveWeeklyVol > 0
-                              ? `${effectiveWeeklyVol} ${t('goalHrsPerWeek')}`
-                              : ru ? 'Не задан' : 'Not set'}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label="Increase weekly hours"
-                            onClick={() => stepWeeklyHours(1)}
-                            className="flex h-full w-8 shrink-0 items-center justify-center border-l border-zinc-800 text-zinc-400 transition hover:text-zinc-100"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
+                        <NumericStepper
+                          value={value.weekly_hours_target}
+                          min={1}
+                          max={50}
+                          step={1}
+                          fallback={DEFAULT_WEEKLY_HOURS[value.kind] || 10}
+                          placeholder={ru ? 'Не задан' : 'Not set'}
+                          suffix={t('goalHrsPerWeek')}
+                          hasError={Boolean(errors['race_goal.weekly_hours_target'])}
+                          ariaLabel={t('goalWeeklyVolLabel')}
+                          className="bg-surface-card"
+                          onChange={(clean) => onChange({ ...value, weekly_hours_target: clean })}
+                        />
                       </div>
                     </div>
                     <p className="inline-flex items-start gap-1.5 text-xs text-zinc-400">
@@ -364,11 +347,11 @@ export function RaceGoalEditor({
       {/* Informative Hero preview (eyebrow strictly outside the card) */}
       {showPreview && (
         <div className="space-y-1.5 pt-1">
-          <div className="text-[10.5px] font-medium uppercase tracking-wider text-zinc-500">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
             {t('goalPreviewLabel')}
           </div>
           {!value.enabled ? (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-surface-canvas p-3.5">
+            <div className="flex items-center justify-between gap-3 rounded-panel border border-zinc-800 bg-surface-canvas p-3.5">
               <div className="min-w-0 space-y-0.5">
                 <div className="text-xs font-semibold text-zinc-400">
                   {preset === 'wellness' || preset === 'fitness'
@@ -392,7 +375,7 @@ export function RaceGoalEditor({
             </div>
           ) : isRunVdot ? (
             <>
-              <div className="space-y-2.5 rounded-xl border border-zinc-800 bg-surface-canvas p-3.5">
+              <div className="space-y-2.5 rounded-panel border border-zinc-800 bg-surface-canvas p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-zinc-100">
                     <Flag className="h-3.5 w-3.5 text-orange-400" />
@@ -439,7 +422,7 @@ export function RaceGoalEditor({
               <p className="text-xs text-zinc-500">{t('goalFallbackCaption')}</p>
             </>
           ) : (
-            <div className="space-y-2.5 rounded-xl border border-zinc-800 bg-surface-canvas p-3.5">
+            <div className="space-y-2.5 rounded-panel border border-zinc-800 bg-surface-canvas p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-zinc-100">
                   <Flag className="h-3.5 w-3.5 text-orange-400" />

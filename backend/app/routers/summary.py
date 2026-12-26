@@ -776,6 +776,8 @@ def get_summary(
         detail_localizer=lambda s: localize_readiness_reason(s, lang, gender=gender),
     )
 
+    gate_cfg = cfg_yaml.get("readiness_gate") or {}
+    weights_cfg = cfg_yaml.get("recovery_weights") or {}
     readiness_payload: dict[str, Any] = {
         "status": latest.get("readiness_status") or "UNKNOWN",
         "reasons": localized_reasons,
@@ -784,7 +786,18 @@ def get_summary(
         "recovery_inputs": latest.get("recovery_inputs"),
         "components": forecast_meta.get("recovery_components") or {},
         "weights": forecast_meta.get("recovery_weights")
-        or {"hrv": 0.45, "sleep": 0.25, "rhr": 0.30, "stress": 0.0},
+        or (
+            {
+                "hrv": float(weights_cfg.get("hrv", 0.45)),
+                "sleep": float(weights_cfg.get("sleep", 0.25)),
+                "rhr": float(weights_cfg.get("rhr", 0.30)),
+                "stress": float(weights_cfg.get("stress", 0.0)),
+            }
+        ),
+        "thresholds": {
+            "caution_recovery_min": float(gate_cfg.get("caution_recovery_min", 35)),
+            "go_recovery_min": float(gate_cfg.get("go_recovery_min", 45)),
+        },
     }
     if forecast_meta.get("cycle_baseline"):
         readiness_payload["cycle_baseline"] = forecast_meta["cycle_baseline"]

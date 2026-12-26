@@ -33,15 +33,22 @@ export function getSegmentedSizeClasses(size: SegmentedSize): { track: string; b
 
 export function getSegmentedTrackClassName(
   size: SegmentedSize,
-  opts?: { fullWidth?: boolean; wrap?: boolean; shape?: SegmentedShape; className?: string },
+  opts?: {
+    fullWidth?: boolean
+    wrap?: boolean
+    shape?: SegmentedShape
+    dirty?: boolean
+    className?: string
+  },
 ): string {
   const { track: trackSizeCls } = getSegmentedSizeClasses(size)
   const resolvedTrackCls =
     opts?.shape === 'pill' ? 'gap-1 rounded-pill p-1' : trackSizeCls
   const layout = opts?.fullWidth ? 'flex w-full' : 'inline-flex'
   const wrapCls = opts?.wrap ? 'flex-wrap' : ''
+  const borderCls = opts?.dirty ? 'border-amber-500/55' : 'border-zinc-800/70'
   const extra = opts?.className ?? ''
-  return `${layout} ${wrapCls} items-center border border-zinc-800/70 bg-[var(--color-segment-track)] ${resolvedTrackCls} ${extra}`.trim()
+  return `${layout} ${wrapCls} items-center border ${borderCls} bg-[var(--color-segment-track)] ${resolvedTrackCls} ${extra}`.trim()
 }
 
 interface SegmentedControlProps<T extends string> {
@@ -53,6 +60,7 @@ interface SegmentedControlProps<T extends string> {
   shape?: SegmentedShape
   fullWidth?: boolean
   wrap?: boolean
+  dirty?: boolean
   className?: string
 }
 
@@ -66,6 +74,7 @@ export function SegmentedControl<T extends string>({
   shape = 'default',
   fullWidth = false,
   wrap = false,
+  dirty = false,
   className = '',
 }: SegmentedControlProps<T>) {
   const { button: buttonSizeCls } = getSegmentedSizeClasses(size)
@@ -98,7 +107,7 @@ export function SegmentedControl<T extends string>({
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className={getSegmentedTrackClassName(size, { fullWidth, wrap, shape, className })}
+      className={getSegmentedTrackClassName(size, { fullWidth, wrap, shape, dirty, className })}
     >
       {options.map((opt, idx) => {
         const active = opt.value === value

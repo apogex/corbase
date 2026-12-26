@@ -50,6 +50,11 @@ export function renderHeroWidget(
             : recStatus?.tone === 'caution'
               ? 'text-amber-400'
               : 'text-zinc-500'
+      const cautionMin = Math.round(readiness.thresholds?.caution_recovery_min ?? 35)
+      const goMin = Math.round(readiness.thresholds?.go_recovery_min ?? 45)
+      const tooltipNote = t('recoveryTooltipNote')
+        .replaceAll('{caution}', String(cautionMin))
+        .replaceAll('{go}', String(goMin))
       const recoveryTooltip = (
         <div>
           <div className="mb-1 font-semibold text-zinc-100">{t('recoveryTooltipTitle')}</div>
@@ -68,7 +73,7 @@ export function renderHeroWidget(
               </div>
             ))}
           </div>
-          <div className="text-zinc-400">{t('recoveryTooltipNote')}</div>
+          <div className="text-zinc-400">{tooltipNote}</div>
         </div>
       )
 

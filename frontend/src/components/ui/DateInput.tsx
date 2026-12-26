@@ -61,6 +61,7 @@ interface DateInputProps {
   ariaLabel?: string
   placeholder?: string
   hasError?: boolean
+  dirty?: boolean
   className?: string
 }
 
@@ -129,6 +130,7 @@ export function DateInput({
   ariaLabel = 'Date',
   placeholder,
   hasError = false,
+  dirty = false,
   className = '',
 }: DateInputProps) {
   const { lang, t } = useI18n()
@@ -257,7 +259,9 @@ export function DateInput({
             ? 'border-rose-500/70'
             : open
               ? 'border-zinc-500'
-              : 'border-zinc-800 hover:border-zinc-700'
+              : dirty
+                ? 'border-amber-500/55'
+                : 'border-zinc-800 hover:border-zinc-700'
         }`}
       >
         <button

@@ -1,88 +1,180 @@
-import type { Dispatch, SetStateAction } from 'react'
-import { NumericStepper, Select } from '../../components/ui'
-import { RaceGoalEditor } from '../../components/RaceGoalEditor'
-import { createEmptyRaceGoalDraft } from '../../utils/raceGoal'
-import { useI18n } from '../../i18n/context'
+import { useState, type Dispatch, type SetStateAction } from 'react'
 import {
-  tanakaMaxHr,
-  type AthleteFormDraft,
-} from '../../utils/athleteValidation'
-import { formatDurationHM, formatUnit } from '../../utils/format'
-import { Field, InfoTooltip } from './SettingsPrimitives'
+  Activity,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Flag,
+  Footprints,
+  HeartPulse,
+  Minus,
+  Moon,
+  Plus,
+  Target,
+} from 'lucide-react'
+import type { ObservedMaxHrHint } from '../../api/client'
+import { RaceGoalEditor } from '../../components/RaceGoalEditor'
+import { Button, FOCUS_RING_CLS, NumericStepper, SegmentedControl } from '../../components/ui'
+import { useI18n } from '../../i18n/context'
+import { useUnits } from '../../units/context'
+import {
+  computeHeartRateZones,
+  formatStepsWithSeparators,
+  isBasicCardDirty,
+  recommendedSleepStages,
+  sanitizeStepsInput,
+} from '../../utils/athleteSettingsHelpers'
+import { tanakaMaxHr, type AthleteFormDraft } from '../../utils/athleteValidation'
+import { formatDate, formatDurationHM, formatUnit } from '../../utils/format'
+import {
+  createEmptyRaceGoalDraft,
+  formatDistanceKmLabel,
+  getEffectiveDistanceKm,
+  getRaceGoalKindLabel,
+} from '../../utils/raceGoal'
+import { Field } from './SettingsPrimitives'
+import { SettingsSectionCard } from './SettingsSectionCard'
 
 interface BasicSettingsTabProps {
+  original: AthleteFormDraft | null
   draft: AthleteFormDraft
   errors: Record<string, string>
+  observedMaxHr?: ObservedMaxHrHint | null
   setDraft: Dispatch<SetStateAction<AthleteFormDraft | null>>
   updatePersonal: <K extends keyof AthleteFormDraft['personal']>(
     key: K,
     val: AthleteFormDraft['personal'][K],
   ) => void
+  openCards: { profile: boolean; goals: boolean; race_goal: boolean }
+  onToggleCard: (card: 'profile' | 'goals' | 'race_goal') => void
+  onSetCardOpen: (card: 'profile' | 'goals' | 'race_goal', open: boolean) => void
 }
 
 export function BasicSettingsTab({
+  original,
   draft,
   errors,
+  observedMaxHr,
   setDraft,
   updatePersonal,
+  openCards,
+  onToggleCard,
+  onSetCardOpen,
 }: BasicSettingsTabProps) {
   const { lang, t } = useI18n()
+  const { units } = useUnits()
+  const [stagesOpen, setStagesOpen] = useState(false)
 
   const ageNum = Number(draft.personal.age)
   const tanakaHint = Number.isInteger(ageNum) && ageNum >= 10 && ageNum <= 110 ? tanakaMaxHr(ageNum) : null
-  const totalSleepNum = Number(draft.personal.total_sleep_goal_min)
-  const deepSleepNum = Number(draft.personal.deep_sleep_goal_min)
-  const remSleepNum = Number(draft.personal.rem_sleep_goal_min)
+  const maxHrNum = Number(draft.personal.max_hr)
+  const effectiveMaxHr = Number.isFinite(maxHrNum) && maxHrNum >= 120 && maxHrNum <= 230 ? Math.round(maxHrNum) : 185
+  const zones = computeHeartRateZones(effectiveMaxHr)
+
+  const totalSleepNum = Number(draft.personal.total_sleep_goal_min) || 480
+  const deepSleepNum = Number(draft.personal.deep_sleep_goal_min) || 60
+  const remSleepNum = Number(draft.personal.rem_sleep_goal_min) || 90
+  const deepPct = totalSleepNum > 0 ? Math.round((deepSleepNum / totalSleepNum) * 100) : 0
+  const remPct = totalSleepNum > 0 ? Math.round((remSleepNum / totalSleepNum) * 100) : 0
+  const recStages = recommendedSleepStages(totalSleepNum)
+
+  const stepsFormatted = formatStepsWithSeparators(draft.personal.daily_steps_goal, lang)
+  const stepsDirty =
+    original !== null &&
+    sanitizeStepsInput(original.personal.daily_steps_goal) !==
+      sanitizeStepsInput(draft.personal.daily_steps_goal)
+
+  const raceGoal = draft.race_goal ?? createEmptyRaceGoalDraft('run_marathon')
+  const raceDistKm = getEffectiveDistanceKm(raceGoal.kind, raceGoal.distance_km)
+  const raceSummary = raceGoal.enabled
+    ? [
+        raceGoal.name.trim() || getRaceGoalKindLabel(raceGoal.kind, lang, raceDistKm, units.distance),
+        raceDistKm ? formatDistanceKmLabel(raceDistKm, lang, units.distance) : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : t('settingsV2NoRaceSummary')
+
+  const profileSummary = `${draft.personal.age || '-'} ${t('years')} · ${effectiveMaxHr} ${formatUnit('bpm', lang)}`
+  const goalsSummary = `${formatDurationHM(totalSleepNum, lang)} · ${stepsFormatted || '-'} ${t('settingsV2StepsPrefix').toLowerCase()}`
+
+  const stepSleepGoal = (delta: number) => {
+    const next = Math.min(720, Math.max(180, totalSleepNum + delta))
+    updatePersonal('total_sleep_goal_min', String(next))
+  }
+
+  const stepStepsGoal = (delta: number) => {
+    const curr = Number(sanitizeStepsInput(draft.personal.daily_steps_goal)) || 10000
+    const next = Math.min(50000, Math.max(1000, curr + delta))
+    updatePersonal('daily_steps_goal', String(next))
+  }
+
+  const profileErrors =
+    (errors['personal.age'] ? 1 : 0) + (errors['personal.max_hr'] ? 1 : 0)
+  const goalsErrors =
+    (errors['personal.total_sleep_goal_min'] ? 1 : 0) +
+    (errors['personal.deep_sleep_goal_min'] ? 1 : 0) +
+    (errors['personal.rem_sleep_goal_min'] ? 1 : 0) +
+    (errors['personal.daily_steps_goal'] ? 1 : 0)
+  const raceErrors = Object.keys(errors).filter(
+    (k) => k.startsWith('race_goal.') || k === 'personal.marathon_goal',
+  ).length
 
   return (
-    <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-      <div className="space-y-4">
-        {/* Basic Profile */}
-        <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
-            {t('secPersonal')}
-          </h2>
+    <div className="space-y-4">
+      {/* Card 1: Profile and Heart Rate */}
+      <SettingsSectionCard
+        icon={<HeartPulse className="h-4 w-4 text-rose-400" />}
+        title={t('settingsV2ProfileTitle')}
+        subtitle={t('settingsV2ProfileSub')}
+        summary={profileSummary}
+        open={openCards.profile}
+        onToggle={() => onToggleCard('profile')}
+        dirty={isBasicCardDirty(original, draft, 'profile')}
+        errorCount={profileErrors}
+      >
+        <div className="space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <Field label={t('age')} hint={t('years')} error={errors['personal.age']}>
+            <Field
+              label={t('age')}
+              error={errors['personal.age']}
+              dirty={original !== null && original.personal.age !== draft.personal.age}
+            >
               <NumericStepper
                 value={draft.personal.age}
                 onChange={(val) => updatePersonal('age', val)}
                 min={10}
                 max={110}
                 fallback={35}
+                suffix={t('years')}
+                dirty={original !== null && original.personal.age !== draft.personal.age}
                 hasError={Boolean(errors['personal.age'])}
                 ariaLabel={t('age')}
               />
             </Field>
-            <Field label={t('sex')} tooltip={t('tipSex')}>
-              <Select
-                aria-label={t('sex')}
+            <Field
+              label={t('sex')}
+              tooltip={t('tipSex')}
+              dirty={original !== null && original.personal.gender !== draft.personal.gender}
+            >
+              <SegmentedControl<'male' | 'female'>
+                ariaLabel={t('sex')}
+                size="md"
+                fullWidth
                 value={draft.personal.gender}
-                onChange={(e) => updatePersonal('gender', e.target.value as 'male' | 'female')}
-              >
-                <option value="male">{t('male')}</option>
-                <option value="female">{t('female')}</option>
-              </Select>
+                onChange={(val) => updatePersonal('gender', val)}
+                dirty={original !== null && original.personal.gender !== draft.personal.gender}
+                options={[
+                  { value: 'male', label: t('male') },
+                  { value: 'female', label: t('female') },
+                ]}
+              />
             </Field>
             <Field
               label={t('maxHrShort')}
               tooltip={t('tipMaxHr')}
-              hint={
-                tanakaHint !== null ? (
-                  <button
-                    type="button"
-                    onClick={() => updatePersonal('max_hr', String(tanakaHint))}
-                    className={`whitespace-nowrap text-[10.5px] font-medium transition ${
-                      draft.personal.max_hr !== String(tanakaHint)
-                        ? 'text-orange-400/90 hover:text-orange-300'
-                        : 'text-zinc-500'
-                    }`}
-                  >
-                    {t('tanakaShort')}: {tanakaHint}
-                  </button>
-                ) : undefined
-              }
               error={errors['personal.max_hr']}
+              dirty={original !== null && original.personal.max_hr !== draft.personal.max_hr}
             >
               <NumericStepper
                 value={draft.personal.max_hr}
@@ -91,95 +183,364 @@ export function BasicSettingsTab({
                 max={230}
                 fallback={tanakaHint ?? 185}
                 suffix={formatUnit('bpm', lang)}
+                dirty={original !== null && original.personal.max_hr !== draft.personal.max_hr}
                 hasError={Boolean(errors['personal.max_hr'])}
                 ariaLabel={t('maxHr')}
               />
             </Field>
           </div>
-        </section>
 
-        {/* Sleep Goals */}
-        <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5">
-          <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-300">
-            <span>{t('secSleepGoals')}</span>
-            <InfoTooltip text={t('tipSleepGoals')} />
-          </h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <Field
-              label={t('totalSleepShort')}
-              hint={
-                Number.isFinite(totalSleepNum) && totalSleepNum > 0
-                  ? formatDurationHM(totalSleepNum, lang)
-                  : formatUnit('min', lang)
-              }
-              error={errors['personal.total_sleep_goal_min']}
-            >
-              <NumericStepper
-                value={draft.personal.total_sleep_goal_min}
-                onChange={(val) => updatePersonal('total_sleep_goal_min', val)}
-                min={180}
-                max={720}
-                fallback={480}
-                suffix={formatUnit('min', lang)}
-                hasError={Boolean(errors['personal.total_sleep_goal_min'])}
-                ariaLabel={t('totalSleepGoal')}
+          {/* 1-click quick-fill buttons */}
+          <div className="flex flex-wrap items-center gap-2">
+            {tanakaHint !== null && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => updatePersonal('max_hr', String(tanakaHint))}
+              >
+                {draft.personal.max_hr === String(tanakaHint) && (
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                )}
+                <span>
+                  {t('settingsV2AutoTanakaBtn')} {tanakaHint} {formatUnit('bpm', lang)}
+                  {draft.personal.max_hr === String(tanakaHint) ? ` (${t('settingsV2AppliedLabel')})` : ''}
+                </span>
+              </Button>
+            )}
+            {observedMaxHr && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => updatePersonal('max_hr', String(observedMaxHr.bpm))}
+              >
+                {draft.personal.max_hr === String(observedMaxHr.bpm) ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <Activity className="h-3.5 w-3.5 text-rose-400" />
+                )}
+                <span>
+                  {t('settingsV2WorkoutPeakBtn')} {observedMaxHr.bpm} {formatUnit('bpm', lang)}
+                  {observedMaxHr.date ? ` (${formatDate(observedMaxHr.date, lang)})` : ''}
+                </span>
+              </Button>
+            )}
+          </div>
+
+          {/* Live 5-zone HR bar */}
+          <div className="rounded-panel border border-zinc-800/80 bg-surface-canvas p-3.5">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-zinc-400">
+                {t('settingsV2HrZonesTitle')}
+              </span>
+              <span className="text-[11px] tabular-nums text-zinc-400">
+                HRmax {effectiveMaxHr} {formatUnit('bpm', lang)}
+              </span>
+            </div>
+            <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface-card">
+              {zones.map((z) => (
+                <div key={z.zone} className={`flex-1 ${z.colorClass}`} />
+              ))}
+            </div>
+            <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-5">
+              {zones.map((z) => (
+                <div key={z.zone} className="min-w-0 text-center">
+                  <div className={`text-[11px] font-semibold ${z.textClass}`}>
+                    Z{z.zone} {lang === 'ru' ? z.labelRu : z.labelEn}
+                  </div>
+                  <div className="text-[11px] tabular-nums text-zinc-300">
+                    {z.rangeLabel} {formatUnit('bpm', lang)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </SettingsSectionCard>
+
+      {/* Card 2: Daily Goals */}
+      <SettingsSectionCard
+        icon={<Target className="h-4 w-4 text-indigo-400" />}
+        title={t('settingsV2DailyGoalsTitle')}
+        subtitle={t('settingsV2DailyGoalsSub')}
+        summary={goalsSummary}
+        open={openCards.goals}
+        onToggle={() => onToggleCard('goals')}
+        dirty={isBasicCardDirty(original, draft, 'goals')}
+        errorCount={goalsErrors}
+      >
+        <div className="space-y-4">
+          {/* Nightly sleep goal */}
+          <div
+            className={`space-y-3 rounded-panel border bg-surface-canvas p-3.5 transition ${
+              original !== null &&
+              original.personal.total_sleep_goal_min !== draft.personal.total_sleep_goal_min &&
+              !errors['personal.total_sleep_goal_min']
+                ? 'border-amber-500/55'
+                : 'border-zinc-800/80'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Moon className="h-4 w-4 text-indigo-400" />
+                <span className="text-xs font-medium text-zinc-200">
+                  {t('settingsV2SleepGoalLabel')}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  iconOnly
+                  aria-label="Decrease sleep goal by 15 minutes"
+                  disabled={totalSleepNum <= 180}
+                  onClick={() => stepSleepGoal(-15)}
+                >
+                  <Minus className="h-3.5 w-3.5" />
+                </Button>
+                <span className="min-w-[72px] text-center text-sm font-semibold tabular-nums text-zinc-100">
+                  {formatDurationHM(totalSleepNum, lang)}
+                </span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  iconOnly
+                  aria-label="Increase sleep goal by 15 minutes"
+                  disabled={totalSleepNum >= 720}
+                  onClick={() => stepSleepGoal(15)}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </div>
+
+            <div>
+              <input
+                type="range"
+                min={300}
+                max={660}
+                step={15}
+                value={Math.min(660, Math.max(300, totalSleepNum))}
+                onChange={(e) => updatePersonal('total_sleep_goal_min', e.target.value)}
+                aria-label={t('settingsV2SleepGoalLabel')}
+                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-zinc-800 accent-orange-500"
               />
-            </Field>
+              <div className="mt-1 flex justify-between text-[11px] tabular-nums text-zinc-500">
+                <span>{formatDurationHM(300, lang)}</span>
+                <span>{formatDurationHM(480, lang)}</span>
+                <span>{formatDurationHM(660, lang)}</span>
+              </div>
+            </div>
+            {errors['personal.total_sleep_goal_min'] && (
+              <p role="alert" className="text-[11px] text-rose-400">
+                {errors['personal.total_sleep_goal_min']}
+              </p>
+            )}
+
+            {/* Collapsible sleep stages */}
+            <div className="border-t border-zinc-800/70 pt-2.5">
+              <button
+                type="button"
+                aria-expanded={stagesOpen}
+                onClick={() => setStagesOpen((v) => !v)}
+                className={`flex w-full items-center justify-between gap-2 rounded-control py-1 text-left text-xs font-medium text-zinc-300 transition hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+              >
+                <span className="flex items-center gap-1.5">
+                  {stagesOpen ? (
+                    <ChevronDown className="h-3.5 w-3.5 text-zinc-400" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5 text-zinc-400" />
+                  )}
+                  <span>{t('settingsV2SleepStagesToggle')}</span>
+                </span>
+                <span className="text-[11px] tabular-nums text-zinc-400">
+                  Deep {deepSleepNum} {formatUnit('min', lang)} ({deepPct}%) · REM {remSleepNum} {formatUnit('min', lang)} ({remPct}%)
+                </span>
+              </button>
+
+              {stagesOpen && (
+                <div className="mt-3 space-y-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Field
+                      label="Deep"
+                      hint={`${deepPct}%`}
+                      error={errors['personal.deep_sleep_goal_min']}
+                      dirty={
+                        original !== null &&
+                        original.personal.deep_sleep_goal_min !== draft.personal.deep_sleep_goal_min
+                      }
+                    >
+                      <NumericStepper
+                        value={draft.personal.deep_sleep_goal_min}
+                        onChange={(val) => updatePersonal('deep_sleep_goal_min', val)}
+                        min={10}
+                        max={300}
+                        step={5}
+                        fallback={60}
+                        suffix={formatUnit('min', lang)}
+                        dirty={
+                          original !== null &&
+                          original.personal.deep_sleep_goal_min !== draft.personal.deep_sleep_goal_min
+                        }
+                        hasError={Boolean(errors['personal.deep_sleep_goal_min'])}
+                        ariaLabel="Deep sleep goal"
+                      />
+                    </Field>
+                    <Field
+                      label="REM"
+                      hint={`${remPct}%`}
+                      error={errors['personal.rem_sleep_goal_min']}
+                      dirty={
+                        original !== null &&
+                        original.personal.rem_sleep_goal_min !== draft.personal.rem_sleep_goal_min
+                      }
+                    >
+                      <NumericStepper
+                        value={draft.personal.rem_sleep_goal_min}
+                        onChange={(val) => updatePersonal('rem_sleep_goal_min', val)}
+                        min={10}
+                        max={300}
+                        step={5}
+                        fallback={90}
+                        suffix={formatUnit('min', lang)}
+                        dirty={
+                          original !== null &&
+                          original.personal.rem_sleep_goal_min !== draft.personal.rem_sleep_goal_min
+                        }
+                        hasError={Boolean(errors['personal.rem_sleep_goal_min'])}
+                        ariaLabel="REM sleep goal"
+                      />
+                    </Field>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+                    <span>{t('settingsV2SleepStagesGuide')}</span>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        updatePersonal('deep_sleep_goal_min', String(recStages.deep))
+                        updatePersonal('rem_sleep_goal_min', String(recStages.rem))
+                      }}
+                    >
+                      {t('settingsV2SleepApplyRec')} ({recStages.deep} / {recStages.rem} {formatUnit('min', lang)})
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Daily steps goal */}
+          <div className="rounded-panel border border-zinc-800/80 bg-surface-canvas p-3.5">
             <Field
-              label="Deep"
-              hint={
-                Number.isFinite(deepSleepNum) && deepSleepNum > 0
-                  ? formatDurationHM(deepSleepNum, lang)
-                  : formatUnit('min', lang)
+              label={
+                <span className="flex items-center gap-2">
+                  <Footprints className="h-4 w-4 text-emerald-400" />
+                  <span>{t('settingsV2StepsGoalLabel')}</span>
+                </span>
               }
-              error={errors['personal.deep_sleep_goal_min']}
+              error={errors['personal.daily_steps_goal']}
+              dirty={stepsDirty}
             >
-              <NumericStepper
-                value={draft.personal.deep_sleep_goal_min}
-                onChange={(val) => updatePersonal('deep_sleep_goal_min', val)}
-                min={10}
-                max={300}
-                fallback={60}
-                suffix={formatUnit('min', lang)}
-                hasError={Boolean(errors['personal.deep_sleep_goal_min'])}
-                ariaLabel="Deep sleep goal"
-              />
-            </Field>
-            <Field
-              label="REM"
-              hint={
-                Number.isFinite(remSleepNum) && remSleepNum > 0
-                  ? formatDurationHM(remSleepNum, lang)
-                  : formatUnit('min', lang)
-              }
-              error={errors['personal.rem_sleep_goal_min']}
-            >
-              <NumericStepper
-                value={draft.personal.rem_sleep_goal_min}
-                onChange={(val) => updatePersonal('rem_sleep_goal_min', val)}
-                min={10}
-                max={300}
-                fallback={90}
-                suffix={formatUnit('min', lang)}
-                hasError={Boolean(errors['personal.rem_sleep_goal_min'])}
-                ariaLabel="REM sleep goal"
-              />
+              <div
+                className={`flex h-9 max-w-[260px] items-center overflow-hidden rounded-control border bg-surface-card transition ${
+                  errors['personal.daily_steps_goal']
+                    ? 'border-rose-500/70 focus-within:border-rose-400'
+                    : stepsDirty
+                      ? 'border-amber-500/55 focus-within:border-zinc-500'
+                      : 'border-zinc-800 focus-within:border-zinc-500'
+                }`}
+              >
+                <button
+                  type="button"
+                  aria-label="Decrease daily steps goal"
+                  disabled={(Number(sanitizeStepsInput(draft.personal.daily_steps_goal)) || 0) <= 1000}
+                  onClick={() => stepStepsGoal(-500)}
+                  className={`flex h-full w-7 shrink-0 items-center justify-center border-r border-zinc-800 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35 ${FOCUS_RING_CLS}`}
+                >
+                  <Minus className="h-3 w-3" />
+                </button>
+                <div className="relative flex h-full min-w-0 flex-1 items-center">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    aria-label={t('settingsV2StepsGoalLabel')}
+                    value={stepsFormatted}
+                    onChange={(e) => {
+                      const digits = sanitizeStepsInput(e.target.value)
+                      updatePersonal('daily_steps_goal', digits)
+                    }}
+                    className="h-full w-full bg-transparent px-2 text-center text-xs font-medium tabular-nums text-zinc-100 placeholder-zinc-500 focus:outline-none"
+                  />
+                  <span className="pointer-events-none absolute right-3 select-none text-[11px] text-zinc-400">
+                    {t('settingsV2StepsUnit')}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Increase daily steps goal"
+                  disabled={(Number(sanitizeStepsInput(draft.personal.daily_steps_goal)) || 0) >= 50000}
+                  onClick={() => stepStepsGoal(500)}
+                  className={`flex h-full w-7 shrink-0 items-center justify-center border-l border-zinc-800 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35 ${FOCUS_RING_CLS}`}
+                >
+                  <Plus className="h-3 w-3" />
+                </button>
+              </div>
+              <p className="mt-1.5 text-[11px] text-zinc-400">{t('settingsV2StepsGoalHint')}</p>
             </Field>
           </div>
-        </section>
-      </div>
-      <div className="space-y-4">
-        {/* Race Goal (FEAT-11) */}
-        <section className="space-y-3.5 rounded-card border border-zinc-800/90 bg-surface-card p-5">
-          <div>
-            <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-300">
-              <span>{t('goalSectionTitle')}</span>
-              <InfoTooltip text={t('goalSub')} />
-            </h2>
-            <p className="mt-1 text-[11.5px] text-zinc-400">{t('goalSub')}</p>
+        </div>
+      </SettingsSectionCard>
+
+      {/* Card 3: Race Goal (optional) */}
+      <SettingsSectionCard
+        icon={<Flag className="h-4 w-4 text-orange-400" />}
+        title={t('goalSectionTitle')}
+        subtitle={t('settingsV2RaceGoalSub')}
+        summary={raceSummary}
+        open={openCards.race_goal}
+        onToggle={() => onToggleCard('race_goal')}
+        dirty={isBasicCardDirty(original, draft, 'race_goal')}
+        errorCount={raceErrors}
+        headerRight={
+          <div onClick={(e) => e.stopPropagation()}>
+            <SegmentedControl<'no' | 'yes'>
+              ariaLabel={t('goalSectionTitle')}
+              size="md"
+              className="[&_button]:min-w-[68px]"
+              value={raceGoal.enabled ? 'yes' : 'no'}
+              onChange={(next) => {
+                const nextEnabled = next === 'yes'
+                const updatedGoal = { ...raceGoal, enabled: nextEnabled }
+                const isMarathon = nextEnabled && updatedGoal.kind === 'run_marathon'
+                setDraft((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        race_goal: updatedGoal,
+                        personal: {
+                          ...prev.personal,
+                          runner_enabled: isMarathon && Boolean(updatedGoal.target_time.trim()),
+                          marathon_goal: isMarathon
+                            ? updatedGoal.target_time
+                            : prev.personal.marathon_goal,
+                        },
+                      }
+                    : prev,
+                )
+                if (nextEnabled) onSetCardOpen('race_goal', true)
+              }}
+              options={[
+                { value: 'no', label: t('settingsV2RaceOff') },
+                { value: 'yes', label: t('settingsV2RaceOn') },
+              ]}
+            />
           </div>
+        }
+      >
+        {raceGoal.enabled ? (
           <RaceGoalEditor
-            value={draft.race_goal ?? createEmptyRaceGoalDraft('run_marathon')}
+            hideToggle
+            value={raceGoal}
             errors={errors}
             onChange={(nextGoal) => {
               const isMarathon = nextGoal.enabled && nextGoal.kind === 'run_marathon'
@@ -191,15 +552,19 @@ export function BasicSettingsTab({
                       personal: {
                         ...prev.personal,
                         runner_enabled: isMarathon && Boolean(nextGoal.target_time.trim()),
-                        marathon_goal: isMarathon ? nextGoal.target_time : prev.personal.marathon_goal,
+                        marathon_goal: isMarathon
+                          ? nextGoal.target_time
+                          : prev.personal.marathon_goal,
                       },
                     }
                   : prev,
               )
             }}
           />
-        </section>
-      </div>
+        ) : (
+          <p className="text-xs text-zinc-400">{t('settingsV2NoRaceSummary')}</p>
+        )}
+      </SettingsSectionCard>
     </div>
   )
 }

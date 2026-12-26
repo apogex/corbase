@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
-import {
-  AlertTriangle,
-  CheckCircle2,
-  RefreshCw,
-  RotateCcw,
-  Save,
-  SlidersHorizontal,
-} from 'lucide-react'
-import { api, type AthleteConfig } from '../api/client'
-import { Button, SegmentedControl } from '../components/ui'
+import { SlidersHorizontal, X } from 'lucide-react'
+import { api, type AthleteConfig, type ObservedMaxHrHint } from '../api/client'
+import { Alert, Badge, Button, FOCUS_RING_CLS, SegmentedControl } from '../components/ui'
 import { useI18n } from '../i18n/context'
+import {
+  EXPERT_SECTION_KEYS,
+  countExpertSectionErrors,
+  requiresAnalyticsRecompute,
+  type BasicCardKey,
+  type ExpertSectionKey,
+} from '../utils/athleteSettingsHelpers'
 import {
   configToDraft,
   countTabErrors,
@@ -22,18 +22,17 @@ import {
   evaluateMarathonGoalCelebration,
   type MarathonCelebrationKind,
 } from '../utils/marathonCelebration'
-import { AdvancedCalibrationColumn } from './settings/AdvancedCalibrationColumn'
-import { AdvancedLoadColumn } from './settings/AdvancedLoadColumn'
 import { BasicSettingsTab } from './settings/BasicSettingsTab'
+import { ExpertSettingsTab } from './settings/ExpertSettingsTab'
 
 interface SettingsPageProps {
   onConfigSaved: () => void
   onDirtyChange?: (dirty: boolean) => void
-  saveHandlerRef?: MutableRefObject<((recompute: boolean) => Promise<boolean>) | null>
+  saveHandlerRef?: MutableRefObject<((recompute?: boolean) => Promise<boolean>) | null>
   onCelebrateMarathonGoal?: (kind: MarathonCelebrationKind) => void
 }
 
-type SettingsTab = 'basic' | 'advanced'
+type SettingsTab = 'basic' | 'expert'
 
 export function SettingsPage({
   onConfigSaved,
@@ -47,10 +46,24 @@ export function SettingsPage({
   const [activeTab, setActiveTab] = useState<SettingsTab>('basic')
   const [original, setOriginal] = useState<AthleteFormDraft | null>(null)
   const [draft, setDraft] = useState<AthleteFormDraft | null>(null)
+  const [observedMaxHr, setObservedMaxHr] = useState<ObservedMaxHrHint | null>(null)
   const [configPath, setConfigPath] = useState('')
   const [loading, setLoading] = useState(true)
-  const [savingMode, setSavingMode] = useState<'save' | 'recompute' | null>(null)
+  const [saving, setSaving] = useState(false)
   const [status, setStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+
+  const [openBasicCards, setOpenBasicCards] = useState<Record<BasicCardKey, boolean>>({
+    profile: false,
+    goals: false,
+    race_goal: false,
+  })
+  const [openExpertSections, setOpenExpertSections] = useState<Record<ExpertSectionKey, boolean>>({
+    recovery: false,
+    load: false,
+    baselines: false,
+    running: false,
+    intensity: false,
+  })
 
   useEffect(() => {
     let cancelled = false
@@ -63,6 +76,7 @@ export function SettingsPage({
         setGender(res.config.personal.gender)
         setOriginal(structuredClone(nextDraft))
         setDraft(structuredClone(nextDraft))
+        setObservedMaxHr(res.observed_max_hr ?? null)
         setConfigPath(res.path)
       })
       .catch((err) => {
@@ -81,6 +95,13 @@ export function SettingsPage({
     }
   }, [setGender])
 
+  // Auto-dismiss transient status alerts after 6 seconds
+  useEffect(() => {
+    if (!status) return
+    const timer = window.setTimeout(() => setStatus(null), 6000)
+    return () => window.clearTimeout(timer)
+  }, [status])
+
   const errors = useMemo(
     () => (draft ? validateAthleteDraft(draft, lang) : {}),
     [draft, lang],
@@ -91,6 +112,11 @@ export function SettingsPage({
   const isDirty = useMemo(
     () => Boolean(original && draft && JSON.stringify(original) !== JSON.stringify(draft)),
     [original, draft],
+  )
+
+  const needsRecompute = useMemo(
+    () => (original && draft && isDirty ? requiresAnalyticsRecompute(original, draft) : false),
+    [original, draft, isDirty],
   )
 
   useEffect(() => {
@@ -114,24 +140,47 @@ export function SettingsPage({
   }, [isDirty])
 
   const handleSave = useCallback(
-    async (recompute: boolean): Promise<boolean> => {
-      if (!draft) return false
+    async (recomputeOverride?: boolean): Promise<boolean> => {
+      if (!draft || !original) return false
       if (hasErrors) {
         setStatus({ kind: 'err', text: t('fixErrorsBanner') })
-        if (tabErrorCounts.basic > 0 && activeTab !== 'basic') {
+        if (tabErrorCounts.basic > 0) {
           setActiveTab('basic')
-        } else if (tabErrorCounts.basic === 0 && tabErrorCounts.advanced > 0 && activeTab !== 'advanced') {
-          setActiveTab('advanced')
+          setOpenBasicCards((prev) => ({
+            profile: prev.profile || Boolean(errors['personal.age'] || errors['personal.max_hr']),
+            goals:
+              prev.goals ||
+              Boolean(
+                errors['personal.total_sleep_goal_min'] ||
+                  errors['personal.deep_sleep_goal_min'] ||
+                  errors['personal.rem_sleep_goal_min'] ||
+                  errors['personal.daily_steps_goal'],
+              ),
+            race_goal:
+              prev.race_goal ||
+              Object.keys(errors).some((k) => k.startsWith('race_goal.') || k === 'personal.marathon_goal'),
+          }))
+        } else if (tabErrorCounts.advanced > 0) {
+          setActiveTab('expert')
+          setOpenExpertSections((prev) => {
+            const next = { ...prev }
+            for (const key of EXPERT_SECTION_KEYS) {
+              if (countExpertSectionErrors(errors, key) > 0) next[key] = true
+            }
+            return next
+          })
         }
         return false
       }
-      setSavingMode(recompute ? 'recompute' : 'save')
+
+      const recompute = recomputeOverride ?? requiresAnalyticsRecompute(original, draft)
+      setSaving(true)
       setStatus(null)
       try {
         const prevGoal =
-          original?.race_goal?.enabled && original.race_goal.kind === 'run_marathon'
+          original.race_goal?.enabled && original.race_goal.kind === 'run_marathon'
             ? original.race_goal.target_time || null
-            : original?.personal.runner_enabled
+            : original.personal.runner_enabled
               ? original.personal.marathon_goal
               : null
         const payload: AthleteConfig = draftToConfig(draft)
@@ -148,7 +197,7 @@ export function SettingsPage({
         setGender(savedDraft.personal.gender)
         setStatus({
           kind: 'ok',
-          text: recompute ? t('savedAndRecomputed') : t('savedOnly'),
+          text: recompute ? t('settingsV2SavedRecomputed') : t('settingsV2SavedImmediate'),
         })
         const celebrationKind = evaluateMarathonGoalCelebration(prevGoal, nextGoal)
         if (celebrationKind) {
@@ -163,17 +212,17 @@ export function SettingsPage({
         })
         return false
       } finally {
-        setSavingMode(null)
+        setSaving(false)
       }
     },
     [
       draft,
       original,
       hasErrors,
+      errors,
       t,
       tabErrorCounts.basic,
       tabErrorCounts.advanced,
-      activeTab,
       onConfigSaved,
       onCelebrateMarathonGoal,
       lang,
@@ -246,24 +295,24 @@ export function SettingsPage({
       value: 'basic' as SettingsTab,
       label: (
         <span className="inline-flex items-center gap-1.5">
-          <span>{t('settingsTabBasic')}</span>
+          <span>{t('settingsV2TabBasic')}</span>
           {tabErrorCounts.basic > 0 && (
-            <span className="rounded-pill bg-rose-500/20 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-rose-300">
+            <Badge tone="danger" className="px-1.5 py-0 text-[11px]">
               {tabErrorCounts.basic}
-            </span>
+            </Badge>
           )}
         </span>
       ),
     },
     {
-      value: 'advanced' as SettingsTab,
+      value: 'expert' as SettingsTab,
       label: (
         <span className="inline-flex items-center gap-1.5">
-          <span>{t('settingsTabAdvanced')}</span>
+          <span>{t('settingsV2TabExpert')}</span>
           {tabErrorCounts.advanced > 0 && (
-            <span className="rounded-pill bg-rose-500/20 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-rose-300">
+            <Badge tone="danger" className="px-1.5 py-0 text-[11px]">
               {tabErrorCounts.advanced}
-            </span>
+            </Badge>
           )}
         </span>
       ),
@@ -271,8 +320,8 @@ export function SettingsPage({
   ]
 
   return (
-    <div className="space-y-5 p-6">
-      {/* Header */}
+    <div className="space-y-5 p-6 pb-28">
+      {/* Unified full-width framed Header Card matching Summary / Plan / Journal / Sync */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-zinc-800/90 bg-surface-card p-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
@@ -282,120 +331,119 @@ export function SettingsPage({
             <h1 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
               {t('athleteSettings')}
             </h1>
-            <p className="mt-0.5 text-xs text-zinc-400">
-              {t('sourceFile')} <code className="text-zinc-200">{configPath || 'config/athlete.yaml'}</code>
-            </p>
+            <p className="mt-0.5 text-xs text-zinc-400">{t('settingsV2Subtitle')}</p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="secondary"
-            size="md"
-            onClick={() => {
-              if (original) {
-                setDraft(structuredClone(original))
-                setStatus(null)
-              }
-            }}
-            disabled={savingMode !== null}
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>{t('resetBtn')}</span>
-          </Button>
-
-          <Button
-            variant="secondary"
-            size="md"
-            onClick={() => void handleSave(false)}
-            disabled={savingMode !== null || hasErrors}
-          >
-            <Save className="h-3.5 w-3.5 text-sky-400" />
-            <span>{savingMode === 'save' ? t('savingBtn') : t('saveBtn')}</span>
-          </Button>
-
-          <Button
-            variant="primary"
-            size="md"
-            onClick={() => void handleSave(true)}
-            disabled={savingMode !== null || hasErrors}
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${savingMode === 'recompute' ? 'animate-spin' : ''}`} />
-            <span>
-              {savingMode === 'recompute' ? t('recomputingBtn') : t('saveRecomputeBtn')}
-            </span>
-          </Button>
-        </div>
-      </div>
-
-      {/* Category Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SegmentedControl
+        <SegmentedControl<SettingsTab>
           ariaLabel={t('athleteSettings')}
           size="md"
           value={activeTab}
           onChange={setActiveTab}
           options={tabOptions}
         />
-        <div className="flex flex-wrap items-center gap-2">
-          {isDirty && !hasErrors && (
-            <span className="inline-flex items-center gap-1.5 rounded-pill border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-300">
-              <span>{t('unsavedChangesBadge')}</span>
-            </span>
-          )}
-          {hasErrors && (
-            <span className="inline-flex items-center gap-1.5 rounded-pill border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-[11px] text-rose-300">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              <span>{t('fixErrorsBanner')}</span>
-            </span>
-          )}
-        </div>
       </div>
 
+      {/* Transient centered status alert (auto-dismiss 6s) */}
       {status && (
-        <div
-          className={`flex items-start gap-2 rounded-panel border px-4 py-3 text-xs ${
-            status.kind === 'ok'
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-              : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-          }`}
+        <Alert
+          tone={status.kind === 'err' ? 'danger' : 'positive'}
+          className="items-center"
+          action={
+            <button
+              type="button"
+              onClick={() => setStatus(null)}
+              aria-label={t('aboutClose')}
+              className={`shrink-0 rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          }
         >
-          {status.kind === 'ok' ? (
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-          ) : (
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          )}
-          <span>{status.text}</span>
-        </div>
+          <span className="block text-center text-[13px] font-medium">{status.text}</span>
+        </Alert>
       )}
 
+      {/* Active Tab */}
       {activeTab === 'basic' ? (
         <BasicSettingsTab
+          original={original}
           draft={draft}
           errors={errors}
+          observedMaxHr={observedMaxHr}
           setDraft={setDraft}
           updatePersonal={updatePersonal}
+          openCards={openBasicCards}
+          onToggleCard={(card) =>
+            setOpenBasicCards((prev) => ({ ...prev, [card]: !prev[card] }))
+          }
+          onSetCardOpen={(card, open) =>
+            setOpenBasicCards((prev) => ({ ...prev, [card]: open }))
+          }
         />
       ) : (
-        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-          <AdvancedCalibrationColumn
-            draft={draft}
-            errors={errors}
-            setDraft={setDraft}
-            updatePersonal={updatePersonal}
-            updateRace={updateRace}
-            updateGate={updateGate}
-            updateVdot={updateVdot}
-          />
-          <AdvancedLoadColumn
-            draft={draft}
-            errors={errors}
-            setDraft={setDraft}
-            updateWeights={updateWeights}
-            updateAcwr={updateAcwr}
-          />
-        </div>
+        <ExpertSettingsTab
+          original={original}
+          draft={draft}
+          errors={errors}
+          openSections={openExpertSections}
+          onToggleSection={(key) =>
+            setOpenExpertSections((prev) => ({ ...prev, [key]: !prev[key] }))
+          }
+          setDraft={setDraft}
+          updatePersonal={updatePersonal}
+          updateRace={updateRace}
+          updateWeights={updateWeights}
+          updateAcwr={updateAcwr}
+          updateGate={updateGate}
+          updateVdot={updateVdot}
+        />
       )}
+
+      {/* Sticky Bottom Save Bar (always mounted to prevent layout shift) */}
+      <div className="sticky bottom-4 z-30 flex flex-wrap items-center justify-between gap-3 rounded-card border border-zinc-800 bg-surface-elevated/95 px-4 py-3 shadow-xl backdrop-blur">
+        <div className="min-w-0 text-xs">
+          {hasErrors ? (
+            <Badge tone="danger">{t('fixErrorsBanner')}</Badge>
+          ) : isDirty ? (
+            <span className="text-zinc-300">
+              {needsRecompute ? t('settingsV2NeedsRecompute') : t('settingsV2AppliesNow')}
+            </span>
+          ) : (
+            <code className="truncate font-mono text-[11px] text-zinc-500">
+              {configPath || 'config/athlete.yaml'}
+            </code>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            variant="secondary"
+            size="md"
+            disabled={!isDirty || saving}
+            onClick={() => {
+              if (original) {
+                setDraft(structuredClone(original))
+                setStatus(null)
+              }
+            }}
+          >
+            {t('settingsV2Cancel')}
+          </Button>
+          <Button
+            variant="primary"
+            size="md"
+            disabled={!isDirty || hasErrors || saving}
+            onClick={() => void handleSave()}
+          >
+            {saving
+              ? needsRecompute
+                ? t('recomputingBtn')
+                : t('savingBtn')
+              : t('settingsV2SaveApply')}
+          </Button>
+        </div>
+      </div>
     </div>
   )
 }

@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.analytics.engine.marathon import STANDARD_RACE_DISTANCES_KM
 from app.analytics.scheduler import analytics_scheduler
+from app.db import open_ro_connection
 from app.ingest.watcher import watcher
 from app.storage import (
     StorageConflictError,
@@ -450,6 +451,38 @@ def _atomic_write_yaml(path: Path, data: dict[str, Any]) -> None:
         raise
 
 
+def _query_observed_max_hr() -> Optional[dict[str, Any]]:
+    """Return the highest plausible max HR logged in workouts over the last 365 days."""
+    try:
+        with open_ro_connection(dict_rows=True) as conn:
+            row = conn.execute(
+                """
+                SELECT hr_max, start_at, activity_type
+                FROM workouts
+                WHERE hr_max IS NOT NULL
+                  AND hr_max BETWEEN 120 AND 230
+                  AND start_at >= CURRENT_TIMESTAMP - INTERVAL '365 days'
+                ORDER BY hr_max DESC, start_at DESC
+                LIMIT 1
+                """
+            ).fetchone()
+    except Exception:
+        return None
+    if not row or row.get("hr_max") is None:
+        return None
+    start_at = row.get("start_at")
+    iso_date = (
+        start_at.date().isoformat()
+        if hasattr(start_at, "date")
+        else str(start_at)[:10] if start_at is not None else ""
+    )
+    return {
+        "bpm": int(round(float(row["hr_max"]))),
+        "date": iso_date,
+        "workout_type": str(row.get("activity_type") or ""),
+    }
+
+
 @router.get("/athlete")
 def get_athlete_config() -> dict[str, Any]:
     athlete_path = get_athlete_config_path()
@@ -457,6 +490,7 @@ def get_athlete_config() -> dict[str, Any]:
     return {
         "path": get_display_config_path("athlete.yaml"),
         "config": model.model_dump(mode="json"),
+        "observed_max_hr": _query_observed_max_hr(),
     }
 
 

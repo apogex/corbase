@@ -11,7 +11,7 @@ import {
 import type { AppSettingsTab } from './components/AppSettingsModal'
 import { MarathonCelebrationOverlay } from './components/MarathonCelebrationOverlay'
 import { Sidebar, RAIL_WIDTH } from './components/Sidebar'
-import { Modal } from './components/ui'
+import { Button, Modal } from './components/ui'
 import { SUPPORTED_LANGUAGES, useI18n } from './i18n/context'
 import { useTheme } from './theme/context'
 import { SummaryPage } from './pages/SummaryPage'
@@ -124,7 +124,7 @@ export default function App() {
   const [summaryEditing, setSummaryEditing] = useState(false)
   const summaryEnteredOnceRef = useRef(false)
   const [settingsDirty, setSettingsDirty] = useState(false)
-  const settingsSaveRef = useRef<((recompute: boolean) => Promise<boolean>) | null>(null)
+  const settingsSaveRef = useRef<((recompute?: boolean) => Promise<boolean>) | null>(null)
   const [pendingNavAction, setPendingNavAction] = useState<(() => void) | null>(null)
   const [savingPendingNav, setSavingPendingNav] = useState(false)
   const [dashboardCfg, setDashboardCfg] = useState<DashboardConfigResponse | null>(null)
@@ -1259,19 +1259,20 @@ export default function App() {
         ariaLabel={t('unsavedSettingsTitle')}
         className="p-5"
       >
-        <h3 className="text-sm font-semibold text-white">{t('unsavedSettingsTitle')}</h3>
+        <h3 className="text-sm font-semibold text-zinc-100">{t('unsavedSettingsTitle')}</h3>
         <p className="mt-2 text-xs leading-relaxed text-zinc-400">{t('unsavedSettingsBody')}</p>
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-          <button
-            type="button"
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+          <Button
+            variant="secondary"
+            size="md"
             disabled={savingPendingNav}
             onClick={() => setPendingNavAction(null)}
-            className="rounded-control border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
           >
             {t('unsavedSettingsStay')}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="danger"
+            size="md"
             disabled={savingPendingNav}
             onClick={() => {
               const fn = pendingNavAction
@@ -1279,17 +1280,17 @@ export default function App() {
               setPendingNavAction(null)
               fn?.()
             }}
-            className="rounded-control border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
           >
             {t('unsavedSettingsDiscard')}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="primary"
+            size="md"
             disabled={savingPendingNav}
             onClick={() => {
               void (async () => {
                 setSavingPendingNav(true)
-                const ok = await settingsSaveRef.current?.(false)
+                const ok = await settingsSaveRef.current?.()
                 setSavingPendingNav(false)
                 if (ok) {
                   const fn = pendingNavAction
@@ -1301,10 +1302,9 @@ export default function App() {
                 }
               })()
             }}
-            className="rounded-control bg-orange-500 px-3.5 py-1.5 text-xs font-semibold text-black hover:bg-orange-400 disabled:opacity-50"
           >
             {savingPendingNav ? t('savingBtn') : t('unsavedSettingsSave')}
-          </button>
+          </Button>
         </div>
       </Modal>
 

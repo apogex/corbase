@@ -25,7 +25,7 @@ export interface AthleteFormDraft {
     max_safe_asymmetry: string
     max_hard_asymmetry: string
     max_hr: string
-    daily_steps_goal?: number
+    daily_steps_goal: string
     runner_enabled: boolean
     marathon_goal: string
     calibration_factor: string
@@ -108,10 +108,12 @@ export interface StepNumericOptions {
   max?: number
   maxDecimals?: number
   fallback?: number
+  step?: number
 }
 
 /**
- * Increment or decrement a numeric string using an adaptive step derived from its precision:
+ * Increment or decrement a numeric string using either an explicit step
+ * or an adaptive step derived from its precision:
  * - "2.25" -> step 0.01 ("2.26" / "2.24")
  * - "2.2"  -> step 0.1  ("2.3" / "2.1")
  * - "3"    -> step 1    ("4" / "2")
@@ -128,6 +130,7 @@ export function stepNumericString(
     max,
     maxDecimals = 2,
     fallback = 0,
+    step: explicitStep,
   } = options
 
   const normalized = (raw || '').trim().replace(/,/g, '.')
@@ -137,9 +140,16 @@ export function stepNumericString(
     if (dotIdx !== -1) {
       decimals = Math.min(maxDecimals, normalized.length - dotIdx - 1)
     }
+    if (explicitStep !== undefined) {
+      const stepStr = String(explicitStep)
+      const stepDot = stepStr.indexOf('.')
+      if (stepDot !== -1) {
+        decimals = Math.max(decimals, Math.min(maxDecimals, stepStr.length - stepDot - 1))
+      }
+    }
   }
   const factor = 10 ** decimals
-  const step = 1 / factor
+  const step = explicitStep !== undefined ? explicitStep : 1 / factor
 
   const parsed = Number(normalized)
   const base = normalized !== '' && Number.isFinite(parsed) ? parsed : fallback
@@ -262,7 +272,7 @@ export function configToDraft(cfg: AthleteConfig): AthleteFormDraft {
       max_safe_asymmetry: String(cfg.personal.max_safe_asymmetry),
       max_hard_asymmetry: String(cfg.personal.max_hard_asymmetry),
       max_hr: String(cfg.personal.max_hr),
-      ...(cfg.personal.daily_steps_goal !== undefined ? { daily_steps_goal: cfg.personal.daily_steps_goal } : {}),
+      daily_steps_goal: String(cfg.personal.daily_steps_goal ?? 10000),
       runner_enabled: Boolean(goal),
       marathon_goal: goal,
       calibration_factor: String(cfg.personal.calibration_factor),
@@ -343,7 +353,7 @@ export function draftToConfig(draft: AthleteFormDraft): AthleteConfig {
       max_safe_asymmetry: Number(draft.personal.max_safe_asymmetry),
       max_hard_asymmetry: Number(draft.personal.max_hard_asymmetry),
       max_hr: Number(draft.personal.max_hr),
-      ...(draft.personal.daily_steps_goal !== undefined ? { daily_steps_goal: draft.personal.daily_steps_goal } : {}),
+      daily_steps_goal: Number(String(draft.personal.daily_steps_goal ?? '10000').replace(/[\s,]+/g, '')) || 10000,
       marathon_goal: marathonGoal,
       calibration_factor: Number(draft.personal.calibration_factor),
     },
@@ -432,6 +442,12 @@ export function validateAthleteDraft(draft: AthleteFormDraft, lang: Lang): Recor
   checkInt('personal.total_sleep_goal_min', draft.personal.total_sleep_goal_min, 180, 720)
   checkInt('personal.deep_sleep_goal_min', draft.personal.deep_sleep_goal_min, 10, 300)
   checkInt('personal.rem_sleep_goal_min', draft.personal.rem_sleep_goal_min, 10, 300)
+  checkInt(
+    'personal.daily_steps_goal',
+    String(draft.personal.daily_steps_goal ?? '').replace(/[\s,]+/g, ''),
+    1000,
+    50000,
+  )
 
   if (draft.race_goal?.enabled) {
     Object.assign(errors, validateRaceGoalDraft(draft.race_goal, lang))
@@ -550,6 +566,7 @@ export const BASIC_FIELD_PREFIXES = [
   'personal.total_sleep_goal_min',
   'personal.deep_sleep_goal_min',
   'personal.rem_sleep_goal_min',
+  'personal.daily_steps_goal',
   'personal.marathon_goal',
   'race_goal.distance_km',
   'race_goal.target_time',

@@ -62,13 +62,10 @@ function extractCssTokens(block: string): Record<string, string> {
 // Existing ratchet ceiling for legacy text-[10.5px] usages; new files/occurrences must not increase this.
 const LEGACY_10_5PX_CEILING: Record<string, number> = {
   'components/JournalNotesModal.tsx': 1,
-  'components/RaceGoalEditor.tsx': 6,
   'pages/JournalPage.tsx': 1,
   'pages/SleepRhythmPage.tsx': 1,
   'pages/SummaryPage.tsx': 1,
   'pages/TrainingPlanPage.tsx': 3,
-  'pages/settings/AdvancedCalibrationColumn.tsx': 1,
-  'pages/settings/BasicSettingsTab.tsx': 1,
 }
 
 test('Quiet Precision static invariants: no orange accents, colored focus rings, or sub-11px 9.5px text', () => {

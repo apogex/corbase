@@ -507,3 +507,68 @@ def test_compute_effort_cost_widget_statuses():
     assert res_noisy["recent_avg"] == 3.0
     assert res_noisy["avg_effort_14d"] is None
     assert _compute_effort_cost_widget(noisy_rows[:-1], ref) is None
+
+
+def test_observed_max_hr_and_daily_steps_goal_validation(tmp_path):
+    from datetime import datetime, timedelta, timezone
+
+    from app.db import close_pools, get_writer_pool, init_pools, run_migrations
+
+    cfg = get_settings()
+    db_file = tmp_path / "test_obs_hr.duckdb"
+    athlete_file = tmp_path / "athlete.yaml"
+
+    with (
+        patch.object(cfg, "duckdb_path", db_file),
+        patch.object(cfg, "athlete_config_path", athlete_file),
+    ):
+        close_pools()
+        init_pools()
+        run_migrations()
+        try:
+            with TestClient(app) as client:
+                r_empty = client.get("/api/config/athlete")
+                assert r_empty.status_code == 200
+                assert r_empty.json()["observed_max_hr"] is None
+
+                # Insert valid workout peak, out-of-range outliers, and >365d old workout
+                now = datetime.now(timezone.utc)
+                pool = get_writer_pool()
+                with pool.connection() as conn:
+                    rows = [
+                        (1, "HKWorkoutActivityTypeRunning", "Running", now - timedelta(days=10), 192.0, "Watch"),
+                        (2, "HKWorkoutActivityTypeRunning", "Running", now - timedelta(days=30), 255.0, "Watch"),  # outlier > 230
+                        (3, "HKWorkoutActivityTypeWalking", "Walking", now - timedelta(days=5), 95.0, "Watch"),     # outlier < 120
+                        (4, "HKWorkoutActivityTypeCycling", "Cycling", now - timedelta(days=400), 205.0, "Watch"),  # > 365 days old
+                        (5, "HKWorkoutActivityTypeCycling", "Cycling", now - timedelta(days=20), 184.0, "Watch"),
+                    ]
+                    for wid, act, dtype, st, hr_max, src in rows:
+                        conn.execute(
+                            """
+                            INSERT INTO workouts (id, activity_type, display_type, start_at, end_at, duration_min, hr_max, source_name)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (wid, act, dtype, st, st + timedelta(minutes=45), 45.0, hr_max, src),
+                        )
+
+                r_hr = client.get("/api/config/athlete")
+                assert r_hr.status_code == 200
+                obs = r_hr.json()["observed_max_hr"]
+                assert obs is not None
+                assert obs["bpm"] == 192
+                assert obs["workout_type"] == "HKWorkoutActivityTypeRunning"
+                assert obs["date"] == (now - timedelta(days=10)).date().isoformat()
+
+                # daily_steps_goal bounds check
+                data = r_hr.json()["config"]
+                for bad_steps in (500, 60000):
+                    bad_cfg = {**data, "personal": {**data["personal"], "daily_steps_goal": bad_steps}}
+                    r_bad = client.put("/api/config/athlete", json={"config": bad_cfg, "recompute": False})
+                    assert r_bad.status_code == 422
+
+                ok_cfg = {**data, "personal": {**data["personal"], "daily_steps_goal": 12500}}
+                r_ok = client.put("/api/config/athlete", json={"config": ok_cfg, "recompute": False})
+                assert r_ok.status_code == 200
+                assert r_ok.json()["config"]["personal"]["daily_steps_goal"] == 12500
+        finally:
+            close_pools()
