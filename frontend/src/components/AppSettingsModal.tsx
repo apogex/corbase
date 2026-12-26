@@ -545,7 +545,7 @@ export function AppSettingsModal({
       {/* Header */}
       <div className="flex items-center justify-between gap-3 border-b border-zinc-800/80 pb-3.5">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-panel bg-zinc-800/80 text-orange-400">
+          <div className="flex h-8 w-8 items-center justify-center rounded-control bg-zinc-800/80 text-orange-400">
             <Settings className="h-4 w-4" />
           </div>
           <div>
@@ -679,7 +679,7 @@ export function AppSettingsModal({
                   <div className="min-w-0 text-xs font-medium text-zinc-200">{t('interfaceScale')}</div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <div className="inline-flex h-[34px] items-center gap-0.5 rounded-control border border-zinc-800 bg-surface-card p-0.5">
+                  <div className="inline-flex h-[34px] items-center gap-0.5 rounded-control border border-zinc-800/70 bg-[var(--color-segment-track)] p-0.5">
                     <button
                       type="button"
                       onClick={() => void handleZoomStep('out')}
@@ -690,7 +690,7 @@ export function AppSettingsModal({
                     >
                       <Minus className="h-3.5 w-3.5" />
                     </button>
-                    <span className="min-w-[48px] text-center font-mono text-xs font-medium tabular-nums text-zinc-200">
+                    <span className="min-w-[48px] text-center text-xs font-medium tabular-nums text-zinc-200">
                       {zoomPct}%
                     </span>
                     <button
@@ -869,6 +869,7 @@ export function AppSettingsModal({
                           variant="secondary"
                           size="sm"
                           onClick={() => void handleOpenFolder(row.subfolder)}
+                          className={lang === 'ru' ? 'min-w-[160px]' : 'min-w-[140px]'}
                         >
                           <FolderOpen className={`h-3 w-3 ${row.accent}`} />
                           <span>{row.openLabel}</span>
@@ -921,9 +922,9 @@ export function AppSettingsModal({
                         return (
                           <>
                             {before}
-                            <code className="rounded bg-zinc-800/80 px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-zinc-200">
+                            <span className="rounded-control-sm bg-zinc-800/80 px-1.5 py-0.5 text-[11px] tabular-nums text-zinc-200">
                               {t('backupsCurrentSizePrefix')}: {formatBytes(backupsData.db_size_bytes)}
-                            </code>
+                            </span>
                             {after}
                           </>
                         )
@@ -985,7 +986,17 @@ export function AppSettingsModal({
                 <Alert
                   tone="positive"
                   icon={<Check className="h-3.5 w-3.5 text-emerald-400" />}
-                  className="mt-2.5"
+                  className="mt-2.5 items-center"
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => setBackupStatus(null)}
+                      aria-label={t('aboutClose')}
+                      className={`rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  }
                 >
                   <span className="block truncate">
                     {backupStatus.kind === 'created'
@@ -996,7 +1007,20 @@ export function AppSettingsModal({
               )}
 
               {backupErrorMsg && (
-                <Alert tone="danger" className="mt-2.5">
+                <Alert
+                  tone="danger"
+                  className="mt-2.5 items-center"
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => setBackupErrorMsg(null)}
+                      aria-label={t('aboutClose')}
+                      className={`rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  }
+                >
                   {backupErrorMsg}
                 </Alert>
               )}
@@ -1047,7 +1071,7 @@ export function AppSettingsModal({
                               <div className="mt-0.5 flex items-center gap-2 text-[11px] text-zinc-400">
                                 <span>{dateStr}</span>
                                 <span>·</span>
-                                <span className="font-mono">{formatBytes(item.size_bytes)}</span>
+                                <span className="tabular-nums">{formatBytes(item.size_bytes)}</span>
                               </div>
                             </div>
 
@@ -1231,10 +1255,10 @@ export function AppSettingsModal({
                 />
                 <div className="flex flex-wrap items-center gap-1.5">
                   <h3 className="text-sm font-semibold text-zinc-100">Corbase</h3>
-                  <Badge tone="neutral" className="font-mono">
+                  <Badge tone="neutral">
                     v{version}
                   </Badge>
-                  <Badge tone="neutral" className="font-mono">
+                  <Badge tone="neutral">
                     AGPLv3
                   </Badge>
                   {info?.platform && info.platform !== 'web' && (
@@ -1347,7 +1371,7 @@ export function AppSettingsModal({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2 text-xs font-medium text-amber-200">
                         <span>{t('updatesAvailable')}:</span>
-                        <Badge tone="caution" className="font-mono">
+                        <Badge tone="caution">
                           v{updateResult.latestVersion}
                         </Badge>
                       </div>
@@ -1394,8 +1418,8 @@ export function AppSettingsModal({
                 )}
 
                 {updateBusy && (
-                  <div className="mt-2.5 space-y-2 rounded-panel border border-orange-500/30 bg-orange-500/10 p-3">
-                    <div className="flex items-center justify-between gap-2 text-xs text-orange-200">
+                  <div className="mt-2.5 space-y-2 rounded-panel border border-zinc-800 bg-surface-card p-3">
+                    <div className="flex items-center justify-between gap-2 text-xs text-zinc-200">
                       <span className="inline-flex items-center gap-1.5 font-medium">
                         <Loader2 className="h-3.5 w-3.5 animate-spin text-orange-400" />
                         <span>
@@ -1407,7 +1431,7 @@ export function AppSettingsModal({
                         </span>
                       </span>
                       {updateProgress && updatePhase === 'downloading' && (
-                        <span className="font-mono text-[11px] text-orange-200/90">
+                        <span className="text-[11px] tabular-nums text-zinc-400">
                           {updateProgress.total && updateProgress.total > 0
                             ? `${Math.min(100, Math.round((updateProgress.downloaded / updateProgress.total) * 100))}% · ${formatBytes(updateProgress.downloaded)} / ${formatBytes(updateProgress.total)}`
                             : formatBytes(updateProgress.downloaded)}
@@ -1493,11 +1517,22 @@ export function AppSettingsModal({
       closeOnEscape={!resettingData}
       className="p-5"
     >
-      <div className="flex items-center gap-2.5">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-panel bg-rose-500/15 text-rose-400">
-          <AlertTriangle className="h-4 w-4" />
+      <div className="flex items-center justify-between gap-3 border-b border-zinc-800/80 pb-3.5">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-rose-500/15 text-rose-400">
+            <AlertTriangle className="h-4 w-4" />
+          </div>
+          <h3 className="text-sm font-semibold text-zinc-100">{t('resetModalTitle')}</h3>
         </div>
-        <h3 className="text-sm font-semibold text-zinc-100">{t('resetModalTitle')}</h3>
+        <button
+          type="button"
+          disabled={resettingData}
+          onClick={() => setConfirmResetOpen(false)}
+          aria-label={t('aboutClose')}
+          className={`rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING_CLS}`}
+        >
+          <X className="h-4 w-4" />
+        </button>
       </div>
 
       <p className="mt-3 text-xs leading-relaxed text-zinc-300">{t('resetModalIntro')}</p>
@@ -1508,9 +1543,11 @@ export function AppSettingsModal({
       </ul>
 
       <label
-        className={`mt-4 flex items-start gap-2.5 rounded-panel border p-3 text-xs ${
+        className={`mt-4 flex items-start gap-2.5 rounded-panel border p-3 text-xs transition ${
           hasBackups
-            ? 'cursor-pointer border-rose-500/35 bg-rose-500/10 text-zinc-200'
+            ? includeBackups
+              ? 'cursor-pointer border-rose-500/55 bg-surface-elevated text-zinc-200'
+              : 'cursor-pointer border-zinc-800 bg-surface-canvas/60 text-zinc-200 hover:border-zinc-700'
             : 'border-zinc-800 bg-surface-canvas/60 text-zinc-400'
         }`}
       >
@@ -1525,7 +1562,7 @@ export function AppSettingsModal({
           <div className={hasBackups ? 'font-medium text-zinc-100' : 'font-medium text-zinc-400'}>
             {t('resetIncludeBackupsLabel')}
             {hasBackups && (
-              <span className="ml-1.5 font-mono text-[11px] text-zinc-400">({backupsCount})</span>
+              <span className="ml-1.5 text-[11px] tabular-nums text-zinc-400">({backupsCount})</span>
             )}
           </div>
           <div className={`mt-1 text-[11px] leading-relaxed ${hasBackups ? 'text-zinc-400' : 'text-zinc-500'}`}>
@@ -1535,9 +1572,11 @@ export function AppSettingsModal({
       </label>
 
       <label
-        className={`mt-2.5 flex items-start gap-2.5 rounded-panel border p-3 text-xs ${
+        className={`mt-2.5 flex items-start gap-2.5 rounded-panel border p-3 text-xs transition ${
           hasSyncedFolder
-            ? 'cursor-pointer border-rose-500/35 bg-rose-500/10 text-zinc-200'
+            ? includeSyncedConfigs
+              ? 'cursor-pointer border-rose-500/55 bg-surface-elevated text-zinc-200'
+              : 'cursor-pointer border-zinc-800 bg-surface-canvas/60 text-zinc-200 hover:border-zinc-700'
             : 'border-zinc-800 bg-surface-canvas/60 text-zinc-400'
         }`}
       >
