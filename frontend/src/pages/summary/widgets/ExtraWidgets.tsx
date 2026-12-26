@@ -1,5 +1,5 @@
 import { CalendarRange, Gauge, HeartPulse, Moon, Scale, Wind } from 'lucide-react'
-import { Sparkline } from '../../../components/MetricChart'
+import { Sparkline } from '../../../components/Sparkline'
 import { SPARKLINE_Y_SCALES } from '../../../utils/chartScale'
 import { formatDate, formatDurationHM, formatSessionsCount, formatUnit } from '../../../utils/format'
 import { localTodayIso } from '../../../utils/quickCheckin'

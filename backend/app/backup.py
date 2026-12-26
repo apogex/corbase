@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import logging
 import os
@@ -114,6 +115,127 @@ def _chunk_nonce(base_nonce: bytes, chunk_idx: int) -> bytes:
     return base_nonce[:8] + struct.pack(">I", chunk_idx)
 
 
+class _EncryptedBackupStream:
+    """Non-seekable streaming AES-256-GCM writer producing CBKP v1 chunked backups."""
+
+    def __init__(
+        self,
+        dst_path: Path,
+        password: str,
+        *,
+        _allow_legacy_password: bool = False,
+    ) -> None:
+        min_len = 4 if _allow_legacy_password else _MIN_PASSWORD_LEN
+        if len(password) < min_len:
+            raise ValueError(f"Password must be at least {min_len} characters.")
+
+        salt = os.urandom(16)
+        self._base_nonce = os.urandom(12)
+        key = _derive_key(password, salt, _ENC_ITERATIONS)
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+        self._cipher = AESGCM(key)
+        self._dst_path = dst_path
+        self._dst_path.parent.mkdir(parents=True, exist_ok=True)
+        fd, self._tmp_name = tempfile.mkstemp(
+            prefix=f".{dst_path.stem}_",
+            suffix=f"{dst_path.suffix}.tmp",
+            dir=str(dst_path.parent),
+        )
+        self._fh = os.fdopen(fd, "wb")
+        self._buf = bytearray()
+        self._chunk_idx = 0
+        self._plain_bytes = 0
+        self._finalized = False
+        self._aborted = False
+        try:
+            self._fh.write(
+                struct.pack(_ENC_HEADER_FMT, _ENC_MAGIC, _ENC_VERSION, _ENC_ITERATIONS, salt, self._base_nonce)
+            )
+        except Exception:
+            self.abort()
+            raise
+
+    def __enter__(self) -> "_EncryptedBackupStream":
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        if not self._finalized:
+            self.abort()
+
+    def writable(self) -> bool:
+        return True
+
+    def readable(self) -> bool:
+        return False
+
+    def seekable(self) -> bool:
+        return False
+
+    def seek(self, offset: int, whence: int = 0) -> int:
+        raise io.UnsupportedOperation("seek")
+
+    def tell(self) -> int:
+        return self._plain_bytes
+
+    def _emit_chunk(self, payload: bytes, is_final: int) -> None:
+        aad = b"corbase-backup-v1:" + struct.pack(">I", self._chunk_idx) + bytes([is_final])
+        ct = self._cipher.encrypt(_chunk_nonce(self._base_nonce, self._chunk_idx), payload, aad)
+        self._fh.write(struct.pack(_ENC_CHUNK_HDR_FMT, is_final, len(ct)))
+        self._fh.write(ct)
+        self._chunk_idx += 1
+
+    def write(self, data: bytes | bytearray | memoryview) -> int:
+        if self._finalized or self._aborted:
+            raise ValueError("Cannot write to closed encrypted backup stream.")
+        view = memoryview(data)
+        n = len(view)
+        if n == 0:
+            return 0
+        self._buf.extend(view)
+        self._plain_bytes += n
+        chunk_size = _ENC_CHUNK_BYTES
+        while len(self._buf) > chunk_size:
+            chunk = bytes(self._buf[:chunk_size])
+            del self._buf[:chunk_size]
+            self._emit_chunk(chunk, is_final=0)
+        return n
+
+    def flush(self) -> None:
+        if not self._finalized and not self._aborted:
+            self._fh.flush()
+
+    def finalize(self) -> None:
+        if self._finalized or self._aborted:
+            return
+        try:
+            remaining = bytes(self._buf)
+            self._buf.clear()
+            self._emit_chunk(remaining, is_final=1)
+            self._fh.flush()
+            os.fsync(self._fh.fileno())
+            self._fh.close()
+            safe_chmod(self._tmp_name, 0o600)
+            os.replace(self._tmp_name, self._dst_path)
+            self._finalized = True
+        except Exception:
+            self.abort()
+            raise
+
+    def abort(self) -> None:
+        if self._finalized or self._aborted:
+            return
+        self._aborted = True
+        try:
+            if not self._fh.closed:
+                self._fh.close()
+        finally:
+            try:
+                os.unlink(self._tmp_name)
+            except OSError:
+                pass
+
+
 def _encrypt_file_streaming(
     src_path: Path,
     dst_path: Path,
@@ -121,51 +243,17 @@ def _encrypt_file_streaming(
     *,
     _allow_legacy_password: bool = False,
 ) -> None:
-    min_len = 4 if _allow_legacy_password else _MIN_PASSWORD_LEN
-    if len(password) < min_len:
-        raise ValueError(f"Password must be at least {min_len} characters.")
-
-    salt = os.urandom(16)
-    base_nonce = os.urandom(12)
-    key = _derive_key(password, salt, _ENC_ITERATIONS)
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-
-    cipher = AESGCM(key)
-
-    dst_path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(
-        prefix=f".{dst_path.stem}_",
-        suffix=f"{dst_path.suffix}.tmp",
-        dir=str(dst_path.parent),
-    )
-    try:
-        with src_path.open("rb") as src_fh, os.fdopen(fd, "wb") as dst_fh:
-            dst_fh.write(
-                struct.pack(_ENC_HEADER_FMT, _ENC_MAGIC, _ENC_VERSION, _ENC_ITERATIONS, salt, base_nonce)
-            )
-            chunk_idx = 0
-            pending = src_fh.read(_ENC_CHUNK_BYTES)
-            while True:
-                nxt = src_fh.read(_ENC_CHUNK_BYTES)
-                is_final = 1 if not nxt else 0
-                aad = b"corbase-backup-v1:" + struct.pack(">I", chunk_idx) + bytes([is_final])
-                ct = cipher.encrypt(_chunk_nonce(base_nonce, chunk_idx), pending, aad)
-                dst_fh.write(struct.pack(_ENC_CHUNK_HDR_FMT, is_final, len(ct)))
-                dst_fh.write(ct)
-                if is_final:
-                    break
-                pending = nxt
-                chunk_idx += 1
-            dst_fh.flush()
-            os.fsync(dst_fh.fileno())
-        safe_chmod(tmp_name, 0o600)
-        os.replace(tmp_name, dst_path)
-    except Exception:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
+    with src_path.open("rb") as src_fh, _EncryptedBackupStream(
+        dst_path,
+        password,
+        _allow_legacy_password=_allow_legacy_password,
+    ) as enc_stream:
+        while True:
+            chunk = src_fh.read(_ENC_CHUNK_BYTES)
+            if not chunk:
+                break
+            enc_stream.write(chunk)
+        enc_stream.finalize()
 
 
 def _decrypt_file_streaming(src_path: Path, dst_path: Path, password: Optional[str]) -> None:
@@ -368,41 +456,40 @@ def create_backup(
     with tempfile.TemporaryDirectory(prefix="corbase_bkp_") as tmp_dir_str:
         tmp_dir = Path(tmp_dir_str)
         tmp_db = tmp_dir / "health.duckdb"
-        tmp_zip = tmp_dir / "snapshot.zip"
 
         checkpoint_and_copy(tmp_db)
 
-        with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-            zf.write(tmp_db, arcname="health.duckdb")
-
-            for name in MANAGED_CONFIG_FILES:
-                src = active_cfg_dir / name
-                if src.is_file():
-                    zf.write(src, arcname=f"configs/managed/{name}")
-                    managed_included.append(name)
-
-            for name in LOCAL_BACKUP_CONFIG_FILES:
-                src = local_cfg_dir / name
-                if src.is_file():
-                    zf.write(src, arcname=f"configs/local/{name}")
-                    local_included.append(name)
-
-            manifest = {
-                "format": "corbase-backup",
-                "version": 1,
-                "config_layout_version": 2,
-                "created_at": datetime.now(timezone.utc).isoformat(),
-                "managed_configs": managed_included,
-                "local_configs": local_included,
-            }
-            zf.writestr("manifest.json", json.dumps(manifest, indent=2) + "\n")
-
-        _encrypt_file_streaming(
-            tmp_zip,
+        with _EncryptedBackupStream(
             dest,
             clean_password,
             _allow_legacy_password=_allow_legacy_password,
-        )
+        ) as enc_stream:
+            with zipfile.ZipFile(enc_stream, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+                zf.write(tmp_db, arcname="health.duckdb")
+
+                for name in MANAGED_CONFIG_FILES:
+                    src = active_cfg_dir / name
+                    if src.is_file():
+                        zf.write(src, arcname=f"configs/managed/{name}")
+                        managed_included.append(name)
+
+                for name in LOCAL_BACKUP_CONFIG_FILES:
+                    src = local_cfg_dir / name
+                    if src.is_file():
+                        zf.write(src, arcname=f"configs/local/{name}")
+                        local_included.append(name)
+
+                manifest = {
+                    "format": "corbase-backup",
+                    "version": 1,
+                    "config_layout_version": 2,
+                    "created_at": datetime.now(timezone.utc).isoformat(),
+                    "managed_configs": managed_included,
+                    "local_configs": local_included,
+                }
+                zf.writestr("manifest.json", json.dumps(manifest, indent=2) + "\n")
+
+            enc_stream.finalize()
 
     pruned = _rotate_backups(target_dir, keep_count, preserve=dest)
     meta = _backup_metadata(dest)

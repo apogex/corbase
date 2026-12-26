@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, GripVertical, Plus, RotateCcw, X } from 'lucide-react'
 import type {
   IngestStatusResponse,
-  ReadinessSignalSeverity,
   SummaryResponse,
   TimeRange,
 } from '../api/client'
@@ -85,19 +84,10 @@ export function SummaryPage({
   const [addModalOpen, setAddModalOpen] = useState(false)
   const [presetModalOpen, setPresetModalOpen] = useState(false)
   const [renamingId, setRenamingId] = useState<string | null>(null)
-  const [linkedHighlight, setLinkedHighlight] = useState<ReadinessHighlightTarget | null>(null)
-
-  useEffect(() => {
-    if (!editing) {
-      setRenamingId(null)
-    } else {
-      setLinkedHighlight(null)
-    }
-  }, [editing])
-
-  useEffect(() => {
-    setLinkedHighlight(null)
-  }, [activeDashboardId])
+  const pageRef = useRef<HTMLDivElement | null>(null)
+  const highlightedElRef = useRef<HTMLDivElement | null>(null)
+  const editingRef = useRef(editing)
+  editingRef.current = editing
 
   const {
     draftLayout,
@@ -108,6 +98,33 @@ export function SummaryPage({
     commitLayout,
     handleCardPointerDown,
   } = useSummaryDrag(layout, editing, onSaveLayout)
+
+  const handleHighlightWidget = useCallback((target: ReadinessHighlightTarget | null) => {
+    if (highlightedElRef.current) {
+      delete highlightedElRef.current.dataset.linkedSeverity
+      highlightedElRef.current = null
+    }
+    if (pageRef.current) {
+      delete pageRef.current.dataset.linkedActive
+    }
+    if (!target || editingRef.current || !pageRef.current) return
+    const el = cardRefs.current[target.widgetId]
+    if (!el) return
+    pageRef.current.dataset.linkedActive = 'true'
+    el.dataset.linkedSeverity = target.severity
+    highlightedElRef.current = el
+  }, [cardRefs])
+
+  useEffect(() => {
+    if (!editing) {
+      setRenamingId(null)
+    }
+    handleHighlightWidget(null)
+  }, [editing, handleHighlightWidget])
+
+  useEffect(() => {
+    handleHighlightWidget(null)
+  }, [activeDashboardId, handleHighlightWidget])
 
   if (loading || !data || !data.has_data || !data.readiness || !data.kpis) {
     return (
@@ -134,23 +151,6 @@ export function SummaryPage({
 
   const activeLayout = draftLayout
   const visibleIds = listVisibleWidgetIds(activeLayout)
-  const activeLinked =
-    !editing && linkedHighlight && visibleIds.has(linkedHighlight.widgetId)
-      ? linkedHighlight
-      : null
-
-  const linkedStyles = (severity: ReadinessSignalSeverity): string => {
-    if (severity === 'danger') {
-      return 'border-rose-500/60 ring-1 ring-rose-500/35 shadow-[0_0_24px_var(--readiness-glow-rose)]'
-    }
-    if (severity === 'caution') {
-      return 'border-amber-500/60 ring-1 ring-amber-500/35 shadow-[0_0_24px_var(--readiness-glow-amber)]'
-    }
-    if (severity === 'info') {
-      return 'border-sky-500/55 ring-1 ring-sky-500/30'
-    }
-    return 'border-emerald-500/55 ring-1 ring-emerald-500/30 shadow-[0_0_24px_var(--readiness-glow-emerald)]'
-  }
 
   const renderEditHeader = (group: SummaryWidgetGroup, id: SummaryWidgetId, idx: number, total: number) => (
     <div className="mb-2.5 flex items-center justify-between gap-2 rounded-control border border-subtle bg-surface-canvas px-2 py-1 text-[11px] text-secondary">
@@ -221,9 +221,6 @@ export function SummaryPage({
           }
 
           const { onClick, hoverCls, body, interactive } = renderSummaryWidget(id, widgetCtx)
-          const isLinked = activeLinked?.widgetId === id
-          const isDimmed = Boolean(activeLinked && !isLinked)
-          const linkBorderCls = isLinked && activeLinked ? linkedStyles(activeLinked.severity) : null
 
           return (
             <div
@@ -234,19 +231,15 @@ export function SummaryPage({
               data-widget-id={id}
               data-widget-group={group}
               onPointerDown={(e) => handleCardPointerDown(e, group, id)}
-              className={`relative min-w-0 rounded-card transition duration-150 ${
-                isLinked ? 'z-20 -translate-y-0.5' : ''
-              } ${isDimmed ? 'opacity-60' : ''}`}
+              className="summary-widget-card relative min-w-0 rounded-card transition duration-150"
             >
               <div
-                className={`@container/card flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-card border bg-surface-card p-4 text-left ${
+                className={`summary-widget-inner @container/card flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-card border bg-surface-card p-4 text-left ${
                   group !== 'hero' ? 'min-h-[140px]' : ''
                 } ${
                   editing
                     ? 'select-none touch-none border-dashed border-orange-500/45 cursor-grab hover:border-orange-500/70'
-                    : isLinked && linkBorderCls
-                      ? linkBorderCls
-                      : `border-subtle/90 transition ${hoverCls}`
+                    : `border-subtle/90 transition ${hoverCls}`
                 }`}
               >
                 {editing && renderEditHeader(group, id, idx, ids.length)}
@@ -305,7 +298,7 @@ export function SummaryPage({
     pointerDrag?.active ? renderSummaryWidget(pointerDrag.id, widgetCtx) : null
 
   return (
-    <div className="@container/page space-y-5 p-6">
+    <div ref={pageRef} className="@container/page space-y-5 p-6">
       {/* Multi-Dashboard Tabs Bar (auto-hidden when 1 tab outside edit mode) */}
       <DashboardTabsBar
         dashboards={dashboards}
@@ -372,7 +365,7 @@ export function SummaryPage({
         readiness={data.readiness}
         onSelectMetric={onSelectMetric}
         onAskAi={onAskAi}
-        onHighlightWidget={editing ? undefined : setLinkedHighlight}
+        onHighlightWidget={editing ? undefined : handleHighlightWidget}
       />
 
       {/* Hero Row */}

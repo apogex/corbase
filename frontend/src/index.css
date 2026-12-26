@@ -807,3 +807,28 @@
     animation: none !important;
   }
 }
+
+[data-linked-active="true"] .summary-widget-card:not([data-linked-severity]) {
+  opacity: 0.6;
+}
+
+.summary-widget-card[data-linked-severity] {
+  z-index: 20;
+  transform: translateY(-0.125rem);
+}
+
+.summary-widget-card[data-linked-severity="danger"] > .summary-widget-inner {
+  @apply border-rose-500/60 ring-1 ring-rose-500/35 shadow-[0_0_24px_var(--readiness-glow-rose)];
+}
+
+.summary-widget-card[data-linked-severity="caution"] > .summary-widget-inner {
+  @apply border-amber-500/60 ring-1 ring-amber-500/35 shadow-[0_0_24px_var(--readiness-glow-amber)];
+}
+
+.summary-widget-card[data-linked-severity="info"] > .summary-widget-inner {
+  @apply border-sky-500/55 ring-1 ring-sky-500/30;
+}
+
+.summary-widget-card[data-linked-severity="positive"] > .summary-widget-inner {
+  @apply border-emerald-500/55 ring-1 ring-emerald-500/30 shadow-[0_0_24px_var(--readiness-glow-emerald)];
+}

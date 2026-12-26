@@ -682,3 +682,55 @@ def test_server_accepts_token_via_stdin_without_env(tmp_path: Path):
                 proc.kill()
                 proc.wait(timeout=5)
     assert proc.returncode == 0
+
+
+def test_create_backup_streams_encrypted_zip_without_tmp_zip(tmp_path: Path):
+    """Ensure create_backup streams ZIP directly through AES-256-GCM without creating snapshot.zip."""
+    import zipfile
+    from app import backup as backup_mod
+
+    backups_dir = tmp_path / "backups"
+    local_cfg_dir = tmp_path / "local_cfg"
+    active_cfg_dir = tmp_path / "active_cfg"
+    backups_dir.mkdir()
+    local_cfg_dir.mkdir()
+    active_cfg_dir.mkdir()
+
+    # Create incompressible > 2 chunks of config data when chunk size is patched to 64 KiB
+    incompressible_blob = os.urandom(180 * 1024)
+    (active_cfg_dir / "athlete.json").write_bytes(incompressible_blob)
+    (local_cfg_dir / "device.json").write_text('{"version": 1}\n', encoding="utf-8")
+
+    observed_zip_targets: list[Any] = []
+    real_zipfile = zipfile.ZipFile
+
+    def spy_zipfile(file, *args, **kwargs):
+        observed_zip_targets.append(file)
+        return real_zipfile(file, *args, **kwargs)
+
+    password = "streaming-backup-password"
+    with (
+        patch.object(backup_mod, "_ENC_CHUNK_BYTES", 64 * 1024),
+        patch.object(backup_mod, "get_local_config_dir", return_value=local_cfg_dir),
+        patch.object(backup_mod, "get_active_config_dir", return_value=active_cfg_dir),
+        patch.object(backup_mod.zipfile, "ZipFile", side_effect=spy_zipfile),
+    ):
+        created = backup_mod.create_backup(backup_dir=backups_dir, keep_count=3, password=password)
+
+    assert len(observed_zip_targets) == 1
+    assert isinstance(observed_zip_targets[0], backup_mod._EncryptedBackupStream)
+    assert created["filename"].endswith(".corbase")
+
+    enc_path = Path(created["path"])
+    dec_zip = tmp_path / "decrypted.zip"
+    backup_mod._decrypt_file_streaming(enc_path, dec_zip, password)
+
+    with real_zipfile(dec_zip, "r") as zf:
+        assert zf.testzip() is None
+        names = set(zf.namelist())
+        assert "health.duckdb" in names
+        assert "manifest.json" in names
+        assert "configs/managed/athlete.json" in names
+        assert "configs/local/device.json" in names
+        assert zf.read("configs/managed/athlete.json") == incompressible_blob
+        assert zf.read("configs/local/device.json") == b'{"version": 1}\n'

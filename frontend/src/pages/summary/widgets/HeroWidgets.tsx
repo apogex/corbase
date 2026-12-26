@@ -1,5 +1,5 @@
 import { Award, Flag, Flame, Gauge } from 'lucide-react'
-import { RecoveryGauge } from '../../../components/MetricChart'
+import { RecoveryGauge } from '../../../components/RecoveryGauge'
 import { InfoTooltip } from '../../../components/ui'
 import {
   formatDaysCount,

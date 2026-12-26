@@ -13,7 +13,7 @@ from typing import Optional
 from app.analytics.scheduler import analytics_scheduler
 from app.config import get_settings
 from app.ingest.corbase_zip import ingest_corbase_zip_path, is_corbase_ios_zip
-from app.ingest.healthsave import extract_csv_payloads_from_zip, ingest_csv_bytes
+from app.ingest.healthsave import ingest_csv_bytes, iter_csv_payloads_from_zip_path
 from app.ingest.trash import move_to_trash
 from app.ingest import sync_config as _sync_config
 from app.ingest.sync_config import (
@@ -249,22 +249,22 @@ class InboxWatcher:
                                 "Skipping oversized HealthSave ZIP %s (%d bytes)", path.name, file_size
                             )
                             continue
-                        raw = path.read_bytes()
-                        payloads = extract_csv_payloads_from_zip(raw, path.name)
-                        if not payloads:
+                        found_csv = False
+                        all_ok = True
+                        csv_source_kind = "healthsave" if source_kind == "custom_folder" else source_kind
+                        for inner_name, inner_raw in iter_csv_payloads_from_zip_path(path, path.name):
+                            found_csv = True
+                            res = ingest_csv_bytes(inner_raw, filename=inner_name, source_kind=csv_source_kind)
+                            results.append(res)
+                            if res.get("status") not in ("success", "skipped"):
+                                all_ok = False
+                        if not found_csv:
                             logger.warning("ZIP archive %s contained no .csv files", path.name)
                             if source_kind != "downloads":
                                 move_to_trash(path)
                                 logger.info("Moved processed inbox file to Trash: %s", path.name)
                                 self._size_cache.pop(cache_key, None)
                             continue
-                        all_ok = True
-                        csv_source_kind = "healthsave" if source_kind == "custom_folder" else source_kind
-                        for inner_name, inner_raw in payloads:
-                            res = ingest_csv_bytes(inner_raw, filename=inner_name, source_kind=csv_source_kind)
-                            results.append(res)
-                            if res.get("status") not in ("success", "skipped"):
-                                all_ok = False
                         if all_ok:
                             move_to_trash(path)
                             logger.info("Moved processed %s file to Trash: %s", source_kind, path.name)

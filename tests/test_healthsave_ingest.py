@@ -289,3 +289,29 @@ def test_healthsave_csv_dedup_daily_summaries_sleep_and_hr_overlap():
                 datetime(2099, 1, 22, tzinfo=timezone.utc),
             )
             conn.commit()
+
+
+def test_iter_csv_payloads_from_zip_path_streams_without_read_bytes_and_enforces_cap(tmp_path):
+    import zipfile
+    from unittest.mock import patch
+    from pathlib import Path
+    from app.ingest import healthsave
+
+    zip_path = tmp_path / "healthsave.zip"
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("__MACOSX/._hidden.csv", b"ignore")
+        zf.writestr(".hidden.csv", b"ignore")
+        zf.writestr("notes.txt", b"ignore")
+        zf.writestr("a.csv", b"Date,Metric,Value\n2026-01-01,heart_rate,60\n")
+        zf.writestr("sub/b.csv", b"Date,Metric,Value\n2026-01-02,heart_rate,61\n")
+
+    with patch.object(Path, "read_bytes", side_effect=AssertionError("read_bytes must not be called")):
+        items = list(healthsave.iter_csv_payloads_from_zip_path(zip_path, "healthsave.zip"))
+
+    assert [name for name, _ in items] == ["healthsave.zip:a.csv", "healthsave.zip:sub/b.csv"]
+    assert items[0][1].startswith(b"Date,Metric,Value")
+    assert items[1][1].startswith(b"Date,Metric,Value")
+
+    with patch.object(healthsave, "_MAX_ZIP_CSV_UNCOMPRESSED_BYTES", 50):
+        with pytest.raises(ValueError, match="maximum allowed size"):
+            list(healthsave.iter_csv_payloads_from_zip_path(zip_path, "healthsave.zip"))
