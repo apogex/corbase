@@ -8,7 +8,7 @@ interface ContainerProps {
 /** Standard surface card container. */
 export function Card({ className = '', children }: ContainerProps) {
   return (
-    <div className={`rounded-card border border-zinc-800/90 bg-surface-card ${className}`}>
+    <div className={`rounded-card border border-subtle/90 bg-surface-card ${className}`}>
       {children}
     </div>
   )
@@ -18,7 +18,7 @@ export function Card({ className = '', children }: ContainerProps) {
 export function Toolbar({ className = '', children }: ContainerProps) {
   return (
     <div
-      className={`flex flex-wrap items-center justify-between gap-3 rounded-card border border-zinc-800/90 bg-surface-card px-4 py-2.5 ${className}`}
+      className={`flex flex-wrap items-center justify-between gap-3 rounded-card border border-subtle/90 bg-surface-card px-4 py-2.5 ${className}`}
     >
       {children}
     </div>

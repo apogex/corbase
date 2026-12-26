@@ -68,12 +68,12 @@ function ToggleSwitch({ checked, disabled = false, ariaLabel, onToggle }: Toggle
       className={`relative h-5 w-[34px] shrink-0 rounded-full border transition-colors ${FOCUS_RING_CLS} disabled:cursor-not-allowed disabled:opacity-45 ${
         checked
           ? 'border-orange-500 bg-orange-500'
-          : 'border-zinc-700 bg-[var(--color-segment-track)]'
+          : 'border-strong bg-[var(--color-segment-track)]'
       }`}
     >
       <span
         className={`pointer-events-none absolute top-[2px] left-[2px] h-3.5 w-3.5 rounded-full transition-transform ${
-          checked ? 'translate-x-[14px] bg-[#060608]' : 'translate-x-0 bg-zinc-400'
+          checked ? 'translate-x-[14px] bg-[#060608]' : 'translate-x-0 bg-ink-secondary'
         }`}
       />
     </button>
@@ -895,7 +895,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
     }
     return {
       label: t('syncV2SrcHealth'),
-      icon: <Download className="h-3.5 w-3.5 shrink-0 text-zinc-400" />,
+      icon: <Download className="h-3.5 w-3.5 shrink-0 text-secondary" />,
     }
   }
 
@@ -913,16 +913,16 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
   return (
     <div className="space-y-5 p-6">
       {/* A. Unified Framed Header Card */}
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-zinc-800/90 bg-surface-card p-4">
+      <header className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-subtle/90 bg-surface-card p-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-400">
             <Download className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+            <h1 className="text-xs font-semibold uppercase tracking-wider text-body-muted">
               {t('syncV2Title')}
             </h1>
-            <p className="mt-0.5 text-xs text-zinc-400">{t('syncV2Subtitle')}</p>
+            <p className="mt-0.5 text-xs text-secondary">{t('syncV2Subtitle')}</p>
           </div>
         </div>
 
@@ -993,7 +993,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                   type="button"
                   onClick={() => setScanMsg(null)}
                   aria-label={t('aboutClose')}
-                  className={`shrink-0 rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+                  className={`shrink-0 rounded-control p-1 text-secondary transition hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -1016,7 +1016,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                   type="button"
                   onClick={() => setMessage(null)}
                   aria-label={t('aboutClose')}
-                  className={`shrink-0 rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+                  className={`shrink-0 rounded-control p-1 text-secondary transition hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -1036,10 +1036,10 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
       {/* C. Primary 2-Column Row (7 / 5) */}
       <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12">
         {/* Left: Automatic Sync Card */}
-        <section className="flex flex-col rounded-card border border-zinc-800 bg-surface-card p-5 lg:col-span-7">
+        <section className="flex flex-col rounded-card border border-subtle bg-surface-card p-5 lg:col-span-7">
           <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold tracking-[-0.01em] text-zinc-100">
+              <h2 className="text-sm font-semibold tracking-[-0.01em] text-primary">
                 {t('syncV2AutoTitle')}
               </h2>
               <Badge tone={anyAutoActive ? 'positive' : 'neutral'}>
@@ -1048,7 +1048,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
             </div>
             {!showInlineQr && (
               <Button variant="secondary" size="sm" onClick={() => setQrModalOpen(true)}>
-                <QrCode className="h-3.5 w-3.5 text-zinc-300" />
+                <QrCode className="h-3.5 w-3.5 text-body-muted" />
                 <span>{t('syncV2FooterQrBtn')}</span>
               </Button>
             )}
@@ -1056,14 +1056,14 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
 
           {/* Inline QR ONLY at 0 imports and not dismissed */}
           {showInlineQr && (
-            <div className="mb-3 grid grid-cols-1 items-center gap-4 rounded-panel border border-zinc-800 bg-surface-canvas px-4 py-3.5 sm:grid-cols-[1fr_auto]">
+            <div className="mb-3 grid grid-cols-1 items-center gap-4 rounded-panel border border-subtle bg-surface-canvas px-4 py-3.5 sm:grid-cols-[1fr_auto]">
               <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2 text-[12.5px] font-semibold text-zinc-100">
+                <div className="flex flex-wrap items-center gap-2 text-[12.5px] font-semibold text-primary">
                   <Smartphone className="h-4 w-4 shrink-0 text-emerald-400" />
                   <span>{t('corbaseSyncModalTitle')}</span>
                   <Badge tone="positive">{t('syncV2FreeBadge')}</Badge>
                 </div>
-                <p className="mt-1.5 max-w-[380px] text-[11px] leading-relaxed text-zinc-400">
+                <p className="mt-1.5 max-w-[380px] text-[11px] leading-relaxed text-secondary">
                   {t('syncV2CompanionDesc')}
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -1073,7 +1073,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                     onClick={() => void openExternalUrl(CORBASE_SYNC_APP_STORE_URL)}
                   >
                     <span>{t('corbaseSyncOpenAppStore')}</span>
-                    <ExternalLink className="h-3 w-3 text-zinc-400" />
+                    <ExternalLink className="h-3 w-3 text-secondary" />
                   </Button>
                   <Button
                     variant="ghost"
@@ -1091,21 +1091,21 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
           )}
 
           {/* 3 Independent Toggleable Sync Channels: iCloud -> Custom -> Downloads */}
-          <div className="mb-3.5 divide-y divide-zinc-800/70 overflow-hidden rounded-panel border border-zinc-800 bg-surface-canvas">
+          <div className="mb-3.5 divide-y divide-subtle/70 overflow-hidden rounded-panel border border-subtle bg-surface-canvas">
             {/* Row 1: iCloud Drive · Corbase Sync */}
             <div className={`px-3.5 py-3 ${!icloudSyncAvailable ? 'opacity-55' : ''}`}>
               <div className="flex items-center justify-between gap-3">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <div
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-zinc-800/80 bg-surface-card ${
-                      icloudSyncAvailable && watchIcloud ? 'text-sky-400' : 'text-zinc-500'
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-subtle/80 bg-surface-card ${
+                      icloudSyncAvailable && watchIcloud ? 'text-sky-400' : 'text-muted'
                     }`}
                   >
                     <Cloud className="h-4 w-4" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-medium text-zinc-100">{t('syncV2CloudTitle')}</div>
-                    <div className="mt-0.5 text-[11px] leading-snug text-zinc-400">
+                    <div className="text-xs font-medium text-primary">{t('syncV2CloudTitle')}</div>
+                    <div className="mt-0.5 text-[11px] leading-snug text-secondary">
                       {icloudSyncAvailable ? t('syncV2CloudSub') : t('onbStorageSyncUnavailable')}
                     </div>
                   </div>
@@ -1124,17 +1124,17 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
               <div className="flex items-center justify-between gap-3">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <div
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-zinc-800/80 bg-surface-card ${
-                      watchCustomSync && customSyncPath ? 'text-sky-400' : 'text-zinc-500'
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-subtle/80 bg-surface-card ${
+                      watchCustomSync && customSyncPath ? 'text-sky-400' : 'text-muted'
                     }`}
                   >
                     <Folder className="h-4 w-4" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-medium text-zinc-100">
+                    <div className="text-xs font-medium text-primary">
                       {t('syncV2CustomTitle')}
                     </div>
-                    <div className="mt-0.5 text-[11px] leading-snug text-zinc-400">
+                    <div className="mt-0.5 text-[11px] leading-snug text-secondary">
                       {t('syncV2CustomSub')}
                     </div>
                   </div>
@@ -1151,7 +1151,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                 <div className="mt-2.5 ml-11 flex items-center gap-2">
                   <div
                     title={customSyncPath}
-                    className="flex h-7 min-w-0 flex-1 items-center rounded-control border border-zinc-800/80 bg-surface-card px-2.5 font-mono text-[11px] text-zinc-300"
+                    className="flex h-7 min-w-0 flex-1 items-center rounded-control border border-subtle/80 bg-surface-card px-2.5 font-mono text-[11px] text-body-muted"
                   >
                     <span className="truncate">{customSyncPath}</span>
                   </div>
@@ -1170,10 +1170,10 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
               {folderEditOpen && (
                 <form
                   onSubmit={(e) => void handleSaveCustomSyncForm(e)}
-                  className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-800/70 pt-3"
+                  className="mt-3 flex flex-wrap items-center gap-2 border-t border-subtle/70 pt-3"
                 >
-                  <div className="flex h-8 min-w-[210px] flex-1 items-center overflow-hidden rounded-control border border-zinc-800 bg-surface-card focus-within:border-zinc-500">
-                    <span className="flex h-full shrink-0 items-center border-r border-zinc-800/80 bg-surface-canvas px-2.5 text-[11px] text-zinc-500">
+                  <div className="flex h-8 min-w-[210px] flex-1 items-center overflow-hidden rounded-control border border-subtle bg-surface-card focus-within:border-focus">
+                    <span className="flex h-full shrink-0 items-center border-r border-subtle/80 bg-surface-canvas px-2.5 text-[11px] text-muted">
                       {t('syncV2PathPrefix')}
                     </span>
                     <input
@@ -1181,7 +1181,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                       value={customSyncDraft}
                       onChange={(e) => setCustomSyncDraft(e.target.value)}
                       placeholder={t('syncV2CustomPlaceholder')}
-                      className="h-full min-w-0 flex-1 bg-transparent px-2.5 font-mono text-[11px] text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+                      className="h-full min-w-0 flex-1 bg-transparent px-2.5 font-mono text-[11px] text-primary placeholder:text-muted focus:outline-none"
                     />
                   </div>
                   <Button
@@ -1221,15 +1221,15 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <div
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-zinc-800/80 bg-surface-card ${
-                      dlEnabled ? 'text-emerald-400' : 'text-zinc-500'
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-subtle/80 bg-surface-card ${
+                      dlEnabled ? 'text-emerald-400' : 'text-muted'
                     }`}
                   >
                     <FolderDown className="h-4 w-4" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-medium text-zinc-100">{t('syncV2DlTitle')}</div>
-                    <div className="mt-0.5 text-[11px] leading-snug text-zinc-400">
+                    <div className="text-xs font-medium text-primary">{t('syncV2DlTitle')}</div>
+                    <div className="mt-0.5 text-[11px] leading-snug text-secondary">
                       {t('syncV2DlSub')}
                     </div>
                   </div>
@@ -1269,7 +1269,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
           )}
 
           {/* Footer */}
-          <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/70 pt-3.5 text-[11px] text-zinc-500">
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-subtle/70 pt-3.5 text-[11px] text-muted">
             <span className="tabular-nums">
               {!anyAutoActive
                 ? t('syncV2AllSourcesOff')
@@ -1286,9 +1286,9 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
         </section>
 
         {/* Right: Manual Import Card */}
-        <section className="flex flex-col rounded-card border border-zinc-800 bg-surface-card p-5 lg:col-span-5">
+        <section className="flex flex-col rounded-card border border-subtle bg-surface-card p-5 lg:col-span-5">
           <div className="mb-3.5">
-            <h2 className="text-sm font-semibold tracking-[-0.01em] text-zinc-100">
+            <h2 className="text-sm font-semibold tracking-[-0.01em] text-primary">
               {t('syncV2ManualTitle')}
             </h2>
           </div>
@@ -1315,18 +1315,18 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
             className={`flex min-h-[156px] flex-1 flex-col items-center justify-center rounded-panel border-[1.5px] border-dashed px-4 py-4 text-center transition ${
               dragging
                 ? 'border-orange-500/75 bg-surface-elevated'
-                : 'border-zinc-700/80 bg-surface-canvas hover:border-orange-500/75 hover:bg-surface-elevated'
+                : 'border-strong/80 bg-surface-canvas hover:border-orange-500/75 hover:bg-surface-elevated'
             }`}
           >
             <div
-              className={`mb-2.5 flex h-9 w-9 items-center justify-center rounded-[10px] border border-zinc-800 bg-surface-card ${
-                dragging ? 'text-orange-400' : 'text-zinc-300'
+              className={`mb-2.5 flex h-9 w-9 items-center justify-center rounded-[10px] border border-subtle bg-surface-card ${
+                dragging ? 'text-orange-400' : 'text-body-muted'
               }`}
             >
               <Download className="h-[18px] w-[18px]" />
             </div>
-            <div className="text-[13px] font-medium text-zinc-100">{t('syncV2DropTitle')}</div>
-            <div className="mt-1.5 max-w-xs space-y-0.5 text-[11px] leading-snug text-zinc-400">
+            <div className="text-[13px] font-medium text-primary">{t('syncV2DropTitle')}</div>
+            <div className="mt-1.5 max-w-xs space-y-0.5 text-[11px] leading-snug text-secondary">
               <div>Corbase Sync (.zip)</div>
               <div>Apple Health (export.zip / export.xml)</div>
             </div>
@@ -1344,18 +1344,18 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
           </div>
 
           {/* Collapsible Apple Health XML options (collapsed by default) */}
-          <div className="mt-3 overflow-hidden rounded-panel border border-zinc-800 bg-surface-canvas">
+          <div className="mt-3 overflow-hidden rounded-panel border border-subtle bg-surface-canvas">
             <button
               type="button"
               aria-expanded={xmlOpen}
               onClick={() => setXmlOpen((v) => !v)}
-              className={`flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-xs font-medium text-zinc-300 transition hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+              className={`flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-xs font-medium text-body-muted transition hover:text-primary ${FOCUS_RING_CLS}`}
             >
               <span className="flex items-center gap-1.5">
                 {xmlOpen ? (
-                  <ChevronDown className="h-3.5 w-3.5 text-zinc-400" />
+                  <ChevronDown className="h-3.5 w-3.5 text-secondary" />
                 ) : (
-                  <ChevronRight className="h-3.5 w-3.5 text-zinc-400" />
+                  <ChevronRight className="h-3.5 w-3.5 text-secondary" />
                 )}
                 <span>{t('syncV2XmlOpts')}</span>
               </span>
@@ -1363,9 +1363,9 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
             </button>
 
             {xmlOpen && (
-              <div className="space-y-2.5 border-t border-zinc-800/70 p-3">
+              <div className="space-y-2.5 border-t border-subtle/70 p-3">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-[11.5px] text-zinc-200">{t('syncV2XmlReplaceLabel')}</span>
+                  <span className="text-[11.5px] text-body">{t('syncV2XmlReplaceLabel')}</span>
                   <ToggleSwitch
                     checked={xmlReplaceWin}
                     disabled={savingXmlCfg}
@@ -1374,7 +1374,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                   />
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-[11.5px] text-zinc-400">{t('xmlWindowDaysLabel')}</span>
+                  <span className="text-[11.5px] text-secondary">{t('xmlWindowDaysLabel')}</span>
                   <Select
                     size="sm"
                     disabled={!xmlReplaceWin || savingXmlCfg}
@@ -1389,7 +1389,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                     <option value="0">{t('xmlWindowAll')}</option>
                   </Select>
                 </div>
-                <div className="flex items-center gap-2 pt-0.5 text-[11px] leading-snug text-zinc-300">
+                <div className="flex items-center gap-2 pt-0.5 text-[11px] leading-snug text-body-muted">
                   {xmlReplaceWin ? (
                     <RefreshCw className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                   ) : (
@@ -1409,15 +1409,15 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
       </div>
 
       {/* D. Settings & Journal Storage Card */}
-      <section className="rounded-card border border-zinc-800 bg-surface-card p-5">
+      <section className="rounded-card border border-subtle bg-surface-card p-5">
         <div className="mb-3.5 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold tracking-[-0.01em] text-zinc-100">
+            <h2 className="text-sm font-semibold tracking-[-0.01em] text-primary">
               {t('syncV2StorageTitle')}
             </h2>
-            <p className="mt-0.5 text-[11.5px] text-zinc-400">{t('syncV2StorageSub')}</p>
+            <p className="mt-0.5 text-[11.5px] text-secondary">{t('syncV2StorageSub')}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
             <Badge tone="neutral" className="font-mono">
               {t('storageActiveLabel')} {activeStorageLabel}
             </Badge>
@@ -1425,13 +1425,13 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
               <button
                 type="button"
                 onClick={() => setFilesPopOpen((v) => !v)}
-                className={`rounded-control-sm px-2 py-1 text-[11px] font-medium text-zinc-400 transition hover:bg-zinc-800/70 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+                className={`rounded-control-sm px-2 py-1 text-[11px] font-medium text-secondary transition hover:bg-surface-subtle/70 hover:text-primary ${FOCUS_RING_CLS}`}
               >
                 {t('syncV2SyncedFilesBtn')}
               </button>
               {filesPopOpen && (
-                <div className="absolute right-0 top-[calc(100%+6px)] z-20 w-[236px] rounded-panel border border-zinc-800 bg-surface-elevated p-3 shadow-xl">
-                  <div className="mb-1.5 text-[11px] font-semibold text-zinc-200">
+                <div className="absolute right-0 top-[calc(100%+6px)] z-20 w-[236px] rounded-panel border border-subtle bg-surface-elevated p-3 shadow-xl">
+                  <div className="mb-1.5 text-[11px] font-semibold text-body">
                     {t('syncV2SyncedFilesHead')}
                   </div>
                   <div className="space-y-1">
@@ -1440,11 +1440,11 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                       return (
                         <div
                           key={fileName}
-                          className="flex items-center gap-2 font-mono text-[11px] text-zinc-300"
+                          className="flex items-center gap-2 font-mono text-[11px] text-body-muted"
                         >
                           <span
                             className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                              exists ? 'bg-emerald-400' : 'bg-zinc-600'
+                              exists ? 'bg-emerald-400' : 'bg-ink-muted'
                             }`}
                           />
                           <span>{fileName}</span>
@@ -1453,17 +1453,17 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                     })}
                   </div>
                   {(storageStatus?.local_only_files?.length ?? 0) > 0 && (
-                    <div className="mt-2.5 border-t border-zinc-800/80 pt-2">
-                      <div className="mb-1.5 text-[11px] font-semibold text-zinc-400">
+                    <div className="mt-2.5 border-t border-subtle/80 pt-2">
+                      <div className="mb-1.5 text-[11px] font-semibold text-secondary">
                         {t('syncV2LocalFilesHead')}
                       </div>
                       <div className="space-y-1">
                         {storageStatus!.local_only_files.map((fileName) => (
                           <div
                             key={fileName}
-                            className="flex items-center gap-2 font-mono text-[11px] text-zinc-400"
+                            className="flex items-center gap-2 font-mono text-[11px] text-secondary"
                           >
-                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-600" />
+                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink-muted" />
                             <span>{fileName}</span>
                           </div>
                         ))}
@@ -1483,7 +1483,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
             selected={storageChoice === 'preset'}
             hideCheck
             disabled={!syncRootMounted || savingStorage}
-            icon={<Cloud className="h-4 w-4 shrink-0 text-zinc-300" />}
+            icon={<Cloud className="h-4 w-4 shrink-0 text-body-muted" />}
             title={syncRootLabel}
             description={syncRootMounted ? t('syncV2OptCloudDesc') : t('onbStorageSyncUnavailable')}
             onClick={() => {
@@ -1519,25 +1519,25 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
             className={`group flex cursor-pointer flex-col justify-between gap-2.5 rounded-panel border p-3.5 text-left transition ${FOCUS_RING_CLS} ${
               storageChoice === 'custom'
                 ? 'border-orange-500/75 bg-surface-elevated shadow-sm'
-                : 'border-zinc-800 bg-surface-canvas hover:border-zinc-700'
+                : 'border-subtle bg-surface-canvas hover:border-strong'
             } ${!customCardEnabled ? 'cursor-not-allowed opacity-45' : ''}`}
           >
             <div>
               <div className="flex items-start justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
-                  <Folder className="h-4 w-4 shrink-0 text-zinc-300" />
-                  <span className="truncate text-xs font-semibold text-zinc-100">
+                  <Folder className="h-4 w-4 shrink-0 text-body-muted" />
+                  <span className="truncate text-xs font-semibold text-primary">
                     {t('onbStorageCustom')}
                   </span>
                 </div>
               </div>
-              <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
+              <p className="mt-1.5 text-[11px] leading-relaxed text-secondary">
                 {t('syncV2OptCustomDesc')}
               </p>
               {storageChoice === 'custom' && customSelection && (
                 <div
                   title={customSelection.displayPath}
-                  className="mt-2 truncate rounded-control-sm border border-zinc-800/80 bg-surface-card px-2 py-1 font-mono text-[11px] text-zinc-300"
+                  className="mt-2 truncate rounded-control-sm border border-subtle/80 bg-surface-card px-2 py-1 font-mono text-[11px] text-body-muted"
                 >
                   {customSelection.displayPath}
                 </div>
@@ -1566,7 +1566,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
             selected={storageChoice === 'local'}
             hideCheck
             disabled={savingStorage}
-            icon={<Laptop className="h-4 w-4 shrink-0 text-zinc-300" />}
+            icon={<Laptop className="h-4 w-4 shrink-0 text-body-muted" />}
             title={t('onbStorageLocal')}
             description={t('syncV2OptLocalDesc')}
             onClick={() => {
@@ -1588,14 +1588,14 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[13px] font-bold text-zinc-100">
+                  <span className="text-[13px] font-bold text-primary">
                     {t('syncV2ConflictTitle')}
                   </span>
                   <span className="inline-flex items-center rounded-pill bg-amber-400 px-2 py-0.5 text-[11px] font-semibold text-black">
                     {t('syncV2ConflictBadge')}
                   </span>
                 </div>
-                <p className="mt-1 text-xs leading-relaxed text-zinc-200">
+                <p className="mt-1 text-xs leading-relaxed text-body">
                   {t('syncV2ConflictDesc')}
                 </p>
               </div>
@@ -1606,7 +1606,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                 {storageConflict.target_files.map((f) => (
                   <span
                     key={f.name}
-                    className="rounded-control-sm border border-amber-500/40 bg-surface-card px-2 py-0.5 font-mono text-[11px] tabular-nums text-zinc-100"
+                    className="rounded-control-sm border border-amber-500/40 bg-surface-card px-2 py-0.5 font-mono text-[11px] tabular-nums text-primary"
                   >
                     {f.name}
                     {f.size_bytes != null ? ` · ${formatSize(f.size_bytes)}` : ''}
@@ -1657,7 +1657,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                 type="button"
                 onClick={() => setDismissedStubsKey(icloudStubsKey)}
                 aria-label={t('aboutClose')}
-                className={`shrink-0 rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+                className={`shrink-0 rounded-control p-1 text-secondary transition hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1680,7 +1680,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                 type="button"
                 onClick={() => setStorageMsg(null)}
                 aria-label={t('aboutClose')}
-                className={`shrink-0 rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+                className={`shrink-0 rounded-control p-1 text-secondary transition hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1691,8 +1691,8 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
         )}
 
         {/* Storage Footer */}
-        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/70 pt-3">
-          <div className="flex items-center gap-2 text-[11px] text-zinc-400">
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-subtle/70 pt-3">
+          <div className="flex items-center gap-2 text-[11px] text-secondary">
             <Lock className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
             <span>{t('syncV2PrivNote')}</span>
           </div>
@@ -1721,7 +1721,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
 
       {/* E. Recent Imports (collapsible accordion, collapsed by default) */}
       {recentLogs.length > 0 && (
-        <section className="overflow-hidden rounded-card border border-zinc-800 bg-surface-card">
+        <section className="overflow-hidden rounded-card border border-subtle bg-surface-card">
           <button
             type="button"
             aria-expanded={recentOpen}
@@ -1729,29 +1729,29 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
             className={`flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition hover:bg-surface-elevated/40 ${FOCUS_RING_CLS}`}
           >
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-zinc-800 bg-surface-canvas text-zinc-300">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-subtle bg-surface-canvas text-body-muted">
                 <History className="h-4 w-4" />
               </div>
-              <span className="text-sm font-semibold tracking-[-0.01em] text-zinc-100">
+              <span className="text-sm font-semibold tracking-[-0.01em] text-primary">
                 {t('recentImports')}
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-2.5">
-              <span className="text-xs tabular-nums text-zinc-500">
+              <span className="text-xs tabular-nums text-muted">
                 {t('syncV2RecentCountPrefix')}
                 {recentLogs.length}
                 {t('syncV2RecentCountSuffix')}
               </span>
               <ChevronDown
-                className={`h-4 w-4 text-zinc-500 transition-transform duration-150 ${
+                className={`h-4 w-4 text-muted transition-transform duration-150 ${
                   recentOpen ? 'rotate-180' : ''
                 }`}
               />
             </div>
           </button>
           {recentOpen && (
-            <div className="border-t border-zinc-800/70 p-4">
-              <div className="divide-y divide-zinc-800/70 overflow-hidden rounded-panel border border-zinc-800 bg-surface-canvas">
+            <div className="border-t border-subtle/70 p-4">
+              <div className="divide-y divide-subtle/70 overflow-hidden rounded-panel border border-subtle bg-surface-canvas">
                 {recentLogs.map((log) => {
                   const srcMeta = getLogSourceMeta(log.source_kind, log.filename)
                   const countParts: string[] = [`+${log.rows_inserted.toLocaleString()} ${t('rowsSuffix')}`]
@@ -1775,17 +1775,17 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                       key={log.id}
                       className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3.5 py-2.5 text-[11.5px] md:grid-cols-[120px_minmax(0,1fr)_auto_auto_auto]"
                     >
-                      <span className="hidden items-center gap-1.5 font-medium text-zinc-300 md:inline-flex">
+                      <span className="hidden items-center gap-1.5 font-medium text-body-muted md:inline-flex">
                         {srcMeta.icon}
                         <span className="truncate">{srcMeta.label}</span>
                       </span>
-                      <span className="truncate font-mono text-[11px] text-zinc-200" title={log.filename}>
+                      <span className="truncate font-mono text-[11px] text-body" title={log.filename}>
                         {log.filename}
                       </span>
-                      <span className="hidden whitespace-nowrap text-[11px] tabular-nums text-zinc-500 md:inline">
+                      <span className="hidden whitespace-nowrap text-[11px] tabular-nums text-muted md:inline">
                         {formatDateTime(log.ingested_at, lang)}
                       </span>
-                      <span className="hidden min-w-[116px] whitespace-nowrap text-right text-[11px] tabular-nums text-zinc-400 md:inline">
+                      <span className="hidden min-w-[116px] whitespace-nowrap text-right text-[11px] tabular-nums text-secondary md:inline">
                         {countParts.join(' · ')}
                       </span>
                       <Badge tone={tone}>{statusLabel}</Badge>
@@ -1806,16 +1806,16 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
         ariaLabel={t('storagePickerTitle')}
         className="p-0"
       >
-        <div className="flex items-center justify-between border-b border-zinc-800/80 px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-subtle/80 px-5 py-3.5">
           <div className="flex items-center gap-2">
-            <FolderOpen className="h-4 w-4 text-zinc-300" />
-            <h3 className="text-sm font-semibold text-zinc-100">{t('storagePickerTitle')}</h3>
+            <FolderOpen className="h-4 w-4 text-body-muted" />
+            <h3 className="text-sm font-semibold text-primary">{t('storagePickerTitle')}</h3>
           </div>
           <button
             type="button"
             onClick={() => setPickerOpen(false)}
             aria-label={t('aboutClose')}
-            className={`shrink-0 rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+            className={`shrink-0 rounded-control p-1 text-secondary transition hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
           >
             <X className="h-4 w-4" />
           </button>
@@ -1845,8 +1845,8 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
             )}
           </div>
 
-          <div className="flex items-center justify-between gap-2 rounded-control border border-zinc-800 bg-surface-canvas px-3 py-2 text-xs">
-            <span className="truncate font-mono text-[11px] text-zinc-300">
+          <div className="flex items-center justify-between gap-2 rounded-control border border-subtle bg-surface-canvas px-3 py-2 text-xs">
+            <span className="truncate font-mono text-[11px] text-body-muted">
               {browseData?.display_path || '...'}
             </span>
             <div className="flex shrink-0 items-center gap-1">
@@ -1878,7 +1878,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                 value={newFolderName}
                 onChange={(e) => setNewFolderName(e.target.value)}
                 placeholder={t('storagePickerNewFolderPlaceholder')}
-                className="h-8 flex-1 rounded-control border border-zinc-800 bg-surface-canvas px-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-500 focus:outline-none"
+                className="h-8 flex-1 rounded-control border border-subtle bg-surface-canvas px-3 text-xs text-primary placeholder:text-muted focus:border-focus focus:outline-none"
               />
               <Button
                 type="submit"
@@ -1893,33 +1893,33 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
 
           {browseError && <Alert tone="danger">{browseError}</Alert>}
 
-          <div className="max-h-60 overflow-y-auto rounded-panel border border-zinc-800 bg-surface-canvas">
+          <div className="max-h-60 overflow-y-auto rounded-panel border border-subtle bg-surface-canvas">
             {browseLoading ? (
-              <div className="flex items-center justify-center gap-2 py-8 text-xs text-zinc-400">
+              <div className="flex items-center justify-center gap-2 py-8 text-xs text-secondary">
                 <Loader2 className="h-4 w-4 animate-spin" />
               </div>
             ) : !browseData || browseData.folders.length === 0 ? (
-              <div className="py-8 text-center text-xs text-zinc-500">
+              <div className="py-8 text-center text-xs text-muted">
                 {t('storagePickerEmptyDir')}
               </div>
             ) : (
-              <div className="divide-y divide-zinc-800/70">
+              <div className="divide-y divide-subtle/70">
                 {browseData.folders.map((folder) => (
                   <button
                     key={folder.subpath}
                     type="button"
                     onClick={() => void loadBrowse(pickerRoot, folder.subpath)}
-                    className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs text-zinc-200 hover:bg-surface-elevated"
+                    className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs text-body hover:bg-surface-elevated"
                   >
                     <span className="flex min-w-0 items-center gap-2">
-                      <Folder className="h-4 w-4 shrink-0 text-zinc-400" />
+                      <Folder className="h-4 w-4 shrink-0 text-secondary" />
                       <span className="truncate">{folder.name}</span>
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
                       {folder.has_configs && (
                         <Badge tone="info">{t('storagePickerHasConfigsBadge')}</Badge>
                       )}
-                      <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />
+                      <ChevronRight className="h-3.5 w-3.5 text-muted" />
                     </span>
                   </button>
                 ))}
@@ -1928,7 +1928,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-zinc-800/80 px-5 py-3.5">
+        <div className="flex items-center justify-end gap-2 border-t border-subtle/80 px-5 py-3.5">
           <Button variant="secondary" size="md" onClick={() => setPickerOpen(false)}>
             {t('storageCancelBtn')}
           </Button>

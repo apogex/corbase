@@ -205,7 +205,7 @@ export function MarathonCelebrationOverlay({
           ) : (
             <Trophy className="h-10 w-10 shrink-0 text-orange-400" />
           )}
-          <span className="text-3xl font-extrabold tracking-tight text-white sm:text-5xl">
+          <span className="text-3xl font-extrabold tracking-tight text-primary sm:text-5xl">
             {message}
           </span>
         </div>

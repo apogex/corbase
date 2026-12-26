@@ -18,18 +18,18 @@ export function SettingsRow({
 }: SettingsRowProps) {
   return (
     <div
-      className={`flex items-center justify-between gap-3 rounded-panel border border-zinc-800/80 bg-surface-canvas/60 px-3.5 py-3${className ? ` ${className}` : ''}`}
+      className={`flex items-center justify-between gap-3 rounded-panel border border-subtle/80 bg-surface-canvas/60 px-3.5 py-3${className ? ` ${className}` : ''}`}
     >
       <div className="flex min-w-0 items-center gap-3">
         {icon && (
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-zinc-800 bg-surface-card text-zinc-300">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-subtle bg-surface-card text-body-muted">
             {icon}
           </div>
         )}
         <div className="min-w-0">
-          <div className="truncate text-xs font-medium text-zinc-200">{title}</div>
+          <div className="truncate text-xs font-medium text-body">{title}</div>
           {subtitle && (
-            <div className="mt-0.5 text-[11px] leading-snug text-zinc-400">{subtitle}</div>
+            <div className="mt-0.5 text-[11px] leading-snug text-secondary">{subtitle}</div>
           )}
         </div>
       </div>

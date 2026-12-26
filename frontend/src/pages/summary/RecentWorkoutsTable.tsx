@@ -12,9 +12,9 @@ function ZoneBar({ w }: { w: WorkoutRow }) {
   const z4 = w.z4_min ?? 0
   const z5 = w.z5_min ?? 0
   const tot = z1 + z2 + z3 + z4 + z5
-  if (tot <= 0) return <span className="text-zinc-600">-</span>
+  if (tot <= 0) return <span className="text-faint">-</span>
   const segs = [
-    { v: z1, c: 'bg-zinc-400', lbl: 'Z1' },
+    { v: z1, c: 'bg-ink-secondary', lbl: 'Z1' },
     { v: z2, c: 'bg-sky-400', lbl: 'Z2' },
     { v: z3, c: 'bg-emerald-400', lbl: 'Z3' },
     { v: z4, c: 'bg-amber-400', lbl: 'Z4' },
@@ -22,7 +22,7 @@ function ZoneBar({ w }: { w: WorkoutRow }) {
   ]
   return (
     <div
-      className="flex h-2 w-24 overflow-hidden rounded-full bg-zinc-800"
+      className="flex h-2 w-24 overflow-hidden rounded-full bg-surface-subtle"
       title={`Z1:${z1}m Z2:${z2}m Z3:${z3}m Z4:${z4}m Z5:${z5}m`}
     >
       {segs.map((s) =>
@@ -55,11 +55,11 @@ export function RecentWorkoutsTable({
   return (
     <div
       className={`rounded-card border bg-surface-card p-4 ${
-        editing ? 'border-dashed border-orange-500/45' : 'border-zinc-800/90'
+        editing ? 'border-dashed border-orange-500/45' : 'border-subtle/90'
       }`}
     >
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-secondary">
           {t('recentWorkouts14d')}
         </h2>
         <div className="flex items-center gap-2">
@@ -85,11 +85,11 @@ export function RecentWorkoutsTable({
         </div>
       </div>
       {!recentWorkouts || recentWorkouts.length === 0 ? (
-        <div className="py-6 text-center text-xs text-zinc-500">{t('noWorkouts14d')}</div>
+        <div className="py-6 text-center text-xs text-muted">{t('noWorkouts14d')}</div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-zinc-800 text-[11px] text-zinc-400">
+            <thead className="border-b border-subtle text-[11px] text-secondary">
               <tr>
                 <th className="py-2 pr-3 font-medium">{t('colDate')}</th>
                 <th className="py-2 pr-3 font-medium">{t('colActivity')}</th>
@@ -103,13 +103,13 @@ export function RecentWorkoutsTable({
                 <th className="py-2 font-medium">{t('colHrr1')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-800/60 text-zinc-200">
+            <tbody className="divide-y divide-subtle/60 text-body">
               {recentWorkouts.map((w) => (
-                <tr key={w.id} className="hover:bg-zinc-800/30">
-                  <td className="py-2 pr-3 tabular-nums text-zinc-400">
+                <tr key={w.id} className="hover:bg-surface-subtle/30">
+                  <td className="py-2 pr-3 tabular-nums text-secondary">
                     {formatDate(w.start_at, lang)}
                   </td>
-                  <td className="py-2 pr-3 font-medium text-white">{w.display_type}</td>
+                  <td className="py-2 pr-3 font-medium text-primary">{w.display_type}</td>
                   <td className="py-2 pr-3 tabular-nums">
                     {w.duration_min ? `${w.duration_min.toFixed(0)}${mUnit}` : '-'}
                   </td>

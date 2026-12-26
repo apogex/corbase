@@ -7,7 +7,7 @@ export const BADGE_TONE_CLS: Record<BadgeTone, string> = {
   caution: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
   danger: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
   info: 'border-sky-500/40 bg-sky-500/10 text-sky-300',
-  neutral: 'border-zinc-700/80 bg-zinc-800/60 text-zinc-300',
+  neutral: 'border-strong/80 bg-surface-subtle/60 text-body-muted',
 }
 
 export interface BadgeProps {

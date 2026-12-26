@@ -66,15 +66,15 @@ export function PresetPickerModal({
       ariaLabel={t('sumPresetModalTitle')}
       className="p-5"
     >
-      <div className="mb-4 flex items-start justify-between gap-3 border-b border-zinc-800 pb-3">
+      <div className="mb-4 flex items-start justify-between gap-3 border-b border-subtle pb-3">
         <div>
-          <h3 className="text-sm font-semibold text-white">{t('sumPresetModalTitle')}</h3>
-          <p className="mt-0.5 text-xs text-zinc-400">{t('sumPresetModalSub')}</p>
+          <h3 className="text-sm font-semibold text-primary">{t('sumPresetModalTitle')}</h3>
+          <p className="mt-0.5 text-xs text-secondary">{t('sumPresetModalSub')}</p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="rounded-control p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+          className="rounded-control p-1 text-secondary hover:bg-surface-subtle hover:text-primary"
         >
           <X className="h-4 w-4" />
         </button>
@@ -95,19 +95,19 @@ export function PresetPickerModal({
               className={`flex flex-col gap-2.5 rounded-panel border p-3.5 transition ${
                 isAdded
                   ? 'border-orange-500/75 bg-surface-elevated shadow-sm'
-                  : 'border-zinc-800 bg-surface-canvas'
+                  : 'border-subtle bg-surface-canvas'
               }`}
             >
-              <div className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-100">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold text-primary">
                 <PresetIcon preset={preset} />
                 <span>{meta[preset].title}</span>
               </div>
-              <p className="text-[11px] leading-relaxed text-zinc-400">{meta[preset].desc}</p>
+              <p className="text-[11px] leading-relaxed text-secondary">{meta[preset].desc}</p>
               <div className="flex flex-wrap gap-1">
                 {meta[preset].chips.split(' · ').map((chip) => (
                   <span
                     key={chip}
-                    className="rounded-md border border-zinc-800 bg-surface-canvas px-1.5 py-0.5 text-[11px] text-zinc-400"
+                    className="rounded-md border border-subtle bg-surface-canvas px-1.5 py-0.5 text-[11px] text-secondary"
                   >
                     {chip}
                   </span>

@@ -258,10 +258,10 @@ export function DateInput({
           hasError
             ? 'border-rose-500/70'
             : open
-              ? 'border-zinc-500'
+              ? 'border-focus'
               : dirty
                 ? 'border-amber-500/55'
-                : 'border-zinc-800 hover:border-zinc-700'
+                : 'border-subtle hover:border-strong'
         }`}
       >
         <button
@@ -270,8 +270,8 @@ export function DateInput({
           onClick={() => setOpen((v) => !v)}
           className="flex min-w-0 flex-1 items-center gap-2 text-left focus:outline-none"
         >
-          <Calendar className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
-          <span className={`truncate tabular-nums ${displayLabel ? 'text-zinc-100' : 'text-zinc-500'}`}>
+          <Calendar className="h-3.5 w-3.5 shrink-0 text-secondary" />
+          <span className={`truncate tabular-nums ${displayLabel ? 'text-primary' : 'text-muted'}`}>
             {displayLabel || placeholder || t('datePickerPlaceholder')}
           </span>
         </button>
@@ -283,7 +283,7 @@ export function DateInput({
               e.stopPropagation()
               onChange('')
             }}
-            className="rounded p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+            className="rounded p-0.5 text-muted hover:bg-surface-subtle hover:text-body"
           >
             <X className="h-3 w-3" />
           </button>
@@ -302,13 +302,13 @@ export function DateInput({
               maxHeight: pos?.maxHeight,
               visibility: pos ? 'visible' : 'hidden',
             }}
-            className="fixed z-[9999] w-64 overflow-y-auto rounded-panel border border-zinc-700/90 bg-surface-elevated p-3 shadow-2xl"
+            className="fixed z-[9999] w-64 overflow-y-auto rounded-panel border border-strong/90 bg-surface-elevated p-3 shadow-2xl"
           >
           <div className="mb-2.5 flex items-center gap-1">
             <button
               type="button"
               onClick={() => shiftMonth(-1)}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-secondary hover:bg-surface-subtle hover:text-primary"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -317,7 +317,7 @@ export function DateInput({
               <select
                 value={viewMonth}
                 onChange={(e) => setViewMonth(Number(e.target.value))}
-                className="h-7 w-full appearance-none rounded-control border border-zinc-800 bg-surface-canvas pl-2 pr-5 text-[11px] font-medium text-zinc-100 focus:border-zinc-500 focus:outline-none"
+                className="h-7 w-full appearance-none rounded-control border border-subtle bg-surface-canvas pl-2 pr-5 text-[11px] font-medium text-primary focus:border-focus focus:outline-none"
               >
                 {monthNames.map((name, idx) => (
                   <option key={name} value={idx}>
@@ -325,14 +325,14 @@ export function DateInput({
                   </option>
                 ))}
               </select>
-              <ChevronDown className="pointer-events-none absolute right-1.5 h-3 w-3 text-zinc-400" />
+              <ChevronDown className="pointer-events-none absolute right-1.5 h-3 w-3 text-secondary" />
             </div>
 
             <div className="relative flex w-16 shrink-0 items-center">
               <select
                 value={viewYear}
                 onChange={(e) => setViewYear(Number(e.target.value))}
-                className="h-7 w-full appearance-none rounded-control border border-zinc-800 bg-surface-canvas pl-1.5 pr-4 text-[11px] font-medium tabular-nums text-zinc-100 focus:border-zinc-500 focus:outline-none"
+                className="h-7 w-full appearance-none rounded-control border border-subtle bg-surface-canvas pl-1.5 pr-4 text-[11px] font-medium tabular-nums text-primary focus:border-focus focus:outline-none"
               >
                 {yearOptions.map((y) => (
                   <option key={y} value={y}>
@@ -340,13 +340,13 @@ export function DateInput({
                   </option>
                 ))}
               </select>
-              <ChevronDown className="pointer-events-none absolute right-1 h-3 w-3 text-zinc-400" />
+              <ChevronDown className="pointer-events-none absolute right-1 h-3 w-3 text-secondary" />
             </div>
 
             <button
               type="button"
               onClick={() => shiftMonth(1)}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-secondary hover:bg-surface-subtle hover:text-primary"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -354,7 +354,7 @@ export function DateInput({
 
           <div className="mb-1 grid grid-cols-7 gap-0.5 text-center">
             {weekdays.map((wd) => (
-              <span key={wd} className="py-0.5 text-[10px] font-semibold text-zinc-500">
+              <span key={wd} className="py-0.5 text-[10px] font-semibold text-muted">
                 {wd}
               </span>
             ))}
@@ -376,10 +376,10 @@ export function DateInput({
                     isSelected
                       ? 'bg-orange-500 font-semibold text-black'
                       : isToday
-                        ? 'font-semibold text-orange-300 ring-1 ring-orange-500/50 hover:bg-zinc-800'
+                        ? 'font-semibold text-orange-300 ring-1 ring-orange-500/50 hover:bg-surface-subtle'
                         : cell.inMonth
-                          ? 'text-zinc-200 hover:bg-zinc-800'
-                          : 'text-zinc-600 hover:bg-zinc-800/60 hover:text-zinc-400'
+                          ? 'text-body hover:bg-surface-subtle'
+                          : 'text-faint hover:bg-surface-subtle/60 hover:text-secondary'
                   }`}
                 >
                   {cell.day}
@@ -388,7 +388,7 @@ export function DateInput({
             })}
           </div>
 
-          <div className="mt-2.5 flex items-center justify-between border-t border-zinc-800 pt-2">
+          <div className="mt-2.5 flex items-center justify-between border-t border-subtle pt-2">
             <button
               type="button"
               onClick={() => {
@@ -405,7 +405,7 @@ export function DateInput({
                 onChange('')
                 setOpen(false)
               }}
-              className="text-[11px] text-zinc-400 hover:text-zinc-200"
+              className="text-[11px] text-secondary hover:text-body"
             >
               {t('datePickerClear')}
             </button>

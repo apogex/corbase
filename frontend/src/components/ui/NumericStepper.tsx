@@ -72,8 +72,8 @@ export function NumericStepper({
   const borderCls = hasError
     ? 'border-rose-500/70 focus-within:border-rose-400'
     : dirty
-      ? 'border-amber-500/55 focus-within:border-zinc-500'
-      : 'border-zinc-800 focus-within:border-zinc-500'
+      ? 'border-amber-500/55 focus-within:border-focus'
+      : 'border-subtle focus-within:border-focus'
 
   return (
     <div
@@ -84,7 +84,7 @@ export function NumericStepper({
         aria-label={ariaLabel ? `Decrease ${ariaLabel}` : 'Decrease'}
         disabled={atMin}
         onClick={() => step(-1)}
-        className={`flex h-full ${btnW} shrink-0 items-center justify-center border-r border-zinc-800 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35 ${FOCUS_RING_CLS}`}
+        className={`flex h-full ${btnW} shrink-0 items-center justify-center border-r border-subtle text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:opacity-35 ${FOCUS_RING_CLS}`}
       >
         <Minus className="h-3 w-3" />
       </button>
@@ -102,10 +102,10 @@ export function NumericStepper({
                 : sanitizeIntInput(e.target.value),
             )
           }
-          className="h-full w-full bg-transparent px-2 text-center text-xs tabular-nums text-zinc-100 placeholder-zinc-500 focus:outline-none"
+          className="h-full w-full bg-transparent px-2 text-center text-xs tabular-nums text-primary placeholder-muted focus:outline-none"
         />
         {suffix && (
-          <span className="pointer-events-none absolute right-3 select-none text-[11px] text-zinc-400">
+          <span className="pointer-events-none absolute right-3 select-none text-[11px] text-secondary">
             {suffix}
           </span>
         )}
@@ -115,7 +115,7 @@ export function NumericStepper({
         aria-label={ariaLabel ? `Increase ${ariaLabel}` : 'Increase'}
         disabled={atMax}
         onClick={() => step(1)}
-        className={`flex h-full ${btnW} shrink-0 items-center justify-center border-l border-zinc-800 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35 ${FOCUS_RING_CLS}`}
+        className={`flex h-full ${btnW} shrink-0 items-center justify-center border-l border-subtle text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:opacity-35 ${FOCUS_RING_CLS}`}
       >
         <Plus className="h-3 w-3" />
       </button>

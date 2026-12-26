@@ -48,7 +48,7 @@ export function renderExtraWidget(
         body: (
           <>
             <div className="flex items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-zinc-200">
+              <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-body">
                 <Moon className="h-4 w-4 shrink-0 text-indigo-400" />
                 <span className="truncate">{t('wTitleSleepRhythm')}</span>
               </span>
@@ -61,28 +61,28 @@ export function renderExtraWidget(
             {sr ? (
               <>
                 <div className="my-2 grid grid-cols-1 gap-2.5 @[280px]/card:grid-cols-2">
-                  <div className="min-w-0 rounded-xl border border-zinc-800 bg-surface-canvas p-3">
-                    <div className="text-[11px] text-zinc-400">
+                  <div className="min-w-0 rounded-xl border border-subtle bg-surface-canvas p-3">
+                    <div className="text-[11px] text-secondary">
                       {t('wAvgLabel')} ({lang === 'ru' ? '14 дней' : '14 days'})
                     </div>
-                    <div className="mt-1 text-[clamp(1.05rem,5.5cqi,1.25rem)] font-bold tabular-nums text-white">
+                    <div className="mt-1 text-[clamp(1.05rem,5.5cqi,1.25rem)] font-bold tabular-nums text-primary">
                       {formatDurationHM(sr.avg_duration_min, lang)}
                     </div>
-                    <div className="mt-0.5 text-[11px] text-zinc-500">
+                    <div className="mt-0.5 text-[11px] text-muted">
                       {t('goalPrefix')} {formatDurationHM(sr.goal_min, lang)}
                     </div>
                   </div>
-                  <div className="min-w-0 rounded-xl border border-zinc-800 bg-surface-canvas p-3">
-                    <div className="text-[11px] text-zinc-400">{t('wBedtimeSdLabel')}</div>
+                  <div className="min-w-0 rounded-xl border border-subtle bg-surface-canvas p-3">
+                    <div className="text-[11px] text-secondary">{t('wBedtimeSdLabel')}</div>
                     <div className="mt-1 text-[clamp(1.05rem,5.5cqi,1.25rem)] font-bold tabular-nums text-indigo-300">
                       {sr.bedtime_sd_min !== null ? `±${sr.bedtime_sd_min.toFixed(0)}${mUnit}` : '-'}
                     </div>
-                    <div className="mt-0.5 text-[11px] text-zinc-500">
+                    <div className="mt-0.5 text-[11px] text-muted">
                       {formatNightsCount(sr.nights, lang)}
                     </div>
                   </div>
                 </div>
-                <div className="text-[11px] tabular-nums text-zinc-400">
+                <div className="text-[11px] tabular-nums text-secondary">
                   {(() => {
                     const bedStr = formatMinutesClock(sr.avg_bedtime_min)
                     const wakeStr = formatMinutesClock(sr.avg_wake_min)
@@ -101,7 +101,7 @@ export function renderExtraWidget(
                 </div>
               </>
             ) : (
-              <div className="py-6 text-xs text-zinc-500">{t('sumNoDataShort')}</div>
+              <div className="py-6 text-xs text-muted">{t('sumNoDataShort')}</div>
             )}
           </>
         ),
@@ -123,7 +123,7 @@ export function renderExtraWidget(
         body: (
           <>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-300">
+              <span className="flex min-w-0 items-center gap-1.5 font-medium text-body-muted">
                 <Wind className="h-3.5 w-3.5 shrink-0 text-sky-400" />
                 <span className="truncate">{t('wTitleVo2max')}</span>
               </span>
@@ -137,13 +137,13 @@ export function renderExtraWidget(
             {v ? (
               <>
                 <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                  <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-white">
+                  <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-primary">
                     {v.value.toFixed(1)}{' '}
-                    <span className="text-xs font-normal text-zinc-400">
+                    <span className="text-xs font-normal text-secondary">
                       {formatUnit('mL/kg·min', lang)}
                     </span>
                   </span>
-                  <span className="text-right text-[11px] tabular-nums text-zinc-400">
+                  <span className="text-right text-[11px] tabular-nums text-secondary">
                     {formatDate(v.day, lang)}
                   </span>
                 </div>
@@ -153,7 +153,7 @@ export function renderExtraWidget(
                 </div>
               </>
             ) : (
-              <div className="py-4 text-xs text-zinc-500">{t('sumNoDataShort')}</div>
+              <div className="py-4 text-xs text-muted">{t('sumNoDataShort')}</div>
             )}
           </>
         ),
@@ -169,7 +169,7 @@ export function renderExtraWidget(
         body: (
           <>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-300">
+              <span className="flex min-w-0 items-center gap-1.5 font-medium text-body-muted">
                 <HeartPulse className="h-3.5 w-3.5 shrink-0 text-rose-400" />
                 <span className="truncate">{t('wTitleBp')}</span>
               </span>
@@ -178,17 +178,17 @@ export function renderExtraWidget(
             {bp ? (
               <>
                 <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                  <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-white">
+                  <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-primary">
                     {bp.sys.toFixed(0)} / {bp.dia.toFixed(0)}{' '}
-                    <span className="text-xs font-normal text-zinc-400">
+                    <span className="text-xs font-normal text-secondary">
                       {formatUnit('mmHg', lang)}
                     </span>
                   </span>
-                  <span className="text-right text-[11px] tabular-nums text-zinc-400">
+                  <span className="text-right text-[11px] tabular-nums text-secondary">
                     {formatDate(bp.day, lang)}
                   </span>
                 </div>
-                <div className="mt-1 min-h-[16px] text-[11px] tabular-nums text-zinc-400">
+                <div className="mt-1 min-h-[16px] text-[11px] tabular-nums text-secondary">
                   {t('wAvgLabel')} ({lang === 'ru' ? '30 дней' : '30 days'}): {bp.avg_sys_30d.toFixed(0)}/{bp.avg_dia_30d.toFixed(0)}
                   {pulsePressure !== null && pulsePressure > 0
                     ? ` · ${t('bpPulsePressureShort')} ${pulsePressure}`
@@ -196,7 +196,7 @@ export function renderExtraWidget(
                 </div>
               </>
             ) : (
-              <div className="py-4 text-xs text-zinc-500">{t('sumNoDataShort')}</div>
+              <div className="py-4 text-xs text-muted">{t('sumNoDataShort')}</div>
             )}
           </>
         ),
@@ -224,7 +224,7 @@ export function renderExtraWidget(
         body: (
           <>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-300">
+              <span className="flex min-w-0 items-center gap-1.5 font-medium text-body-muted">
                 <Scale className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                 <span className="truncate">{t('wTitleWeight')}</span>
               </span>
@@ -233,19 +233,19 @@ export function renderExtraWidget(
             {bw ? (
               <>
                 <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                  <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-white">
+                  <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-primary">
                     {units.weight === 'st' && wSpec ? (
                       wSpec.formatValue(bw.value, lang)
                     ) : (
                       <>
                         {(convertValue(bw.value, wSpec) ?? bw.value).toFixed(1)}{' '}
-                        <span className="text-xs font-normal text-zinc-400">
+                        <span className="text-xs font-normal text-secondary">
                           {formatUnit(units.weight, lang)}
                         </span>
                       </>
                     )}
                   </span>
-                  <span className="text-right text-[11px] tabular-nums text-zinc-400">
+                  <span className="text-right text-[11px] tabular-nums text-secondary">
                     {formatDate(bw.day, lang)}
                   </span>
                 </div>
@@ -255,7 +255,7 @@ export function renderExtraWidget(
                 </div>
               </>
             ) : (
-              <div className="py-4 text-xs text-zinc-500">{t('sumNoDataShort')}</div>
+              <div className="py-4 text-xs text-muted">{t('sumNoDataShort')}</div>
             )}
           </>
         ),
@@ -278,7 +278,7 @@ export function renderExtraWidget(
         body: (
           <div>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-300">
+              <span className="flex min-w-0 items-center gap-1.5 font-medium text-body-muted">
                 <CalendarRange className="h-3.5 w-3.5 shrink-0 text-orange-400" />
                 <span className="truncate">{t('wTitlePlan')}</span>
               </span>
@@ -309,7 +309,7 @@ export function renderExtraWidget(
                       className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] ${
                         isToday
                           ? 'border-orange-500/45 bg-orange-500/10'
-                          : 'border-zinc-800 bg-surface-canvas'
+                          : 'border-subtle bg-surface-canvas'
                       }`}
                     >
                       <div className="flex min-w-0 items-center gap-1.5">
@@ -318,13 +318,13 @@ export function renderExtraWidget(
                             {t('todayBadge')}
                           </span>
                         )}
-                        <span className="min-w-0 truncate font-medium text-zinc-200">
+                        <span className="min-w-0 truncate font-medium text-body">
                           {isToday ? '' : `${formatDate(s.day, lang)} · `}
                           {s.title || s.sport}
                         </span>
                       </div>
                       {metaParts.length > 0 && (
-                        <span className="shrink-0 tabular-nums text-zinc-400">
+                        <span className="shrink-0 tabular-nums text-secondary">
                           {metaParts.join(' · ')}
                         </span>
                       )}
@@ -333,7 +333,7 @@ export function renderExtraWidget(
                 })}
               </div>
             ) : (
-              <div className="py-4 text-xs text-zinc-500">{t('wUpcomingEmpty')}</div>
+              <div className="py-4 text-xs text-muted">{t('wUpcomingEmpty')}</div>
             )}
           </div>
         ),
@@ -369,7 +369,7 @@ export function renderExtraWidget(
         body: (
           <>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-300">
+              <span className="flex min-w-0 items-center gap-1.5 font-medium text-body-muted">
                 <Gauge className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                 <span className="truncate">{t('wTitleEffortCost')}</span>
               </span>
@@ -378,18 +378,18 @@ export function renderExtraWidget(
             {ec && statusMeta ? (
               <>
                 <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                  <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-white">
+                  <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-primary">
                     {(ec.recent_avg !== null ? ec.recent_avg : ec.baseline_60d).toFixed(2)}{' '}
-                    <span className="text-xs font-normal text-zinc-400">sRPE/TRIMP</span>
+                    <span className="text-xs font-normal text-secondary">sRPE/TRIMP</span>
                   </span>
                   {ec.delta_pct !== null && (
-                    <span className="text-right text-[11px] tabular-nums text-zinc-400">
+                    <span className="text-right text-[11px] tabular-nums text-secondary">
                       {ec.delta_pct >= 0 ? '+' : ''}
                       {ec.delta_pct.toFixed(1)}%
                     </span>
                   )}
                 </div>
-                <div className="mt-1 min-h-[16px] text-[11px] tabular-nums text-zinc-400">
+                <div className="mt-1 min-h-[16px] text-[11px] tabular-nums text-secondary">
                   {t('base60d')}: {ec.baseline_60d.toFixed(2)}
                   {ec.workouts_14d > 0 && (
                     <>
@@ -405,7 +405,7 @@ export function renderExtraWidget(
                 </div>
               </>
             ) : (
-              <div className="py-4 text-xs leading-relaxed text-zinc-500">
+              <div className="py-4 text-xs leading-relaxed text-muted">
                 {t('wEffortEmptyHint')}
               </div>
             )}

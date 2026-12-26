@@ -99,7 +99,7 @@ export function JournalNotesModal({
       ? 'text-rose-400'
       : count >= Math.floor(MAX_JOURNAL_NOTE_LENGTH * 0.9)
         ? 'text-amber-400'
-        : 'text-zinc-500'
+        : 'text-muted'
 
   return (
     <Modal
@@ -110,16 +110,16 @@ export function JournalNotesModal({
       className="flex max-h-[85vh] flex-col p-5"
     >
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 pb-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle/80 pb-3.5">
         <div className="flex min-w-0 items-center gap-2.5">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-panel bg-emerald-500/15 text-emerald-400">
             <NotebookPen className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-primary">
               {t('journalNotes')}
             </h2>
-            <p className="truncate text-[11px] text-zinc-400">{dayLabel}</p>
+            <p className="truncate text-[11px] text-secondary">{dayLabel}</p>
           </div>
         </div>
 
@@ -146,7 +146,7 @@ export function JournalNotesModal({
             type="button"
             onClick={handleClose}
             aria-label={t('aboutClose')}
-            className={`rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+            className={`rounded-control p-1 text-secondary transition hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
           >
             <X className="h-4 w-4" />
           </button>
@@ -155,7 +155,7 @@ export function JournalNotesModal({
 
       {/* Markdown Toolbar (Edit mode) */}
       {mode === 'edit' && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-control border border-zinc-800/80 bg-surface-canvas px-2 py-1.5">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-control border border-subtle/80 bg-surface-canvas px-2 py-1.5">
           <div className="flex flex-wrap items-center gap-1">
             {toolbarButtons.map((btn) => {
               const Icon = btn.icon
@@ -167,14 +167,14 @@ export function JournalNotesModal({
                   onClick={() => runAction(btn.action)}
                   title={tooltip}
                   aria-label={btn.label}
-                  className={`flex h-7 w-7 items-center justify-center rounded-control-sm text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+                  className={`flex h-7 w-7 items-center justify-center rounded-control-sm text-secondary transition hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
                 >
                   <Icon className="h-3.5 w-3.5" />
                 </button>
               )
             })}
           </div>
-          <span className="px-1.5 text-[11px] text-zinc-500">Markdown</span>
+          <span className="px-1.5 text-[11px] text-muted">Markdown</span>
         </div>
       )}
 
@@ -202,16 +202,16 @@ export function JournalNotesModal({
               }
             }}
             placeholder={t('journalNotesPlaceholder')}
-            className="h-[46vh] min-h-[260px] w-full resize-none rounded-panel border border-zinc-800 bg-surface-canvas px-4 py-3 text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 outline-none focus:border-zinc-500"
+            className="h-[46vh] min-h-[260px] w-full resize-none rounded-panel border border-subtle bg-surface-canvas px-4 py-3 text-xs leading-relaxed text-primary placeholder-muted outline-none focus:border-focus"
           />
         ) : (
-          <div className="h-[calc(46vh+42px)] min-h-[302px] overflow-y-auto rounded-panel border border-zinc-800 bg-surface-canvas px-4 py-3 text-xs leading-relaxed text-zinc-200">
+          <div className="h-[calc(46vh+42px)] min-h-[302px] overflow-y-auto rounded-panel border border-subtle bg-surface-canvas px-4 py-3 text-xs leading-relaxed text-body">
             {value.trim() ? (
               <div className="prose-ai">
                 <SafeMarkdown>{value}</SafeMarkdown>
               </div>
             ) : (
-              <div className="flex h-full items-center justify-center text-xs text-zinc-500">
+              <div className="flex h-full items-center justify-center text-xs text-muted">
                 {t('journalNotesEmptyPreview')}
               </div>
             )}
@@ -220,13 +220,13 @@ export function JournalNotesModal({
       </div>
 
       {/* Footer */}
-      <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-zinc-800/80 pt-3">
+      <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-subtle/80 pt-3">
         <div className="flex items-center gap-3 text-[11px]">
           <span className={`tabular-nums ${counterTone}`}>
             {count.toLocaleString()} / {MAX_JOURNAL_NOTE_LENGTH.toLocaleString()}
           </span>
           {saving ? (
-            <span className="inline-flex items-center gap-1 text-zinc-400">
+            <span className="inline-flex items-center gap-1 text-secondary">
               <Loader2 className="h-3 w-3 animate-spin" />
               <span>{t('journalSaving')}</span>
             </span>

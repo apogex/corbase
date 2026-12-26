@@ -52,15 +52,15 @@ export function renderHeroWidget(
             ? 'text-emerald-400'
             : recStatus?.tone === 'caution'
               ? 'text-amber-400'
-              : 'text-zinc-500'
+              : 'text-muted'
       const tooltipNote = t('recoveryTooltipNote')
         .replaceAll('{caution}', String(Math.round(cautionMin)))
         .replaceAll('{go}', String(Math.round(goMin)))
       const recoveryTooltip = (
         <div>
-          <div className="mb-1 font-semibold text-zinc-100">{t('recoveryTooltipTitle')}</div>
-          <div className="mb-2 text-zinc-300">{t('recoveryTooltipBody')}</div>
-          <div className="mb-1 font-medium text-zinc-400">{t('recoveryTooltipWeightsLabel')}:</div>
+          <div className="mb-1 font-semibold text-primary">{t('recoveryTooltipTitle')}</div>
+          <div className="mb-2 text-body-muted">{t('recoveryTooltipBody')}</div>
+          <div className="mb-1 font-medium text-secondary">{t('recoveryTooltipWeightsLabel')}:</div>
           <div className="mb-2 space-y-1">
             {comps.map((c) => (
               <div key={c.label} className="flex items-center justify-between gap-3">
@@ -68,23 +68,23 @@ export function renderHeroWidget(
                   <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${c.color}`} />
                   <span className={`truncate ${c.textColor}`}>{c.label}</span>
                 </span>
-                <span className="shrink-0 font-mono tabular-nums text-zinc-200">
+                <span className="shrink-0 font-mono tabular-nums text-body">
                   {Math.round(c.weight * 100)}%
                 </span>
               </div>
             ))}
           </div>
-          <div className="text-zinc-400">{tooltipNote}</div>
+          <div className="text-secondary">{tooltipNote}</div>
         </div>
       )
 
       return {
         onClick: () => onSelectMetric('recovery-score'),
-        hoverCls: 'hover:border-zinc-700',
+        hoverCls: 'hover:border-strong',
         body: (
           <>
             <div className="flex items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-zinc-200">
+              <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-body">
                 <Gauge className={`h-3.5 w-3.5 shrink-0 ${gaugeIconCls}`} />
                 <span className="truncate">{t('recoveryScore')}</span>
                 <InfoTooltip text={recoveryTooltip} width={256} />
@@ -102,20 +102,20 @@ export function renderHeroWidget(
               <div className="min-w-0 space-y-2.5">
                 {comps.map((c) => (
                   <div key={c.label}>
-                    <div className="mb-1 flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+                    <div className="mb-1 flex items-center justify-between gap-2 text-[11px] text-secondary">
                       <span className="truncate">{c.label}</span>
-                      <span className="shrink-0 tabular-nums text-zinc-200">
+                      <span className="shrink-0 tabular-nums text-body">
                         {c.val !== null && c.val !== undefined ? `${c.val.toFixed(0)}%` : '-'}
                       </span>
                     </div>
-                    <div className="relative h-1.5 rounded-full bg-zinc-800">
+                    <div className="relative h-1.5 rounded-full bg-surface-subtle">
                       <div
                         className={`h-full rounded-full ${c.color}`}
                         style={{ width: `${Math.min(100, Math.max(0, c.val ?? 0))}%` }}
                       />
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute top-1/2 left-1/2 h-[10px] w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-zinc-300/80 shadow-[0_0_0_1px_var(--color-surface-card)]"
+                        className="pointer-events-none absolute top-1/2 left-1/2 h-[10px] w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-secondary/80 shadow-[0_0_0_1px_var(--color-surface-card)]"
                       />
                     </div>
                   </div>
@@ -157,11 +157,11 @@ export function renderHeroWidget(
 
       return {
         onClick: () => onSelectMetric('training-load-trimp'),
-        hoverCls: 'hover:border-zinc-700',
+        hoverCls: 'hover:border-strong',
         body: (
           <>
             <div className="flex items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-zinc-200">
+              <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-body">
                 <Flame className="h-4 w-4 shrink-0 text-orange-400" />
                 <span className="truncate">{t('nextWeekBudget')}</span>
               </span>
@@ -172,21 +172,21 @@ export function renderHeroWidget(
 
             <div className="mt-2">
               <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                <div className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-white">
+                <div className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-primary">
                   {completedTrimp.toFixed(0)}
-                  <span className="mx-1 text-sm font-normal text-zinc-500">/</span>
-                  <span className="text-base font-semibold text-zinc-300">
+                  <span className="mx-1 text-sm font-normal text-muted">/</span>
+                  <span className="text-base font-semibold text-body-muted">
                     {recommendedTrimp !== undefined ? recommendedTrimp.toFixed(0) : '-'}
                   </span>{' '}
-                  <span className="text-xs font-normal text-zinc-400">TRIMP</span>
+                  <span className="text-xs font-normal text-secondary">TRIMP</span>
                 </div>
                 {weekRangeShort && (
-                  <span className="text-[11px] tabular-nums text-zinc-400">{weekRangeShort}</span>
+                  <span className="text-[11px] tabular-nums text-secondary">{weekRangeShort}</span>
                 )}
               </div>
 
               {/* Horizontal progress bar relative to safe window [safe_min..safe_max] */}
-              <div className="relative mt-2.5 h-2 w-full overflow-hidden rounded-full bg-zinc-800">
+              <div className="relative mt-2.5 h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
                 {safeMinPct !== null && safeMaxPct !== null && safeMaxPct > safeMinPct && (
                   <div
                     className="absolute inset-y-0 bg-emerald-500/20"
@@ -199,7 +199,7 @@ export function renderHeroWidget(
                 />
                 {safeMinPct !== null && (
                   <span
-                    className="absolute inset-y-0 w-px bg-zinc-300/75"
+                    className="absolute inset-y-0 w-px bg-ink-secondary/75"
                     style={{ left: `${safeMinPct}%` }}
                   />
                 )}
@@ -211,17 +211,17 @@ export function renderHeroWidget(
                 )}
               </div>
 
-              <div className="mt-1.5 text-[11px] leading-snug tabular-nums text-zinc-400">
+              <div className="mt-1.5 text-[11px] leading-snug tabular-nums text-secondary">
                 {t('budgetSafeLabel')}{' '}
-                <span className="text-zinc-200">
+                <span className="text-body">
                   {safeMin?.toFixed(0) ?? '-'}–{safeMax?.toFixed(0) ?? '-'}
                 </span>{' '}
                 · {t('budgetRemShort')}{' '}
-                <span className="text-zinc-200">{forecast?.remaining_recommended?.toFixed(0) ?? '-'}</span>{' '}
+                <span className="text-body">{forecast?.remaining_recommended?.toFixed(0) ?? '-'}</span>{' '}
                 · ACWR{' '}
-                <span className="text-zinc-200">{forecast?.scenario_repeat_acwr?.toFixed(2) ?? '-'}</span>{' '}
+                <span className="text-body">{forecast?.scenario_repeat_acwr?.toFixed(2) ?? '-'}</span>{' '}
                 · TSB{' '}
-                <span className="text-zinc-200">
+                <span className="text-body">
                   {forecast?.scenario_optimal_tsb !== undefined
                     ? `${forecast.scenario_optimal_tsb >= 0 ? '+' : ''}${forecast.scenario_optimal_tsb.toFixed(1)}`
                     : '-'}
@@ -237,15 +237,15 @@ export function renderHeroWidget(
                     <div
                       className={`flex h-8 w-full items-end rounded ${
                         d.is_future
-                          ? 'border border-dashed border-zinc-700/70 bg-transparent'
-                          : 'bg-zinc-800/70'
+                          ? 'border border-dashed border-strong/70 bg-transparent'
+                          : 'bg-surface-subtle/70'
                       }`}
                       title={`${d.day}: ${d.trimp} TRIMP`}
                     >
                       {!d.is_future && (
                         <div
                           className={`w-full rounded ${
-                            d.trimp > 0 ? 'bg-orange-500/85' : 'bg-zinc-600/60'
+                            d.trimp > 0 ? 'bg-orange-500/85' : 'bg-ink-muted/60'
                           }`}
                           style={{
                             height: d.trimp > 0 ? `${Math.max(12, (d.trimp / maxTrimpBar) * 100)}%` : '3px',
@@ -258,8 +258,8 @@ export function renderHeroWidget(
                         d.is_today
                           ? 'font-semibold text-orange-300'
                           : d.is_future
-                            ? 'text-zinc-600'
-                            : 'text-zinc-500'
+                            ? 'text-faint'
+                            : 'text-muted'
                       }`}
                     >
                       {label}
@@ -299,15 +299,15 @@ export function renderHeroWidget(
 
         return {
           onClick: () => onSelectMetric('training-load-trimp'),
-          hoverCls: 'hover:border-zinc-700',
+          hoverCls: 'hover:border-strong',
           body: (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-zinc-200">
+                <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-body">
                   <Flag className="h-4 w-4 shrink-0 text-orange-400" />
                   <span className="truncate">{title}</span>
                   {showDistPill && (
-                    <span className="shrink-0 rounded-full bg-surface-canvas px-2 py-0.5 text-[11px] font-medium text-zinc-400">
+                    <span className="shrink-0 rounded-full bg-surface-canvas px-2 py-0.5 text-[11px] font-medium text-secondary">
                       {distPill}
                     </span>
                   )}
@@ -319,7 +319,7 @@ export function renderHeroWidget(
               </div>
 
               <div className="my-2 flex flex-wrap items-baseline gap-2.5">
-                <span className="text-[clamp(1.5rem,7.2cqi,1.95rem)] font-bold leading-none tracking-tight tabular-nums text-white">
+                <span className="text-[clamp(1.5rem,7.2cqi,1.95rem)] font-bold leading-none tracking-tight tabular-nums text-primary">
                   {daysLeft === 0
                     ? t('goalRaceDay')
                     : hasCountdown
@@ -327,27 +327,27 @@ export function renderHeroWidget(
                       : '—'}
                 </span>
                 {hasCountdown && daysLeft! > 0 && weeksLeft !== null && (
-                  <span className="text-xs tabular-nums text-zinc-400">
+                  <span className="text-xs tabular-nums text-secondary">
                     {t('goalDaysToGo')} · {formatWeeksCount(weeksLeft, lang)}
                   </span>
                 )}
               </div>
 
-              <div className="space-y-2 border-t border-zinc-800/80 pt-2.5">
-                <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-800">
+              <div className="space-y-2 border-t border-subtle/80 pt-2.5">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
                   <div
                     className="h-full rounded-full bg-orange-500"
                     style={{ width: `${targetHrs ? volPct : Math.min(100, avgHrs * 10)}%` }}
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums text-zinc-400">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums text-secondary">
                   <span>
                     {raceGoal.is_ultra || (raceGoal.distance_km && raceGoal.distance_km > 0)
                       ? `${(distUnit === 'mi' ? runKm * KM_TO_MI : runKm).toFixed(0)} ${formatUnit(distUnit, lang)} · ${t('goalAvgRunVol4w')}`
                       : t('goalAvg4wLabel')}
                   </span>
-                  <span className="font-medium text-zinc-100">
+                  <span className="font-medium text-primary">
                     {avgHrs.toFixed(1)}
                     {targetHrs ? ` / ${targetHrs}` : ''} {t('goalHrsPerWeek')}
                   </span>
@@ -395,11 +395,11 @@ export function renderHeroWidget(
 
       return {
         onClick: () => onSelectMetric('marathon-prediction'),
-        hoverCls: 'hover:border-zinc-700',
+        hoverCls: 'hover:border-strong',
         body: (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-zinc-200">
+              <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-body">
                 {raceGoal ? (
                   <Flag className="h-4 w-4 shrink-0 text-orange-400" />
                 ) : (
@@ -407,13 +407,13 @@ export function renderHeroWidget(
                 )}
                 <span className="truncate">{title}</span>
                 {showDistPill && (
-                  <span className="shrink-0 rounded-full border border-zinc-800 bg-surface-canvas px-2 py-0.5 text-[11px] font-medium text-zinc-400">
+                  <span className="shrink-0 rounded-full border border-subtle bg-surface-canvas px-2 py-0.5 text-[11px] font-medium text-secondary">
                     {distPill}
                   </span>
                 )}
               </span>
               {hasCountdown && weeksLeft !== null ? (
-                <span className="whitespace-nowrap rounded-full border border-zinc-800 bg-surface-canvas px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-zinc-300">
+                <span className="whitespace-nowrap rounded-full border border-subtle bg-surface-canvas px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-body-muted">
                   {daysLeft === 0
                     ? t('goalRaceDay')
                     : `T-${formatDaysCount(daysLeft!, lang)} (${formatWeeksCount(weeksLeft, lang)})`}
@@ -429,13 +429,13 @@ export function renderHeroWidget(
 
             <div className="my-2.5 grid grid-cols-3 gap-3 text-xs">
               <div className="min-w-0">
-                <div className="truncate text-xs text-zinc-400">{t('goalTargetTimeLabel')}</div>
-                <div className="mt-0.5 text-[clamp(1.15rem,5.2cqi,1.5rem)] font-bold leading-tight tabular-nums text-zinc-100">
+                <div className="truncate text-xs text-secondary">{t('goalTargetTimeLabel')}</div>
+                <div className="mt-0.5 text-[clamp(1.15rem,5.2cqi,1.5rem)] font-bold leading-tight tabular-nums text-primary">
                   {goalStr ? normalizeHMS(goalStr) : '—'}
                 </div>
               </div>
               <div className="min-w-0">
-                <div className="truncate text-xs text-zinc-400">
+                <div className="truncate text-xs text-secondary">
                   {hasRunVdot ? t('runBasedVdot') : t('appleVo2Max')}
                 </div>
                 <div
@@ -448,15 +448,15 @@ export function renderHeroWidget(
                 </div>
               </div>
               <div className="min-w-0">
-                <div className="truncate text-xs text-zinc-400">{t('goalTargetPaceLabel')}</div>
-                <div className="mt-0.5 text-[clamp(1.15rem,5.2cqi,1.5rem)] font-bold leading-tight tabular-nums text-zinc-100">
+                <div className="truncate text-xs text-secondary">{t('goalTargetPaceLabel')}</div>
+                <div className="mt-0.5 text-[clamp(1.15rem,5.2cqi,1.5rem)] font-bold leading-tight tabular-nums text-primary">
                   {targetPace}{' '}
-                  <span className="text-xs font-normal text-zinc-400">{paceUnitLabel}</span>
+                  <span className="text-xs font-normal text-secondary">{paceUnitLabel}</span>
                 </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/80 pt-2 text-xs text-zinc-400">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-subtle/80 pt-2 text-xs text-secondary">
               <span className="min-w-0 truncate tabular-nums">
                 {hasRunVdot
                   ? `Run VDOT ${marathon?.run_vdot?.toFixed(1) ?? '-'} (${marathon?.run_vdot_runs ?? 0} ${t('runsCount')})`

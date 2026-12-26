@@ -51,7 +51,7 @@ export function getSegmentedTrackClassName(
       ? 'inline-grid grid-flow-col auto-cols-[1fr]'
       : 'inline-flex'
   const wrapCls = opts?.wrap ? 'flex-wrap' : ''
-  const borderCls = opts?.dirty ? 'border-amber-500/55' : 'border-zinc-800/70'
+  const borderCls = opts?.dirty ? 'border-amber-500/55' : 'border-subtle/70'
   const extra = opts?.className ?? ''
   return `${layout} ${wrapCls} items-center border ${borderCls} bg-[var(--color-segment-track)] ${resolvedTrackCls} ${extra}`.trim()
 }
@@ -146,8 +146,8 @@ export function SegmentedControl<T extends string>({
               fullWidth ? 'flex-1' : ''
             } inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition ${FOCUS_RING_CLS} ${resolvedBtnCls} ${
               active
-                ? 'bg-[var(--color-segment-thumb)] font-medium text-zinc-100 ring-1 ring-inset ring-[var(--color-segment-thumb-border)] shadow-[var(--shadow-segment-thumb)]'
-                : 'font-medium text-zinc-400 hover:text-zinc-100'
+                ? 'bg-[var(--color-segment-thumb)] font-medium text-primary ring-1 ring-inset ring-[var(--color-segment-thumb-border)] shadow-[var(--shadow-segment-thumb)]'
+                : 'font-medium text-secondary hover:text-primary'
             }`}
           >
             {opt.icon}

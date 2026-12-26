@@ -56,8 +56,8 @@ export function SportCombobox({
       <div
         className={`flex h-9 items-center gap-2 rounded-control border px-2.5 transition ${inputBgClass} ${
           open
-            ? 'border-zinc-500'
-            : 'border-zinc-800 focus-within:border-zinc-500'
+            ? 'border-focus'
+            : 'border-subtle focus-within:border-focus'
         }`}
       >
         <SportIcon sport={value} className="h-3.5 w-3.5 shrink-0" />
@@ -111,7 +111,7 @@ export function SportCombobox({
               setHighlightIdx(-1)
             }
           }}
-          className="w-full min-w-0 bg-transparent text-xs text-zinc-100 placeholder-zinc-600 focus:outline-none"
+          className="w-full min-w-0 bg-transparent text-xs text-primary placeholder-muted focus:outline-none"
         />
         <button
           type="button"
@@ -128,16 +128,16 @@ export function SportCombobox({
               inputRef.current?.focus()
             }
           }}
-          className={`shrink-0 rounded-control-sm p-0.5 text-zinc-400 transition hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+          className={`shrink-0 rounded-control-sm p-0.5 text-secondary transition hover:text-primary ${FOCUS_RING_CLS}`}
         >
           <ChevronUp
-            className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-180 text-zinc-200' : ''}`}
+            className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-180 text-body' : ''}`}
           />
         </button>
       </div>
 
       {open && filtered.length > 0 && (
-        <div className="absolute bottom-full left-0 z-40 mb-1.5 max-h-60 w-full min-w-[210px] overflow-y-auto rounded-panel border border-zinc-700/80 bg-surface-elevated p-1 shadow-2xl">
+        <div className="absolute bottom-full left-0 z-40 mb-1.5 max-h-60 w-full min-w-[210px] overflow-y-auto rounded-panel border border-strong/80 bg-surface-elevated p-1 shadow-2xl">
           {filtered.map((sp, idx) => {
             const isSelected = sp.toLowerCase() === value.trim().toLowerCase()
             const isHighlighted = idx === highlightIdx
@@ -152,10 +152,10 @@ export function SportCombobox({
                 onMouseEnter={() => setHighlightIdx(idx)}
                 className={`flex w-full items-center justify-between gap-2 rounded-control-sm px-2.5 py-1.5 text-left text-xs transition ${
                   isSelected
-                    ? 'bg-[var(--color-segment-thumb)] font-medium text-zinc-100 shadow-[var(--shadow-segment-thumb)]'
+                    ? 'bg-[var(--color-segment-thumb)] font-medium text-primary shadow-[var(--shadow-segment-thumb)]'
                     : isHighlighted
-                      ? 'bg-zinc-800/80 text-zinc-100'
-                      : 'text-zinc-200 hover:bg-zinc-800/70 hover:text-zinc-100'
+                      ? 'bg-surface-subtle/80 text-primary'
+                      : 'text-body hover:bg-surface-subtle/70 hover:text-primary'
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-2">

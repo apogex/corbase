@@ -79,7 +79,7 @@ export function severityDotCls(sev: ReadinessSignalSeverity): string {
     case 'info':
       return 'bg-sky-400'
     default:
-      return 'bg-zinc-500'
+      return 'bg-ink-muted'
   }
 }
 
@@ -94,7 +94,7 @@ export function severityIconTextCls(sev: ReadinessSignalSeverity): string {
     case 'info':
       return 'text-sky-400'
     default:
-      return 'text-zinc-500'
+      return 'text-muted'
   }
 }
 
@@ -105,11 +105,11 @@ export function severityStateTextCls(sev: ReadinessSignalSeverity): string {
     case 'caution':
       return 'text-[var(--color-caution-subtext)]'
     case 'positive':
-      return 'text-zinc-500'
+      return 'text-muted'
     case 'info':
       return 'text-sky-300'
     default:
-      return 'text-zinc-500'
+      return 'text-muted'
   }
 }
 
@@ -174,7 +174,7 @@ export const ReadinessGateBanner = memo(function ReadinessGateBanner({
   // Legacy fallback if backend did not provide structured signals
   if (signals.length === 0) {
     return (
-      <div className="relative overflow-hidden rounded-card border border-zinc-800 bg-surface-card">
+      <div className="relative overflow-hidden rounded-card border border-subtle bg-surface-card">
         <div
           className="pointer-events-none absolute inset-0"
           style={{
@@ -185,7 +185,7 @@ export const ReadinessGateBanner = memo(function ReadinessGateBanner({
         <div className="relative p-4 pl-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-400">
+              <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-secondary">
                 {t('readinessGate')}
               </span>
               <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${gateTone.text}`}>
@@ -200,7 +200,7 @@ export const ReadinessGateBanner = memo(function ReadinessGateBanner({
               </Button>
             )}
           </div>
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-zinc-200">
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-body">
             {readiness.reasons.map((r, idx) => {
               const { dotClass, text } = parseStatusDot(r)
               return (
@@ -222,7 +222,7 @@ export const ReadinessGateBanner = memo(function ReadinessGateBanner({
   return (
     <div
       data-count={Math.min(primary.length, 7)}
-      className="readiness-banner relative overflow-hidden rounded-card border border-zinc-800 bg-surface-card"
+      className="readiness-banner relative overflow-hidden rounded-card border border-subtle bg-surface-card"
     >
       <div
         className="pointer-events-none absolute inset-0"
@@ -241,7 +241,7 @@ export const ReadinessGateBanner = memo(function ReadinessGateBanner({
             }`}
           >
             <div className="readiness-verdict-head">
-              <span className="truncate text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-500">
+              <span className="truncate text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
                 {t('readinessGate')}
               </span>
               <div className="readiness-verdict-status-row mt-1.5">
@@ -279,7 +279,7 @@ export const ReadinessGateBanner = memo(function ReadinessGateBanner({
                     </button>
                   ))}
                 </div>
-                <p className="text-[13px] font-medium leading-snug text-zinc-100">{verdict}</p>
+                <p className="text-[13px] font-medium leading-snug text-primary">{verdict}</p>
               </div>
             </div>
 
@@ -343,7 +343,7 @@ export const ReadinessGateBanner = memo(function ReadinessGateBanner({
                           <span className={severityIconTextCls(sig.severity)}>
                             <SignalIcon id={sig.id} className="h-3.5 w-3.5 shrink-0" />
                           </span>
-                          <span className="truncate text-[11px] font-medium uppercase tracking-[0.05em] text-zinc-500">
+                          <span className="truncate text-[11px] font-medium uppercase tracking-[0.05em] text-muted">
                             {t(getSignalLabelKey(sig.id))}
                           </span>
                           <span
@@ -358,13 +358,13 @@ export const ReadinessGateBanner = memo(function ReadinessGateBanner({
                             className={`mt-1 whitespace-nowrap ${
                               primary.length >= 5 ? 'text-[15.5px]' : 'text-[17px]'
                             } font-semibold leading-tight tracking-tight tabular-nums ${
-                              isOk ? 'text-zinc-200' : 'text-zinc-100'
+                              isOk ? 'text-body' : 'text-primary'
                             }`}
                           >
                             {valueStr}
                           </div>
                         ) : (
-                          <div className="mt-1.5 whitespace-nowrap text-[13px] font-medium leading-tight text-zinc-500">
+                          <div className="mt-1.5 whitespace-nowrap text-[13px] font-medium leading-tight text-muted">
                             {formatReadinessSignalState(sig, t)}
                           </div>
                         )}
@@ -423,7 +423,7 @@ export const ReadinessGateBanner = memo(function ReadinessGateBanner({
                             </div>
 
                             {ticks.length > 0 && (
-                              <div className="relative mt-1.5 h-[13px] text-[11px] leading-none tabular-nums text-zinc-500">
+                              <div className="relative mt-1.5 h-[13px] text-[11px] leading-none tabular-nums text-muted">
                                 {ticks.map((tick) => {
                                   const posCls =
                                     tick.align === 'edge-left'
@@ -464,21 +464,21 @@ export const ReadinessGateBanner = memo(function ReadinessGateBanner({
                           }`}
                         />
                         <div className="flex min-w-0 items-center gap-1.5">
-                          <span className="inline-flex min-w-0 items-center gap-1.5 text-[11px] font-semibold tabular-nums text-zinc-100">
+                          <span className="inline-flex min-w-0 items-center gap-1.5 text-[11px] font-semibold tabular-nums text-primary">
                             <span
                               className={`h-1.5 w-1.5 shrink-0 rounded-full ${severityDotCls(sig.severity)}`}
                             />
                             <span className="truncate">{t(getSignalLabelKey(sig.id))}</span>
                             <span
                               className={`shrink-0 ${
-                                isOk ? 'text-zinc-300' : severityStateTextCls(sig.severity)
+                                isOk ? 'text-body-muted' : severityStateTextCls(sig.severity)
                               }`}
                             >
                               {shortVal}
                             </span>
                           </span>
                         </div>
-                        <p className="line-clamp-4 text-[11px] leading-[1.38] text-zinc-300">
+                        <p className="line-clamp-4 text-[11px] leading-[1.38] text-body-muted">
                           {sig.detail}
                         </p>
                       </div>

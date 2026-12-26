@@ -107,7 +107,7 @@ export function RaceGoalEditor({
   }
 
   const inputCls =
-    'h-9 w-full rounded-control border border-zinc-800 bg-surface-card px-2.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-500 focus:outline-none'
+    'h-9 w-full rounded-control border border-subtle bg-surface-card px-2.5 text-xs text-primary placeholder:text-muted focus:border-focus focus:outline-none'
 
   const countdownBadge =
     daysLeft !== null && daysLeft > 0
@@ -140,8 +140,8 @@ export function RaceGoalEditor({
         (headerTitle ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-zinc-100">{headerTitle}</h3>
-              {headerSub && <p className="mt-0.5 text-xs text-zinc-400">{headerSub}</p>}
+              <h3 className="text-sm font-semibold text-primary">{headerTitle}</h3>
+              {headerSub && <p className="mt-0.5 text-xs text-secondary">{headerSub}</p>}
             </div>
             {toggle}
           </div>
@@ -150,10 +150,10 @@ export function RaceGoalEditor({
         ))}
 
       {value.enabled && (
-        <div className="space-y-3 rounded-panel border border-zinc-800 bg-surface-canvas p-3.5">
+        <div className="space-y-3 rounded-panel border border-subtle bg-surface-canvas p-3.5">
           {/* Running goal segmented bar */}
           <div className="max-w-full space-y-1.5">
-            <div className="text-xs font-medium text-zinc-400">{t('goalGroupRun')}</div>
+            <div className="text-xs font-medium text-secondary">{t('goalGroupRun')}</div>
             <SegmentedControl<RaceGoalKind>
               ariaLabel={t('goalGroupRun')}
               size="md"
@@ -174,10 +174,10 @@ export function RaceGoalEditor({
           </div>
 
           {/* Dynamic inputs */}
-          <div className="space-y-2.5 border-t border-zinc-800 pt-2.5">
+          <div className="space-y-2.5 border-t border-subtle pt-2.5">
               <div className={`grid grid-cols-1 gap-2.5 ${isCustom ? 'sm:grid-cols-2' : ''}`}>
                   <div className="space-y-1 text-xs">
-                    <label className="block font-medium text-zinc-400">{t('goalEventNameLabel')}</label>
+                    <label className="block font-medium text-secondary">{t('goalEventNameLabel')}</label>
                     <input
                       type="text"
                       maxLength={60}
@@ -196,7 +196,7 @@ export function RaceGoalEditor({
                   {isCustom && (
                     <div className="space-y-1 text-xs">
                       <div className="flex items-center justify-between gap-2">
-                        <label className="font-medium text-zinc-400">
+                        <label className="font-medium text-secondary">
                           {t('goalDistanceOptionalLabel')}
                         </label>
                         {value.distance_km.trim() && (
@@ -211,7 +211,7 @@ export function RaceGoalEditor({
                                   value.weekly_hours_target || String(DEFAULT_WEEKLY_HOURS.custom_event),
                               })
                             }
-                            className={`rounded-control-sm px-1 text-[11px] text-zinc-500 hover:text-zinc-300 ${FOCUS_RING_CLS}`}
+                            className={`rounded-control-sm px-1 text-[11px] text-muted hover:text-body-muted ${FOCUS_RING_CLS}`}
                           >
                             {ru ? 'Сбросить' : 'Clear'}
                           </button>
@@ -260,7 +260,7 @@ export function RaceGoalEditor({
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <div className="space-y-1 text-xs">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-zinc-400">
+                        <span className="font-medium text-secondary">
                           {t('goalTargetTimeLabel')} ({t('timeFormatHMS')})
                         </span>
                         <span className="tabular-nums text-[11px] text-orange-400">
@@ -281,7 +281,7 @@ export function RaceGoalEditor({
                     </div>
 
                     <div className="space-y-1 text-xs">
-                      <label className="block font-medium text-zinc-400">{t('goalDateLabel')}</label>
+                      <label className="block font-medium text-secondary">{t('goalDateLabel')}</label>
                       <DateInput
                         value={value.race_date}
                         onChange={(iso) => onChange({ ...value, race_date: iso })}
@@ -297,7 +297,7 @@ export function RaceGoalEditor({
                   <>
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       <div className="space-y-1 text-xs">
-                        <label className="block font-medium text-zinc-400">{t('goalDateLabel')}</label>
+                        <label className="block font-medium text-secondary">{t('goalDateLabel')}</label>
                         <DateInput
                           value={value.race_date}
                           onChange={(iso) => onChange({ ...value, race_date: iso })}
@@ -308,12 +308,12 @@ export function RaceGoalEditor({
 
                       <div className="space-y-1 text-xs">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium text-zinc-400">{t('goalWeeklyVolLabel')}</span>
+                          <span className="font-medium text-secondary">{t('goalWeeklyVolLabel')}</span>
                           {value.weekly_hours_target.trim() && (
                             <button
                               type="button"
                               onClick={() => onChange({ ...value, weekly_hours_target: '' })}
-                              className={`rounded-control-sm px-1 text-[11px] text-zinc-500 hover:text-zinc-300 ${FOCUS_RING_CLS}`}
+                              className={`rounded-control-sm px-1 text-[11px] text-muted hover:text-body-muted ${FOCUS_RING_CLS}`}
                             >
                               {ru ? 'Сбросить' : 'Clear'}
                             </button>
@@ -334,7 +334,7 @@ export function RaceGoalEditor({
                         />
                       </div>
                     </div>
-                    <p className="inline-flex items-start gap-1.5 text-xs text-zinc-400">
+                    <p className="inline-flex items-start gap-1.5 text-xs text-secondary">
                       <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
                       <span>{t('goalUltraNote')}</span>
                     </p>
@@ -347,23 +347,23 @@ export function RaceGoalEditor({
       {/* Informative Hero preview (eyebrow strictly outside the card) */}
       {showPreview && (
         <div className="space-y-1.5 pt-1">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-muted">
             {t('goalPreviewLabel')}
           </div>
           {!value.enabled ? (
-            <div className="flex items-center justify-between gap-3 rounded-panel border border-zinc-800 bg-surface-canvas p-3.5">
+            <div className="flex items-center justify-between gap-3 rounded-panel border border-subtle bg-surface-canvas p-3.5">
               <div className="min-w-0 space-y-0.5">
-                <div className="text-xs font-semibold text-zinc-400">
+                <div className="text-xs font-semibold text-secondary">
                   {preset === 'wellness' || preset === 'fitness'
                     ? t('wTitleSleepRhythm')
                     : 'VO2Max'}
                 </div>
-                <div className="text-base font-semibold tabular-nums text-zinc-100">
+                <div className="text-base font-semibold tabular-nums text-primary">
                   {preset === 'wellness' || preset === 'fitness'
                     ? (ru ? '7ч 42м' : '7h 42m')
                     : `48.6 ${formatUnit('mL/kg·min', lang)}`}
                 </div>
-                <p className="text-xs text-zinc-400">
+                <p className="text-xs text-secondary">
                   {preset === 'wellness' || preset === 'fitness'
                     ? t('goalNoPreviewSleep')
                     : t('goalNoPreviewVo2')}
@@ -375,60 +375,60 @@ export function RaceGoalEditor({
             </div>
           ) : isRunVdot ? (
             <>
-              <div className="space-y-2.5 rounded-panel border border-zinc-800 bg-surface-canvas p-3.5">
+              <div className="space-y-2.5 rounded-panel border border-subtle bg-surface-canvas p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-zinc-100">
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-primary">
                     <Flag className="h-3.5 w-3.5 text-orange-400" />
                     <span>{previewTitle}</span>
                     {value.name.trim() && distPillText && (
-                      <span className="rounded-full border border-zinc-800 bg-surface-card px-2 py-0.5 text-[11px] font-medium text-zinc-400">
+                      <span className="rounded-full border border-subtle bg-surface-card px-2 py-0.5 text-[11px] font-medium text-secondary">
                         {distPillText}
                       </span>
                     )}
                   </div>
-                  <span className="rounded-full border border-zinc-800 bg-surface-card px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-zinc-400">
+                  <span className="rounded-full border border-subtle bg-surface-card px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-secondary">
                     {countdownBadge}
                   </span>
                 </div>
                 <div className="grid grid-cols-3 gap-2.5 text-xs">
                   <div>
-                    <div className="text-zinc-400">{t('goalTargetTimeLabel')}</div>
-                    <div className="mt-0.5 text-sm font-semibold tabular-nums text-zinc-100">
+                    <div className="text-secondary">{t('goalTargetTimeLabel')}</div>
+                    <div className="mt-0.5 text-sm font-semibold tabular-nums text-primary">
                       {value.target_time.trim() || '—'}
                     </div>
                   </div>
                   <div>
-                    <div className="text-zinc-400">Run VDOT</div>
+                    <div className="text-secondary">Run VDOT</div>
                     <div className="mt-0.5 text-sm font-semibold tabular-nums text-orange-400">
                       {ru ? 'по пробежкам' : 'from runs'}
                     </div>
                   </div>
                   <div>
-                    <div className="text-zinc-400">{t('goalTargetPaceLabel')}</div>
-                    <div className="mt-0.5 text-sm font-semibold tabular-nums text-zinc-100">
+                    <div className="text-secondary">{t('goalTargetPaceLabel')}</div>
+                    <div className="mt-0.5 text-sm font-semibold tabular-nums text-primary">
                       {paceStr} {paceUnitLabel}
                     </div>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 pt-2 text-[11px] text-zinc-400">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-subtle pt-2 text-[11px] text-secondary">
                   <span>{ru ? 'Оценка на основе пробежек за последние 42 дня' : 'Based on outdoor runs over the last 42 days'}</span>
-                  <span className="tabular-nums text-zinc-300">
+                  <span className="tabular-nums text-body-muted">
                     {hasCountdown && weeksLeft !== null
                       ? formatWeeksCount(weeksLeft, lang)
                       : t('goalNoDateBadge')}
                   </span>
                 </div>
               </div>
-              <p className="text-xs text-zinc-500">{t('goalFallbackCaption')}</p>
+              <p className="text-xs text-muted">{t('goalFallbackCaption')}</p>
             </>
           ) : (
-            <div className="space-y-2.5 rounded-panel border border-zinc-800 bg-surface-canvas p-3.5">
+            <div className="space-y-2.5 rounded-panel border border-subtle bg-surface-canvas p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-zinc-100">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-primary">
                   <Flag className="h-3.5 w-3.5 text-orange-400" />
                   <span>{previewTitle}</span>
                   {value.name.trim() && distPillText && (
-                    <span className="rounded-full border border-zinc-800 bg-surface-card px-2 py-0.5 text-[11px] font-medium tabular-nums text-zinc-400">
+                    <span className="rounded-full border border-subtle bg-surface-card px-2 py-0.5 text-[11px] font-medium tabular-nums text-secondary">
                       {distPillText}
                     </span>
                   )}
@@ -438,8 +438,8 @@ export function RaceGoalEditor({
                 </span>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-zinc-400">{t('goalAvg4wLabel')}</span>
-                <span className="font-semibold tabular-nums text-zinc-100">
+                <span className="text-secondary">{t('goalAvg4wLabel')}</span>
+                <span className="font-semibold tabular-nums text-primary">
                   {effectiveWeeklyVol > 0
                     ? `${ru ? 'цель' : 'target'} ${effectiveWeeklyVol} ${t('goalHrsPerWeek')}`
                     : t('goalEventReadinessLabel')}
@@ -448,7 +448,7 @@ export function RaceGoalEditor({
               <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-surface-card">
                 <div className="h-full w-2/3 rounded-full bg-orange-500" />
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums text-zinc-400">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums text-secondary">
                 <span>{t('goalEventReadinessLabel')}</span>
                 <span className="font-medium text-emerald-400">ACWR · {t('goalEventReadinessLabel')}</span>
               </div>

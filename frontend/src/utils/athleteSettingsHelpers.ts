@@ -110,8 +110,8 @@ export function computeHeartRateZones(maxHr: number): HeartRateZone[] {
       rangeLabel: `< ${z2Min}`,
       minBpm: null,
       maxBpm: z1Max,
-      colorClass: 'bg-zinc-500/80',
-      textClass: 'text-zinc-400',
+      colorClass: 'bg-ink-muted/80',
+      textClass: 'text-secondary',
     },
     {
       zone: 2,

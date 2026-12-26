@@ -37,7 +37,7 @@ export function SettingsSectionCard({
   children,
 }: SettingsSectionCardProps) {
   return (
-    <section className="overflow-hidden rounded-card border border-zinc-800/90 bg-surface-card">
+    <section className="overflow-hidden rounded-card border border-subtle/90 bg-surface-card">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
         <button
           type="button"
@@ -45,12 +45,12 @@ export function SettingsSectionCard({
           onClick={onToggle}
           className={`flex min-w-0 flex-1 items-center gap-3 rounded-control text-left transition hover:opacity-90 ${FOCUS_RING_CLS}`}
         >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-zinc-800 bg-surface-canvas text-zinc-300">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-subtle bg-surface-canvas text-body-muted">
             {icon}
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-sm font-semibold tracking-[-0.01em] text-zinc-100">
+              <h2 className="text-sm font-semibold tracking-[-0.01em] text-primary">
                 {title}
               </h2>
               {!open && dirty && errorCount === 0 && (
@@ -67,14 +67,14 @@ export function SettingsSectionCard({
               )}
             </div>
             {subtitle && (
-              <p className="mt-0.5 truncate text-[11px] text-zinc-400">{subtitle}</p>
+              <p className="mt-0.5 truncate text-[11px] text-secondary">{subtitle}</p>
             )}
           </div>
         </button>
 
         <div className="flex shrink-0 items-center gap-2.5">
           {summary && !headerRight && (
-            <span className="hidden text-xs tabular-nums text-zinc-400 sm:inline">
+            <span className="hidden text-xs tabular-nums text-secondary sm:inline">
               {summary}
             </span>
           )}
@@ -84,7 +84,7 @@ export function SettingsSectionCard({
             aria-expanded={open}
             aria-label={title}
             onClick={onToggle}
-            className={`inline-flex h-7 w-7 items-center justify-center rounded-control text-zinc-400 transition hover:bg-zinc-800/70 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+            className={`inline-flex h-7 w-7 items-center justify-center rounded-control text-secondary transition hover:bg-surface-subtle/70 hover:text-primary ${FOCUS_RING_CLS}`}
           >
             {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
           </button>
@@ -92,7 +92,7 @@ export function SettingsSectionCard({
       </div>
 
       {open && (
-        <div className="border-t border-zinc-800/70 px-5 pt-4 pb-5">
+        <div className="border-t border-subtle/70 px-5 pt-4 pb-5">
           {children}
         </div>
       )}

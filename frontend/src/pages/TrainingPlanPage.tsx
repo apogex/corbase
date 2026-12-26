@@ -364,7 +364,7 @@ export function TrainingPlanPage({
 
   if (loading && !data) {
     return (
-      <div className="flex h-full items-center justify-center p-10 text-sm text-zinc-400">
+      <div className="flex h-full items-center justify-center p-10 text-sm text-secondary">
         <Loader2 className="mr-2 h-4 w-4 animate-spin text-orange-400" />
         <span>{t('loadingTelemetry')}</span>
       </div>
@@ -391,28 +391,28 @@ export function TrainingPlanPage({
   return (
     <div className="w-full space-y-5 p-6">
       {/* Header & Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-zinc-800/90 bg-surface-card p-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-subtle/90 bg-surface-card p-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
             <CalendarRange className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+            <h1 className="text-xs font-semibold uppercase tracking-wider text-body-muted">
               {t('trainingPlan')}
             </h1>
-            <p className="mt-0.5 text-xs text-zinc-400">{t('planSubtitle')}</p>
+            <p className="mt-0.5 text-xs text-secondary">{t('planSubtitle')}</p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {/* Week navigation stepper */}
-          <div className="inline-flex h-[30px] items-center gap-0.5 rounded-control border border-zinc-800/70 bg-[var(--color-segment-track)] p-0.5 text-xs">
+          <div className="inline-flex h-[30px] items-center gap-0.5 rounded-control border border-subtle/70 bg-[var(--color-segment-track)] p-0.5 text-xs">
             <button
               type="button"
               onClick={() => shiftWeekBy(-1)}
               title={t('planPrevWeek')}
               aria-label={t('planPrevWeek')}
-              className={`flex h-6 w-6 items-center justify-center rounded-control-sm text-zinc-400 transition hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+              className={`flex h-6 w-6 items-center justify-center rounded-control-sm text-secondary transition hover:text-primary ${FOCUS_RING_CLS}`}
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </button>
@@ -421,8 +421,8 @@ export function TrainingPlanPage({
               onClick={jumpToCurrentWeek}
               className={`h-6 rounded-control-sm px-2.5 text-xs font-medium transition ${FOCUS_RING_CLS} ${
                 anchorMonday === null
-                  ? 'bg-[var(--color-segment-thumb)] text-zinc-100 shadow-[var(--shadow-segment-thumb)]'
-                  : 'text-zinc-400 hover:text-zinc-100'
+                  ? 'bg-[var(--color-segment-thumb)] text-primary shadow-[var(--shadow-segment-thumb)]'
+                  : 'text-secondary hover:text-primary'
               }`}
             >
               {t('planTodayBtn')}
@@ -432,7 +432,7 @@ export function TrainingPlanPage({
               onClick={() => shiftWeekBy(1)}
               title={t('planNextWeek')}
               aria-label={t('planNextWeek')}
-              className={`flex h-6 w-6 items-center justify-center rounded-control-sm text-zinc-400 transition hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+              className={`flex h-6 w-6 items-center justify-center rounded-control-sm text-secondary transition hover:text-primary ${FOCUS_RING_CLS}`}
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
@@ -461,7 +461,7 @@ export function TrainingPlanPage({
               type="button"
               onClick={() => setError(null)}
               aria-label={t('aboutClose')}
-              className={`shrink-0 rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+              className={`shrink-0 rounded-control p-1 text-secondary transition hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
             >
               <X className="h-4 w-4" />
             </button>
@@ -474,8 +474,8 @@ export function TrainingPlanPage({
       {/* 4 Universal Multi-Sport KPI Cards */}
       {kpis && (
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="flex flex-col justify-between gap-2 rounded-card border border-zinc-800 bg-surface-card p-4">
-            <div className="flex items-center justify-between text-xs text-zinc-400">
+          <div className="flex flex-col justify-between gap-2 rounded-card border border-subtle bg-surface-card p-4">
+            <div className="flex items-center justify-between text-xs text-secondary">
               <span>{t('planCompliance')}</span>
               <Badge
                 tone={
@@ -490,12 +490,12 @@ export function TrainingPlanPage({
               </Badge>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-semibold tabular-nums text-zinc-100">
+              <span className="text-2xl font-semibold tabular-nums text-primary">
                 {kpis.done_count}/{kpis.elapsed_planned_count}
               </span>
-              <span className="text-xs text-zinc-500">{t('planSessionsElapsed')}</span>
+              <span className="text-xs text-muted">{t('planSessionsElapsed')}</span>
             </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
               <div
                 className="h-full rounded-full transition-all"
                 style={{ width: `${kpis.compliance_pct}%`, backgroundColor: complianceColor }}
@@ -503,24 +503,24 @@ export function TrainingPlanPage({
             </div>
           </div>
 
-          <div className="flex flex-col justify-between gap-2 rounded-card border border-zinc-800 bg-surface-card p-4">
-            <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
+          <div className="flex flex-col justify-between gap-2 rounded-card border border-subtle bg-surface-card p-4">
+            <div className="flex items-center justify-between gap-2 text-xs text-secondary">
               <span>{t('planCurrentTrimp')}</span>
               {kpis.safe_trimp_min !== null && kpis.safe_trimp_max !== null && (
-                <span className="text-[11px] tabular-nums text-zinc-500">
+                <span className="text-[11px] tabular-nums text-muted">
                   {t('planSafeTarget')}: {kpis.safe_trimp_min}–{kpis.safe_trimp_max}
                 </span>
               )}
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-semibold tabular-nums text-zinc-100">
+              <span className="text-2xl font-semibold tabular-nums text-primary">
                 {kpis.actual_trimp}
               </span>
-              <span className="text-xs tabular-nums text-zinc-500">
+              <span className="text-xs tabular-nums text-muted">
                 / {kpis.planned_trimp} {t('planPlannedSuffix')}
               </span>
             </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
               <div
                 className="h-full rounded-full bg-sky-400 transition-all"
                 style={{ width: `${trimpPct}%` }}
@@ -528,20 +528,20 @@ export function TrainingPlanPage({
             </div>
           </div>
 
-          <div className="flex flex-col justify-between gap-2 rounded-card border border-zinc-800 bg-surface-card p-4">
-            <div className="flex items-center justify-between text-xs text-zinc-400">
+          <div className="flex flex-col justify-between gap-2 rounded-card border border-subtle bg-surface-card p-4">
+            <div className="flex items-center justify-between text-xs text-secondary">
               <span>{t('planCurrentTime')}</span>
               <Clock className="h-4 w-4 text-emerald-400" />
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-semibold tabular-nums text-zinc-100">
+              <span className="text-2xl font-semibold tabular-nums text-primary">
                 {formatDurationHM(kpis.actual_min, lang)}
               </span>
-              <span className="text-xs tabular-nums text-zinc-500">
+              <span className="text-xs tabular-nums text-muted">
                 / {formatDurationHM(kpis.planned_min, lang)}
               </span>
             </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
               <div
                 className="h-full rounded-full bg-emerald-400 transition-all"
                 style={{ width: `${timePct}%` }}
@@ -549,8 +549,8 @@ export function TrainingPlanPage({
             </div>
           </div>
 
-          <div className="flex flex-col justify-between gap-2 rounded-card border border-zinc-800 bg-surface-card p-4">
-            <div className="flex items-center justify-between text-xs text-zinc-400">
+          <div className="flex flex-col justify-between gap-2 rounded-card border border-subtle bg-surface-card p-4">
+            <div className="flex items-center justify-between text-xs text-secondary">
               <span>{t('planActiveMix')}</span>
               {kpis.acwr !== null && (
                 <span className="text-[11px] font-medium tabular-nums text-emerald-400">
@@ -570,7 +570,7 @@ export function TrainingPlanPage({
                 />
               ))}
             </div>
-            <div className="truncate text-xs tabular-nums text-zinc-400">
+            <div className="truncate text-xs tabular-nums text-secondary">
               {kpis.sport_mix.length > 0
                 ? kpis.sport_mix
                     .map((item) => `${item.sport} ${formatDurationHM(item.minutes, lang)}`)
@@ -582,8 +582,8 @@ export function TrainingPlanPage({
       )}
 
       {/* Status Legend + Drag Hint + Dynamic Sport Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-zinc-800 bg-surface-card px-4 py-2.5 text-xs">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-zinc-400">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-subtle bg-surface-card px-4 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-secondary">
           {(['completed', 'partial', 'missed', 'planned', 'unplanned'] as PlanSessionStatus[]).map(
             (st) => (
               <span key={st} className="inline-flex items-center gap-1.5">
@@ -595,8 +595,8 @@ export function TrainingPlanPage({
               </span>
             ),
           )}
-          <span className="hidden text-zinc-700 sm:inline">|</span>
-          <span className="font-medium text-zinc-200">{t('planDragHint')}</span>
+          <span className="hidden text-faint sm:inline">|</span>
+          <span className="font-medium text-body">{t('planDragHint')}</span>
         </div>
 
         <SegmentedControl<string>
@@ -621,11 +621,11 @@ export function TrainingPlanPage({
           return (
             <div
               key={w.week_start}
-              className="space-y-3 rounded-card border border-zinc-800 bg-surface-card p-4"
+              className="space-y-3 rounded-card border border-subtle bg-surface-card p-4"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-sm font-semibold text-zinc-100">
+                  <h2 className="text-sm font-semibold text-primary">
                     {formatDateRange(w.week_start, w.week_end, lang)}
                   </h2>
                   {w.is_current && (
@@ -638,14 +638,14 @@ export function TrainingPlanPage({
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums text-zinc-400">
+                <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums text-secondary">
                   <span>
                     {t('planTimeLabel')}:{' '}
-                    <b className="text-zinc-100">{formatDurationHM(w.actual_min, lang)}</b> /{' '}
+                    <b className="text-primary">{formatDurationHM(w.actual_min, lang)}</b> /{' '}
                     {formatDurationHM(w.planned_min, lang)}
                   </span>
                   <span>
-                    TRIMP: <b className="text-zinc-100">{w.actual_trimp}</b> / {w.planned_trimp}
+                    TRIMP: <b className="text-primary">{w.actual_trimp}</b> / {w.planned_trimp}
                   </span>
 
                   {hasPlanned &&
@@ -703,19 +703,19 @@ export function TrainingPlanPage({
                           ? 'border-orange-500 ring-2 ring-orange-500/70'
                           : isDaySelected
                             ? 'border-orange-500/75'
-                            : 'border-zinc-800/80 hover:border-zinc-700'
+                            : 'border-subtle/80 hover:border-strong'
                       }`}
                     >
                       <div className="flex min-w-0 flex-wrap items-center justify-between gap-1 px-0.5">
                         <div className="flex shrink-0 items-center gap-1 text-xs">
                           <span
                             className={`shrink-0 font-semibold ${
-                              d.is_today ? 'text-orange-400' : 'text-zinc-100'
+                              d.is_today ? 'text-orange-400' : 'text-primary'
                             }`}
                           >
                             {wdLabel}
                           </span>
-                          <span className="shrink-0 tabular-nums text-zinc-500">{dayNum}</span>
+                          <span className="shrink-0 tabular-nums text-muted">{dayNum}</span>
                         </div>
                         {(d.is_today || d.sessions.length >= 2) && (
                           <div className="ml-auto flex min-w-0 items-center justify-end gap-1">
@@ -736,7 +736,7 @@ export function TrainingPlanPage({
 
                       <div className="flex flex-1 flex-col gap-2">
                         {d.sessions.length === 0 ? (
-                          <div className="flex flex-1 items-center justify-center rounded-control border border-dashed border-zinc-800/80 py-4 text-[11px] text-zinc-600">
+                          <div className="flex flex-1 items-center justify-center rounded-control border border-dashed border-subtle/80 py-4 text-[11px] text-faint">
                             {t('planRestDrop')}
                           </div>
                         ) : (
@@ -780,8 +780,8 @@ export function TrainingPlanPage({
                                   isSel
                                     ? 'border-orange-500/75 bg-surface-elevated ring-1 ring-orange-500/75'
                                     : s.status === 'planned'
-                                      ? 'border-dashed border-zinc-700/80 bg-surface-card hover:border-zinc-500'
-                                      : 'border-zinc-800 bg-surface-card hover:border-zinc-600'
+                                      ? 'border-dashed border-strong/80 bg-surface-card hover:border-focus'
+                                      : 'border-subtle bg-surface-card hover:border-strong'
                                 } ${dimmed ? 'opacity-30' : ''} ${isDragging ? 'opacity-45' : ''}`}
                               >
                                 <div className="flex items-center justify-between gap-1">
@@ -799,15 +799,15 @@ export function TrainingPlanPage({
                                     {statusLabel(s.status)}
                                   </span>
                                 </div>
-                                <div className="mt-0.5 line-clamp-2 text-xs font-semibold leading-snug text-zinc-100">
+                                <div className="mt-0.5 line-clamp-2 text-xs font-semibold leading-snug text-primary">
                                   {s.title}
                                 </div>
-                                <div className="mt-1 flex items-center justify-between text-[11px] tabular-nums text-zinc-400">
+                                <div className="mt-1 flex items-center justify-between text-[11px] tabular-nums text-secondary">
                                   <span>
                                     {formatDurationHM(durVal, lang)} · {trimpVal}T
                                   </span>
                                   {isDraggable && (
-                                    <GripVertical className="h-3.5 w-3.5 shrink-0 text-zinc-600 opacity-50 transition group-hover:text-zinc-300 group-hover:opacity-100" />
+                                    <GripVertical className="h-3.5 w-3.5 shrink-0 text-faint opacity-50 transition group-hover:text-body-muted group-hover:opacity-100" />
                                   )}
                                 </div>
                               </div>
@@ -826,17 +826,17 @@ export function TrainingPlanPage({
 
       {/* Day Inspector & Multi-Session Editor */}
       {selectedDayObj && (
-        <section className="space-y-4 rounded-card border border-zinc-800 bg-surface-card p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 pb-3">
-            <h3 className="text-sm font-semibold text-zinc-100">
+        <section className="space-y-4 rounded-card border border-subtle bg-surface-card p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-subtle/80 pb-3">
+            <h3 className="text-sm font-semibold text-primary">
               {formatDate(selectedDayObj.day, lang, { alwaysShowYear: true })} ({selectedDayObj.day}) ·{' '}
               {selectedDayObj.sessions.length} {t('planWorkoutsCountLabel')}
             </h3>
-            <span className="text-xs text-zinc-400">{t('planInspectorHint')}</span>
+            <span className="text-xs text-secondary">{t('planInspectorHint')}</span>
           </div>
 
           {selectedDayObj.sessions.length === 0 ? (
-            <div className="rounded-panel border border-dashed border-zinc-800 bg-surface-canvas p-4 text-xs text-zinc-400">
+            <div className="rounded-panel border border-dashed border-subtle bg-surface-canvas p-4 text-xs text-secondary">
               {t('planNoWorkoutsDay')}
             </div>
           ) : (
@@ -849,11 +849,11 @@ export function TrainingPlanPage({
                 return (
                   <div
                     key={s.id}
-                    className="space-y-3 rounded-panel border border-zinc-800/80 bg-surface-canvas p-3.5"
+                    className="space-y-3 rounded-panel border border-subtle/80 bg-surface-canvas p-3.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-medium tabular-nums text-zinc-500">#{idx + 1}</span>
+                        <span className="text-xs font-medium tabular-nums text-muted">#{idx + 1}</span>
                         <span
                           className="inline-flex items-center gap-1.5 text-xs font-semibold"
                           style={{ color: spCol }}
@@ -861,7 +861,7 @@ export function TrainingPlanPage({
                           <SportIcon sport={s.raw_sport || s.sport} className="h-3.5 w-3.5 shrink-0" />
                           <span>{s.sport}</span>
                         </span>
-                        <span className="text-sm font-semibold text-zinc-100">{s.title}</span>
+                        <span className="text-sm font-semibold text-primary">{s.title}</span>
                         <Badge tone={statusBadgeTone(s.status)}>{statusLabel(s.status)}</Badge>
                       </div>
 
@@ -919,10 +919,10 @@ export function TrainingPlanPage({
                     {isEditing && s.plan ? (
                       <form
                         onSubmit={(e) => void handleSaveEdit(e, s.id)}
-                        className="grid grid-cols-1 gap-2.5 rounded-panel border border-zinc-700 bg-surface-card p-3.5 text-xs sm:grid-cols-2 lg:grid-cols-6"
+                        className="grid grid-cols-1 gap-2.5 rounded-panel border border-strong bg-surface-card p-3.5 text-xs sm:grid-cols-2 lg:grid-cols-6"
                       >
                         <div className="flex flex-col gap-1">
-                          <span className="text-xs font-medium text-zinc-300">{t('planSportInputLabel')}</span>
+                          <span className="text-xs font-medium text-body-muted">{t('planSportInputLabel')}</span>
                           <SportCombobox
                             value={editSport}
                             onChange={setEditSport}
@@ -932,17 +932,17 @@ export function TrainingPlanPage({
                           />
                         </div>
                         <label className="flex flex-col gap-1 sm:col-span-2">
-                          <span className="text-xs font-medium text-zinc-300">{t('planTitleInputLabel')}</span>
+                          <span className="text-xs font-medium text-body-muted">{t('planTitleInputLabel')}</span>
                           <input
                             type="text"
                             value={editTitle}
                             onChange={(e) => setEditTitle(e.target.value)}
                             required
-                            className="h-9 rounded-control border border-zinc-800 bg-surface-canvas px-2.5 text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
+                            className="h-9 rounded-control border border-subtle bg-surface-canvas px-2.5 text-xs text-primary focus:border-focus focus:outline-none"
                           />
                         </label>
                         <label className="flex flex-col gap-1">
-                          <span className="text-xs font-medium text-zinc-300">{t('planMinInputLabel')}</span>
+                          <span className="text-xs font-medium text-body-muted">{t('planMinInputLabel')}</span>
                           <input
                             type="number"
                             min={5}
@@ -950,11 +950,11 @@ export function TrainingPlanPage({
                             value={editMin}
                             onChange={(e) => setEditMin(e.target.value)}
                             required
-                            className="h-9 rounded-control border border-zinc-800 bg-surface-canvas px-2.5 text-xs tabular-nums text-zinc-100 focus:border-zinc-500 focus:outline-none"
+                            className="h-9 rounded-control border border-subtle bg-surface-canvas px-2.5 text-xs tabular-nums text-primary focus:border-focus focus:outline-none"
                           />
                         </label>
                         <label className="flex flex-col gap-1">
-                          <span className="text-xs font-medium text-zinc-300">{t('planTrimpInputLabel')}</span>
+                          <span className="text-xs font-medium text-body-muted">{t('planTrimpInputLabel')}</span>
                           <input
                             type="number"
                             min={0}
@@ -962,25 +962,25 @@ export function TrainingPlanPage({
                             value={editTrimp}
                             onChange={(e) => setEditTrimp(e.target.value)}
                             required
-                            className="h-9 rounded-control border border-zinc-800 bg-surface-canvas px-2.5 text-xs tabular-nums text-zinc-100 focus:border-zinc-500 focus:outline-none"
+                            className="h-9 rounded-control border border-subtle bg-surface-canvas px-2.5 text-xs tabular-nums text-primary focus:border-focus focus:outline-none"
                           />
                         </label>
                         <label className="flex flex-col gap-1">
-                          <span className="text-xs font-medium text-zinc-300">{t('planDetailInputLabel')}</span>
+                          <span className="text-xs font-medium text-body-muted">{t('planDetailInputLabel')}</span>
                           <input
                             type="text"
                             value={editDetail}
                             onChange={(e) => setEditDetail(e.target.value)}
-                            className="h-9 rounded-control border border-zinc-800 bg-surface-canvas px-2.5 text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
+                            className="h-9 rounded-control border border-subtle bg-surface-canvas px-2.5 text-xs text-primary focus:border-focus focus:outline-none"
                           />
                         </label>
                         <label className="flex flex-col gap-1 sm:col-span-2 lg:col-span-4">
-                          <span className="text-xs font-medium text-zinc-300">{t('planNoteInputLabel')}</span>
+                          <span className="text-xs font-medium text-body-muted">{t('planNoteInputLabel')}</span>
                           <input
                             type="text"
                             value={editNote}
                             onChange={(e) => setEditNote(e.target.value)}
-                            className="h-9 rounded-control border border-zinc-800 bg-surface-canvas px-2.5 text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
+                            className="h-9 rounded-control border border-subtle bg-surface-canvas px-2.5 text-xs text-primary focus:border-focus focus:outline-none"
                           />
                         </label>
                         <div className="flex items-end gap-2 sm:col-span-2">
@@ -1003,13 +1003,13 @@ export function TrainingPlanPage({
                       </form>
                     ) : (
                       <div className="grid grid-cols-1 gap-3 text-xs md:grid-cols-2">
-                        <div className="space-y-1 rounded-panel border border-zinc-800/80 bg-surface-card p-3">
-                          <div className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+                        <div className="space-y-1 rounded-panel border border-subtle/80 bg-surface-card p-3">
+                          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">
                             {t('planPlannedCol')}
                           </div>
                           {s.plan ? (
                             <>
-                              <div className="tabular-nums text-zinc-200">
+                              <div className="tabular-nums text-body">
                                 {t('planDurationLabel')}:{' '}
                                 <b>{formatDurationHM(s.plan.duration_min, lang)}</b>
                                 {s.plan.detail && (
@@ -1020,20 +1020,20 @@ export function TrainingPlanPage({
                                 )}{' '}
                                 · TRIMP: <b>{s.plan.trimp}</b>
                               </div>
-                              {s.plan.note && <p className="text-zinc-400">{s.plan.note}</p>}
+                              {s.plan.note && <p className="text-secondary">{s.plan.note}</p>}
                             </>
                           ) : (
-                            <div className="text-zinc-400">{t('planBonusNotice')}</div>
+                            <div className="text-secondary">{t('planBonusNotice')}</div>
                           )}
                         </div>
 
-                        <div className="space-y-1 rounded-panel border border-zinc-800/80 bg-surface-card p-3">
-                          <div className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+                        <div className="space-y-1 rounded-panel border border-subtle/80 bg-surface-card p-3">
+                          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">
                             {t('planActualCol')}
                           </div>
                           {s.actual ? (
                             <>
-                              <div className="tabular-nums text-zinc-200">
+                              <div className="tabular-nums text-body">
                                 {t('planDurationLabel')}:{' '}
                                 <b>{formatDurationHM(s.actual.duration_min, lang)}</b>
                                 {actualStats && (
@@ -1044,7 +1044,7 @@ export function TrainingPlanPage({
                                 )}{' '}
                                 · TRIMP: <b>{s.actual.trimp !== null ? Math.round(s.actual.trimp) : '-'}</b>
                               </div>
-                              <p className="text-zinc-400">
+                              <p className="text-secondary">
                                 {t('planSyncedNote')}
                                 {s.actual.ef !== null ? ` · EF ${s.actual.ef}` : ''}
                                 {s.actual.decoupling_pct !== null
@@ -1053,7 +1053,7 @@ export function TrainingPlanPage({
                               </p>
                             </>
                           ) : (
-                            <div className="text-zinc-400">
+                            <div className="text-secondary">
                               {s.status === 'missed' ? t('planMissedNote') : t('planAwaitingNote')}
                             </div>
                           )}
@@ -1069,10 +1069,10 @@ export function TrainingPlanPage({
           {/* Add Workout Form */}
           <form
             onSubmit={(e) => void handleAddSession(e)}
-            className="grid grid-cols-1 gap-2.5 rounded-panel border border-zinc-800/80 bg-surface-canvas p-3.5 text-xs sm:grid-cols-2 lg:grid-cols-12"
+            className="grid grid-cols-1 gap-2.5 rounded-panel border border-subtle/80 bg-surface-canvas p-3.5 text-xs sm:grid-cols-2 lg:grid-cols-12"
           >
             <div className="flex flex-col gap-1 lg:col-span-2">
-              <span className="text-xs font-medium text-zinc-300">{t('planSportInputLabel')}</span>
+              <span className="text-xs font-medium text-body-muted">{t('planSportInputLabel')}</span>
               <SportCombobox
                 value={newSport}
                 onChange={setNewSport}
@@ -1082,18 +1082,18 @@ export function TrainingPlanPage({
               />
             </div>
             <label className="flex flex-col gap-1 lg:col-span-3">
-              <span className="text-xs font-medium text-zinc-300">{t('planTitleInputLabel')}</span>
+              <span className="text-xs font-medium text-body-muted">{t('planTitleInputLabel')}</span>
               <input
                 type="text"
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 placeholder={lang === 'ru' ? 'Напр. 45 мин база Z2' : 'e.g. 45m Aerobic Base'}
                 required
-                className="h-9 rounded-control border border-zinc-800 bg-surface-card px-2.5 text-xs text-zinc-100 placeholder-zinc-500 focus:border-zinc-500 focus:outline-none"
+                className="h-9 rounded-control border border-subtle bg-surface-card px-2.5 text-xs text-primary placeholder-muted focus:border-focus focus:outline-none"
               />
             </label>
             <label className="flex flex-col gap-1 lg:col-span-1">
-              <span className="text-xs font-medium text-zinc-300">{t('planMinInputLabel')}</span>
+              <span className="text-xs font-medium text-body-muted">{t('planMinInputLabel')}</span>
               <input
                 type="number"
                 min={5}
@@ -1101,11 +1101,11 @@ export function TrainingPlanPage({
                 value={newMin}
                 onChange={(e) => setNewMin(e.target.value)}
                 required
-                className="h-9 rounded-control border border-zinc-800 bg-surface-card px-2.5 text-xs tabular-nums text-zinc-100 focus:border-zinc-500 focus:outline-none"
+                className="h-9 rounded-control border border-subtle bg-surface-card px-2.5 text-xs tabular-nums text-primary focus:border-focus focus:outline-none"
               />
             </label>
             <label className="flex flex-col gap-1 lg:col-span-1">
-              <span className="text-xs font-medium text-zinc-300">{t('planTrimpInputLabel')}</span>
+              <span className="text-xs font-medium text-body-muted">{t('planTrimpInputLabel')}</span>
               <input
                 type="number"
                 min={0}
@@ -1113,26 +1113,26 @@ export function TrainingPlanPage({
                 value={newTrimp}
                 onChange={(e) => setNewTrimp(e.target.value)}
                 required
-                className="h-9 rounded-control border border-zinc-800 bg-surface-card px-2.5 text-xs tabular-nums text-zinc-100 focus:border-zinc-500 focus:outline-none"
+                className="h-9 rounded-control border border-subtle bg-surface-card px-2.5 text-xs tabular-nums text-primary focus:border-focus focus:outline-none"
               />
             </label>
             <label className="flex flex-col gap-1 lg:col-span-2">
-              <span className="text-xs font-medium text-zinc-300">{t('planDetailInputLabel')}</span>
+              <span className="text-xs font-medium text-body-muted">{t('planDetailInputLabel')}</span>
               <input
                 type="text"
                 value={newDetail}
                 onChange={(e) => setNewDetail(e.target.value)}
                 placeholder={lang === 'ru' ? '185 Вт · Z2' : '185W · Z2'}
-                className="h-9 rounded-control border border-zinc-800 bg-surface-card px-2.5 text-xs text-zinc-100 placeholder-zinc-500 focus:border-zinc-500 focus:outline-none"
+                className="h-9 rounded-control border border-subtle bg-surface-card px-2.5 text-xs text-primary placeholder-muted focus:border-focus focus:outline-none"
               />
             </label>
             <label className="flex flex-col gap-1 lg:col-span-2">
-              <span className="text-xs font-medium text-zinc-300">{t('planNoteInputLabel')}</span>
+              <span className="text-xs font-medium text-body-muted">{t('planNoteInputLabel')}</span>
               <input
                 type="text"
                 value={newNote}
                 onChange={(e) => setNewNote(e.target.value)}
-                className="h-9 rounded-control border border-zinc-800 bg-surface-card px-2.5 text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
+                className="h-9 rounded-control border border-subtle bg-surface-card px-2.5 text-xs text-primary focus:border-focus focus:outline-none"
               />
             </label>
             <div className="flex items-end lg:col-span-1">

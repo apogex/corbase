@@ -47,16 +47,16 @@ export function CorbaseSyncQrModal({ open, onClose }: CorbaseSyncQrModalProps) {
       ariaLabel={t('corbaseSyncModalTitle')}
       className="p-0"
     >
-      <div className="flex items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-4">
+      <div className="flex items-center justify-between gap-3 border-b border-subtle/80 px-5 py-4">
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-zinc-100">{t('corbaseSyncModalTitle')}</h2>
-          <p className="mt-0.5 text-xs text-zinc-400">{t('corbaseSyncModalSub')}</p>
+          <h2 className="text-sm font-semibold text-primary">{t('corbaseSyncModalTitle')}</h2>
+          <p className="mt-0.5 text-xs text-secondary">{t('corbaseSyncModalSub')}</p>
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label={t('aboutClose')}
-          className={`shrink-0 rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+          className={`shrink-0 rounded-control p-1 text-secondary transition hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
         >
           <X className="h-4 w-4" />
         </button>
@@ -64,12 +64,12 @@ export function CorbaseSyncQrModal({ open, onClose }: CorbaseSyncQrModalProps) {
 
       <div className="flex flex-col items-center gap-4 px-6 py-6 text-center">
         <CorbaseSyncQrImage size={168} />
-        <p className="max-w-[300px] text-xs leading-relaxed text-zinc-400">
+        <p className="max-w-[300px] text-xs leading-relaxed text-secondary">
           {t('corbaseSyncModalDesc')}
         </p>
       </div>
 
-      <div className="flex items-center justify-center border-t border-zinc-800/80 px-5 py-4">
+      <div className="flex items-center justify-center border-t border-subtle/80 px-5 py-4">
         <Button
           variant="primary"
           size="md"

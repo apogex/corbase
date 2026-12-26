@@ -254,13 +254,13 @@ export function ExpertRecoverySection({
         )}
 
         {/* Live Summary tooltip sync preview */}
-        <div className="rounded-panel border border-zinc-800/80 bg-surface-canvas px-3.5 py-2.5 text-[11px] text-zinc-400">
-          <span className="font-medium text-zinc-300">{t('settingsV2TooltipSyncLabel')}</span>{' '}
+        <div className="rounded-panel border border-subtle/80 bg-surface-canvas px-3.5 py-2.5 text-[11px] text-secondary">
+          <span className="font-medium text-body-muted">{t('settingsV2TooltipSyncLabel')}</span>{' '}
           {tooltipPreview}
         </div>
 
         {/* 5 separate Readiness Gate fields */}
-        <div className="grid grid-cols-1 gap-3 border-t border-zinc-800/70 pt-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 border-t border-subtle/70 pt-4 sm:grid-cols-2 lg:grid-cols-3">
           <Field
             label={t('settingsV2GoMinLabel')}
             error={errors['readiness_gate.go_recovery_min']}
@@ -386,7 +386,7 @@ export function ExpertRecoverySection({
         </div>
 
         {customized && (
-          <div className="flex justify-end border-t border-zinc-800/70 pt-3">
+          <div className="flex justify-end border-t border-subtle/70 pt-3">
             <Button variant="ghost" size="sm" onClick={onReset}>
               <RotateCcw className="h-3.5 w-3.5" />
               <span>{t('settingsV2ResetSection')}</span>

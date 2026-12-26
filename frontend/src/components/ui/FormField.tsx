@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from 'react'
 import { InfoTooltip } from './InfoTooltip'
 
-export const FORM_FIELD_LABEL_CLS = 'text-left text-xs font-medium text-zinc-300'
+export const FORM_FIELD_LABEL_CLS = 'text-left text-xs font-medium text-body-muted'
 export const FORM_FIELD_ERROR_CLS = 'text-left text-[11px] leading-snug text-rose-400'
 
 export interface FormFieldProps {
@@ -40,7 +40,7 @@ export function FormField({
           {tooltip && <InfoTooltip text={tooltip} />}
         </span>
         {hint !== undefined && hint !== null && (
-          <span className="shrink-0 whitespace-nowrap text-right text-[11px] text-zinc-500">
+          <span className="shrink-0 whitespace-nowrap text-right text-[11px] text-muted">
             {hint}
           </span>
         )}

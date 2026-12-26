@@ -7,7 +7,7 @@ export const ALERT_TONE_CLS: Record<AlertTone, string> = {
   positive: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200',
   caution: 'border-amber-500/30 bg-amber-500/10 text-amber-200',
   danger: 'border-rose-500/35 bg-rose-500/10 text-rose-200',
-  neutral: 'border-zinc-800 bg-surface-canvas/70 text-zinc-300',
+  neutral: 'border-subtle bg-surface-canvas/70 text-body-muted',
 }
 
 export interface AlertProps {

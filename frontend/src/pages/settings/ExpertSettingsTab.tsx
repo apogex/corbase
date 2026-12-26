@@ -60,7 +60,7 @@ export function ExpertSettingsTab({
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-teal-400" />
         <div className="min-w-0">
           <div className="font-semibold text-teal-400">{t('settingsV2ExpertCalloutTitle')}</div>
-          <p className="mt-0.5 text-xs leading-relaxed text-zinc-200">
+          <p className="mt-0.5 text-xs leading-relaxed text-body">
             {t('settingsV2ExpertCalloutBody')}
           </p>
         </div>

@@ -27,10 +27,10 @@ export function Field({
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2 px-1">
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className="flex min-w-0 items-center truncate text-xs font-medium leading-4 text-zinc-300">{label}</span>
+          <span className="flex min-w-0 items-center truncate text-xs font-medium leading-4 text-body-muted">{label}</span>
           {tooltip && <InfoTooltip text={tooltip} />}
         </div>
-        {hint && <span className="shrink-0 text-[11px] text-zinc-500">{hint}</span>}
+        {hint && <span className="shrink-0 text-[11px] text-muted">{hint}</span>}
       </div>
       {children}
       {error && (

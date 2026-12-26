@@ -51,7 +51,7 @@ export function semanticTextCls(tone: SummaryBadgeTone): string {
   if (tone === 'caution') return 'text-amber-400'
   if (tone === 'danger') return 'text-rose-400'
   if (tone === 'info') return 'text-sky-400'
-  return 'text-zinc-400'
+  return 'text-secondary'
 }
 
 export function computeHrvDelta(
@@ -220,10 +220,10 @@ export function parseStatusDot(raw: string): {
   const s = raw.trim()
   const match = /^(✅|🟡|🔴|⚠️?|🔵|⬇️?|⬜)\s*(.*)$/u.exec(s)
   if (!match) {
-    return { dotClass: 'bg-zinc-500', tone: 'neutral', text: s }
+    return { dotClass: 'bg-ink-muted', tone: 'neutral', text: s }
   }
   const [, icon, rest] = match
-  let dotClass = 'bg-zinc-500'
+  let dotClass = 'bg-ink-muted'
   let tone: SummaryBadgeTone = 'neutral'
   if (icon === '✅') {
     dotClass = 'bg-emerald-400'

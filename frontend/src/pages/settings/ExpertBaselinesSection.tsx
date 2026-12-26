@@ -26,8 +26,8 @@ function HourSelect({ ariaLabel, value, onChange, dirty = false, hasError = fals
   const borderCls = hasError
     ? 'border-rose-500/70 focus-within:border-rose-400'
     : dirty
-      ? 'border-amber-500/55 focus-within:border-zinc-500'
-      : 'border-zinc-800 focus-within:border-zinc-500'
+      ? 'border-amber-500/55 focus-within:border-focus'
+      : 'border-subtle focus-within:border-focus'
   const label = `${String(Number(value) || 0).padStart(2, '0')}:00`
   return (
     <div
@@ -35,13 +35,13 @@ function HourSelect({ ariaLabel, value, onChange, dirty = false, hasError = fals
     >
       <span
         aria-hidden="true"
-        className="pointer-events-none text-xs font-medium tabular-nums text-zinc-100"
+        className="pointer-events-none text-xs font-medium tabular-nums text-primary"
       >
         {label}
       </span>
       <ChevronDown
         aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"
+        className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-secondary"
       />
       <select
         aria-label={ariaLabel}
@@ -374,7 +374,7 @@ export function ExpertBaselinesSection({
         </div>
 
         {customized && (
-          <div className="flex justify-end border-t border-zinc-800/70 pt-3">
+          <div className="flex justify-end border-t border-subtle/70 pt-3">
             <Button variant="ghost" size="sm" onClick={onReset}>
               <RotateCcw className="h-3.5 w-3.5" />
               <span>{t('settingsV2ResetSection')}</span>

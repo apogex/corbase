@@ -53,7 +53,7 @@ export function ExpertIntensitySection({
       errorCount={errorCount}
     >
       <div className="space-y-4">
-        <div className="rounded-panel border border-zinc-800/80 bg-surface-canvas px-3.5 py-2 text-[11px] text-zinc-400">
+        <div className="rounded-panel border border-subtle/80 bg-surface-canvas px-3.5 py-2 text-[11px] text-secondary">
           {t('settingsV2IntLegend')}
         </div>
 
@@ -103,7 +103,7 @@ export function ExpertIntensitySection({
         </div>
 
         {customized && (
-          <div className="flex justify-end border-t border-zinc-800/70 pt-3">
+          <div className="flex justify-end border-t border-subtle/70 pt-3">
             <Button variant="ghost" size="sm" onClick={onReset}>
               <RotateCcw className="h-3.5 w-3.5" />
               <span>{t('settingsV2ResetSection')}</span>

@@ -227,12 +227,12 @@ export function BasicSettingsTab({
           </div>
 
           {/* Live 5-zone HR bar */}
-          <div className="rounded-panel border border-zinc-800/80 bg-surface-canvas p-3.5">
+          <div className="rounded-panel border border-subtle/80 bg-surface-canvas p-3.5">
             <div className="mb-2.5 flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-zinc-400">
+              <span className="text-[11px] font-medium text-secondary">
                 {t('settingsV2HrZonesTitle')}
               </span>
-              <span className="text-[11px] tabular-nums text-zinc-400">
+              <span className="text-[11px] tabular-nums text-secondary">
                 HRmax {effectiveMaxHr} {formatUnit('bpm', lang)}
               </span>
             </div>
@@ -247,7 +247,7 @@ export function BasicSettingsTab({
                   <div className={`text-[11px] font-semibold ${z.textClass}`}>
                     Z{z.zone} {lang === 'ru' ? z.labelRu : z.labelEn}
                   </div>
-                  <div className="text-[11px] tabular-nums text-zinc-300">
+                  <div className="text-[11px] tabular-nums text-body-muted">
                     {z.rangeLabel} {formatUnit('bpm', lang)}
                   </div>
                 </div>
@@ -276,13 +276,13 @@ export function BasicSettingsTab({
               original.personal.total_sleep_goal_min !== draft.personal.total_sleep_goal_min &&
               !errors['personal.total_sleep_goal_min']
                 ? 'border-amber-500/55'
-                : 'border-zinc-800/80'
+                : 'border-subtle/80'
             }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <Moon className="h-4 w-4 text-indigo-400" />
-                <span className="text-xs font-medium text-zinc-200">
+                <span className="text-xs font-medium text-body">
                   {t('settingsV2SleepGoalLabel')}
                 </span>
               </div>
@@ -297,7 +297,7 @@ export function BasicSettingsTab({
                 >
                   <Minus className="h-3.5 w-3.5" />
                 </Button>
-                <span className="min-w-[72px] text-center text-sm font-semibold tabular-nums text-zinc-100">
+                <span className="min-w-[72px] text-center text-sm font-semibold tabular-nums text-primary">
                   {formatDurationHM(totalSleepNum, lang)}
                 </span>
                 <Button
@@ -322,9 +322,9 @@ export function BasicSettingsTab({
                 value={Math.min(660, Math.max(300, totalSleepNum))}
                 onChange={(e) => updatePersonal('total_sleep_goal_min', e.target.value)}
                 aria-label={t('settingsV2SleepGoalLabel')}
-                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-zinc-800 accent-orange-500"
+                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-surface-subtle accent-orange-500"
               />
-              <div className="mt-1 flex justify-between text-[11px] tabular-nums text-zinc-500">
+              <div className="mt-1 flex justify-between text-[11px] tabular-nums text-muted">
                 <span>{formatDurationHM(300, lang)}</span>
                 <span>{formatDurationHM(480, lang)}</span>
                 <span>{formatDurationHM(660, lang)}</span>
@@ -337,22 +337,22 @@ export function BasicSettingsTab({
             )}
 
             {/* Collapsible sleep stages */}
-            <div className="border-t border-zinc-800/70 pt-2.5">
+            <div className="border-t border-subtle/70 pt-2.5">
               <button
                 type="button"
                 aria-expanded={stagesOpen}
                 onClick={() => setStagesOpen((v) => !v)}
-                className={`flex w-full items-center justify-between gap-2 rounded-control py-1 text-left text-xs font-medium text-zinc-300 transition hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+                className={`flex w-full items-center justify-between gap-2 rounded-control py-1 text-left text-xs font-medium text-body-muted transition hover:text-primary ${FOCUS_RING_CLS}`}
               >
                 <span className="flex items-center gap-1.5">
                   {stagesOpen ? (
-                    <ChevronDown className="h-3.5 w-3.5 text-zinc-400" />
+                    <ChevronDown className="h-3.5 w-3.5 text-secondary" />
                   ) : (
-                    <ChevronRight className="h-3.5 w-3.5 text-zinc-400" />
+                    <ChevronRight className="h-3.5 w-3.5 text-secondary" />
                   )}
                   <span>{t('settingsV2SleepStagesToggle')}</span>
                 </span>
-                <span className="text-[11px] tabular-nums text-zinc-400">
+                <span className="text-[11px] tabular-nums text-secondary">
                   Deep {deepSleepNum} {formatUnit('min', lang)} ({deepPct}%) · REM {remSleepNum} {formatUnit('min', lang)} ({remPct}%)
                 </span>
               </button>
@@ -411,7 +411,7 @@ export function BasicSettingsTab({
                       />
                     </Field>
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-secondary">
                     <span>{t('settingsV2SleepStagesGuide')}</span>
                     <Button
                       variant="secondary"
@@ -430,7 +430,7 @@ export function BasicSettingsTab({
           </div>
 
           {/* Daily steps goal */}
-          <div className="rounded-panel border border-zinc-800/80 bg-surface-canvas p-3.5">
+          <div className="rounded-panel border border-subtle/80 bg-surface-canvas p-3.5">
             <Field
               label={
                 <span className="flex items-center gap-2">
@@ -446,8 +446,8 @@ export function BasicSettingsTab({
                   errors['personal.daily_steps_goal']
                     ? 'border-rose-500/70 focus-within:border-rose-400'
                     : stepsDirty
-                      ? 'border-amber-500/55 focus-within:border-zinc-500'
-                      : 'border-zinc-800 focus-within:border-zinc-500'
+                      ? 'border-amber-500/55 focus-within:border-focus'
+                      : 'border-subtle focus-within:border-focus'
                 }`}
               >
                 <button
@@ -455,7 +455,7 @@ export function BasicSettingsTab({
                   aria-label="Decrease daily steps goal"
                   disabled={(Number(sanitizeStepsInput(draft.personal.daily_steps_goal)) || 0) <= 1000}
                   onClick={() => stepStepsGoal(-500)}
-                  className={`flex h-full w-7 shrink-0 items-center justify-center border-r border-zinc-800 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35 ${FOCUS_RING_CLS}`}
+                  className={`flex h-full w-7 shrink-0 items-center justify-center border-r border-subtle text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:opacity-35 ${FOCUS_RING_CLS}`}
                 >
                   <Minus className="h-3 w-3" />
                 </button>
@@ -469,9 +469,9 @@ export function BasicSettingsTab({
                       const digits = sanitizeStepsInput(e.target.value)
                       updatePersonal('daily_steps_goal', digits)
                     }}
-                    className="h-full w-full bg-transparent px-2 text-center text-xs font-medium tabular-nums text-zinc-100 placeholder-zinc-500 focus:outline-none"
+                    className="h-full w-full bg-transparent px-2 text-center text-xs font-medium tabular-nums text-primary placeholder-muted focus:outline-none"
                   />
-                  <span className="pointer-events-none absolute right-3 select-none text-[11px] text-zinc-400">
+                  <span className="pointer-events-none absolute right-3 select-none text-[11px] text-secondary">
                     {t('settingsV2StepsUnit')}
                   </span>
                 </div>
@@ -480,12 +480,12 @@ export function BasicSettingsTab({
                   aria-label="Increase daily steps goal"
                   disabled={(Number(sanitizeStepsInput(draft.personal.daily_steps_goal)) || 0) >= 50000}
                   onClick={() => stepStepsGoal(500)}
-                  className={`flex h-full w-7 shrink-0 items-center justify-center border-l border-zinc-800 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35 ${FOCUS_RING_CLS}`}
+                  className={`flex h-full w-7 shrink-0 items-center justify-center border-l border-subtle text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:opacity-35 ${FOCUS_RING_CLS}`}
                 >
                   <Plus className="h-3 w-3" />
                 </button>
               </div>
-              <p className="mt-1.5 text-[11px] text-zinc-400">{t('settingsV2StepsGoalHint')}</p>
+              <p className="mt-1.5 text-[11px] text-secondary">{t('settingsV2StepsGoalHint')}</p>
             </Field>
           </div>
         </div>
@@ -562,7 +562,7 @@ export function BasicSettingsTab({
             }}
           />
         ) : (
-          <p className="text-xs text-zinc-400">{t('settingsV2NoRaceSummary')}</p>
+          <p className="text-xs text-secondary">{t('settingsV2NoRaceSummary')}</p>
         )}
       </SettingsSectionCard>
     </div>

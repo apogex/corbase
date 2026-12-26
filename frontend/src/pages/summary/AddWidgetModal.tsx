@@ -44,15 +44,15 @@ export function AddWidgetModal({
       ariaLabel={t('sumAddModalTitle')}
       className="p-5"
     >
-      <div className="mb-4 flex items-start justify-between gap-2 border-b border-zinc-800 pb-3">
+      <div className="mb-4 flex items-start justify-between gap-2 border-b border-subtle pb-3">
         <div>
-          <h3 className="text-sm font-semibold text-white">{t('sumAddModalTitle')}</h3>
-          <p className="mt-0.5 text-xs text-zinc-400">{t('sumAddModalSub')}</p>
+          <h3 className="text-sm font-semibold text-primary">{t('sumAddModalTitle')}</h3>
+          <p className="mt-0.5 text-xs text-secondary">{t('sumAddModalSub')}</p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="rounded-control p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+          className="rounded-control p-1 text-secondary hover:bg-surface-subtle hover:text-primary"
         >
           <X className="h-4 w-4" />
         </button>
@@ -61,7 +61,7 @@ export function AddWidgetModal({
       <div className="max-h-[62vh] space-y-4 overflow-y-auto pr-1">
         {sections.map((section) => (
           <div key={section.key} className="space-y-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-secondary">
               {section.label}
             </div>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -72,12 +72,12 @@ export function AddWidgetModal({
                 return (
                   <div
                     key={wid}
-                    className="flex flex-col justify-between gap-2 rounded-panel border border-zinc-800 bg-surface-canvas p-3"
+                    className="flex flex-col justify-between gap-2 rounded-panel border border-subtle bg-surface-canvas p-3"
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                          <span className="text-xs font-semibold text-zinc-100">{meta.title}</span>
+                          <span className="text-xs font-semibold text-primary">{meta.title}</span>
                           {isPro && (
                             <span className="shrink-0 rounded border border-orange-500/50 bg-orange-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-orange-400">
                               {t('sumProBadge')}
@@ -90,24 +90,24 @@ export function AddWidgetModal({
                           onClick={() => onSaveLayout(addWidget(layout, wid, WIDGET_DEFAULT_GROUP[wid]))}
                           className={`shrink-0 rounded-control px-2.5 py-1 text-[11px] font-semibold transition ${
                             isVisible
-                              ? 'border border-zinc-800 bg-zinc-900 text-zinc-500'
+                              ? 'border border-subtle bg-surface-panel text-muted'
                               : 'bg-orange-500 text-black hover:bg-orange-400'
                           }`}
                         >
                           {isVisible ? t('sumAddedBadge') : t('sumAddBtn')}
                         </button>
                       </div>
-                      <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">{meta.desc}</p>
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-secondary">{meta.desc}</p>
                     </div>
                   </div>
                 )
               })}
 
               {section.key === 'training' && (
-                <div className="flex flex-col justify-between gap-2 rounded-panel border border-zinc-800 bg-surface-canvas p-3">
+                <div className="flex flex-col justify-between gap-2 rounded-panel border border-subtle bg-surface-canvas p-3">
                   <div>
                     <div className="flex items-start justify-between gap-2">
-                      <span className="text-xs font-semibold text-zinc-100">
+                      <span className="text-xs font-semibold text-primary">
                         {t('wTitleWorkoutsTbl')}
                       </span>
                       <button
@@ -116,14 +116,14 @@ export function AddWidgetModal({
                         onClick={() => onSaveLayout({ ...layout, show_workouts: true })}
                         className={`shrink-0 rounded-control px-2.5 py-1 text-[11px] font-semibold transition ${
                           layout.show_workouts
-                            ? 'border border-zinc-800 bg-zinc-900 text-zinc-500'
+                            ? 'border border-subtle bg-surface-panel text-muted'
                             : 'bg-orange-500 text-black hover:bg-orange-400'
                         }`}
                       >
                         {layout.show_workouts ? t('sumAddedBadge') : t('sumAddBtn')}
                       </button>
                     </div>
-                    <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-secondary">
                       {t('wDescWorkoutsTbl')}
                     </p>
                   </div>

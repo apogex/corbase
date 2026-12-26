@@ -4,13 +4,13 @@ export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'dang
 export type ButtonSize = 'sm' | 'md' | 'lg'
 
 export const FOCUS_RING_CLS =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500/70 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-card'
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/70 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-card'
 
 export const BUTTON_VARIANT_CLS: Record<ButtonVariant, string> = {
   primary: 'bg-orange-500 font-semibold text-black hover:bg-orange-400',
   secondary:
-    'border border-[var(--color-btn-secondary-border)] bg-[var(--color-btn-secondary-bg)] font-medium text-zinc-200 hover:bg-[var(--color-btn-secondary-hover)] hover:text-zinc-100',
-  ghost: 'font-medium text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100',
+    'border border-[var(--color-btn-secondary-border)] bg-[var(--color-btn-secondary-bg)] font-medium text-body hover:bg-[var(--color-btn-secondary-hover)] hover:text-primary',
+  ghost: 'font-medium text-secondary hover:bg-surface-subtle/70 hover:text-primary',
   danger:
     'border border-rose-500/35 bg-rose-500/10 font-medium text-rose-300 hover:bg-rose-500/20',
   'danger-solid':

@@ -16,9 +16,9 @@ export function getInputClassName(opts?: {
   const size = opts?.size ?? 'lg'
   const borderCls = opts?.hasError
     ? 'border-rose-500/70 focus:border-rose-400'
-    : 'border-zinc-800 focus:border-zinc-500'
+    : 'border-subtle focus:border-focus'
   const extra = opts?.className ? ` ${opts.className}` : ''
-  return `w-full rounded-control border bg-surface-canvas text-zinc-100 placeholder-zinc-500 transition focus:outline-none disabled:cursor-not-allowed disabled:opacity-45 ${INPUT_SIZE_CLS[size]} ${borderCls}${extra}`
+  return `w-full rounded-control border bg-surface-canvas text-primary placeholder-muted transition focus:outline-none disabled:cursor-not-allowed disabled:opacity-45 ${INPUT_SIZE_CLS[size]} ${borderCls}${extra}`
 }
 
 export function getTextareaClassName(opts?: {
@@ -27,9 +27,9 @@ export function getTextareaClassName(opts?: {
 }): string {
   const borderCls = opts?.hasError
     ? 'border-rose-500/70 focus:border-rose-400'
-    : 'border-zinc-800 focus:border-zinc-500'
+    : 'border-subtle focus:border-focus'
   const extra = opts?.className ? ` ${opts.className}` : ''
-  return `w-full rounded-panel border bg-surface-canvas px-3 py-2 text-xs leading-relaxed text-zinc-100 placeholder-zinc-500 transition focus:outline-none disabled:cursor-not-allowed disabled:opacity-45 ${borderCls}${extra}`
+  return `w-full rounded-panel border bg-surface-canvas px-3 py-2 text-xs leading-relaxed text-primary placeholder-muted transition focus:outline-none disabled:cursor-not-allowed disabled:opacity-45 ${borderCls}${extra}`
 }
 
 export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> {

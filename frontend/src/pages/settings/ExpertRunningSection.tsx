@@ -84,7 +84,7 @@ export function ExpertRunningSection({
         {/* Reference Race */}
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-medium text-zinc-200">{t('secRefRace')}</span>
+            <span className="text-xs font-medium text-body">{t('secRefRace')}</span>
             {hasRefRace && (
               <Button
                 variant="secondary"
@@ -167,7 +167,7 @@ export function ExpertRunningSection({
         </div>
 
         {/* Run-VDOT Filters & Calibration */}
-        <div className="grid grid-cols-1 gap-3 border-t border-zinc-800/70 pt-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 border-t border-subtle/70 pt-4 sm:grid-cols-2 lg:grid-cols-3">
           <Field
             label={t('settingsV2VdotWindowLabel')}
             error={errors['run_vdot.window_days']}
@@ -310,7 +310,7 @@ export function ExpertRunningSection({
         </div>
 
         {customized && (
-          <div className="flex justify-end border-t border-zinc-800/70 pt-3">
+          <div className="flex justify-end border-t border-subtle/70 pt-3">
             <Button variant="ghost" size="sm" onClick={onReset}>
               <RotateCcw className="h-3.5 w-3.5" />
               <span>{t('settingsV2ResetSection')}</span>

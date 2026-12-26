@@ -124,7 +124,7 @@ export function Modal({
         aria-modal="true"
         aria-label={ariaLabel}
         tabIndex={-1}
-        className={`w-full ${maxWidthClass} rounded-modal border border-zinc-800 bg-surface-card shadow-2xl focus:outline-none ${className}`}
+        className={`w-full ${maxWidthClass} rounded-modal border border-subtle bg-surface-card shadow-2xl focus:outline-none ${className}`}
         onClick={(e) => e.stopPropagation()}
       >
         {children}
@@ -152,11 +152,11 @@ export function ModalHeader({
 }: ModalHeaderProps) {
   return (
     <div
-      className={`flex items-start justify-between gap-3 border-b border-zinc-800/80 pb-3.5${className ? ` ${className}` : ''}`}
+      className={`flex items-start justify-between gap-3 border-b border-subtle/80 pb-3.5${className ? ` ${className}` : ''}`}
     >
       <div className="min-w-0">
-        <h2 className="text-sm font-semibold text-zinc-100">{title}</h2>
-        {subtitle && <p className="mt-0.5 text-[11px] text-zinc-400">{subtitle}</p>}
+        <h2 className="text-sm font-semibold text-primary">{title}</h2>
+        {subtitle && <p className="mt-0.5 text-[11px] text-secondary">{subtitle}</p>}
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         {children}
@@ -184,7 +184,7 @@ export interface ModalFooterProps {
 export function ModalFooter({ className = '', children }: ModalFooterProps) {
   return (
     <div
-      className={`flex items-center justify-end gap-2 border-t border-zinc-800/80 pt-3.5${className ? ` ${className}` : ''}`}
+      className={`flex items-center justify-end gap-2 border-t border-subtle/80 pt-3.5${className ? ` ${className}` : ''}`}
     >
       {children}
     </div>

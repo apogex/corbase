@@ -42,7 +42,7 @@ test('Input, Textarea, ChoiceCard, and Alert primitives follow Quiet Precision s
   const input = getInputClassName({ size: 'md' })
   assert.ok(input.includes('h-8'))
   assert.ok(input.includes('bg-surface-canvas'))
-  assert.ok(input.includes('focus:border-zinc-500'))
+  assert.ok(input.includes('focus:border-focus'))
   assert.equal(input.includes('focus:border-orange'), false)
 
   const inputErr = getInputClassName({ hasError: true })
@@ -50,10 +50,10 @@ test('Input, Textarea, ChoiceCard, and Alert primitives follow Quiet Precision s
 
   const textarea = getTextareaClassName()
   assert.ok(textarea.includes('rounded-panel'))
-  assert.ok(textarea.includes('focus:border-zinc-500'))
+  assert.ok(textarea.includes('focus:border-focus'))
 
   const unselected = getChoiceCardClassName(false)
-  assert.ok(unselected.includes('border-zinc-800'))
+  assert.ok(unselected.includes('border-subtle'))
   assert.ok(unselected.includes('bg-surface-canvas'))
 
   const selected = getChoiceCardClassName(true)
@@ -66,7 +66,7 @@ test('Input, Textarea, ChoiceCard, and Alert primitives follow Quiet Precision s
   assert.ok(ALERT_TONE_CLS.positive.includes('emerald'))
   assert.ok(ALERT_TONE_CLS.caution.includes('amber'))
   assert.ok(ALERT_TONE_CLS.danger.includes('rose'))
-  assert.ok(ALERT_TONE_CLS.neutral.includes('zinc'))
+  assert.ok(ALERT_TONE_CLS.neutral.includes('border-subtle'))
 })
 
 test('Badge tones include positive, caution, danger, info, and neutral', () => {
@@ -74,14 +74,14 @@ test('Badge tones include positive, caution, danger, info, and neutral', () => {
   assert.ok(BADGE_TONE_CLS.caution.includes('amber'))
   assert.ok(BADGE_TONE_CLS.danger.includes('rose'))
   assert.ok(BADGE_TONE_CLS.info.includes('sky'))
-  assert.ok(BADGE_TONE_CLS.neutral.includes('zinc'))
+  assert.ok(BADGE_TONE_CLS.neutral.includes('bg-surface-subtle'))
 })
 
 test('Select uses neutral focus border and rose error border across sizes', () => {
   const def = getSelectClassName()
   assert.ok(def.includes('appearance-none'))
   assert.ok(def.includes('bg-surface-canvas'))
-  assert.ok(def.includes('focus:border-zinc-500'))
+  assert.ok(def.includes('focus:border-focus'))
   assert.ok(def.includes('h-9'))
 
   const mdErr = getSelectClassName({ size: 'md', hasError: true })

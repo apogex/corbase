@@ -366,7 +366,7 @@ export function OnboardingWizardModal({
   const wizardContent = (
     <>
       {/* Top 3px progress hairline */}
-      <div className="h-[3px] shrink-0 bg-zinc-800/70">
+      <div className="h-[3px] shrink-0 bg-surface-subtle/70">
         <div
           className="h-full bg-orange-500 transition-[width] duration-300 ease-out"
           style={{ width: `${((step + 1) / TOTAL_STEPS) * 100}%` }}
@@ -377,7 +377,7 @@ export function OnboardingWizardModal({
       <div className="min-h-0 flex-1 overflow-y-auto px-9 pt-6 pb-2">
         <div className="mb-5">
           <div className="flex items-start justify-between gap-4">
-            <h1 className="text-[26px] font-bold leading-[1.15] tracking-[-0.025em] text-zinc-100">
+            <h1 className="text-[26px] font-bold leading-[1.15] tracking-[-0.025em] text-primary">
               {currentMeta.title}
             </h1>
             <Button
@@ -390,7 +390,7 @@ export function OnboardingWizardModal({
               {t('onbSkip')}
             </Button>
           </div>
-          <p className="mt-1.5 text-sm text-zinc-400">{currentMeta.lead}</p>
+          <p className="mt-1.5 text-sm text-secondary">{currentMeta.lead}</p>
         </div>
 
         {errorMsg && (
@@ -402,12 +402,12 @@ export function OnboardingWizardModal({
 
         {step === 0 && (
           <div className="space-y-3.5">
-            <div className="divide-y divide-zinc-800/70 overflow-hidden rounded-[14px] border border-zinc-800 bg-surface-canvas">
+            <div className="divide-y divide-subtle/70 overflow-hidden rounded-[14px] border border-subtle bg-surface-canvas">
               {/* Age */}
               <div className="flex min-h-[54px] items-center justify-between gap-4 px-4 py-2.5">
                 <div className="shrink-0">
-                  <div className="text-[13px] font-medium text-zinc-100">{t('age')}</div>
-                  <div className="text-[11px] text-zinc-500">{t('onbV2AgeHint')}</div>
+                  <div className="text-[13px] font-medium text-primary">{t('age')}</div>
+                  <div className="text-[11px] text-muted">{t('onbV2AgeHint')}</div>
                 </div>
                 <div className={step0ControlBoxCls}>
                   <NumericStepper
@@ -430,7 +430,7 @@ export function OnboardingWizardModal({
 
               {/* Sex */}
               <div className="flex min-h-[54px] items-center justify-between gap-4 px-4 py-2.5">
-                <div className="text-[13px] font-medium text-zinc-100">{t('sex')}</div>
+                <div className="text-[13px] font-medium text-primary">{t('sex')}</div>
                 <div className={step0ControlBoxCls}>
                   <SegmentedControl<'male' | 'female'>
                     ariaLabel={t('sex')}
@@ -452,9 +452,9 @@ export function OnboardingWizardModal({
               {/* Max HR */}
               <div className="flex min-h-[58px] items-center justify-between gap-4 px-4 py-2.5">
                 <div>
-                  <div className="text-[13px] font-medium text-zinc-100">{t('maxHrShort')}</div>
+                  <div className="text-[13px] font-medium text-primary">{t('maxHrShort')}</div>
                   {!maxHrManual && (
-                    <div className="text-[11px] text-zinc-500">{t('onbV2TanakaHint')}</div>
+                    <div className="text-[11px] text-muted">{t('onbV2TanakaHint')}</div>
                   )}
                 </div>
                 <div className="flex shrink-0 items-center gap-2.5">
@@ -462,7 +462,7 @@ export function OnboardingWizardModal({
                     <div
                       className={`flex h-8 w-24 items-center gap-1 rounded-control border bg-surface-card px-2.5 transition focus-within:outline-none ${
                         maxHrValid
-                          ? 'border-zinc-800 focus-within:border-zinc-500'
+                          ? 'border-subtle focus-within:border-focus'
                           : 'border-rose-500/70 focus-within:border-rose-400'
                       }`}
                     >
@@ -475,14 +475,14 @@ export function OnboardingWizardModal({
                         onChange={(e) => {
                           setMaxHrStr(sanitizeIntInput(e.target.value).slice(0, 3))
                         }}
-                        className="min-w-0 flex-1 bg-transparent text-right text-xs font-semibold tabular-nums text-zinc-100 focus:outline-none"
+                        className="min-w-0 flex-1 bg-transparent text-right text-xs font-semibold tabular-nums text-primary focus:outline-none"
                       />
-                      <span className="shrink-0 text-[11px] text-zinc-400">
+                      <span className="shrink-0 text-[11px] text-secondary">
                         {formatUnit('bpm', lang)}
                       </span>
                     </div>
                   ) : (
-                    <span className="text-xs font-semibold tabular-nums text-zinc-200">
+                    <span className="text-xs font-semibold tabular-nums text-body">
                       {autoMaxHr} {formatUnit('bpm', lang)}
                     </span>
                   )}
@@ -511,10 +511,10 @@ export function OnboardingWizardModal({
               </div>
             </div>
 
-            <div className="divide-y divide-zinc-800/70 overflow-hidden rounded-[14px] border border-zinc-800 bg-surface-canvas">
+            <div className="divide-y divide-subtle/70 overflow-hidden rounded-[14px] border border-subtle bg-surface-canvas">
               {/* Language */}
               <div className="flex min-h-[52px] items-center justify-between gap-4 px-4 py-2.5">
-                <div className="text-[13px] font-medium text-zinc-100">{t('interfaceLanguage')}</div>
+                <div className="text-[13px] font-medium text-primary">{t('interfaceLanguage')}</div>
                 <div className={step0ControlBoxCls}>
                   <SegmentedControl<Lang>
                     ariaLabel={t('interfaceLanguage')}
@@ -532,7 +532,7 @@ export function OnboardingWizardModal({
 
               {/* Theme */}
               <div className="flex min-h-[52px] items-center justify-between gap-4 px-4 py-2.5">
-                <div className="text-[13px] font-medium text-zinc-100">{t('interfaceTheme')}</div>
+                <div className="text-[13px] font-medium text-primary">{t('interfaceTheme')}</div>
                 <div className={step0ControlBoxCls}>
                   <SegmentedControl<ThemePreference>
                     ariaLabel={t('interfaceTheme')}
@@ -566,7 +566,7 @@ export function OnboardingWizardModal({
 
               {/* Units */}
               <div className="flex min-h-[52px] items-center justify-between gap-4 px-4 py-2.5">
-                <div className="text-[13px] font-medium text-zinc-100">{t('unitsTitle')}</div>
+                <div className="text-[13px] font-medium text-primary">{t('unitsTitle')}</div>
                 <div className={step0UnitsBoxCls}>
                   <SegmentedControl<'metric' | 'imperial'>
                     ariaLabel={t('unitsTitle')}
@@ -623,11 +623,11 @@ export function OnboardingWizardModal({
                   onClick={() => setWizardPreset(key)}
                   className={`flex min-h-[146px] flex-col gap-2 rounded-[14px] border p-4 text-left transition ${
                     active
-                      ? 'border-orange-500/75 bg-surface-elevated text-zinc-100 shadow-sm'
-                      : 'border-zinc-800 bg-surface-canvas text-zinc-300 hover:border-zinc-700'
+                      ? 'border-orange-500/75 bg-surface-elevated text-primary shadow-sm'
+                      : 'border-subtle bg-surface-canvas text-body-muted hover:border-strong'
                   }`}
                 >
-                  <span className="flex w-full items-center gap-2.5 text-[15px] font-semibold text-zinc-100">
+                  <span className="flex w-full items-center gap-2.5 text-[15px] font-semibold text-primary">
                     {key === 'wellness' ? (
                       <Moon className="h-[18px] w-[18px] shrink-0 text-emerald-400" />
                     ) : key === 'fitness' ? (
@@ -639,8 +639,8 @@ export function OnboardingWizardModal({
                     )}
                     <span>{t(titleKey)}</span>
                   </span>
-                  <span className="text-[12.5px] leading-relaxed text-zinc-400">{t(descKey)}</span>
-                  <span className="mt-auto text-[11px] text-zinc-500">{t(chipsKey)}</span>
+                  <span className="text-[12.5px] leading-relaxed text-secondary">{t(descKey)}</span>
+                  <span className="mt-auto text-[11px] text-muted">{t(chipsKey)}</span>
                 </button>
               )
             })}
@@ -666,9 +666,9 @@ export function OnboardingWizardModal({
             />
 
             {raceChoice === 'none' ? (
-              <p className="text-xs text-zinc-500">{t('onbV2GoalSkipHint')}</p>
+              <p className="text-xs text-muted">{t('onbV2GoalSkipHint')}</p>
             ) : (
-              <div className="space-y-4 rounded-[14px] border border-zinc-800 bg-surface-canvas p-4">
+              <div className="space-y-4 rounded-[14px] border border-subtle bg-surface-canvas p-4">
                 {raceChoice === 'custom_event' ? (
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <FormField label={t('goalEventNameLabel')}>
@@ -680,7 +680,7 @@ export function OnboardingWizardModal({
                         onChange={(e) =>
                           setRaceGoalDraft((prev) => ({ ...prev, name: e.target.value }))
                         }
-                        className="h-9 w-full rounded-control border border-zinc-800 bg-surface-card px-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-500 focus:outline-none"
+                        className="h-9 w-full rounded-control border border-subtle bg-surface-card px-3 text-xs text-primary placeholder:text-muted focus:border-focus focus:outline-none"
                       />
                     </FormField>
 
@@ -692,7 +692,7 @@ export function OnboardingWizardModal({
                         className={`flex h-9 w-full items-center gap-2 rounded-control border bg-surface-card px-3 transition focus-within:outline-none ${
                           raceGoalErrors['race_goal.distance_km']
                             ? 'border-rose-500/70 focus-within:border-rose-400'
-                            : 'border-zinc-800 focus-within:border-zinc-500'
+                            : 'border-subtle focus-within:border-focus'
                         }`}
                       >
                         <input
@@ -720,9 +720,9 @@ export function OnboardingWizardModal({
                                 : clean
                             setRaceGoalDraft((prev) => ({ ...prev, distance_km: canonicalKm }))
                           }}
-                          className="min-w-0 flex-1 bg-transparent text-xs tabular-nums text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+                          className="min-w-0 flex-1 bg-transparent text-xs tabular-nums text-primary placeholder:text-muted focus:outline-none"
                         />
-                        <span className="shrink-0 text-[11px] text-zinc-400">
+                        <span className="shrink-0 text-[11px] text-secondary">
                           {formatUnit(unitPresetChoice === 'imperial' ? 'mi' : 'km', lang)}
                         </span>
                       </div>
@@ -738,7 +738,7 @@ export function OnboardingWizardModal({
                       onChange={(e) =>
                         setRaceGoalDraft((prev) => ({ ...prev, name: e.target.value }))
                       }
-                      className="h-9 w-full rounded-control border border-zinc-800 bg-surface-card px-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-500 focus:outline-none"
+                      className="h-9 w-full rounded-control border border-subtle bg-surface-card px-3 text-xs text-primary placeholder:text-muted focus:border-focus focus:outline-none"
                     />
                   </FormField>
                 )}
@@ -777,7 +777,7 @@ export function OnboardingWizardModal({
 
         {step === 3 && (
           <div className="space-y-4">
-            <div className="divide-y divide-zinc-800/70 overflow-hidden rounded-[14px] border border-zinc-800 bg-surface-canvas">
+            <div className="divide-y divide-subtle/70 overflow-hidden rounded-[14px] border border-subtle bg-surface-canvas">
               {/* iCloud Drive */}
               <button
                 type="button"
@@ -788,20 +788,20 @@ export function OnboardingWizardModal({
                 }`}
               >
                 <div className="min-w-0">
-                  <div className="text-[13px] font-medium text-zinc-100">{t('onbStorageSync')}</div>
-                  <div className="mt-0.5 text-xs text-zinc-400">
+                  <div className="text-[13px] font-medium text-primary">{t('onbStorageSync')}</div>
+                  <div className="mt-0.5 text-xs text-secondary">
                     {syncMounted ? t('onbStorageSyncDesc') : t('onbStorageSyncUnavailable')}
                   </div>
                 </div>
                 <span
                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
                     storageChoice === 'sync_root'
-                      ? 'border-zinc-100'
-                      : 'border-zinc-700'
+                      ? 'border-contrast'
+                      : 'border-strong'
                   }`}
                 >
                   {storageChoice === 'sync_root' && (
-                    <span className="h-2.5 w-2.5 rounded-full bg-zinc-100" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-ink-primary" />
                   )}
                 </span>
               </button>
@@ -822,9 +822,9 @@ export function OnboardingWizardModal({
                 }`}
               >
                 <div className="min-w-0 flex-1">
-                  <div className="text-[13px] font-medium text-zinc-100">{t('onbStorageCustom')}</div>
+                  <div className="text-[13px] font-medium text-primary">{t('onbStorageCustom')}</div>
                   <div
-                    className={`mt-0.5 truncate text-xs text-zinc-400 ${
+                    className={`mt-0.5 truncate text-xs text-secondary ${
                       storageChoice === 'custom_root' && customPath ? 'font-mono text-[11px]' : ''
                     }`}
                   >
@@ -849,12 +849,12 @@ export function OnboardingWizardModal({
                   <span
                     className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
                       storageChoice === 'custom_root'
-                        ? 'border-zinc-100'
-                        : 'border-zinc-700'
+                        ? 'border-contrast'
+                        : 'border-strong'
                     }`}
                   >
                     {storageChoice === 'custom_root' && (
-                      <span className="h-2.5 w-2.5 rounded-full bg-zinc-100" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-ink-primary" />
                     )}
                   </span>
                 </div>
@@ -869,18 +869,18 @@ export function OnboardingWizardModal({
                 }`}
               >
                 <div className="min-w-0">
-                  <div className="text-[13px] font-medium text-zinc-100">{t('onbStorageLocal')}</div>
-                  <div className="mt-0.5 text-xs text-zinc-400">{t('onbStorageLocalDesc')}</div>
+                  <div className="text-[13px] font-medium text-primary">{t('onbStorageLocal')}</div>
+                  <div className="mt-0.5 text-xs text-secondary">{t('onbStorageLocalDesc')}</div>
                 </div>
                 <span
                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
                     storageChoice === 'local'
-                      ? 'border-zinc-100'
-                      : 'border-zinc-700'
+                      ? 'border-contrast'
+                      : 'border-strong'
                   }`}
                 >
                   {storageChoice === 'local' && (
-                    <span className="h-2.5 w-2.5 rounded-full bg-zinc-100" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-ink-primary" />
                   )}
                 </span>
               </button>
@@ -891,7 +891,7 @@ export function OnboardingWizardModal({
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-teal-400" />
               <div>
                 <div className="font-semibold text-teal-400">{t('onbStoragePrivacyTitle')}</div>
-                <p className="mt-0.5 text-xs leading-relaxed text-zinc-200">
+                <p className="mt-0.5 text-xs leading-relaxed text-body">
                   {t('onbStoragePrivacyBody')}
                 </p>
               </div>
@@ -924,12 +924,12 @@ export function OnboardingWizardModal({
                   ]
                 })().map((item, idx) => (
                   <li key={idx} className="flex items-start gap-3">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-zinc-800 bg-surface-elevated text-xs font-semibold text-zinc-300">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-subtle bg-surface-elevated text-xs font-semibold text-body-muted">
                       {idx + 1}
                     </span>
                     <div className="min-w-0">
-                      <div className="text-[13.5px] font-semibold text-zinc-100">{item.title}</div>
-                      <p className="mt-0.5 text-xs leading-relaxed text-zinc-400">{item.desc}</p>
+                      <div className="text-[13.5px] font-semibold text-primary">{item.title}</div>
+                      <p className="mt-0.5 text-xs leading-relaxed text-secondary">{item.desc}</p>
                     </div>
                   </li>
                 ))}
@@ -952,7 +952,7 @@ export function OnboardingWizardModal({
               <RefreshCw className="mt-0.5 h-4 w-4 shrink-0 text-teal-400" />
               <div>
                 <div className="font-semibold text-teal-400">{t('onbV2SyncAutoTitle')}</div>
-                <p className="mt-0.5 text-xs leading-relaxed text-zinc-200">
+                <p className="mt-0.5 text-xs leading-relaxed text-body">
                   {t('onbV2SyncAutoBody')}
                 </p>
               </div>
@@ -962,7 +962,7 @@ export function OnboardingWizardModal({
       </div>
 
       {/* Compact 1-line medical disclaimer (UI-24) */}
-      <div className="shrink-0 px-9 py-1 text-[11px] leading-snug text-zinc-500">
+      <div className="shrink-0 px-9 py-1 text-[11px] leading-snug text-muted">
         {t('medicalDisclaimerCompact')}
       </div>
 
@@ -984,10 +984,10 @@ export function OnboardingWizardModal({
               key={idx}
               className={`h-1.5 rounded-full transition-all duration-300 ${
                 idx === step
-                  ? 'w-[18px] bg-zinc-100'
+                  ? 'w-[18px] bg-ink-primary'
                   : idx < step
-                    ? 'w-1.5 bg-zinc-500'
-                    : 'w-1.5 bg-zinc-800'
+                    ? 'w-1.5 bg-ink-muted'
+                    : 'w-1.5 bg-surface-subtle'
               }`}
             />
           ))}
@@ -1026,19 +1026,19 @@ export function OnboardingWizardModal({
           role="dialog"
           aria-modal="true"
           aria-label={t('onbTitle')}
-          className="flex h-screen w-screen flex-col overflow-hidden bg-surface-card text-zinc-100"
+          className="flex h-screen w-screen flex-col overflow-hidden bg-surface-card text-primary"
         >
           {wizardContent}
         </div>
       )
     }
     return (
-      <div className="flex min-h-screen w-screen items-center justify-center bg-surface-canvas p-4 text-zinc-100">
+      <div className="flex min-h-screen w-screen items-center justify-center bg-surface-canvas p-4 text-primary">
         <div
           role="dialog"
           aria-modal="true"
           aria-label={t('onbTitle')}
-          className="flex h-[660px] max-h-[90vh] w-full max-w-[720px] flex-col overflow-hidden rounded-modal border border-zinc-800 bg-surface-card shadow-2xl"
+          className="flex h-[660px] max-h-[90vh] w-full max-w-[720px] flex-col overflow-hidden rounded-modal border border-subtle bg-surface-card shadow-2xl"
         >
           {wizardContent}
         </div>

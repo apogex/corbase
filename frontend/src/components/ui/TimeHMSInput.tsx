@@ -60,7 +60,7 @@ export function TimeHMSInput({
 
   const selectWrapCls = 'relative flex min-w-0 flex-1 items-center'
   const selectCls =
-    'h-7 w-full appearance-none rounded bg-transparent pl-2 pr-5 text-center text-xs font-medium tabular-nums text-zinc-100 focus:bg-zinc-800/70 focus:outline-none cursor-pointer'
+    'h-7 w-full appearance-none rounded bg-transparent pl-2 pr-5 text-center text-xs font-medium tabular-nums text-primary focus:bg-surface-subtle/70 focus:outline-none cursor-pointer'
 
   return (
     <div
@@ -70,8 +70,8 @@ export function TimeHMSInput({
         hasError
           ? 'border-rose-500/70 focus-within:border-rose-400'
           : dirty
-            ? 'border-amber-500/55 focus-within:border-zinc-500'
-            : 'border-zinc-800 focus-within:border-zinc-500'
+            ? 'border-amber-500/55 focus-within:border-focus'
+            : 'border-subtle focus-within:border-focus'
       } ${className}`}
     >
       <div className={selectWrapCls}>
@@ -88,10 +88,10 @@ export function TimeHMSInput({
             </option>
           ))}
         </select>
-        <ChevronDown className="pointer-events-none absolute right-1 h-3 w-3 text-zinc-500" />
+        <ChevronDown className="pointer-events-none absolute right-1 h-3 w-3 text-muted" />
       </div>
 
-      <span className="select-none text-zinc-500">:</span>
+      <span className="select-none text-muted">:</span>
 
       <div className={selectWrapCls}>
         <select
@@ -107,10 +107,10 @@ export function TimeHMSInput({
             </option>
           ))}
         </select>
-        <ChevronDown className="pointer-events-none absolute right-1 h-3 w-3 text-zinc-500" />
+        <ChevronDown className="pointer-events-none absolute right-1 h-3 w-3 text-muted" />
       </div>
 
-      <span className="select-none text-zinc-500">:</span>
+      <span className="select-none text-muted">:</span>
 
       <div className={selectWrapCls}>
         <select
@@ -126,7 +126,7 @@ export function TimeHMSInput({
             </option>
           ))}
         </select>
-        <ChevronDown className="pointer-events-none absolute right-1 h-3 w-3 text-zinc-500" />
+        <ChevronDown className="pointer-events-none absolute right-1 h-3 w-3 text-muted" />
       </div>
     </div>
   )

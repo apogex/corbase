@@ -126,10 +126,10 @@ export function DashboardTabsBar({
               key={tab.id}
               className={`inline-flex shrink-0 items-center rounded-control border text-xs transition ${
                 isRenaming && renameError
-                  ? 'border-rose-500/80 bg-surface-card font-semibold text-zinc-100'
+                  ? 'border-rose-500/80 bg-surface-card font-semibold text-primary'
                   : isActive
-                    ? 'border-orange-500/70 bg-surface-card font-semibold text-zinc-100'
-                    : 'border-zinc-800 bg-surface-card/70 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                    ? 'border-orange-500/70 bg-surface-card font-semibold text-primary'
+                    : 'border-subtle bg-surface-card/70 text-secondary hover:border-strong hover:text-body'
               }`}
             >
               {isRenaming ? (
@@ -156,7 +156,7 @@ export function DashboardTabsBar({
                     }
                   }}
                   aria-label={t('sumTabRenameTitle')}
-                  className="h-8 w-36 rounded-control bg-surface-canvas px-2.5 text-xs font-medium text-zinc-100 focus:outline-none"
+                  className="h-8 w-36 rounded-control bg-surface-canvas px-2.5 text-xs font-medium text-primary focus:outline-none"
                 />
               ) : (
                 <>
@@ -171,7 +171,7 @@ export function DashboardTabsBar({
                     className="inline-flex h-8 items-center gap-1.5 px-3"
                   >
                     <span className="whitespace-nowrap">{label}</span>
-                    <span className="text-[11px] font-normal tabular-nums text-zinc-500">
+                    <span className="text-[11px] font-normal tabular-nums text-muted">
                       {count}
                     </span>
                   </button>
@@ -185,7 +185,7 @@ export function DashboardTabsBar({
                           e.stopPropagation()
                           onSetRenamingId(tab.id)
                         }}
-                        className="flex h-8 items-center px-1.5 text-zinc-400 transition hover:text-orange-400"
+                        className="flex h-8 items-center px-1.5 text-secondary transition hover:text-orange-400"
                       >
                         <Pencil className="h-3 w-3" />
                       </button>
@@ -198,7 +198,7 @@ export function DashboardTabsBar({
                             e.stopPropagation()
                             onDeleteTab(tab.id)
                           }}
-                          className="flex h-8 items-center pl-0.5 pr-2 text-zinc-400 transition hover:text-rose-400"
+                          className="flex h-8 items-center pl-0.5 pr-2 text-secondary transition hover:text-rose-400"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -221,7 +221,7 @@ export function DashboardTabsBar({
             type="button"
             disabled={maxReached}
             onClick={onAddNewTab}
-            className="inline-flex h-8 items-center gap-1.5 rounded-control border border-zinc-800 bg-surface-card px-2.5 text-xs font-medium text-zinc-200 transition hover:border-orange-500/60 disabled:opacity-40"
+            className="inline-flex h-8 items-center gap-1.5 rounded-control border border-subtle bg-surface-card px-2.5 text-xs font-medium text-body transition hover:border-orange-500/60 disabled:opacity-40"
           >
             <Plus className="h-3.5 w-3.5 text-orange-400" />
             <span>{maxReached ? t('sumMaxTabsReached') : t('sumNewTabBtn')}</span>
@@ -229,7 +229,7 @@ export function DashboardTabsBar({
           <button
             type="button"
             onClick={onOpenPresets}
-            className="inline-flex h-8 items-center gap-1.5 rounded-control border border-zinc-800 bg-surface-card px-2.5 text-xs font-medium text-zinc-200 transition hover:border-orange-500/60"
+            className="inline-flex h-8 items-center gap-1.5 rounded-control border border-subtle bg-surface-card px-2.5 text-xs font-medium text-body transition hover:border-orange-500/60"
           >
             <Sparkles className="h-3.5 w-3.5 text-orange-400" />
             <span>{t('sumPresetsBtn')}</span>

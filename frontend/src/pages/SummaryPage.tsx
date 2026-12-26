@@ -153,9 +153,9 @@ export function SummaryPage({
   }
 
   const renderEditHeader = (group: SummaryWidgetGroup, id: SummaryWidgetId, idx: number, total: number) => (
-    <div className="mb-2.5 flex items-center justify-between gap-2 rounded-control border border-zinc-800 bg-surface-canvas px-2 py-1 text-[11px] text-zinc-400">
+    <div className="mb-2.5 flex items-center justify-between gap-2 rounded-control border border-subtle bg-surface-canvas px-2 py-1 text-[11px] text-secondary">
       <span className="inline-flex items-center gap-1 font-medium">
-        <GripVertical className="h-3.5 w-3.5 text-zinc-500" />
+        <GripVertical className="h-3.5 w-3.5 text-muted" />
         <span>{t('sumDragLabel')}</span>
       </span>
       <div className="flex items-center gap-0.5">
@@ -164,7 +164,7 @@ export function SummaryPage({
           disabled={idx === 0}
           title={t('sumMoveLeft')}
           onClick={() => commitLayout(moveWidgetInGroup(activeLayout, group, id, -1))}
-          className="rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-white disabled:opacity-30"
+          className="rounded p-0.5 text-secondary hover:bg-surface-subtle hover:text-primary disabled:opacity-30"
         >
           <ChevronLeft className="h-3.5 w-3.5" />
         </button>
@@ -173,7 +173,7 @@ export function SummaryPage({
           disabled={idx === total - 1}
           title={t('sumMoveRight')}
           onClick={() => commitLayout(moveWidgetInGroup(activeLayout, group, id, 1))}
-          className="rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-white disabled:opacity-30"
+          className="rounded p-0.5 text-secondary hover:bg-surface-subtle hover:text-primary disabled:opacity-30"
         >
           <ChevronRight className="h-3.5 w-3.5" />
         </button>
@@ -181,7 +181,7 @@ export function SummaryPage({
           type="button"
           title={t('sumHideBtn')}
           onClick={() => commitLayout(hideWidget(activeLayout, id))}
-          className="ml-0.5 rounded p-0.5 text-zinc-400 hover:bg-rose-500/15 hover:text-rose-300"
+          className="ml-0.5 rounded p-0.5 text-secondary hover:bg-rose-500/15 hover:text-rose-300"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -246,7 +246,7 @@ export function SummaryPage({
                     ? 'select-none touch-none border-dashed border-orange-500/45 cursor-grab hover:border-orange-500/70'
                     : isLinked && linkBorderCls
                       ? linkBorderCls
-                      : `border-zinc-800/90 transition ${hoverCls}`
+                      : `border-subtle/90 transition ${hoverCls}`
                 }`}
               >
                 {editing && renderEditHeader(group, id, idx, ids.length)}
@@ -290,7 +290,7 @@ export function SummaryPage({
             className={`flex min-h-[140px] flex-col items-center justify-center gap-1.5 rounded-card border-2 border-dashed px-4 py-6 text-center text-[11px] font-medium transition ${
               hoverEndGroup === group
                 ? 'border-orange-500 bg-orange-500/10 text-orange-300'
-                : 'border-zinc-700/90 bg-zinc-900/35 text-zinc-400'
+                : 'border-strong/90 bg-surface-panel/35 text-secondary'
             }`}
           >
             <Plus className="h-4 w-4" />
@@ -327,8 +327,8 @@ export function SummaryPage({
       {editing && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-orange-500/40 bg-orange-500/10 px-4 py-3">
           <div className="space-y-1.5">
-            <p className="text-xs text-zinc-200">{t('sumEditHint')}</p>
-            <label className="inline-flex cursor-pointer select-none items-center gap-2 text-[11px] text-zinc-300">
+            <p className="text-xs text-body">{t('sumEditHint')}</p>
+            <label className="inline-flex cursor-pointer select-none items-center gap-2 text-[11px] text-body-muted">
               <input
                 type="checkbox"
                 checked={Boolean(activeLayout.show_workouts)}
@@ -342,7 +342,7 @@ export function SummaryPage({
             <button
               type="button"
               onClick={() => setAddModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-control border border-zinc-700 bg-surface-card px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+              className="inline-flex items-center gap-1.5 rounded-control border border-strong bg-surface-card px-3 py-1.5 text-xs font-medium text-body hover:bg-surface-subtle"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>{t('sumAddWidgetBtn')}</span>
@@ -382,7 +382,7 @@ export function SummaryPage({
       {/* Key Physiological Metrics Grid */}
       {(activeLayout.kpi.length > 0 || pointerDrag?.active) && (
         <div>
-          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-secondary">
             {t('keyTelemetryHeading')}
           </h2>
           {renderGroup('kpi')}
@@ -392,7 +392,7 @@ export function SummaryPage({
       {/* Extra Added Widgets */}
       {(activeLayout.extra.length > 0 || pointerDrag?.active) && (
         <div>
-          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-secondary">
             {t('sumExtraHeading')}
           </h2>
           {renderGroup('extra')}
@@ -414,7 +414,7 @@ export function SummaryPage({
         <button
           type="button"
           onClick={() => setAddModalOpen(true)}
-          className="flex w-full items-center justify-center gap-2 rounded-card border-2 border-dashed border-zinc-700 bg-transparent px-4 py-4 text-xs font-semibold text-zinc-400 transition hover:border-orange-500/70 hover:text-orange-300"
+          className="flex w-full items-center justify-center gap-2 rounded-card border-2 border-dashed border-strong bg-transparent px-4 py-4 text-xs font-semibold text-secondary transition hover:border-orange-500/70 hover:text-orange-300"
         >
           <Plus className="h-4 w-4" />
           <span>{t('sumAddWidgetTile')}</span>

@@ -543,16 +543,16 @@ export function AppSettingsModal({
       className="p-5"
     >
       {/* Header */}
-      <div className="flex items-center justify-between gap-3 border-b border-zinc-800/80 pb-3.5">
+      <div className="flex items-center justify-between gap-3 border-b border-subtle/80 pb-3.5">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-control bg-zinc-800/80 text-orange-400">
+          <div className="flex h-8 w-8 items-center justify-center rounded-control bg-surface-subtle/80 text-orange-400">
             <Settings className="h-4 w-4" />
           </div>
           <div>
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-primary">
               {t('appSettings')}
             </h2>
-            <p className="text-[11px] text-zinc-400">{t('appSettingsSubtitle')}</p>
+            <p className="text-[11px] text-secondary">{t('appSettingsSubtitle')}</p>
           </div>
         </div>
         <button
@@ -560,7 +560,7 @@ export function AppSettingsModal({
           disabled={updateBusy}
           onClick={onClose}
           aria-label={t('aboutClose')}
-          className={`rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING_CLS}`}
+          className={`rounded-control p-1 text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING_CLS}`}
         >
           <X className="h-4 w-4" />
         </button>
@@ -604,12 +604,12 @@ export function AppSettingsModal({
         {activeTab === 'interface' && (
           <>
             {/* Language */}
-            <div className="flex items-center justify-between gap-4 rounded-panel border border-zinc-800/80 bg-surface-canvas/60 p-3.5">
+            <div className="flex items-center justify-between gap-4 rounded-panel border border-subtle/80 bg-surface-canvas/60 p-3.5">
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-sky-500/15 text-sky-400">
                   <Globe className="h-4 w-4" />
                 </div>
-                <div className="min-w-0 text-xs font-medium text-zinc-200">{t('interfaceLanguage')}</div>
+                <div className="min-w-0 text-xs font-medium text-body">{t('interfaceLanguage')}</div>
               </div>
               <Select
                 aria-label={t('interfaceLanguage')}
@@ -627,7 +627,7 @@ export function AppSettingsModal({
             </div>
 
             {/* Theme */}
-            <div className="flex items-center justify-between gap-4 rounded-panel border border-zinc-800/80 bg-surface-canvas/60 p-3.5">
+            <div className="flex items-center justify-between gap-4 rounded-panel border border-subtle/80 bg-surface-canvas/60 p-3.5">
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-orange-500/15 text-orange-400">
                   {themePreference === 'system' ? (
@@ -638,7 +638,7 @@ export function AppSettingsModal({
                     <Moon className="h-4 w-4" />
                   )}
                 </div>
-                <div className="min-w-0 text-xs font-medium text-zinc-200">{t('interfaceTheme')}</div>
+                <div className="min-w-0 text-xs font-medium text-body">{t('interfaceTheme')}</div>
               </div>
               <SegmentedControl<ThemePreference>
                 ariaLabel={t('interfaceTheme')}
@@ -671,26 +671,26 @@ export function AppSettingsModal({
 
             {/* UI Scale */}
             {inTauri && (
-              <div className="flex items-center justify-between gap-4 rounded-panel border border-zinc-800/80 bg-surface-canvas/60 p-3.5">
+              <div className="flex items-center justify-between gap-4 rounded-panel border border-subtle/80 bg-surface-canvas/60 p-3.5">
                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-violet-500/15 text-violet-400">
                     <ZoomIn className="h-4 w-4" />
                   </div>
-                  <div className="min-w-0 text-xs font-medium text-zinc-200">{t('interfaceScale')}</div>
+                  <div className="min-w-0 text-xs font-medium text-body">{t('interfaceScale')}</div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <div className="inline-flex h-[34px] items-center gap-0.5 rounded-control border border-zinc-800/70 bg-[var(--color-segment-track)] p-0.5">
+                  <div className="inline-flex h-[34px] items-center gap-0.5 rounded-control border border-subtle/70 bg-[var(--color-segment-track)] p-0.5">
                     <button
                       type="button"
                       onClick={() => void handleZoomStep('out')}
                       disabled={zoom <= MIN_ZOOM + 0.01}
                       aria-label={t('zoomOutLabel')}
                       title={t('zoomOutLabel')}
-                      className={`flex h-7 w-7 items-center justify-center rounded-control-sm text-zinc-300 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING_CLS}`}
+                      className={`flex h-7 w-7 items-center justify-center rounded-control-sm text-body-muted transition hover:bg-surface-subtle hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING_CLS}`}
                     >
                       <Minus className="h-3.5 w-3.5" />
                     </button>
-                    <span className="min-w-[48px] text-center text-xs font-medium tabular-nums text-zinc-200">
+                    <span className="min-w-[48px] text-center text-xs font-medium tabular-nums text-body">
                       {zoomPct}%
                     </span>
                     <button
@@ -699,7 +699,7 @@ export function AppSettingsModal({
                       disabled={zoom >= MAX_ZOOM - 0.01}
                       aria-label={t('zoomInLabel')}
                       title={t('zoomInLabel')}
-                      className={`flex h-7 w-7 items-center justify-center rounded-control-sm text-zinc-300 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING_CLS}`}
+                      className={`flex h-7 w-7 items-center justify-center rounded-control-sm text-body-muted transition hover:bg-surface-subtle hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING_CLS}`}
                     >
                       <Plus className="h-3.5 w-3.5" />
                     </button>
@@ -720,14 +720,14 @@ export function AppSettingsModal({
             )}
 
             {/* Display Units */}
-            <div className="space-y-3 rounded-panel border border-zinc-800/80 bg-surface-canvas/60 p-3.5">
+            <div className="space-y-3 rounded-panel border border-subtle/80 bg-surface-canvas/60 p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-emerald-500/15 text-emerald-400">
                     <Ruler className="h-4 w-4" />
                   </div>
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="text-xs font-medium text-zinc-200">{t('unitsTitle')}</span>
+                    <span className="text-xs font-medium text-body">{t('unitsTitle')}</span>
                     {units.preset === 'custom' && (
                       <Badge tone="neutral">{t('unitsPresetCustom')}</Badge>
                     )}
@@ -746,9 +746,9 @@ export function AppSettingsModal({
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-2.5 border-t border-zinc-800/80 pt-3 sm:grid-cols-2">
-                <div className="flex items-center justify-between gap-2 rounded-control border border-zinc-800/70 bg-surface-card/70 px-2.5 py-2">
-                  <span className="text-[11.5px] font-medium text-zinc-300">{t('unitsDimTemperature')}</span>
+              <div className="grid grid-cols-1 gap-2.5 border-t border-subtle/80 pt-3 sm:grid-cols-2">
+                <div className="flex items-center justify-between gap-2 rounded-control border border-subtle/70 bg-surface-card/70 px-2.5 py-2">
+                  <span className="text-[11.5px] font-medium text-body-muted">{t('unitsDimTemperature')}</span>
                   <SegmentedControl<TempUnit>
                     ariaLabel={t('unitsDimTemperature')}
                     size="sm"
@@ -760,8 +760,8 @@ export function AppSettingsModal({
                     ]}
                   />
                 </div>
-                <div className="flex items-center justify-between gap-2 rounded-control border border-zinc-800/70 bg-surface-card/70 px-2.5 py-2">
-                  <span className="text-[11.5px] font-medium text-zinc-300">{t('unitsDimDistance')}</span>
+                <div className="flex items-center justify-between gap-2 rounded-control border border-subtle/70 bg-surface-card/70 px-2.5 py-2">
+                  <span className="text-[11.5px] font-medium text-body-muted">{t('unitsDimDistance')}</span>
                   <SegmentedControl<DistanceUnit>
                     ariaLabel={t('unitsDimDistance')}
                     size="sm"
@@ -773,8 +773,8 @@ export function AppSettingsModal({
                     ]}
                   />
                 </div>
-                <div className="flex items-center justify-between gap-2 rounded-control border border-zinc-800/70 bg-surface-card/70 px-2.5 py-2">
-                  <span className="text-[11.5px] font-medium text-zinc-300">{t('unitsDimWeight')}</span>
+                <div className="flex items-center justify-between gap-2 rounded-control border border-subtle/70 bg-surface-card/70 px-2.5 py-2">
+                  <span className="text-[11.5px] font-medium text-body-muted">{t('unitsDimWeight')}</span>
                   <SegmentedControl<WeightUnit>
                     ariaLabel={t('unitsDimWeight')}
                     size="sm"
@@ -787,8 +787,8 @@ export function AppSettingsModal({
                     ]}
                   />
                 </div>
-                <div className="flex items-center justify-between gap-2 rounded-control border border-zinc-800/70 bg-surface-card/70 px-2.5 py-2">
-                  <span className="text-[11.5px] font-medium text-zinc-300">{t('unitsDimLength')}</span>
+                <div className="flex items-center justify-between gap-2 rounded-control border border-subtle/70 bg-surface-card/70 px-2.5 py-2">
+                  <span className="text-[11.5px] font-medium text-body-muted">{t('unitsDimLength')}</span>
                   <SegmentedControl<LengthSystem>
                     ariaLabel={t('unitsDimLength')}
                     size="sm"
@@ -800,8 +800,8 @@ export function AppSettingsModal({
                     ]}
                   />
                 </div>
-                <div className="flex items-center justify-between gap-2 rounded-control border border-zinc-800/70 bg-surface-card/70 px-2.5 py-2">
-                  <span className="text-[11.5px] font-medium text-zinc-300">{t('unitsDimEnergy')}</span>
+                <div className="flex items-center justify-between gap-2 rounded-control border border-subtle/70 bg-surface-card/70 px-2.5 py-2">
+                  <span className="text-[11.5px] font-medium text-body-muted">{t('unitsDimEnergy')}</span>
                   <SegmentedControl<EnergyUnit>
                     ariaLabel={t('unitsDimEnergy')}
                     size="sm"
@@ -813,8 +813,8 @@ export function AppSettingsModal({
                     ]}
                   />
                 </div>
-                <div className="flex items-center justify-between gap-2 rounded-control border border-zinc-800/70 bg-surface-card/70 px-2.5 py-2">
-                  <span className="text-[11.5px] font-medium text-zinc-300">{t('unitsDimVolume')}</span>
+                <div className="flex items-center justify-between gap-2 rounded-control border border-subtle/70 bg-surface-card/70 px-2.5 py-2">
+                  <span className="text-[11.5px] font-medium text-body-muted">{t('unitsDimVolume')}</span>
                   <SegmentedControl<VolumeUnit>
                     ariaLabel={t('unitsDimVolume')}
                     size="sm"
@@ -830,10 +830,10 @@ export function AppSettingsModal({
               </div>
 
               {Object.keys(units.metric_overrides).length > 0 && (
-                <div className="flex items-center justify-between gap-2 border-t border-zinc-800/80 pt-2.5 text-[11px] text-zinc-400">
+                <div className="flex items-center justify-between gap-2 border-t border-subtle/80 pt-2.5 text-[11px] text-secondary">
                   <span>
                     {t('unitsOverridesCount')}{' '}
-                    <span className="font-semibold tabular-nums text-zinc-200">
+                    <span className="font-semibold tabular-nums text-body">
                       {Object.keys(units.metric_overrides).length}
                     </span>
                   </span>
@@ -856,10 +856,10 @@ export function AppSettingsModal({
                   return (
                     <div
                       key={row.key}
-                      className="rounded-panel border border-zinc-800/80 bg-surface-canvas/60 p-3.5"
+                      className="rounded-panel border border-subtle/80 bg-surface-canvas/60 p-3.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-300">
+                        <div className="flex items-center gap-1.5 text-[11px] font-medium text-body-muted">
                           {row.key === 'data' && <HardDrive className="h-3.5 w-3.5 text-orange-400" />}
                           {row.key === 'config' && <Settings className="h-3.5 w-3.5 text-sky-400" />}
                           {row.key === 'backups' && <FolderOpen className="h-3.5 w-3.5 text-emerald-400" />}
@@ -875,9 +875,9 @@ export function AppSettingsModal({
                           <span>{row.openLabel}</span>
                         </Button>
                       </div>
-                      <div className="mt-1.5 flex items-center gap-1.5 rounded-control-sm border border-zinc-800/60 bg-surface-card/70 py-1 pr-1 pl-2.5">
+                      <div className="mt-1.5 flex items-center gap-1.5 rounded-control-sm border border-subtle/60 bg-surface-card/70 py-1 pr-1 pl-2.5">
                         <div
-                          className="min-w-0 flex-1 overflow-x-auto py-0.5 font-mono text-[11px] whitespace-nowrap text-zinc-300 select-all"
+                          className="min-w-0 flex-1 overflow-x-auto py-0.5 font-mono text-[11px] whitespace-nowrap text-body-muted select-all"
                           title={row.path}
                         >
                           {row.path}
@@ -887,12 +887,12 @@ export function AppSettingsModal({
                           onClick={() => void handleCopyPath(row.key, row.path)}
                           title={isCopied ? t('aboutCopied') : t('aboutCopyPath')}
                           aria-label={isCopied ? t('aboutCopied') : t('aboutCopyPath')}
-                          className={`inline-flex shrink-0 items-center justify-center rounded-control-sm border border-transparent p-1 text-zinc-400 transition hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+                          className={`inline-flex shrink-0 items-center justify-center rounded-control-sm border border-transparent p-1 text-secondary transition hover:border-strong hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
                         >
                           {isCopied ? (
                             <Check className="h-3 w-3 text-emerald-400" />
                           ) : (
-                            <Copy className="h-3 w-3 text-zinc-400" />
+                            <Copy className="h-3 w-3 text-secondary" />
                           )}
                         </button>
                       </div>
@@ -901,28 +901,28 @@ export function AppSettingsModal({
                 })}
               </div>
             ) : (
-              <div className="rounded-panel border border-zinc-800/80 bg-surface-canvas/60 p-3.5 text-xs leading-relaxed text-zinc-400">
+              <div className="rounded-panel border border-subtle/80 bg-surface-canvas/60 p-3.5 text-xs leading-relaxed text-secondary">
                 {t('foldersWebModeHint')}
               </div>
             )}
 
             {/* Manual Full Backups (DB + All Configs) */}
-            <div className="w-full min-w-0 rounded-panel border border-zinc-800/80 bg-surface-canvas/60 p-3.5">
+            <div className="w-full min-w-0 rounded-panel border border-subtle/80 bg-surface-canvas/60 p-3.5">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <Database className="h-3.5 w-3.5 shrink-0 text-orange-400" />
-                  <span className="text-[11.5px] font-semibold text-zinc-200">
+                  <span className="text-[11.5px] font-semibold text-body">
                     {t('backupsSectionTitle')}
                   </span>
                 </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+                <p className="mt-1 text-[11px] leading-relaxed text-secondary">
                   {backupsData
                     ? (() => {
                         const [before, after = ''] = t('backupsSectionSubtitleWithSize').split('{size}')
                         return (
                           <>
                             {before}
-                            <span className="rounded-control-sm bg-zinc-800/80 px-1.5 py-0.5 text-[11px] tabular-nums text-zinc-200">
+                            <span className="rounded-control-sm bg-surface-subtle/80 px-1.5 py-0.5 text-[11px] tabular-nums text-body">
                               {t('backupsCurrentSizePrefix')}: {formatBytes(backupsData.db_size_bytes)}
                             </span>
                             {after}
@@ -935,7 +935,7 @@ export function AppSettingsModal({
 
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 <div className="relative min-w-0 flex-1">
-                  <Lock className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+                  <Lock className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
                   <input
                     ref={backupPasswordInputRef}
                     type="password"
@@ -951,7 +951,7 @@ export function AppSettingsModal({
                     }}
                     placeholder={t('backupsPasswordPlaceholder')}
                     aria-label={t('backupsPasswordPlaceholder')}
-                    className="h-8 w-full rounded-control border border-zinc-800 bg-surface-canvas pr-2.5 pl-8 text-xs text-zinc-100 placeholder-zinc-500 focus:border-zinc-500 focus:outline-none disabled:opacity-50"
+                    className="h-8 w-full rounded-control border border-subtle bg-surface-canvas pr-2.5 pl-8 text-xs text-primary placeholder-muted focus:border-focus focus:outline-none disabled:opacity-50"
                   />
                 </div>
                 <Button
@@ -992,7 +992,7 @@ export function AppSettingsModal({
                       type="button"
                       onClick={() => setBackupStatus(null)}
                       aria-label={t('aboutClose')}
-                      className={`rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+                      className={`rounded-control p-1 text-secondary transition hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -1015,7 +1015,7 @@ export function AppSettingsModal({
                       type="button"
                       onClick={() => setBackupErrorMsg(null)}
                       aria-label={t('aboutClose')}
-                      className={`rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+                      className={`rounded-control p-1 text-secondary transition hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -1027,11 +1027,11 @@ export function AppSettingsModal({
 
               <div className="mt-2.5">
                 {backupsLoading && !backupsData ? (
-                  <div className="flex items-center justify-center py-4 text-[11px] text-zinc-400">
+                  <div className="flex items-center justify-center py-4 text-[11px] text-secondary">
                     <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                   </div>
                 ) : !backupsData || backupsData.backups.length === 0 ? (
-                  <div className="rounded-control-sm border border-dashed border-zinc-800 bg-surface-card/50 px-3 py-3 text-center text-[11px] text-zinc-400">
+                  <div className="rounded-control-sm border border-dashed border-subtle bg-surface-card/50 px-3 py-3 text-center text-[11px] text-secondary">
                     {t('backupsEmpty')}
                   </div>
                 ) : (
@@ -1056,19 +1056,19 @@ export function AppSettingsModal({
                       return (
                         <div
                           key={item.filename}
-                          className="flex flex-col gap-2 rounded-control-sm border border-zinc-800/70 bg-surface-card/70 px-2.5 py-2"
+                          className="flex flex-col gap-2 rounded-control-sm border border-subtle/70 bg-surface-card/70 px-2.5 py-2"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5">
                                 <span
-                                  className="truncate font-mono text-[11px] text-zinc-200"
+                                  className="truncate font-mono text-[11px] text-body"
                                   title={item.filename}
                                 >
                                   {item.filename}
                                 </span>
                               </div>
-                              <div className="mt-0.5 flex items-center gap-2 text-[11px] text-zinc-400">
+                              <div className="mt-0.5 flex items-center gap-2 text-[11px] text-secondary">
                                 <span>{dateStr}</span>
                                 <span>·</span>
                                 <span className="tabular-nums">{formatBytes(item.size_bytes)}</span>
@@ -1162,7 +1162,7 @@ export function AppSettingsModal({
 
                           {isConfirming && isEncrypted && (
                             <div className="relative">
-                              <Lock className="pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-zinc-500" />
+                              <Lock className="pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-muted" />
                               <input
                                 type="password"
                                 autoFocus
@@ -1177,7 +1177,7 @@ export function AppSettingsModal({
                                   }
                                 }}
                                 placeholder={t('backupsRestorePasswordPlaceholder')}
-                                className="h-8 w-full rounded-control border border-zinc-800 bg-surface-canvas pr-2.5 pl-8 text-xs text-zinc-100 placeholder-zinc-500 focus:border-zinc-500 focus:outline-none disabled:opacity-50"
+                                className="h-8 w-full rounded-control border border-subtle bg-surface-canvas pr-2.5 pl-8 text-xs text-primary placeholder-muted focus:border-focus focus:outline-none disabled:opacity-50"
                               />
                             </div>
                           )}
@@ -1197,7 +1197,7 @@ export function AppSettingsModal({
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
                     <span>{t('dangerZoneTitle')}</span>
                   </div>
-                  <p className="mt-1 text-[11px] text-zinc-400">{t('dangerZoneDesc')}</p>
+                  <p className="mt-1 text-[11px] text-secondary">{t('dangerZoneDesc')}</p>
                 </div>
                 <Button
                   variant="danger"
@@ -1222,16 +1222,16 @@ export function AppSettingsModal({
             {shortcutGroups.map((group) => (
               <div
                 key={group.title}
-                className="rounded-panel border border-zinc-800/80 bg-surface-canvas/60 p-3.5"
+                className="rounded-panel border border-subtle/80 bg-surface-canvas/60 p-3.5"
               >
-                <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-secondary">
                   {group.title}
                 </div>
-                <div className="space-y-1.5 text-xs text-zinc-300">
+                <div className="space-y-1.5 text-xs text-body-muted">
                   {group.items.map((item) => (
                     <div key={item.label} className="flex items-center justify-between gap-2">
-                      <span className="truncate text-[11.5px] text-zinc-300">{item.label}</span>
-                      <kbd className="shrink-0 rounded-control-sm bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                      <span className="truncate text-[11.5px] text-body-muted">{item.label}</span>
+                      <kbd className="shrink-0 rounded-control-sm bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] text-body-muted">
                         {item.keys}
                       </kbd>
                     </div>
@@ -1244,7 +1244,7 @@ export function AppSettingsModal({
 
         {activeTab === 'about' && (
           <>
-            <div className="rounded-panel border border-zinc-800/80 bg-surface-canvas/60 p-3.5">
+            <div className="rounded-panel border border-subtle/80 bg-surface-canvas/60 p-3.5">
               <div className="flex items-center gap-3">
                 <img
                   src={brandIcon}
@@ -1254,7 +1254,7 @@ export function AppSettingsModal({
                   className="h-11 w-11 shrink-0 select-none corbase-brand-glow"
                 />
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <h3 className="text-sm font-semibold text-zinc-100">Corbase</h3>
+                  <h3 className="text-sm font-semibold text-primary">Corbase</h3>
                   <Badge tone="neutral">
                     v{version}
                   </Badge>
@@ -1267,7 +1267,7 @@ export function AppSettingsModal({
                 </div>
               </div>
 
-              <p className="mt-3.5 whitespace-pre-line text-xs leading-relaxed text-zinc-400">
+              <p className="mt-3.5 whitespace-pre-line text-xs leading-relaxed text-secondary">
                 {t('aboutDesc')
                   .split(/\b(cor|base)\b/g)
                   .map((part, idx) =>
@@ -1281,13 +1281,13 @@ export function AppSettingsModal({
                   )}
               </p>
 
-              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-800/80 pt-3.5">
+              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-subtle/80 pt-3.5">
                 <Button
                   variant="secondary"
                   size="md"
                   onClick={() => void openExternalUrl(DEFAULT_WEBSITE_URL)}
                 >
-                  <Globe className="h-3.5 w-3.5 text-zinc-400" />
+                  <Globe className="h-3.5 w-3.5 text-secondary" />
                   <span>{t('aboutWebsite')}</span>
                 </Button>
                 <Button
@@ -1295,7 +1295,7 @@ export function AppSettingsModal({
                   size="md"
                   onClick={() => void openExternalUrl(githubUrl)}
                 >
-                  <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
+                  <ExternalLink className="h-3.5 w-3.5 text-secondary" />
                   <span>{t('aboutGitHub')}</span>
                 </Button>
                 <Button
@@ -1311,7 +1311,7 @@ export function AppSettingsModal({
                   size="md"
                   onClick={() => void openExternalUrl(DEFAULT_LICENSE_URL)}
                 >
-                  <ExternalLink className="h-3.5 w-3.5 text-zinc-400" />
+                  <ExternalLink className="h-3.5 w-3.5 text-secondary" />
                   <span>{t('aboutLicense')}</span>
                 </Button>
                 <Button
@@ -1321,21 +1321,21 @@ export function AppSettingsModal({
                     void openExternalUrl(lang === 'ru' ? DEFAULT_PRIVACY_URL_RU : DEFAULT_PRIVACY_URL)
                   }
                 >
-                  <Globe className="h-3.5 w-3.5 text-zinc-400" />
+                  <Globe className="h-3.5 w-3.5 text-secondary" />
                   <span>{t('aboutPrivacyPolicy')}</span>
                 </Button>
               </div>
             </div>
 
-            <div className="space-y-2 rounded-panel border border-zinc-800/80 bg-surface-canvas/60 p-3.5 text-[11px] leading-relaxed text-zinc-400">
-              <div className="font-semibold text-zinc-200">{t('aboutLegalNoticesTitle')}</div>
+            <div className="space-y-2 rounded-panel border border-subtle/80 bg-surface-canvas/60 p-3.5 text-[11px] leading-relaxed text-secondary">
+              <div className="font-semibold text-body">{t('aboutLegalNoticesTitle')}</div>
               <p>{t('aboutLegalCopyrightNotice')}</p>
               <p>{t('aboutMedicalDisclaimer')}</p>
               <p>{t('aboutTrademarksNotice')}</p>
             </div>
 
             {inTauri && (
-              <div className="rounded-panel border border-zinc-800/80 bg-surface-canvas/60 p-3.5">
+              <div className="rounded-panel border border-subtle/80 bg-surface-canvas/60 p-3.5">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Button
                     variant="secondary"
@@ -1409,7 +1409,7 @@ export function AppSettingsModal({
                         <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-amber-200/80">
                           {t('updatesReleaseNotes')}
                         </div>
-                        <div className="max-h-32 overflow-y-auto rounded-control-sm border border-zinc-800/80 bg-surface-canvas/70 px-2.5 py-2 text-[11px] leading-relaxed text-zinc-300 [&_a]:text-orange-400 [&_a]:underline [&_code]:rounded [&_code]:bg-zinc-800 [&_code]:px-1 [&_h1]:mb-1 [&_h1]:text-xs [&_h1]:font-semibold [&_h1]:text-zinc-100 [&_h2]:mb-1 [&_h2]:text-xs [&_h2]:font-semibold [&_h2]:text-zinc-100 [&_h3]:mb-0.5 [&_h3]:text-[11px] [&_h3]:font-semibold [&_h3]:text-zinc-200 [&_li]:mb-0.5 [&_ol]:list-decimal [&_ol]:pl-4 [&_p]:mb-1 [&_p:last-child]:mb-0 [&_strong]:font-semibold [&_strong]:text-zinc-100 [&_ul]:list-disc [&_ul]:pl-4">
+                        <div className="max-h-32 overflow-y-auto rounded-control-sm border border-subtle/80 bg-surface-canvas/70 px-2.5 py-2 text-[11px] leading-relaxed text-body-muted [&_a]:text-orange-400 [&_a]:underline [&_code]:rounded [&_code]:bg-surface-subtle [&_code]:px-1 [&_h1]:mb-1 [&_h1]:text-xs [&_h1]:font-semibold [&_h1]:text-primary [&_h2]:mb-1 [&_h2]:text-xs [&_h2]:font-semibold [&_h2]:text-primary [&_h3]:mb-0.5 [&_h3]:text-[11px] [&_h3]:font-semibold [&_h3]:text-body [&_li]:mb-0.5 [&_ol]:list-decimal [&_ol]:pl-4 [&_p]:mb-1 [&_p:last-child]:mb-0 [&_strong]:font-semibold [&_strong]:text-primary [&_ul]:list-disc [&_ul]:pl-4">
                           <SafeMarkdown>{updateResult.releaseNotes}</SafeMarkdown>
                         </div>
                       </div>
@@ -1418,8 +1418,8 @@ export function AppSettingsModal({
                 )}
 
                 {updateBusy && (
-                  <div className="mt-2.5 space-y-2 rounded-panel border border-zinc-800 bg-surface-card p-3">
-                    <div className="flex items-center justify-between gap-2 text-xs text-zinc-200">
+                  <div className="mt-2.5 space-y-2 rounded-panel border border-subtle bg-surface-card p-3">
+                    <div className="flex items-center justify-between gap-2 text-xs text-body">
                       <span className="inline-flex items-center gap-1.5 font-medium">
                         <Loader2 className="h-3.5 w-3.5 animate-spin text-orange-400" />
                         <span>
@@ -1431,7 +1431,7 @@ export function AppSettingsModal({
                         </span>
                       </span>
                       {updateProgress && updatePhase === 'downloading' && (
-                        <span className="text-[11px] tabular-nums text-zinc-400">
+                        <span className="text-[11px] tabular-nums text-secondary">
                           {updateProgress.total && updateProgress.total > 0
                             ? `${Math.min(100, Math.round((updateProgress.downloaded / updateProgress.total) * 100))}% · ${formatBytes(updateProgress.downloaded)} / ${formatBytes(updateProgress.total)}`
                             : formatBytes(updateProgress.downloaded)}
@@ -1479,7 +1479,7 @@ export function AppSettingsModal({
                           )
                         }
                       >
-                        <ExternalLink className="h-3 w-3 text-zinc-400" />
+                        <ExternalLink className="h-3 w-3 text-secondary" />
                         <span>{t('updatesOpenReleasesFallback')}</span>
                       </Button>
                     </div>
@@ -1494,7 +1494,7 @@ export function AppSettingsModal({
       </div>
 
       {/* Footer */}
-      <div className="mt-4 flex items-center justify-end border-t border-zinc-800/80 pt-3">
+      <div className="mt-4 flex items-center justify-end border-t border-subtle/80 pt-3">
         <Button
           variant="secondary"
           size="md"
@@ -1517,26 +1517,26 @@ export function AppSettingsModal({
       closeOnEscape={!resettingData}
       className="p-5"
     >
-      <div className="flex items-center justify-between gap-3 border-b border-zinc-800/80 pb-3.5">
+      <div className="flex items-center justify-between gap-3 border-b border-subtle/80 pb-3.5">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-rose-500/15 text-rose-400">
             <AlertTriangle className="h-4 w-4" />
           </div>
-          <h3 className="text-sm font-semibold text-zinc-100">{t('resetModalTitle')}</h3>
+          <h3 className="text-sm font-semibold text-primary">{t('resetModalTitle')}</h3>
         </div>
         <button
           type="button"
           disabled={resettingData}
           onClick={() => setConfirmResetOpen(false)}
           aria-label={t('aboutClose')}
-          className={`rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING_CLS}`}
+          className={`rounded-control p-1 text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING_CLS}`}
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
-      <p className="mt-3 text-xs leading-relaxed text-zinc-300">{t('resetModalIntro')}</p>
-      <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-zinc-400">
+      <p className="mt-3 text-xs leading-relaxed text-body-muted">{t('resetModalIntro')}</p>
+      <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-secondary">
         <li>{t('resetItemDb')}</li>
         <li>{t('resetItemLocal')}</li>
         <li>{t('resetItemConfigs')}</li>
@@ -1546,9 +1546,9 @@ export function AppSettingsModal({
         className={`mt-4 flex items-start gap-2.5 rounded-panel border p-3 text-xs transition ${
           hasBackups
             ? includeBackups
-              ? 'cursor-pointer border-rose-500/55 bg-surface-elevated text-zinc-200'
-              : 'cursor-pointer border-zinc-800 bg-surface-canvas/60 text-zinc-200 hover:border-zinc-700'
-            : 'border-zinc-800 bg-surface-canvas/60 text-zinc-400'
+              ? 'cursor-pointer border-rose-500/55 bg-surface-elevated text-body'
+              : 'cursor-pointer border-subtle bg-surface-canvas/60 text-body hover:border-strong'
+            : 'border-subtle bg-surface-canvas/60 text-secondary'
         }`}
       >
         <input
@@ -1559,13 +1559,13 @@ export function AppSettingsModal({
           className="mt-0.5 h-4 w-4 shrink-0 accent-rose-500 disabled:opacity-50"
         />
         <div className="min-w-0 flex-1">
-          <div className={hasBackups ? 'font-medium text-zinc-100' : 'font-medium text-zinc-400'}>
+          <div className={hasBackups ? 'font-medium text-primary' : 'font-medium text-secondary'}>
             {t('resetIncludeBackupsLabel')}
             {hasBackups && (
-              <span className="ml-1.5 text-[11px] tabular-nums text-zinc-400">({backupsCount})</span>
+              <span className="ml-1.5 text-[11px] tabular-nums text-secondary">({backupsCount})</span>
             )}
           </div>
-          <div className={`mt-1 text-[11px] leading-relaxed ${hasBackups ? 'text-zinc-400' : 'text-zinc-500'}`}>
+          <div className={`mt-1 text-[11px] leading-relaxed ${hasBackups ? 'text-secondary' : 'text-muted'}`}>
             {hasBackups ? t('resetBackupsKeepHint') : t('resetNoBackupsHint')}
           </div>
         </div>
@@ -1575,9 +1575,9 @@ export function AppSettingsModal({
         className={`mt-2.5 flex items-start gap-2.5 rounded-panel border p-3 text-xs transition ${
           hasSyncedFolder
             ? includeSyncedConfigs
-              ? 'cursor-pointer border-rose-500/55 bg-surface-elevated text-zinc-200'
-              : 'cursor-pointer border-zinc-800 bg-surface-canvas/60 text-zinc-200 hover:border-zinc-700'
-            : 'border-zinc-800 bg-surface-canvas/60 text-zinc-400'
+              ? 'cursor-pointer border-rose-500/55 bg-surface-elevated text-body'
+              : 'cursor-pointer border-subtle bg-surface-canvas/60 text-body hover:border-strong'
+            : 'border-subtle bg-surface-canvas/60 text-secondary'
         }`}
       >
         <input
@@ -1588,16 +1588,16 @@ export function AppSettingsModal({
           className="mt-0.5 h-4 w-4 shrink-0 accent-rose-500 disabled:opacity-50"
         />
         <div className="min-w-0 flex-1">
-          <div className={hasSyncedFolder ? 'font-medium text-zinc-100' : 'font-medium text-zinc-400'}>
+          <div className={hasSyncedFolder ? 'font-medium text-primary' : 'font-medium text-secondary'}>
             {t('resetIncludeSyncedLabel')}
           </div>
           {hasSyncedFolder ? (
-            <div className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+            <div className="mt-1 text-[11px] leading-relaxed text-secondary">
               <span>{t('resetSyncedFolderHint')} </span>
-              <span className="font-mono text-zinc-200">{storageStatus?.active_display_path}</span>
+              <span className="font-mono text-body">{storageStatus?.active_display_path}</span>
             </div>
           ) : (
-            <div className="mt-1 text-[11px] text-zinc-500">{t('resetLocalOnlyHint')}</div>
+            <div className="mt-1 text-[11px] text-muted">{t('resetLocalOnlyHint')}</div>
           )}
         </div>
       </label>

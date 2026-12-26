@@ -132,7 +132,7 @@ export function InfoTooltip({
         }}
         aria-label={ariaLabel}
         aria-describedby={open ? tooltipId : undefined}
-        className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-200 ${FOCUS_RING_CLS}`}
+        className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-muted transition hover:bg-surface-subtle hover:text-body ${FOCUS_RING_CLS}`}
       >
         <Info className="h-3.5 w-3.5" />
       </button>
@@ -152,7 +152,7 @@ export function InfoTooltip({
               maxHeight: pos ? `${pos.maxHeight}px` : undefined,
               width: `${width}px`,
             }}
-            className="z-[90] overflow-y-auto whitespace-pre-line rounded-panel border border-zinc-700/80 bg-surface-elevated p-2.5 text-left text-[11px] font-normal normal-case leading-relaxed tracking-normal text-zinc-300 shadow-xl"
+            className="z-[90] overflow-y-auto whitespace-pre-line rounded-panel border border-strong/80 bg-surface-elevated p-2.5 text-left text-[11px] font-normal normal-case leading-relaxed tracking-normal text-body-muted shadow-xl"
           >
             {text}
           </div>,

@@ -215,7 +215,7 @@ export const Sparkline = memo(function Sparkline({
   }, [data, color, scale])
 
   if (!option) {
-    return <div style={{ height }} className="flex items-center text-[11px] text-zinc-600">{t('noTrend')}</div>
+    return <div style={{ height }} className="flex items-center text-[11px] text-faint">{t('noTrend')}</div>
   }
   return <EChartBox option={option} height={height} />
 })
@@ -1442,7 +1442,7 @@ export const MetricChart = memo(function MetricChart({
 
   if (!chartSpec) {
     return (
-      <div className="flex h-80 items-center justify-center rounded-panel border border-zinc-800/80 bg-surface-canvas/50 text-sm text-zinc-400">
+      <div className="flex h-80 items-center justify-center rounded-panel border border-subtle/80 bg-surface-canvas/50 text-sm text-secondary">
         {t('noDataRange')} ({formatDateRange(data.start_date, data.end_date, lang)}).
       </div>
     )

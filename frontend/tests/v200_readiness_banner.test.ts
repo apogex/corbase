@@ -209,7 +209,7 @@ test('severityIconTextCls colors evaluated signal icons symmetrically', () => {
   assert.equal(severityIconTextCls('caution'), 'text-amber-400')
   assert.equal(severityIconTextCls('danger'), 'text-rose-400')
   assert.equal(severityIconTextCls('info'), 'text-sky-400')
-  assert.equal(severityIconTextCls('neutral'), 'text-zinc-500')
+  assert.equal(severityIconTextCls('neutral'), 'text-muted')
 })
 
 test('caution severity separates bright graphic yellow from headline and subtext tokens', () => {

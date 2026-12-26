@@ -242,7 +242,7 @@ export function SettingsPage({
 
   if (loading || !draft) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-zinc-400">
+      <div className="flex h-full items-center justify-center text-sm text-secondary">
         {t('loadingConfig')}
       </div>
     )
@@ -322,16 +322,16 @@ export function SettingsPage({
   return (
     <div className="space-y-5 p-6 pb-28">
       {/* Unified full-width framed Header Card matching Summary / Plan / Journal / Sync */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-zinc-800/90 bg-surface-card p-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-subtle/90 bg-surface-card p-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
             <SlidersHorizontal className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+            <h1 className="text-xs font-semibold uppercase tracking-wider text-body-muted">
               {t('athleteSettings')}
             </h1>
-            <p className="mt-0.5 text-xs text-zinc-400">{t('settingsV2Subtitle')}</p>
+            <p className="mt-0.5 text-xs text-secondary">{t('settingsV2Subtitle')}</p>
           </div>
         </div>
 
@@ -354,7 +354,7 @@ export function SettingsPage({
               type="button"
               onClick={() => setStatus(null)}
               aria-label={t('aboutClose')}
-              className={`shrink-0 rounded-control p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+              className={`shrink-0 rounded-control p-1 text-secondary transition hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
             >
               <X className="h-4 w-4" />
             </button>
@@ -401,16 +401,16 @@ export function SettingsPage({
       )}
 
       {/* Sticky Bottom Save Bar (always mounted to prevent layout shift) */}
-      <div className="sticky bottom-4 z-30 flex flex-wrap items-center justify-between gap-3 rounded-card border border-zinc-800 bg-surface-elevated/95 px-4 py-3 shadow-xl backdrop-blur">
+      <div className="sticky bottom-4 z-30 flex flex-wrap items-center justify-between gap-3 rounded-card border border-subtle bg-surface-elevated/95 px-4 py-3 shadow-xl backdrop-blur">
         <div className="min-w-0 text-xs">
           {hasErrors ? (
             <Badge tone="danger">{t('fixErrorsBanner')}</Badge>
           ) : isDirty ? (
-            <span className="text-zinc-300">
+            <span className="text-body-muted">
               {needsRecompute ? t('settingsV2NeedsRecompute') : t('settingsV2AppliesNow')}
             </span>
           ) : (
-            <code className="truncate font-mono text-[11px] text-zinc-500">
+            <code className="truncate font-mono text-[11px] text-muted">
               {configPath || 'config/athlete.json'}
             </code>
           )}

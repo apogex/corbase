@@ -60,10 +60,10 @@ export function ExpertLoadSection({
     >
       <div className="space-y-4">
         {/* Live ACWR spectrum bar (0.0-2.0) with labeled target pin and 5-color legend */}
-        <div className="rounded-panel border border-zinc-800/80 bg-surface-canvas p-3.5">
+        <div className="rounded-panel border border-subtle/80 bg-surface-canvas p-3.5">
           <div className="relative h-6">
             <div
-              className="absolute top-0 -translate-x-1/2 whitespace-nowrap rounded-control-sm border border-zinc-700 bg-surface-card px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-zinc-100"
+              className="absolute top-0 -translate-x-1/2 whitespace-nowrap rounded-control-sm border border-strong bg-surface-card px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-primary"
               style={{ left: pinLeft }}
             >
               {t('settingsV2AcwrTargetPin')} {target.toFixed(2)}
@@ -71,7 +71,7 @@ export function ExpertLoadSection({
           </div>
           <div className="relative mt-1">
             <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-surface-card">
-              <div className="bg-zinc-500/80" style={{ width: segPct(0, detrain) }} />
+              <div className="bg-ink-muted/80" style={{ width: segPct(0, detrain) }} />
               <div className="bg-sky-400/85" style={{ width: segPct(detrain, sweetLow) }} />
               <div className="bg-emerald-400/90" style={{ width: segPct(sweetLow, sweetHigh) }} />
               <div className="bg-amber-400/90" style={{ width: segPct(sweetHigh, danger) }} />
@@ -79,13 +79,13 @@ export function ExpertLoadSection({
             </div>
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 h-4 w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-zinc-100 shadow-[0_0_0_1px_var(--color-surface-canvas)]"
+              className="pointer-events-none absolute top-1/2 h-4 w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-primary shadow-[0_0_0_1px_var(--color-surface-canvas)]"
               style={{ left: pinLeft }}
             />
           </div>
-          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-zinc-400 tabular-nums">
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-secondary tabular-nums">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-zinc-500" />
+              <span className="h-2 w-2 rounded-full bg-ink-muted" />
               {t('settingsV2AcwrZoneDetrain')} &lt;{detrain.toFixed(1)}
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -297,7 +297,7 @@ export function ExpertLoadSection({
         </div>
 
         {customized && (
-          <div className="flex justify-end border-t border-zinc-800/70 pt-3">
+          <div className="flex justify-end border-t border-subtle/70 pt-3">
             <Button variant="ghost" size="sm" onClick={onReset}>
               <RotateCcw className="h-3.5 w-3.5" />
               <span>{t('settingsV2ResetSection')}</span>

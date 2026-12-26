@@ -987,7 +987,7 @@ export default function App() {
 
   return (
     <div
-      className={`flex h-screen w-screen overflow-hidden bg-surface-canvas text-zinc-100 ${
+      className={`flex h-screen w-screen overflow-hidden bg-surface-canvas text-primary ${
         resizing || resizingAi ? 'select-none' : ''
       }`}
     >
@@ -1027,7 +1027,7 @@ export default function App() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Utility Bar (exact h-14 match with Sidebar header) */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-zinc-800/80 bg-surface-rail/80 pl-6 pr-[30px] backdrop-blur">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-subtle/80 bg-surface-rail/80 pl-6 pr-[30px] backdrop-blur">
           <div className="flex min-w-0 items-center gap-2.5">
             {activeView.type === 'metric' && sidebarCollapsed && (
               <button
@@ -1035,7 +1035,7 @@ export default function App() {
                 onClick={toggleSidebarCollapsed}
                 title={`${t('expandMetricsPanel')} (${MOD_KEY}B)`}
                 aria-label={t('expandMetricsPanel')}
-                className="shrink-0 rounded-lg border border-zinc-800 bg-zinc-900/70 p-1.5 text-zinc-400 transition hover:border-zinc-700 hover:text-white"
+                className="shrink-0 rounded-lg border border-subtle bg-surface-panel/70 p-1.5 text-secondary transition hover:border-strong hover:text-primary"
               >
                 <PanelLeftOpen className="h-3.5 w-3.5" />
               </button>
@@ -1043,15 +1043,15 @@ export default function App() {
             <div className="min-w-0 truncate text-xs tracking-wider">
               {breadcrumbPrefix && (
                 <>
-                  <span className="font-medium uppercase text-zinc-400">{breadcrumbPrefix}</span>
-                  <span className="mx-1.5 text-zinc-600">/</span>
+                  <span className="font-medium uppercase text-secondary">{breadcrumbPrefix}</span>
+                  <span className="mx-1.5 text-faint">/</span>
                 </>
               )}
-              <span className="font-semibold uppercase text-zinc-100">{breadcrumbTitle}</span>
+              <span className="font-semibold uppercase text-primary">{breadcrumbTitle}</span>
               {breadcrumbKey && (
                 <span
                   title={breadcrumbCode ?? undefined}
-                  className="ml-1.5 font-mono text-xs font-normal tracking-normal text-zinc-500"
+                  className="ml-1.5 font-mono text-xs font-normal tracking-normal text-muted"
                 >
                   ({breadcrumbKey})
                 </span>
@@ -1084,7 +1084,7 @@ export default function App() {
                 className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${
                   summaryEditing
                     ? 'border-orange-500 bg-orange-500 text-black'
-                    : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:border-zinc-700 hover:text-white'
+                    : 'border-subtle bg-surface-panel text-body hover:border-strong hover:text-primary'
                 }`}
               >
                 {summaryEditing ? (
@@ -1103,7 +1103,7 @@ export default function App() {
               className={`flex h-8 min-w-[124px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition ${
                 aiOpen
                   ? 'border-orange-500/80 bg-surface-elevated text-orange-400'
-                  : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:border-orange-500/50 hover:text-white'
+                  : 'border-subtle bg-surface-panel text-body hover:border-orange-500/50 hover:text-primary'
               }`}
             >
               <Sparkles className="h-3.5 w-3.5 text-orange-400" />
@@ -1143,7 +1143,7 @@ export default function App() {
             <Suspense
               fallback={
                 <div className="flex h-64 items-center justify-center">
-                  <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />
+                  <Loader2 className="h-5 w-5 animate-spin text-muted" />
                 </div>
               }
             >
@@ -1278,8 +1278,8 @@ export default function App() {
         ariaLabel={t('unsavedSettingsTitle')}
         className="p-5"
       >
-        <h3 className="text-sm font-semibold text-zinc-100">{t('unsavedSettingsTitle')}</h3>
-        <p className="mt-2 text-xs leading-relaxed text-zinc-400">{t('unsavedSettingsBody')}</p>
+        <h3 className="text-sm font-semibold text-primary">{t('unsavedSettingsTitle')}</h3>
+        <p className="mt-2 text-xs leading-relaxed text-secondary">{t('unsavedSettingsBody')}</p>
         <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
           <Button
             variant="secondary"
@@ -1330,7 +1330,7 @@ export default function App() {
       {zoomBadgePct !== null && (
         <div
           aria-live="polite"
-          className="pointer-events-none fixed right-5 bottom-5 z-50 rounded-lg border border-zinc-700/80 bg-surface-elevated/95 px-2.5 py-1 font-mono text-xs font-medium text-zinc-100 shadow-xl backdrop-blur"
+          className="pointer-events-none fixed right-5 bottom-5 z-50 rounded-lg border border-strong/80 bg-surface-elevated/95 px-2.5 py-1 font-mono text-xs font-medium text-primary shadow-xl backdrop-blur"
         >
           {zoomBadgePct}%
         </div>

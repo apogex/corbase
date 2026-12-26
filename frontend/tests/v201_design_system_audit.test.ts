@@ -6,6 +6,7 @@ import test from 'node:test'
 const FRONTEND_ROOT = path.resolve(process.cwd())
 const SRC_DIR = path.join(FRONTEND_ROOT, 'src')
 const INDEX_CSS_PATH = path.join(SRC_DIR, 'index.css')
+const INDEX_HTML_PATH = path.join(FRONTEND_ROOT, 'index.html')
 
 function walkSourceFiles(dir: string): string[] {
   const results: string[] = []
@@ -51,7 +52,7 @@ function contrastRatio(hexA: string, hexB: string): number {
 
 function extractCssTokens(block: string): Record<string, string> {
   const out: Record<string, string> = {}
-  const re = /(--color-[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;/g
+  const re = /(--(?:color|text-color|border-color|background-color)-[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;/g
   let m: RegExpExecArray | null
   while ((m = re.exec(block)) !== null) {
     out[m[1]] = m[2].toLowerCase()
@@ -118,14 +119,14 @@ test('Quiet Precision WCAG contrast invariants hold in Dark and Light themes', (
 
   // Dark muted text on card surface >= 4.5:1
   assert.ok(
-    contrastRatio(dark['--color-zinc-500'], dark['--color-surface-card']) >= 4.5,
-    `Dark --color-zinc-500 contrast too low: ${contrastRatio(dark['--color-zinc-500'], dark['--color-surface-card']).toFixed(2)}`,
+    contrastRatio(dark['--text-color-muted'], dark['--color-surface-card']) >= 4.5,
+    `Dark --text-color-muted contrast too low: ${contrastRatio(dark['--text-color-muted'], dark['--color-surface-card']).toFixed(2)}`,
   )
 
   // Light muted text on white card >= 4.5:1
   assert.ok(
-    contrastRatio(light['--color-zinc-500'], light['--color-surface-card']) >= 4.5,
-    `Light --color-zinc-500 contrast too low: ${contrastRatio(light['--color-zinc-500'], light['--color-surface-card']).toFixed(2)}`,
+    contrastRatio(light['--text-color-muted'], light['--color-surface-card']) >= 4.5,
+    `Light --text-color-muted contrast too low: ${contrastRatio(light['--text-color-muted'], light['--color-surface-card']).toFixed(2)}`,
   )
 
   // Light accent link text on white card >= 4.5:1
@@ -149,6 +150,31 @@ test('Quiet Precision WCAG contrast invariants hold in Dark and Light themes', (
     contrastRatio(light['--color-on-danger'], '#e11d48') >= 4.5,
     `Light danger-solid contrast too low: ${contrastRatio(light['--color-on-danger'], '#e11d48').toFixed(2)}`,
   )
+})
+
+test('UI-22 semantic token invariants: no zinc-* utilities, text-white, or Light-mode .text-white hack', () => {
+  const files = [...walkSourceFiles(SRC_DIR), INDEX_HTML_PATH]
+  const textWhiteHits: string[] = []
+  const zincClassHits: string[] = []
+
+  for (const file of files) {
+    const content = fs.readFileSync(file, 'utf8')
+    const rel = file === INDEX_HTML_PATH ? 'index.html' : relSrcPath(file)
+    content.split('\n').forEach((line, idx) => {
+      const loc = `${rel}:${idx + 1}`
+      if (/\btext-white\b/.test(line)) textWhiteHits.push(loc)
+      if (/\b(?:text|bg|border(?:-[tblrxy])?|divide|ring|placeholder)-zinc-\d+\b/.test(line)) {
+        zincClassHits.push(loc)
+      }
+    })
+  }
+
+  assert.deepEqual(textWhiteHits, [], `Forbidden text-white (use text-primary): ${textWhiteHits.join(', ')}`)
+  assert.deepEqual(zincClassHits, [], `Forbidden zinc-* utility (use semantic tokens): ${zincClassHits.join(', ')}`)
+
+  const css = fs.readFileSync(INDEX_CSS_PATH, 'utf8')
+  assert.equal(css.includes('--color-zinc-'), false, 'index.css must not define or reference --color-zinc-*')
+  assert.equal(css.includes('.text-white'), false, 'index.css must not contain .text-white Light-mode override')
 })
 
 test('FEAT-16 local QR SVG asset and HealthSave showcase removal invariants', () => {

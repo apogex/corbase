@@ -17,9 +17,9 @@ export function getSelectClassName(opts?: {
   const size = opts?.size ?? 'lg'
   const borderCls = opts?.hasError
     ? 'border-rose-500/70 focus:border-rose-400'
-    : 'border-zinc-800 focus:border-zinc-500'
+    : 'border-subtle focus:border-focus'
   const extra = opts?.className ? ` ${opts.className}` : ''
-  return `w-full appearance-none rounded-control border bg-surface-canvas font-medium text-zinc-100 transition focus:outline-none disabled:cursor-not-allowed disabled:opacity-45 ${SELECT_SIZE_CLS[size]} ${borderCls}${extra}`
+  return `w-full appearance-none rounded-control border bg-surface-canvas font-medium text-primary transition focus:outline-none disabled:cursor-not-allowed disabled:opacity-45 ${SELECT_SIZE_CLS[size]} ${borderCls}${extra}`
 }
 
 export interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'size'> {
@@ -43,7 +43,7 @@ export function Select({
       </select>
       <ChevronDown
         aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"
+        className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-secondary"
       />
     </div>
   )

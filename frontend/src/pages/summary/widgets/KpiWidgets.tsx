@@ -40,7 +40,7 @@ export function renderKpiWidget(
         body: (
           <>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-300">
+              <span className="flex min-w-0 items-center gap-1.5 font-medium text-body-muted">
                 <Heart className="h-3.5 w-3.5 shrink-0 text-rose-400" />
                 <span className="truncate">{t('overnightHrv')}</span>
               </span>
@@ -51,15 +51,15 @@ export function renderKpiWidget(
               )}
             </div>
             <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-              <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-white">
+              <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-primary">
                 {kpis.hrv.value?.toFixed(1) ?? '-'}{' '}
-                <span className="text-xs font-normal text-zinc-400">{msUnit}</span>
+                <span className="text-xs font-normal text-secondary">{msUnit}</span>
               </span>
-              <span className="text-right text-[11px] tabular-nums text-zinc-400">
+              <span className="text-right text-[11px] tabular-nums text-secondary">
                 {t('base60d')}: {kpis.hrv.baseline?.toFixed(1) ?? '-'} {msUnit}
               </span>
             </div>
-            <div className="mt-1 min-h-[16px] text-[11px] tabular-nums text-zinc-400">
+            <div className="mt-1 min-h-[16px] text-[11px] tabular-nums text-secondary">
               {kpis.hrv.z_score !== null && kpis.hrv.z_score !== undefined ? (
                 <>
                   {lang === 'ru' ? 'z за 7 дней ' : '7-day z '}
@@ -88,7 +88,7 @@ export function renderKpiWidget(
         body: (
           <>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-300">
+              <span className="flex min-w-0 items-center gap-1.5 font-medium text-body-muted">
                 <Heart className="h-3.5 w-3.5 shrink-0 text-rose-500" />
                 <span className="truncate">{t('restingHeartRate')}</span>
               </span>
@@ -99,11 +99,11 @@ export function renderKpiWidget(
               )}
             </div>
             <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-              <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-white">
+              <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-primary">
                 {kpis.rhr.value?.toFixed(0) ?? '-'}{' '}
-                <span className="text-xs font-normal text-zinc-400">{bpmUnit}</span>
+                <span className="text-xs font-normal text-secondary">{bpmUnit}</span>
               </span>
-              <span className="text-right text-[11px] tabular-nums text-zinc-400">
+              <span className="text-right text-[11px] tabular-nums text-secondary">
                 {t('base30d')}:{' '}
                 {kpis.rhr.baseline !== null && kpis.rhr.baseline !== undefined
                   ? Math.round(kpis.rhr.baseline)
@@ -131,7 +131,7 @@ export function renderKpiWidget(
         body: (
           <>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-300">
+              <span className="flex min-w-0 items-center gap-1.5 font-medium text-body-muted">
                 <Moon className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
                 <span className="truncate">{t('sleepArchitecture')}</span>
               </span>
@@ -142,15 +142,15 @@ export function renderKpiWidget(
               )}
             </div>
             <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-              <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-white">
+              <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-primary">
                 {formatDurationHM(kpis.sleep.total_min, lang)}
               </span>
-              <span className="text-right text-[11px] tabular-nums text-zinc-400">
+              <span className="text-right text-[11px] tabular-nums text-secondary">
                 {t('scoreLabel')} {kpis.sleep.score?.toFixed(0) ?? '-'}% · {t('effLabel')}{' '}
                 {kpis.sleep.efficiency?.toFixed(0) ?? '-'}%
               </span>
             </div>
-            <div className="mt-1 min-h-[16px] text-[11px] tabular-nums text-zinc-400">
+            <div className="mt-1 min-h-[16px] text-[11px] tabular-nums text-secondary">
               {t('deepLabel')} {formatDurationHM(kpis.sleep.deep_min, lang)} · {t('remLabel')}{' '}
               {formatDurationHM(kpis.sleep.rem_min, lang)}
             </div>
@@ -173,19 +173,19 @@ export function renderKpiWidget(
         body: (
           <>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-300">
+              <span className="flex min-w-0 items-center gap-1.5 font-medium text-body-muted">
                 <TrendingUp className="h-3.5 w-3.5 shrink-0 text-violet-400" />
                 <span className="truncate">{t('fitnessFatigueAcwr')}</span>
               </span>
               {acwrBadge && <SummaryBadge tone={acwrBadge.tone}>{acwrBadge.text}</SummaryBadge>}
             </div>
             <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-              <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-white">
+              <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-primary">
                 {kpis.load.acwr?.toFixed(2) ?? '-'}{' '}
-                <span className="text-xs font-normal text-zinc-400">ACWR</span>
+                <span className="text-xs font-normal text-secondary">ACWR</span>
               </span>
             </div>
-            <div className="mt-1 min-h-[16px] text-[11px] tabular-nums text-zinc-400">
+            <div className="mt-1 min-h-[16px] text-[11px] tabular-nums text-secondary">
               CTL {kpis.load.ctl?.toFixed(1) ?? '-'} · ATL {kpis.load.atl?.toFixed(1) ?? '-'} · TSB{' '}
               {kpis.load.tsb !== null && kpis.load.tsb !== undefined
                 ? `${kpis.load.tsb >= 0 ? '+' : ''}${kpis.load.tsb.toFixed(1)}`
@@ -211,7 +211,7 @@ export function renderKpiWidget(
         ? 'text-rose-400'
         : tempVal !== null && tempVal !== undefined && tempVal >= 0.35
           ? 'text-amber-400'
-          : 'text-white'
+          : 'text-primary'
       const asymVal = kpis.vitals.asymmetry_7d
       const asymCls =
         asymVal !== null && asymVal !== undefined
@@ -219,8 +219,8 @@ export function renderKpiWidget(
             ? 'text-rose-400'
             : asymVal >= asymCaution
               ? 'text-amber-400'
-              : 'text-white'
-          : 'text-white'
+              : 'text-primary'
+          : 'text-primary'
       const rrDelta =
         kpis.vitals.rr_avg !== null &&
         kpis.vitals.rr_avg !== undefined &&
@@ -235,7 +235,7 @@ export function renderKpiWidget(
         body: (
           <>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-300">
+              <span className="flex min-w-0 items-center gap-1.5 font-medium text-body-muted">
                 <Thermometer className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                 <span className="truncate">{t('appleVitalsGait')}</span>
               </span>
@@ -244,8 +244,8 @@ export function renderKpiWidget(
               )}
             </div>
             <div className="mt-3 grid flex-1 grid-cols-1 gap-2 text-center @[240px]/card:grid-cols-3">
-              <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg bg-zinc-900/70 p-2">
-                <div className="text-[11px] text-zinc-400">{t('wristTemp')}</div>
+              <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg bg-surface-panel/70 p-2">
+                <div className="text-[11px] text-secondary">{t('wristTemp')}</div>
                 <div className={`text-[clamp(0.75rem,3.6cqi,0.875rem)] font-bold tabular-nums ${tempCls}`}>
                   {(() => {
                     if (tempVal === null || tempVal === undefined) return '-'
@@ -255,17 +255,17 @@ export function renderKpiWidget(
                   })()}
                 </div>
               </div>
-              <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg bg-zinc-900/70 p-2">
-                <div className="text-[11px] text-zinc-400">{t('respRate')}</div>
+              <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg bg-surface-panel/70 p-2">
+                <div className="text-[11px] text-secondary">{t('respRate')}</div>
                 <div
                   className={`text-[clamp(0.75rem,3.6cqi,0.875rem)] font-bold tabular-nums ${
-                    kpis.vitals.rr_spike ? 'text-amber-400' : 'text-white'
+                    kpis.vitals.rr_spike ? 'text-amber-400' : 'text-primary'
                   }`}
                 >
                   {kpis.vitals.rr_avg !== null && kpis.vitals.rr_avg !== undefined ? (
                     <>
                       {kpis.vitals.rr_avg.toFixed(1)}{' '}
-                      <span className="text-[11px] font-normal text-zinc-400">
+                      <span className="text-[11px] font-normal text-secondary">
                         {formatUnit('br/min', lang)}
                       </span>
                     </>
@@ -284,8 +284,8 @@ export function renderKpiWidget(
                   </div>
                 )}
               </div>
-              <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg bg-zinc-900/70 p-2">
-                <div className="text-[11px] text-zinc-400">{t('asymmetry7d')}</div>
+              <div className="flex min-w-0 flex-col justify-center gap-1 rounded-lg bg-surface-panel/70 p-2">
+                <div className="text-[11px] text-secondary">{t('asymmetry7d')}</div>
                 <div className={`text-[clamp(0.75rem,3.6cqi,0.875rem)] font-bold tabular-nums ${asymCls}`}>
                   {asymVal !== null && asymVal !== undefined ? `${asymVal.toFixed(2)}%` : '-'}
                 </div>
@@ -322,7 +322,7 @@ export function renderKpiWidget(
         body: (
           <>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-300">
+              <span className="flex min-w-0 items-center gap-1.5 font-medium text-body-muted">
                 <Footprints className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                 <span className="truncate">{t('dailyStepsDedup')}</span>
               </span>
@@ -335,18 +335,18 @@ export function renderKpiWidget(
               )}
             </div>
             <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-              <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-white">
+              <span className="text-[clamp(1.2rem,6.5cqi,1.5rem)] font-bold leading-tight tabular-nums text-primary">
                 {stepsVal !== null && stepsVal !== undefined ? stepsVal.toLocaleString() : '-'}
               </span>
             </div>
             <div className="mt-1.5 space-y-1">
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
                 <div
                   className={`h-full rounded-full transition-all ${goalReached ? 'bg-emerald-400' : 'bg-orange-500'}`}
                   style={{ width: `${progressWidth}%` }}
                 />
               </div>
-              <div className="text-[11px] leading-snug tabular-nums text-zinc-400">
+              <div className="text-[11px] leading-snug tabular-nums text-secondary">
                 {kpis.activity.steps_yesterday !== null && kpis.activity.steps_yesterday !== undefined && (
                   <>
                     {t('stepsYesterday')} {kpis.activity.steps_yesterday.toLocaleString()} ·{' '}

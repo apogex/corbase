@@ -97,7 +97,7 @@ test('blood pressure AHA/ESC classification, ACWR parseStatusDot, budget, and vi
   assert.deepEqual(parseStatusDot('🟡 Caution'), { dotClass: 'bg-amber-400', tone: 'caution', text: 'Caution' })
   assert.deepEqual(parseStatusDot('🔴 High Risk'), { dotClass: 'bg-rose-500', tone: 'danger', text: 'High Risk' })
   assert.deepEqual(parseStatusDot('🔵 Detraining'), { dotClass: 'bg-sky-400', tone: 'info', text: 'Detraining' })
-  assert.deepEqual(parseStatusDot('Unknown'), { dotClass: 'bg-zinc-500', tone: 'neutral', text: 'Unknown' })
+  assert.deepEqual(parseStatusDot('Unknown'), { dotClass: 'bg-ink-muted', tone: 'neutral', text: 'Unknown' })
 
   assert.equal(classifyBudgetStatus(520, 350, 500, 420)?.tone, 'danger')
   assert.equal(classifyBudgetStatus(460, 350, 500, 420)?.tone, 'caution')

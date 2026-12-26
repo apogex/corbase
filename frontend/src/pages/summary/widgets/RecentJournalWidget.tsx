@@ -261,25 +261,25 @@ export function RecentJournalWidget({ data, editing }: RecentJournalWidgetProps)
     return (
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="flex items-center gap-1.5 font-medium text-zinc-300">
+          <span className="flex items-center gap-1.5 font-medium text-body-muted">
             <BookOpen className="h-3.5 w-3.5 shrink-0 text-orange-400" />
             <span>{t('wTitleJournal')}</span>
           </span>
-          {j && <span className="text-[11px] text-zinc-400">{formatDate(j.day, lang)}</span>}
+          {j && <span className="text-[11px] text-secondary">{formatDate(j.day, lang)}</span>}
         </div>
         {j && j.tags.length > 0 ? (
           <div className="flex flex-wrap gap-1.5">
             {j.tags.slice(0, 6).map((lbl) => (
               <span
                 key={lbl}
-                className="rounded-pill border border-zinc-700 bg-surface-canvas px-2 py-0.5 text-[11px] text-zinc-200"
+                className="rounded-pill border border-strong bg-surface-canvas px-2 py-0.5 text-[11px] text-body"
               >
                 {lbl}
               </span>
             ))}
           </div>
         ) : (
-          <div className="py-3 text-xs text-zinc-500">{t('wJournalCheckinHint')}</div>
+          <div className="py-3 text-xs text-muted">{t('wJournalCheckinHint')}</div>
         )}
       </div>
     )
@@ -293,16 +293,16 @@ export function RecentJournalWidget({ data, editing }: RecentJournalWidgetProps)
       <div className="flex flex-1 flex-col gap-2.5">
         {/* Header */}
         <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-300">
+          <span className="flex min-w-0 items-center gap-1.5 font-medium text-body-muted">
             <BookOpen className="h-3.5 w-3.5 shrink-0 text-orange-400" />
             <span className="truncate">{t('wTitleJournal')}</span>
-            <span className="shrink-0 text-[11px] font-normal text-zinc-500">
+            <span className="shrink-0 text-[11px] font-normal text-muted">
               · {t('wJournalTodayLabel')}
             </span>
           </span>
           <div className="flex shrink-0 items-center gap-1.5">
             {saving ? (
-              <Loader2 className="h-3 w-3 animate-spin text-zinc-400" />
+              <Loader2 className="h-3 w-3 animate-spin text-secondary" />
             ) : savedIndicator ? (
               <Check className="h-3 w-3 text-emerald-400" />
             ) : null}
@@ -312,7 +312,7 @@ export function RecentJournalWidget({ data, editing }: RecentJournalWidgetProps)
                 e.stopPropagation()
                 setNotesModalOpen(true)
               }}
-              className="inline-flex items-center gap-1 rounded-control-sm border border-zinc-700/80 bg-zinc-900/90 px-2 py-0.5 text-[11px] font-medium text-zinc-200 transition hover:border-orange-500/50 hover:text-white"
+              className="inline-flex items-center gap-1 rounded-control-sm border border-strong/80 bg-surface-panel/90 px-2 py-0.5 text-[11px] font-medium text-body transition hover:border-orange-500/50 hover:text-primary"
             >
               <NotebookPen className="h-2.5 w-2.5 text-orange-400" />
               <span>{todayNoteTrimmed ? t('wJournalEditNoteBtn') : t('wJournalAddNoteBtn')}</span>
@@ -321,7 +321,7 @@ export function RecentJournalWidget({ data, editing }: RecentJournalWidgetProps)
         </div>
 
         {loading && !journalState ? (
-          <div className="flex items-center gap-1.5 py-3 text-[11px] text-zinc-500">
+          <div className="flex items-center gap-1.5 py-3 text-[11px] text-muted">
             <Loader2 className="h-3 w-3 animate-spin" />
           </div>
         ) : (
@@ -351,7 +351,7 @@ export function RecentJournalWidget({ data, editing }: RecentJournalWidgetProps)
             {/* Row 2: Unselected quick-add suggestions (uniform dashed style) */}
             {quickSuggestions.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 text-[11px] text-zinc-500">
+                <span className="inline-flex items-center gap-1 text-[11px] text-muted">
                   <Sparkles className="h-2.5 w-2.5 text-orange-400/80" />
                   <span>{t('wJournalSuggestedLabel')}:</span>
                 </span>
@@ -368,9 +368,9 @@ export function RecentJournalWidget({ data, editing }: RecentJournalWidgetProps)
                         e.stopPropagation()
                         handleToggleTag(tg.id)
                       }}
-                      className={`inline-flex items-center gap-1 rounded-pill border border-dashed border-zinc-700 bg-surface-canvas px-2 py-0.5 text-[11px] font-medium text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100 ${FOCUS_RING_CLS}`}
+                      className={`inline-flex items-center gap-1 rounded-pill border border-dashed border-strong bg-surface-canvas px-2 py-0.5 text-[11px] font-medium text-body-muted transition hover:border-focus hover:text-primary ${FOCUS_RING_CLS}`}
                     >
-                      <Plus className="h-2.5 w-2.5 shrink-0 text-zinc-500" aria-hidden="true" />
+                      <Plus className="h-2.5 w-2.5 shrink-0 text-muted" aria-hidden="true" />
                       <span
                         className={`h-1.5 w-1.5 shrink-0 rounded-full ${sentimentDotCls(tg.sentiment)}`}
                       />
@@ -383,13 +383,13 @@ export function RecentJournalWidget({ data, editing }: RecentJournalWidgetProps)
 
             {/* Row 3: Note preview or quiet check-in prompt */}
             {todayNoteTrimmed ? (
-              <div className="max-h-14 overflow-hidden text-[11px] leading-relaxed text-zinc-300 [&_a]:text-orange-400 [&_a]:underline [&_code]:rounded [&_code]:bg-zinc-800 [&_code]:px-1 [&_code]:text-[11px] [&_em]:italic [&_ol]:list-decimal [&_ol]:pl-4 [&_p]:mb-0.5 [&_p:last-child]:mb-0 [&_strong]:font-semibold [&_strong]:text-zinc-100 [&_ul]:list-disc [&_ul]:pl-4">
+              <div className="max-h-14 overflow-hidden text-[11px] leading-relaxed text-body-muted [&_a]:text-orange-400 [&_a]:underline [&_code]:rounded [&_code]:bg-surface-subtle [&_code]:px-1 [&_code]:text-[11px] [&_em]:italic [&_ol]:list-decimal [&_ol]:pl-4 [&_p]:mb-0.5 [&_p:last-child]:mb-0 [&_strong]:font-semibold [&_strong]:text-primary [&_ul]:list-disc [&_ul]:pl-4">
                 <Suspense fallback={<div className="whitespace-pre-wrap">{draftNote}</div>}>
                   <LazySafeMarkdown>{draftNote}</LazySafeMarkdown>
                 </Suspense>
               </div>
             ) : !hasAnyTodayLog ? (
-              <div className="text-[11px] text-zinc-500">{t('wJournalCheckinHint')}</div>
+              <div className="text-[11px] text-muted">{t('wJournalCheckinHint')}</div>
             ) : null}
           </>
         )}
