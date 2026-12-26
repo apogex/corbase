@@ -33,7 +33,7 @@ import {
 } from '../utils/marathonCelebration'
 import {
   PROFILE_PRESET_IDS,
-  buildDefaultOverviewDashboard,
+  buildOnboardingSkipPayload,
   buildPresetDashboards,
   type ProfilePresetId,
 } from '../utils/summaryLayout'
@@ -63,6 +63,7 @@ interface OnboardingWizardModalProps {
   onCompleted: () => void
   standalone?: boolean
   windowReady?: boolean
+  preserveExistingDashboards?: boolean
   onCelebrateMarathonGoal?: (kind: MarathonCelebrationKind) => void
 }
 
@@ -78,6 +79,7 @@ export function OnboardingWizardModal({
   onCompleted,
   standalone = false,
   windowReady = true,
+  preserveExistingDashboards = false,
   onCelebrateMarathonGoal,
 }: OnboardingWizardModalProps) {
   const { lang, setLang, setGender: setAppGender, t } = useI18n()
@@ -218,15 +220,14 @@ export function OnboardingWizardModal({
   }
 
   const handleSkip = async () => {
+    const payload = buildOnboardingSkipPayload(preserveExistingDashboards)
+    if (!payload) {
+      onClose()
+      return
+    }
     setSaving(true)
     try {
-      const overviewTab = buildDefaultOverviewDashboard(false)
-      await api.updateDashboardConfig({
-        profile_preset: null,
-        dashboards: [overviewTab],
-        active_dashboard_id: overviewTab.id,
-        onboarding_completed: true,
-      })
+      await api.updateDashboardConfig(payload)
     } catch {
       // close anyway so user is never trapped
     } finally {

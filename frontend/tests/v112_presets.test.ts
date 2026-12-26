@@ -6,6 +6,7 @@ import {
   PRO_WIDGET_IDS,
   WIDGET_COMPLEXITY_GROUPS,
   buildDefaultOverviewDashboard,
+  buildOnboardingSkipPayload,
   buildPresetDashboards,
   countTabWidgets,
   generateUniquePresetName,
@@ -205,4 +206,18 @@ test('openSummaryKpiMetric opens sleep in 1D and all other KPI cards with defaul
       argCount: 1,
     })
   })
+})
+
+test('buildOnboardingSkipPayload preserves existing dashboards on re-run and clears preset on first-run skip', () => {
+  // Re-opened wizard (already onboarded or has dashboards): must NOT emit any update payload
+  assert.equal(buildOnboardingSkipPayload(true), null)
+
+  // True first-run skip: creates default overview tab and explicitly clears profile_preset
+  const firstRun = buildOnboardingSkipPayload(false)
+  assert.ok(firstRun)
+  assert.equal(firstRun.clear_profile_preset, true)
+  assert.equal(firstRun.onboarding_completed, true)
+  assert.equal(firstRun.dashboards.length, 1)
+  assert.equal(firstRun.active_dashboard_id, firstRun.dashboards[0].id)
+  assert.deepEqual(firstRun.dashboards[0], buildDefaultOverviewDashboard(false))
 })

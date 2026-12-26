@@ -307,6 +307,24 @@ export function resolveDashboardsState(
  * - Non-runners keep Recovery + Weekly TRIMP Budget (useful for gym/fitness too)
  *   and swap Marathon Forecast for Sleep Rhythm & Debt in the hero row.
  */
+export function buildOnboardingSkipPayload(preserveExistingDashboards: boolean): {
+  clear_profile_preset: boolean
+  dashboards: DashboardTabConfig[]
+  active_dashboard_id: string
+  onboarding_completed: boolean
+} | null {
+  if (preserveExistingDashboards) {
+    return null
+  }
+  const overviewTab = buildDefaultOverviewDashboard(false)
+  return {
+    clear_profile_preset: true,
+    dashboards: [overviewTab],
+    active_dashboard_id: overviewTab.id,
+    onboarding_completed: true,
+  }
+}
+
 export function getDefaultSummaryLayout(hasMarathonGoal: boolean): SummaryLayoutConfig {
   if (hasMarathonGoal) {
     return {

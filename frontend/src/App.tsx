@@ -523,7 +523,7 @@ export default function App() {
       if (next === null) {
         setDashboardCfg((prev) => ({
           version: 2,
-          profile_preset: prev?.profile_preset ?? null,
+          profile_preset: null,
           active_dashboard_id: null,
           dashboards: [],
           summary_layout: null,
@@ -531,7 +531,10 @@ export default function App() {
           onboarding_completed: prev?.onboarding_completed ?? false,
         }))
         try {
-          const saved = await api.updateDashboardConfig({ reset_layout: true })
+          const saved = await api.updateDashboardConfig({
+            reset_layout: true,
+            clear_profile_preset: true,
+          })
           setDashboardCfg(saved)
         } catch (err) {
           console.error('Failed to reset dashboard layout:', err)
@@ -980,6 +983,9 @@ export default function App() {
           open
           standalone
           windowReady={wizardWindowReady}
+          preserveExistingDashboards={Boolean(
+            dashboardCfg?.onboarding_completed || (dashboardCfg?.dashboards?.length ?? 0) > 0,
+          )}
           onClose={handleOnboardingClose}
           onCompleted={handleOnboardingCompleted}
           onCelebrateMarathonGoal={triggerMarathonCelebration}
@@ -1272,6 +1278,9 @@ export default function App() {
         <Suspense fallback={null}>
           <OnboardingWizardModal
             open={onboardingOpen}
+            preserveExistingDashboards={Boolean(
+              dashboardCfg?.onboarding_completed || (dashboardCfg?.dashboards?.length ?? 0) > 0,
+            )}
             onClose={handleOnboardingClose}
             onCompleted={handleOnboardingCompleted}
             onCelebrateMarathonGoal={triggerMarathonCelebration}

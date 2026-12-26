@@ -666,6 +666,7 @@ class DashboardTabModel(BaseModel):
 
 class DashboardConfigUpdateRequest(BaseModel):
     profile_preset: Optional[str] = None
+    clear_profile_preset: bool = False
     dashboards: Optional[list[DashboardTabModel]] = None
     active_dashboard_id: Optional[str] = None
     summary_layout: Optional[SummaryLayoutModel] = None
@@ -690,6 +691,7 @@ def update_dashboard_config(req: DashboardConfigUpdateRequest) -> dict[str, Any]
             dashboards=[tab.model_dump() for tab in req.dashboards] if req.dashboards is not None else None,
             active_dashboard_id=req.active_dashboard_id,
             profile_preset=req.profile_preset,
+            clear_profile_preset=req.clear_profile_preset or req.reset_layout,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

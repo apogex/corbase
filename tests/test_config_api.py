@@ -425,6 +425,23 @@ def test_dashboard_v2_migration_and_multitab_validation(tmp_path):
             == 400
         )
 
+        # clear_profile_preset=True explicitly clears preset without wiping dashboards
+        r_clear = client.put("/api/config/dashboard", json={"clear_profile_preset": True})
+        assert r_clear.status_code == 200
+        assert r_clear.json()["profile_preset"] is None
+        assert len(r_clear.json()["dashboards"]) == 2
+
+        # reset_layout=True clears both dashboards and profile_preset consistently
+        r_set_again = client.put("/api/config/dashboard", json={"profile_preset": "pro_lab"})
+        assert r_set_again.status_code == 200
+        assert r_set_again.json()["profile_preset"] == "pro_lab"
+        r_reset = client.put("/api/config/dashboard", json={"reset_layout": True})
+        assert r_reset.status_code == 200
+        assert r_reset.json()["profile_preset"] is None
+        assert r_reset.json()["dashboards"] == []
+        assert r_reset.json()["active_dashboard_id"] is None
+        assert r_reset.json()["customized"] is False
+
 
 def test_compute_effort_cost_widget_statuses():
     """Verify all 6 status classifications of _compute_effort_cost_widget."""

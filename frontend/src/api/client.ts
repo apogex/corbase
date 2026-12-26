@@ -1136,6 +1136,7 @@ export const api = {
   getDashboardConfig: () => fetchJson<DashboardConfigResponse>('/api/config/dashboard'),
   updateDashboardConfig: (payload: {
     profile_preset?: ProfilePresetId | null
+    clear_profile_preset?: boolean
     dashboards?: DashboardTabConfig[]
     active_dashboard_id?: string | null
     summary_layout?: SummaryLayoutConfig
