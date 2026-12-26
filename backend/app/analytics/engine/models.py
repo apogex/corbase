@@ -42,6 +42,8 @@ DEFAULT_TREND_WINDOW = 4           # … of the last M days (sustained, not a si
 DEFAULT_HRV_Z_CAUTION = -0.5       # 7-day HRV below the normal band (Plews et al.)
 DEFAULT_RHR_CAUTION_DELTA = 3.0    # bpm above 30d RHR baseline -> CAUTION signal
 DEFAULT_TEMP_CAUTION_DELTA = 0.35  # °C above wrist temp baseline -> mild CAUTION signal
+DEFAULT_TEMP_SPIKE_DELTA = 0.5     # °C above wrist temp baseline -> spike / NO-GO signal
+DEFAULT_RR_SPIKE_THRESHOLD = 1.5   # breaths/min above RR baseline -> spike / CAUTION signal
 
 
 def asymmetry_window_avg(
@@ -78,7 +80,7 @@ def asymmetry_window_avg(
 
 
 @dataclass(frozen=True)
-class _ReadinessThresholds:
+class ReadinessThresholds:
     go_rec_min: float
     caution_rec_min: float
     go_rec_raw: Any
@@ -89,6 +91,8 @@ class _ReadinessThresholds:
     hrv_z_caution_raw: Any
     rhr_caution_delta: float
     temp_caution_delta: float
+    temp_spike_delta: float
+    rr_spike_threshold: float
     go_acwr_lo: float
     go_acwr_hi: float
     nogo_acwr: float
@@ -101,7 +105,10 @@ class _ReadinessThresholds:
     hard_asym_raw: Any
 
 
-def _resolve_readiness_thresholds(config: dict) -> _ReadinessThresholds:
+_ReadinessThresholds = ReadinessThresholds
+
+
+def resolve_readiness_thresholds(config: dict) -> ReadinessThresholds:
     gate = config.get("readiness_gate", {})
     personal = config.get("personal", {})
     acwr_cfg = config.get("acwr", {})
@@ -117,7 +124,7 @@ def _resolve_readiness_thresholds(config: dict) -> _ReadinessThresholds:
     max_asym_raw = personal.get("max_safe_asymmetry", DEFAULT_ASYM_CAUTION)
     hard_asym_raw = personal.get("max_hard_asymmetry", DEFAULT_ASYM_NOGO)
 
-    return _ReadinessThresholds(
+    return ReadinessThresholds(
         go_rec_min=float(go_rec_raw),
         caution_rec_min=float(caution_rec_raw),
         go_rec_raw=go_rec_raw,
@@ -128,6 +135,8 @@ def _resolve_readiness_thresholds(config: dict) -> _ReadinessThresholds:
         hrv_z_caution_raw=hrv_z_raw,
         rhr_caution_delta=float(gate.get("rhr_caution_delta", DEFAULT_RHR_CAUTION_DELTA)),
         temp_caution_delta=float(personal.get("wrist_temp_caution_threshold", DEFAULT_TEMP_CAUTION_DELTA)),
+        temp_spike_delta=float(personal.get("wrist_temp_spike_threshold", DEFAULT_TEMP_SPIKE_DELTA)),
+        rr_spike_threshold=float(personal.get("rr_spike_threshold", DEFAULT_RR_SPIKE_THRESHOLD)),
         go_acwr_lo=float(go_acwr_lo_raw),
         go_acwr_hi=float(go_acwr_hi_raw),
         nogo_acwr=float(nogo_acwr_raw),
@@ -139,6 +148,9 @@ def _resolve_readiness_thresholds(config: dict) -> _ReadinessThresholds:
         max_asym_raw=max_asym_raw,
         hard_asym_raw=hard_asym_raw,
     )
+
+
+_resolve_readiness_thresholds = resolve_readiness_thresholds
 
 
 _SEVERITY_RANK: dict[str, int] = {
@@ -581,16 +593,17 @@ def _evaluate_readiness(
         rr_val = _finite_float(rr_avg)
         rr_base = _finite_float(rr_baseline)
         rr_delta = round(rr_val - rr_base, 1) if (rr_val is not None and rr_base is not None) else None
+        rr_thr = th.rr_spike_threshold
         gauge = None
         if rr_val is not None and rr_base is not None:
-            g_min = max(8.0, round(rr_base - 3.0, 1))
-            g_max = max(round(rr_base + 5.0, 1), round(rr_val + 1.0, 1))
+            g_min = max(8.0, round(rr_base - max(2.0, rr_thr + 1.0), 1))
+            g_max = max(round(rr_base + max(4.0, rr_thr * 2.5), 1), round(rr_val + 1.0, 1))
             gauge = {
                 "value": round(rr_val, 1),
                 "min": g_min,
                 "max": g_max,
-                "ok_min": max(8.0, round(rr_base - 2.0, 1)),
-                "ok_max": round(rr_base + 2.0, 1),
+                "ok_min": max(8.0, round(rr_base - rr_thr, 1)),
+                "ok_max": round(rr_base + rr_thr, 1),
                 "unit_kind": "br_min",
             }
         signals.append(
@@ -604,8 +617,8 @@ def _evaluate_readiness(
                 "target_metric": "vitals-overview",
                 "widget_id": "vitals",
                 "thresholds": {
-                    "ok_min": round(rr_base - 2.0, 1) if rr_base is not None else None,
-                    "ok_max": round(rr_base + 2.0, 1) if rr_base is not None else None,
+                    "ok_min": round(rr_base - rr_thr, 1) if rr_base is not None else None,
+                    "ok_max": round(rr_base + rr_thr, 1) if rr_base is not None else None,
                     "low_days": None,
                     "window_days": None,
                     "cycle_phase": None,
@@ -696,7 +709,7 @@ def compute_readiness_gate(
     return status, reasons
 
 
-def build_readiness_signals(
+def evaluate_readiness(
     recovery_score: Optional[float],
     acwr: Optional[float],
     asymmetry_7d_avg: Optional[float],
@@ -713,14 +726,12 @@ def build_readiness_signals(
     cycle_phase: Optional[str] = None,
     temp_baseline_mode: Optional[str] = None,
     detail_localizer: Optional[Callable[[str], str]] = None,
-) -> List[dict[str, Any]]:
+) -> Tuple[str, List[str], List[dict[str, Any]]]:
     """
-    Build structured readiness signals aligned with compute_readiness_gate thresholds.
-
-    Returns a priority-sorted list suitable for the Cockpit + Micro-Gauge banner,
-    hover popovers, and dashboard cross-highlighting.
+    Single source of truth returning (status, reasons, priority-sorted signals)
+    evaluated live against the given athlete config.
     """
-    _, _, signals = _evaluate_readiness(
+    status, reasons, signals = _evaluate_readiness(
         recovery_score=recovery_score,
         acwr=acwr,
         asymmetry_7d_avg=asymmetry_7d_avg,
@@ -757,4 +768,49 @@ def build_readiness_signals(
         return (rank, sub)
 
     signals.sort(key=_sort_key)
+    return status, reasons, signals
+
+
+def build_readiness_signals(
+    recovery_score: Optional[float],
+    acwr: Optional[float],
+    asymmetry_7d_avg: Optional[float],
+    config: dict,
+    recovery_history: Optional[Sequence[float]] = None,
+    hrv_z_7d: Optional[float] = None,
+    rr_spike: bool = False,
+    rr_avg: Optional[float] = None,
+    rr_baseline: Optional[float] = None,
+    temp_spike: bool = False,
+    rhr: Optional[float] = None,
+    rhr_baseline: Optional[float] = None,
+    wrist_temp_delta: Optional[float] = None,
+    cycle_phase: Optional[str] = None,
+    temp_baseline_mode: Optional[str] = None,
+    detail_localizer: Optional[Callable[[str], str]] = None,
+) -> List[dict[str, Any]]:
+    """
+    Build structured readiness signals aligned with compute_readiness_gate thresholds.
+
+    Returns a priority-sorted list suitable for the Cockpit + Micro-Gauge banner,
+    hover popovers, and dashboard cross-highlighting.
+    """
+    _, _, signals = evaluate_readiness(
+        recovery_score=recovery_score,
+        acwr=acwr,
+        asymmetry_7d_avg=asymmetry_7d_avg,
+        config=config,
+        recovery_history=recovery_history,
+        hrv_z_7d=hrv_z_7d,
+        rr_spike=rr_spike,
+        rr_avg=rr_avg,
+        rr_baseline=rr_baseline,
+        temp_spike=temp_spike,
+        rhr=rhr,
+        rhr_baseline=rhr_baseline,
+        wrist_temp_delta=wrist_temp_delta,
+        cycle_phase=cycle_phase,
+        temp_baseline_mode=temp_baseline_mode,
+        detail_localizer=detail_localizer,
+    )
     return signals

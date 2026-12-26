@@ -14,8 +14,15 @@ from app.analytics.engine.marathon import (
     resolve_active_race_goal,
     vdot_to_minutes,
 )
-from app.analytics.engine.models import build_readiness_signals
-from app.analytics.engine.training_load import compute_weekly_load_forecast_from_rows
+from app.analytics.engine.models import (
+    LUTEAL_TEMP_FALLBACK_OFFSET,
+    evaluate_readiness,
+    resolve_readiness_thresholds,
+)
+from app.analytics.engine.training_load import (
+    acwr_risk_level,
+    compute_weekly_load_forecast_from_rows,
+)
 from app.catalog.i18n_ru import localize_acwr_risk, localize_readiness_reason, localize_workout_type
 from app.db import get_ro_pool
 from app.storage import get_athlete_config_path
@@ -260,14 +267,28 @@ def get_summary(
         if not latest:
             return {"has_data": False, "gender": gender}
 
+        th = resolve_readiness_thresholds(cfg_yaml)
+
+        def _bounded_int(raw: Any, default: int, lo: int, hi: int) -> int:
+            try:
+                val = int(raw if raw is not None else default)
+            except (TypeError, ValueError):
+                return default
+            return val if lo <= val <= hi else default
+
+        hrv_baseline_days = _bounded_int(personal_cfg.get("hrv_baseline_days", 60), 60, 7, 365)
+        rhr_baseline_days = _bounded_int(personal_cfg.get("resting_hr_baseline_days", 30), 30, 7, 365)
+        rr_baseline_days = _bounded_int(personal_cfg.get("rr_baseline_days", 14), 14, 3, 180)
+
         ref_day: date = latest["day"]
         start_15 = ref_day - timedelta(days=14)
         start_14 = ref_day - timedelta(days=13)
         start_28 = ref_day - timedelta(days=27)
         start_30 = ref_day - timedelta(days=29)
-        start_30_prev = ref_day - timedelta(days=30)
+        start_rr_prev = ref_day - timedelta(days=rr_baseline_days)
         start_60 = ref_day - timedelta(days=59)
         start_90 = ref_day - timedelta(days=89)
+        start_daily_lookback = ref_day - timedelta(days=max(89, rr_baseline_days))
 
         try:
             slp_goal_min = int(personal_cfg.get("total_sleep_goal_min", 480) or 480)
@@ -279,16 +300,10 @@ def get_summary(
                 steps_goal = 10000
         except (TypeError, ValueError):
             steps_goal = 10000
-        try:
-            asym_caution = float(personal_cfg.get("max_safe_asymmetry", 3.0) or 3.0)
-        except (TypeError, ValueError):
-            asym_caution = 3.0
-        try:
-            asym_nogo = float(personal_cfg.get("max_hard_asymmetry", 5.0) or 5.0)
-        except (TypeError, ValueError):
-            asym_nogo = 5.0
+        asym_caution = round(th.max_asym, 2)
+        asym_nogo = round(th.hard_asym, 2)
 
-        # Consolidated 90-day scalar daily_analytics read (no JSON blobs).
+        # Consolidated daily_analytics read (90d or extended for rr_baseline_days, no JSON blobs).
         daily_90 = conn.execute(
             """
             SELECT day, recovery_score, hrv_overnight, rhr, sleep_score, sleep_total_min,
@@ -299,14 +314,14 @@ def get_summary(
             WHERE day BETWEEN ? AND ?
             ORDER BY day ASC
             """,
-            (start_90, ref_day),
+            (start_daily_lookback, ref_day),
         ).fetchall()
 
         spark_rows = [r for r in daily_90 if r["day"] >= start_15]
         rr_vals = [
             float(r["rr_avg"])
             for r in daily_90
-            if start_30_prev <= r["day"] <= ref_day - timedelta(days=1) and r["rr_avg"] is not None
+            if start_rr_prev <= r["day"] <= ref_day - timedelta(days=1) and r["rr_avg"] is not None
         ]
         rr_baseline_30d: Optional[float] = (
             round(sum(rr_vals) / len(rr_vals), 1) if rr_vals else None
@@ -384,7 +399,7 @@ def get_summary(
                 if len(recent_workouts) >= 25:
                     break
 
-        vo2_rows = [r for r in daily_90 if r["vo2max"] is not None]
+        vo2_rows = [r for r in daily_90 if r["day"] >= start_90 and r["vo2max"] is not None]
         if vo2_rows:
             latest_vo2: Optional[dict[str, Any]] = {
                 "day": vo2_rows[-1]["day"],
@@ -732,6 +747,25 @@ def get_summary(
         except ValueError:
             days_until_race = None
 
+    if latest.get("acwr") is not None:
+        acwr_cfg = cfg_yaml.get("acwr") or {}
+        try:
+            detraining_below = float(acwr_cfg.get("detraining_below", 0.5))
+        except (TypeError, ValueError):
+            detraining_below = 0.5
+        acwr_risk_raw = acwr_risk_level(
+            latest.get("acwr"),
+            {
+                "sweet_spot_low": th.go_acwr_lo,
+                "sweet_spot_high": th.go_acwr_hi,
+                "danger_threshold": th.nogo_acwr,
+                "detraining_below": detraining_below,
+            },
+        )
+    else:
+        acwr_risk_raw = latest.get("acwr_risk")
+    localized_acwr_risk = localize_acwr_risk(acwr_risk_raw, lang)
+
     event_readiness: dict[str, Any] = {
         "days_until_race": days_until_race,
         "weekly_hours_target": active_goal.get("weekly_hours_target") if active_goal else None,
@@ -742,7 +776,7 @@ def get_summary(
         "avg_weekly_swim_hours": round(swim_min / 240.0, 1),
         "avg_weekly_other_hours": round(other_min / 240.0, 1),
         "acwr": latest.get("acwr"),
-        "acwr_risk": localize_acwr_risk(latest.get("acwr_risk"), lang),
+        "acwr_risk": localized_acwr_risk,
     }
 
     recovery_history = [
@@ -751,7 +785,13 @@ def get_summary(
         if r.get("recovery_score") is not None
     ]
     cycle_meta = forecast_meta.get("cycle_baseline") or {}
-    readiness_signals = build_readiness_signals(
+    temp_baseline_mode = cycle_meta.get("temp_baseline_mode")
+    effective_temp_caution = round(
+        th.temp_caution_delta
+        + (LUTEAL_TEMP_FALLBACK_OFFSET if temp_baseline_mode == "rolling_luteal_fallback" else 0.0),
+        2,
+    )
+    live_status, live_reasons, readiness_signals = evaluate_readiness(
         recovery_score=latest.get("recovery_score"),
         acwr=latest.get("acwr"),
         asymmetry_7d_avg=latest.get("asymmetry_7d"),
@@ -766,14 +806,19 @@ def get_summary(
         rhr_baseline=latest.get("rhr_baseline_30d"),
         wrist_temp_delta=latest.get("wrist_temp_delta"),
         cycle_phase=cycle_meta.get("phase"),
-        temp_baseline_mode=cycle_meta.get("temp_baseline_mode"),
+        temp_baseline_mode=temp_baseline_mode,
         detail_localizer=lambda s: localize_readiness_reason(s, lang, gender=gender),
     )
 
-    gate_cfg = cfg_yaml.get("readiness_gate") or {}
+    if latest.get("recovery_score") is not None:
+        readiness_status = live_status
+        localized_reasons = [localize_readiness_reason(r, lang, gender=gender) for r in live_reasons]
+    else:
+        readiness_status = latest.get("readiness_status") or "UNKNOWN"
+
     weights_cfg = cfg_yaml.get("recovery_weights") or {}
     readiness_payload: dict[str, Any] = {
-        "status": latest.get("readiness_status") or "UNKNOWN",
+        "status": readiness_status,
         "reasons": localized_reasons,
         "signals": readiness_signals,
         "recovery_score": latest.get("recovery_score"),
@@ -789,8 +834,14 @@ def get_summary(
             }
         ),
         "thresholds": {
-            "caution_recovery_min": float(gate_cfg.get("caution_recovery_min", 35)),
-            "go_recovery_min": float(gate_cfg.get("go_recovery_min", 45)),
+            "caution_recovery_min": th.caution_rec_min,
+            "go_recovery_min": th.go_rec_min,
+            "rhr_caution_delta": round(th.rhr_caution_delta, 1),
+            "hrv_z_caution": round(th.hrv_z_caution, 2),
+            "temp_caution": effective_temp_caution,
+            "temp_spike": round(th.temp_spike_delta, 2),
+            "asymmetry_caution": asym_caution,
+            "asymmetry_nogo": asym_nogo,
         },
     }
     if forecast_meta.get("cycle_baseline"):
@@ -805,6 +856,7 @@ def get_summary(
             "hrv": {
                 "value": latest.get("hrv_overnight"),
                 "baseline": latest.get("hrv_baseline_60d"),
+                "baseline_days": hrv_baseline_days,
                 "z_score": latest.get("hrv_z_7d"),
                 "cv_7d": latest.get("hrv_cv_7d"),
                 "sparkline": [
@@ -815,6 +867,8 @@ def get_summary(
             "rhr": {
                 "value": latest.get("rhr"),
                 "baseline": latest.get("rhr_baseline_30d"),
+                "baseline_days": rhr_baseline_days,
+                "caution_delta": round(th.rhr_caution_delta, 1),
                 "sparkline": [
                     {"day": r["day"].isoformat(), "value": r["rhr"]}
                     for r in spark_rows_14 if r["rhr"] is not None
@@ -841,7 +895,7 @@ def get_summary(
                 "atl": latest.get("atl"),
                 "tsb": latest.get("tsb"),
                 "acwr": latest.get("acwr"),
-                "acwr_risk": localize_acwr_risk(latest.get("acwr_risk"), lang),
+                "acwr_risk": localized_acwr_risk,
                 "monotony": latest.get("monotony"),
                 "strain": latest.get("strain"),
                 "sparkline": [
@@ -853,8 +907,10 @@ def get_summary(
                 "wrist_temp_c": latest.get("wrist_temp_c"),
                 "wrist_temp_delta": latest.get("wrist_temp_delta"),
                 "temp_spike": latest.get("temp_spike"),
+                "temp_caution": effective_temp_caution,
                 "rr_avg": latest.get("rr_avg"),
                 "rr_baseline_30d": rr_baseline_30d,
+                "rr_baseline_days": rr_baseline_days,
                 "rr_spike": latest.get("rr_spike"),
                 "asymmetry_7d": latest.get("asymmetry_7d"),
                 "asymmetry_caution": asym_caution,

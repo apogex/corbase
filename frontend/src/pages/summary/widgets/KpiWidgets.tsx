@@ -11,9 +11,11 @@ import {
   computeRhrDelta,
   computeSleepGoalDelta,
   filterCompletedStepsSparkline,
+  formatBaselineWindowLabel,
   formatCompactGoal,
   formatHrvDeltaBadge,
   formatRhrDeltaBadge,
+  formatVsDaysLabel,
   openSummaryKpiMetric,
   parseStatusDot,
   semanticTextCls,
@@ -56,7 +58,7 @@ export function renderKpiWidget(
                 <span className="text-xs font-normal text-secondary">{msUnit}</span>
               </span>
               <span className="text-right text-[11px] tabular-nums text-secondary">
-                {t('base60d')}: {kpis.hrv.baseline?.toFixed(1) ?? '-'} {msUnit}
+                {formatBaselineWindowLabel(kpis.hrv.baseline_days ?? 60, lang)}: {kpis.hrv.baseline?.toFixed(1) ?? '-'} {msUnit}
               </span>
             </div>
             <div className="mt-1 min-h-[16px] text-[11px] tabular-nums text-secondary">
@@ -80,7 +82,7 @@ export function renderKpiWidget(
       }
     }
     case 'rhr': {
-      const rhrDelta = computeRhrDelta(kpis.rhr.value, kpis.rhr.baseline)
+      const rhrDelta = computeRhrDelta(kpis.rhr.value, kpis.rhr.baseline, kpis.rhr.caution_delta)
       const bpmUnit = formatUnit('bpm', lang)
       return {
         onClick: () => openSummaryKpiMetric('rhr', onSelectMetric),
@@ -104,7 +106,7 @@ export function renderKpiWidget(
                 <span className="text-xs font-normal text-secondary">{bpmUnit}</span>
               </span>
               <span className="text-right text-[11px] tabular-nums text-secondary">
-                {t('base30d')}:{' '}
+                {formatBaselineWindowLabel(kpis.rhr.baseline_days ?? 30, lang)}:{' '}
                 {kpis.rhr.baseline !== null && kpis.rhr.baseline !== undefined
                   ? Math.round(kpis.rhr.baseline)
                   : '-'}{' '}
@@ -215,12 +217,13 @@ export function renderKpiWidget(
     }
     case 'vitals': {
       const vitalsStatus = classifyVitalsStatus(kpis.vitals)
+      const tempCaution = kpis.vitals.temp_caution ?? 0.35
       const asymCaution = kpis.vitals.asymmetry_caution ?? 3.0
       const asymNogo = kpis.vitals.asymmetry_nogo ?? 5.0
       const tempVal = kpis.vitals.wrist_temp_delta
       const tempCls = kpis.vitals.temp_spike
         ? 'text-rose-400'
-        : tempVal !== null && tempVal !== undefined && tempVal >= 0.35
+        : tempVal !== null && tempVal !== undefined && tempVal >= tempCaution
           ? 'text-amber-400'
           : 'text-primary'
       const asymVal = kpis.vitals.asymmetry_7d
@@ -291,7 +294,7 @@ export function renderKpiWidget(
                     )}`}
                   >
                     {rrDelta >= 0 ? '+' : ''}
-                    {rrDelta.toFixed(1)} {t('vs30dShort')}
+                    {rrDelta.toFixed(1)} {formatVsDaysLabel(kpis.vitals.rr_baseline_days ?? 14, lang)}
                   </div>
                 )}
               </div>

@@ -449,6 +449,12 @@ def test_summary_includes_readiness_thresholds(tmp_path):
                 assert payload["readiness"]["thresholds"] == {
                     "caution_recovery_min": 42.0,
                     "go_recovery_min": 58.0,
+                    "rhr_caution_delta": 3.0,
+                    "hrv_z_caution": -0.5,
+                    "temp_caution": 0.35,
+                    "temp_spike": 0.5,
+                    "asymmetry_caution": 3.0,
+                    "asymmetry_nogo": 5.0,
                 }
                 assert payload["readiness"]["weights"] == {
                     "hrv": 0.30,
@@ -456,5 +462,201 @@ def test_summary_includes_readiness_thresholds(tmp_path):
                     "sleep": 0.45,
                     "stress": 0.0,
                 }
+        finally:
+            close_pools()
+
+
+def test_config_thresholds_propagate_to_summary_and_metrics(tmp_path):
+    from datetime import date, timedelta
+    from unittest.mock import patch
+
+    import yaml
+
+    from app.analytics.engine.models import evaluate_readiness
+    from app.config import get_settings
+    from app.db import close_pools, get_writer_pool, init_pools, run_migrations
+
+    cfg = get_settings()
+    db_file = tmp_path / "config_sot.duckdb"
+    athlete_file = tmp_path / "athlete.yaml"
+
+    athlete_data = {
+        "personal": {
+            "age": 34,
+            "gender": "male",
+            "hrv_baseline_days": 45,
+            "hrv_night_hours": [22, 9],
+            "resting_hr_baseline_days": 21,
+            "rr_baseline_days": 10,
+            "rr_spike_threshold": 2.2,
+            "wrist_temp_baseline_days": 30,
+            "wrist_temp_caution_threshold": 0.25,
+            "wrist_temp_spike_threshold": 0.75,
+            "deep_sleep_goal_min": 60,
+            "rem_sleep_goal_min": 90,
+            "total_sleep_goal_min": 480,
+            "max_safe_asymmetry": 2.2,
+            "max_hard_asymmetry": 4.1,
+            "max_hr": 186,
+            "daily_steps_goal": 12500,
+            "calibration_factor": 1.0,
+        },
+        "race_goal": {
+            "kind": "run_marathon",
+            "target_time": "3:15:00",
+        },
+        "recovery_weights": {"hrv": 0.40, "rhr": 0.25, "sleep": 0.35, "stress": 0.0},
+        "acwr": {
+            "acute_days": 7,
+            "chronic_days": 42,
+            "seed_days": 28,
+            "sweet_spot_low": 0.9,
+            "sweet_spot_high": 1.25,
+            "danger_threshold": 1.6,
+            "detraining_below": 0.5,
+            "target_acwr": 1.1,
+            "max_weekly_increase": 0.15,
+            "max_gap_fill_days": 14,
+        },
+        "workout_intensity": {"default": 1.0},
+        "readiness_gate": {
+            "go_recovery_min": 65,
+            "caution_recovery_min": 55,
+            "low_days_nogo": 3,
+            "trend_window_days": 4,
+            "hrv_z_caution": -0.8,
+            "rhr_caution_delta": 5.0,
+        },
+        "run_vdot": {
+            "window_days": 42,
+            "min_runs": 3,
+            "min_distance_km": 3.0,
+            "min_duration_min": 15,
+            "calibration_factor": 1.0,
+        },
+        "gap_lookback_days": 90,
+    }
+    athlete_file.write_text(yaml.safe_dump(athlete_data, sort_keys=False), encoding="utf-8")
+
+    # Verify evaluate_readiness uses rr_spike_threshold for RR signal gauge/thresholds.
+    _, _, live_sigs = evaluate_readiness(
+        recovery_score=70.0,
+        acwr=1.1,
+        asymmetry_7d_avg=1.0,
+        config=athlete_data,
+        rr_spike=True,
+        rr_avg=17.0,
+        rr_baseline=14.0,
+    )
+    rr_sig = next(s for s in live_sigs if s["id"] == "rr")
+    assert rr_sig["thresholds"]["ok_min"] == 11.8
+    assert rr_sig["thresholds"]["ok_max"] == 16.2
+    assert rr_sig["gauge"]["ok_min"] == 11.8
+    assert rr_sig["gauge"]["ok_max"] == 16.2
+
+    with (
+        patch.object(cfg, "duckdb_path", db_file),
+        patch.object(cfg, "config_dir", tmp_path),
+    ):
+        close_pools()
+        init_pools()
+        run_migrations()
+        try:
+            today = date(2026, 12, 20)
+            pool = get_writer_pool()
+            with pool.connection() as conn:
+                # Seed 15 days so RR baseline window (10d) differs from 14d/30d.
+                for offset in range(15, 0, -1):
+                    d = today - timedelta(days=offset)
+                    rr = 14.0 if offset <= 10 else 24.0
+                    conn.execute(
+                        "INSERT INTO daily_analytics (day, rr_avg) VALUES (?, ?)",
+                        (d, rr),
+                    )
+                conn.execute(
+                    """
+                    INSERT INTO daily_analytics (
+                        day, recovery_score, readiness_status, acwr, acwr_risk,
+                        rr_avg, wrist_temp_c, wrist_temp_delta, steps_dedup,
+                        marathon_pred_vo2_min
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (today, 60.0, "GO", 1.35, "✅ Sweet Spot", 15.0, 36.6, 0.30, 8000, 198.0),
+                )
+
+            with TestClient(app) as client:
+                s = client.get("/api/summary?lang=en")
+                assert s.status_code == 200
+                summary = s.json()
+                assert summary["readiness"]["thresholds"] == {
+                    "caution_recovery_min": 55.0,
+                    "go_recovery_min": 65.0,
+                    "rhr_caution_delta": 5.0,
+                    "hrv_z_caution": -0.8,
+                    "temp_caution": 0.25,
+                    "temp_spike": 0.75,
+                    "asymmetry_caution": 2.2,
+                    "asymmetry_nogo": 4.1,
+                }
+                # Stored readiness_status was GO, but live config (60 < go_recovery_min 65, acwr 1.35 > 1.25) gives CAUTION.
+                assert summary["readiness"]["status"] == "CAUTION"
+                assert "High" in (summary["kpis"]["load"]["acwr_risk"] or "")
+                assert summary["kpis"]["hrv"]["baseline_days"] == 45
+                assert summary["kpis"]["rhr"]["baseline_days"] == 21
+                assert summary["kpis"]["rhr"]["caution_delta"] == 5.0
+                assert summary["kpis"]["vitals"]["temp_caution"] == 0.25
+                assert summary["kpis"]["vitals"]["rr_baseline_days"] == 10
+                assert summary["kpis"]["vitals"]["rr_baseline_30d"] == 14.0
+                assert summary["kpis"]["vitals"]["asymmetry_caution"] == 2.2
+                assert summary["kpis"]["vitals"]["asymmetry_nogo"] == 4.1
+                assert summary["kpis"]["activity"]["steps_goal"] == 12500
+
+                rec = client.get("/api/metrics/recovery-score/series?range=1M").json()
+                assert rec["thresholds"]["go_min"] == 65.0
+                assert rec["thresholds"]["caution_min"] == 55.0
+
+                acwr = client.get("/api/metrics/workload-ratio-acwr/series?range=1M").json()
+                assert acwr["thresholds"] == {"sweet_low": 0.9, "sweet_high": 1.25, "danger": 1.6}
+
+                m_fc = client.get("/api/metrics/marathon-prediction/series?range=1M").json()
+                assert m_fc["thresholds"] == {"goal_min": 195.0}
+
+                vitals = client.get("/api/metrics/vitals-overview/series?range=1M").json()
+                assert vitals["thresholds"]["temp_caution"] == 0.25
+                assert vitals["thresholds"]["temp_spike"] == 0.75
+
+                steps_1m = client.get("/api/metrics/steps/series?range=1M").json()
+                assert steps_1m["thresholds"] == {"goal": 12500}
+                assert steps_1m["stats"]["baseline"] == 12500.0
+
+                steps_1d = client.get("/api/metrics/steps/series?range=1D").json()
+                assert steps_1d["thresholds"] == {"goal": 12500}
+                assert steps_1d["stats"]["baseline"] == 12500.0
+
+                wt_1m = client.get("/api/metrics/wrist-temperature/series?range=1M").json()
+                assert wt_1m["thresholds"] == {"spike_delta": 0.75}
+
+                wt_1d = client.get("/api/metrics/wrist-temperature/series?range=1D").json()
+                assert wt_1d["thresholds"] == {"spike_delta": 0.75}
+
+                asym = client.get("/api/metrics/walking-asymmetry/series?range=1M").json()
+                assert asym["thresholds"] == {"caution": 2.2, "danger": 4.1}
+
+                # Switch goal to 5K — marathon forecast must NOT plot 5K target or default to 180.0.
+                import json
+                from app.storage import get_athlete_config_path
+
+                athlete_json = get_athlete_config_path()
+                athlete_data["race_goal"] = {"kind": "run_5k", "target_time": "0:20:00"}
+                athlete_json.write_text(json.dumps(athlete_data), encoding="utf-8")
+                m_fc_5k = client.get("/api/metrics/marathon-prediction/series?range=1M").json()
+                assert "goal_min" not in m_fc_5k["thresholds"]
+
+                # Remove goal — marathon forecast must have no goal_min either.
+                athlete_data["race_goal"] = None
+                athlete_json.write_text(json.dumps(athlete_data), encoding="utf-8")
+                m_fc_none = client.get("/api/metrics/marathon-prediction/series?range=1M").json()
+                assert "goal_min" not in m_fc_none["thresholds"]
         finally:
             close_pools()

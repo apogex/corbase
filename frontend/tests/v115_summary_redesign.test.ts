@@ -10,10 +10,12 @@ import {
   computeRhrDelta,
   computeSleepGoalDelta,
   filterCompletedStepsSparkline,
+  formatBaselineWindowLabel,
   formatCompactGoal,
   formatHrvDeltaBadge,
   formatMinutesClock,
   formatRhrDeltaBadge,
+  formatVsDaysLabel,
   getRecoveryArcColor,
   getRecoveryTrackColor,
   interpolateRecoveryColor,
@@ -77,6 +79,9 @@ test('HRV badge formats ms delta with relative % tone; RHR badge formats integer
   assert.equal(rhrFlat.tone, 'neutral')
 
   assert.equal(computeRhrDelta(57, 55)?.tone, 'caution')
+  assert.equal(computeRhrDelta(58, 55, 5)?.tone, 'neutral')
+  assert.equal(computeRhrDelta(59, 55, 5)?.tone, 'caution')
+  assert.equal(computeRhrDelta(60, 55, 5)?.tone, 'danger')
 
   assert.equal(computeSleepGoalDelta(465, 480)?.tone, 'positive')
   assert.equal(computeSleepGoalDelta(464, 480)?.tone, 'caution')
@@ -109,6 +114,8 @@ test('blood pressure AHA/ESC classification, ACWR parseStatusDot, budget, and vi
   assert.equal(classifyVitalsStatus({}), null)
   assert.equal(classifyVitalsStatus({ wrist_temp_delta: 0.1, rr_avg: 15.0, asymmetry_7d: 1.2 })?.tone, 'positive')
   assert.equal(classifyVitalsStatus({ wrist_temp_delta: 0.36, rr_avg: 15.0 })?.tone, 'caution')
+  assert.equal(classifyVitalsStatus({ wrist_temp_delta: 0.28, temp_caution: 0.25 })?.tone, 'caution')
+  assert.equal(classifyVitalsStatus({ wrist_temp_delta: 0.40, temp_caution: 0.50 })?.tone, 'positive')
   assert.equal(classifyVitalsStatus({ rr_spike: true, rr_avg: 18.0 })?.tone, 'caution')
   assert.equal(classifyVitalsStatus({ asymmetry_7d: 3.5, asymmetry_caution: 3.0, asymmetry_nogo: 5.0 })?.tone, 'caution')
   assert.equal(classifyVitalsStatus({ temp_spike: true, wrist_temp_delta: 0.7 })?.tone, 'danger')
@@ -122,6 +129,16 @@ test('formatMinutesClock, formatCompactGoal, and body_weight click target bugfix
 
   assert.equal(formatCompactGoal(10000, 'en'), '10k')
   assert.equal(formatCompactGoal(8500, 'ru'), '8.5к')
+
+  assert.equal(formatBaselineWindowLabel(60, 'en'), '60-day baseline')
+  assert.equal(formatBaselineWindowLabel(60, 'ru'), 'База 60 дней')
+  assert.equal(formatBaselineWindowLabel(21, 'ru'), 'База 21 день')
+  assert.equal(formatBaselineWindowLabel(14, 'ru'), 'База 14 дней')
+  assert.equal(formatVsDaysLabel(14, 'en'), 'vs 14 days')
+  assert.equal(formatVsDaysLabel(14, 'ru'), 'к 14 дням')
+  assert.equal(formatVsDaysLabel(21, 'ru'), 'к 21 дню')
+  assert.equal(formatVsDaysLabel(1, 'ru'), 'к 1 дню')
+  assert.equal(formatVsDaysLabel(11, 'ru'), 'к 11 дням')
 
   const calls: string[] = []
   openSummaryExtraMetric('body_weight', (key) => calls.push(key))

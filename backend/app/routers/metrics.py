@@ -8,6 +8,8 @@ from typing import Any, Iterable, Literal, Optional
 from fastapi import APIRouter, HTTPException, Query
 
 from app.analytics.engine.helpers import load_config
+from app.analytics.engine.marathon import resolve_active_race_goal
+from app.analytics.engine.models import resolve_readiness_thresholds
 from app.catalog.i18n_ru import localize_metric, localize_workout_type
 from app.catalog.scales import (
     count_out_of_bounds,
@@ -22,6 +24,38 @@ router = APIRouter(prefix="/api", tags=["metrics"])
 
 _BP_SYS_CODE = "HKQuantityTypeIdentifierBloodPressureSystolic"
 _BP_DIA_CODE = "HKQuantityTypeIdentifierBloodPressureDiastolic"
+
+
+def _parse_duration_minutes(raw: Optional[str]) -> Optional[float]:
+    if raw is None:
+        return None
+    s = str(raw).strip()
+    if not s:
+        return None
+    parts = s.split(":")
+    try:
+        nums = [float(p) for p in parts]
+    except ValueError:
+        return None
+    if len(nums) == 3:
+        h, m, sec = nums
+        total = h * 60.0 + m + sec / 60.0
+    elif len(nums) == 2:
+        m, sec = nums
+        total = m + sec / 60.0
+    else:
+        return None
+    return total if total > 0 else None
+
+
+def _resolve_steps_goal(athlete_cfg: dict[str, Any]) -> int:
+    try:
+        steps_goal = int((athlete_cfg.get("personal") or {}).get("daily_steps_goal", 10000) or 10000)
+        if steps_goal < 1000 or steps_goal > 50000:
+            return 10000
+        return steps_goal
+    except (TypeError, ValueError):
+        return 10000
 
 
 def _get_athlete_gender(cfg_yaml: Optional[dict[str, Any]] = None) -> str:
@@ -287,6 +321,7 @@ def get_metric_series(
 ) -> dict[str, Any]:
     cfg = get_settings()
     athlete_cfg = load_config(str(get_athlete_config_path()))
+    th = resolve_readiness_thresholds(athlete_cfg)
     athlete_gender = _get_athlete_gender(athlete_cfg)
     pool = get_ro_pool()
 
@@ -561,10 +596,7 @@ def get_metric_series(
 
             if code == "derived:recovery_score":
                 baseline_val = 50.0
-                gate_cfg = athlete_cfg.get("readiness_gate") or {}
-                go_min = float(gate_cfg.get("go_recovery_min", 45))
-                caution_min = float(gate_cfg.get("caution_recovery_min", 35))
-                thresholds = {"go_min": go_min, "caution_min": caution_min, "baseline": 50}
+                thresholds = {"go_min": th.go_rec_min, "caution_min": th.caution_rec_min, "baseline": 50}
                 for r in rows:
                     if r["recovery_score"] is not None:
                         v = round(float(r["recovery_score"]), 1)
@@ -591,7 +623,11 @@ def get_metric_series(
                 prev_vals = [float(r["ctl"]) for r in prev_rows if r["ctl"] is not None]
 
             elif code == "derived:acwr":
-                thresholds = {"sweet_low": 0.8, "sweet_high": 1.3, "danger": 1.5}
+                thresholds = {
+                    "sweet_low": round(th.go_acwr_lo, 2),
+                    "sweet_high": round(th.go_acwr_hi, 2),
+                    "danger": round(th.nogo_acwr, 2),
+                }
                 for r in rows:
                     if r["acwr"] is not None:
                         v = round(float(r["acwr"]), 3)
@@ -627,7 +663,16 @@ def get_metric_series(
                 prev_vals = [float(r["sleep_score"]) for r in prev_rows if r["sleep_score"] is not None]
 
             elif code == "derived:marathon_forecast":
-                thresholds = {"goal_min": 180.0}
+                active_goal = resolve_active_race_goal(athlete_cfg)
+                goal_min: Optional[float] = None
+                if active_goal:
+                    is_marathon_goal = active_goal.get("kind") == "run_marathon" or (
+                        active_goal.get("distance_km") is not None
+                        and abs(float(active_goal["distance_km"]) - 42.195) <= 0.1
+                    )
+                    if is_marathon_goal:
+                        goal_min = _parse_duration_minutes(active_goal.get("target_time"))
+                thresholds = {"goal_min": round(goal_min, 2)} if goal_min is not None else {}
                 for r in rows:
                     if r["marathon_pred_vo2_min"] is not None or r["marathon_pred_vdot_min"] is not None:
                         v_vo2 = round(float(r["marathon_pred_vo2_min"]), 1) if r["marathon_pred_vo2_min"] else None
@@ -650,18 +695,12 @@ def get_metric_series(
                 ]
 
             elif code == "derived:vitals_overview":
-                try:
-                    temp_spike_c = float(
-                        (athlete_cfg.get("personal") or {}).get("wrist_temp_spike_threshold", 0.5)
-                    )
-                except Exception:
-                    temp_spike_c = 0.5
                 thresholds = {
                     "baseline": 0.0,
                     "normal_low": -0.3,
                     "normal_high": 0.3,
-                    "temp_caution": 0.35,
-                    "temp_spike": round(temp_spike_c, 2),
+                    "temp_caution": round(th.temp_caution_delta, 2),
+                    "temp_spike": round(th.temp_spike_delta, 2),
                 }
                 for r in rows:
                     if r["wrist_temp_delta"] is not None or r["rr_avg"] is not None:
@@ -837,6 +876,7 @@ def get_metric_series(
 
         # ── 3. Deduplicated Steps ─────────────────────────────────────────────
         if code == "HKQuantityTypeIdentifierStepCount":
+            steps_goal = _resolve_steps_goal(athlete_cfg)
             if range == "1D":
                 # 10-second bucket deduplication aggregated by hour for crisp 1D bars
                 rows = conn.execute(
@@ -871,8 +911,8 @@ def get_metric_series(
                         "max_end_date": max_end_d.isoformat(),
                         "chart_type": "bar_goal",
                         "series": series,
-                        "thresholds": {"goal": 10000},
-                        "stats": _stats_from_values(vals, [], is_cumulative=True, baseline=10000.0),
+                        "thresholds": {"goal": steps_goal},
+                        "stats": _stats_from_values(vals, [], is_cumulative=True, baseline=float(steps_goal)),
                     },
                     m_raw,
                     range,
@@ -911,8 +951,8 @@ def get_metric_series(
                     "max_end_date": max_end_d.isoformat(),
                     "chart_type": "bar_goal",
                     "series": series,
-                    "thresholds": {"goal": 10000},
-                    "stats": _stats_from_values(vals, prev_vals, is_cumulative=True, baseline=10000.0),
+                    "thresholds": {"goal": steps_goal},
+                    "stats": _stats_from_values(vals, prev_vals, is_cumulative=True, baseline=float(steps_goal)),
                 },
                 m_raw,
                 range,
@@ -965,7 +1005,7 @@ def get_metric_series(
                     "max_end_date": max_end_d.isoformat(),
                     "chart_type": m["chart_type"],
                     "series": series,
-                    "thresholds": {"spike_delta": 0.5},
+                    "thresholds": {"spike_delta": round(th.temp_spike_delta, 2)},
                     "stats": _stats_from_values(vals, prev_vals, is_cumulative=False, baseline=latest_baseline),
                 },
                 m_raw,
@@ -1006,7 +1046,7 @@ def get_metric_series(
                     baseline_map[r["day"]] = float(r["rhr_baseline_30d"])
                     latest_baseline = float(r["rhr_baseline_30d"])
         elif code == "HKQuantityTypeIdentifierAppleSleepingWristTemperature":
-            thresholds = {"spike_delta": 0.5}
+            thresholds = {"spike_delta": round(th.temp_spike_delta, 2)}
             b_rows = conn.execute(
                 """
                 SELECT day, wrist_temp_c, wrist_temp_delta FROM daily_analytics
@@ -1020,7 +1060,7 @@ def get_metric_series(
                     baseline_map[r["day"]] = round(b, 2)
                     latest_baseline = round(b, 2)
         elif code == "HKQuantityTypeIdentifierWalkingAsymmetryPercentage":
-            thresholds = {"caution": 3.0, "danger": 5.0}
+            thresholds = {"caution": round(th.max_asym, 2), "danger": round(th.hard_asym, 2)}
 
         if range == "1D":
             if is_range or is_sum:

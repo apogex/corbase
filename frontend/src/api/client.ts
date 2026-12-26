@@ -104,6 +104,12 @@ export interface SummaryResponse {
     thresholds?: {
       caution_recovery_min: number
       go_recovery_min: number
+      rhr_caution_delta?: number
+      hrv_z_caution?: number
+      temp_caution?: number
+      temp_spike?: number
+      asymmetry_caution?: number
+      asymmetry_nogo?: number
     }
     cycle_baseline?: {
       phase?: string | null
@@ -114,11 +120,11 @@ export interface SummaryResponse {
     }
   }
   kpis?: {
-    hrv: { value: number | null; baseline: number | null; z_score: number | null; cv_7d: number | null; sparkline: { day: string; value: number }[] }
-    rhr: { value: number | null; baseline: number | null; sparkline: { day: string; value: number }[] }
+    hrv: { value: number | null; baseline: number | null; baseline_days?: number; z_score: number | null; cv_7d: number | null; sparkline: { day: string; value: number }[] }
+    rhr: { value: number | null; baseline: number | null; baseline_days?: number; caution_delta?: number; sparkline: { day: string; value: number }[] }
     sleep: { total_min: number | null; nap_min?: number | null; deep_min: number | null; rem_min: number | null; core_min: number | null; awake_min: number | null; score: number | null; efficiency: number | null; regularity_min: number | null; goal_min?: number; sparkline: { day: string; value: number }[] }
     load: { ctl: number | null; atl: number | null; tsb: number | null; acwr: number | null; acwr_risk: string | null; monotony: number | null; strain: number | null; sparkline: { day: string; value: number }[] }
-    vitals: { wrist_temp_c: number | null; wrist_temp_delta: number | null; temp_spike: boolean; rr_avg: number | null; rr_baseline_30d?: number | null; rr_spike: boolean; asymmetry_7d: number | null; asymmetry_caution?: number; asymmetry_nogo?: number }
+    vitals: { wrist_temp_c: number | null; wrist_temp_delta: number | null; temp_spike: boolean; temp_caution?: number; rr_avg: number | null; rr_baseline_30d?: number | null; rr_baseline_days?: number; rr_spike: boolean; asymmetry_7d: number | null; asymmetry_caution?: number; asymmetry_nogo?: number }
     activity: { steps: number | null; steps_yesterday?: number | null; steps_7d_avg?: number | null; steps_goal?: number; active_energy: number | null; sparkline: { day: string; value: number }[] }
   }
   forecast?: {

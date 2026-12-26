@@ -1,6 +1,6 @@
 import type { TimeRange } from '../../api/client'
 import type { Lang, TranslationKey } from '../../i18n/translations'
-import { formatDurationHM, formatUnit } from '../../utils/format'
+import { formatDaysCount, formatDurationHM, formatUnit } from '../../utils/format'
 import type { SummaryWidgetId } from '../../utils/summaryLayout'
 import type { SummaryBadgeTone } from './widgets/SummaryBadge'
 
@@ -76,18 +76,42 @@ export function formatHrvDeltaBadge(deltaMs: number, lang: Lang = 'en'): string 
   return `${sign}${safe.toFixed(1)} ${formatUnit('ms', lang)}`
 }
 
+export function formatBaselineWindowLabel(days: number, lang: Lang = 'en'): string {
+  const n = Math.max(1, Math.round(days))
+  if (lang === 'ru') return `База ${formatDaysCount(n, 'ru')}`
+  return `${n}-day baseline`
+}
+
+export function formatVsDaysLabel(days: number, lang: Lang = 'en'): string {
+  const n = Math.max(1, Math.round(days))
+  if (lang === 'ru') {
+    const abs = Math.abs(n)
+    const mod100 = abs % 100
+    const mod10 = abs % 10
+    const unit = mod10 === 1 && mod100 !== 11 ? 'дню' : 'дням'
+    return `к ${n} ${unit}`
+  }
+  return `vs ${formatDaysCount(n, 'en')}`
+}
+
 export function computeRhrDelta(
   value: number | null | undefined,
   baseline: number | null | undefined,
+  cautionDelta = 3,
 ): { deltaBpm: number; tone: SummaryBadgeTone } | null {
   if (value === null || value === undefined || baseline === null || baseline === undefined) return null
   if (!Number.isFinite(value) || !Number.isFinite(baseline)) return null
   const raw = Math.round(value - baseline)
   const deltaBpm = Object.is(raw, -0) ? 0 : raw
+  const dangerAt =
+    typeof cautionDelta === 'number' && Number.isFinite(cautionDelta) && cautionDelta > 0
+      ? cautionDelta
+      : 3
+  const cautionAt = Math.max(1, dangerAt - 1)
   let tone: SummaryBadgeTone = 'neutral'
   if (deltaBpm <= -1) tone = 'positive'
-  else if (deltaBpm >= 3) tone = 'danger'
-  else if (deltaBpm >= 2) tone = 'caution'
+  else if (deltaBpm >= dangerAt) tone = 'danger'
+  else if (deltaBpm >= cautionAt) tone = 'caution'
   return { deltaBpm, tone }
 }
 
@@ -159,6 +183,7 @@ export function classifyBudgetStatus(
 export function classifyVitalsStatus(vitals: {
   wrist_temp_delta?: number | null
   temp_spike?: boolean | null
+  temp_caution?: number
   rr_avg?: number | null
   rr_spike?: boolean | null
   asymmetry_7d?: number | null
@@ -171,6 +196,7 @@ export function classifyVitalsStatus(vitals: {
     (vitals.asymmetry_7d !== null && vitals.asymmetry_7d !== undefined)
   if (!hasAny) return null
 
+  const tempCaution = vitals.temp_caution ?? 0.35
   const asymCaution = vitals.asymmetry_caution ?? 3.0
   const asymNogo = vitals.asymmetry_nogo ?? 5.0
   const hasAsymSpike =
@@ -180,7 +206,7 @@ export function classifyVitalsStatus(vitals: {
   }
 
   const hasTempWatch =
-    vitals.wrist_temp_delta !== null && vitals.wrist_temp_delta !== undefined && vitals.wrist_temp_delta >= 0.35
+    vitals.wrist_temp_delta !== null && vitals.wrist_temp_delta !== undefined && vitals.wrist_temp_delta >= tempCaution
   const hasAsymWatch =
     vitals.asymmetry_7d !== null && vitals.asymmetry_7d !== undefined && vitals.asymmetry_7d >= asymCaution
   if (vitals.rr_spike || hasTempWatch || hasAsymWatch) {

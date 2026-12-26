@@ -1040,6 +1040,36 @@ export const MetricChart = memo(function MetricChart({
       }
     }
 
+    const isMarathon = shortKey === 'marathon-prediction'
+    const marathonGoalMin =
+      isMarathon && thresholds?.goal_min != null && Number.isFinite(Number(thresholds.goal_min))
+        ? Number(thresholds.goal_min)
+        : null
+    const marathonGoalMarkLine =
+      marathonGoalMin !== null
+        ? {
+            silent: true,
+            symbol: 'none',
+            lineStyle: { color: '#f59e0b', type: 'dashed' },
+            data: [
+              {
+                yAxis: marathonGoalMin,
+                label: {
+                  position: 'insideEndTop',
+                  distance: 4,
+                  formatter: `${t('chartGoal')} ${formatDurationHMS(marathonGoalMin)}`,
+                  color: pal.cautionLabel,
+                  fontSize: 11,
+                },
+              },
+            ],
+          }
+        : undefined
+
+    if (!hasSecondLine && marathonGoalMarkLine) {
+      primarySeriesObj.markLine = marathonGoalMarkLine
+    }
+
     const lineSeries: any[] = [primarySeriesObj]
 
     if (hasBaseline) {
@@ -1064,23 +1094,7 @@ export const MetricChart = memo(function MetricChart({
         lineStyle: { width: 2.5, color: '#10b981' },
         itemStyle: { color: '#10b981' },
         data: series.map((d) => d.vdot_min ?? null),
-        markLine: {
-          silent: true,
-          symbol: 'none',
-          lineStyle: { color: '#f59e0b', type: 'dashed' },
-          data: [
-            {
-              yAxis: thresholds?.goal_min ?? 180,
-              label: {
-                position: 'insideEndTop',
-                distance: 4,
-                formatter: `${t('chartGoal')} ${formatDurationHMS(thresholds?.goal_min ?? 180)}`,
-                color: pal.cautionLabel,
-                fontSize: 11,
-              },
-            },
-          ],
-        },
+        ...(marathonGoalMarkLine ? { markLine: marathonGoalMarkLine } : {}),
       })
     }
 
@@ -1098,7 +1112,6 @@ export const MetricChart = memo(function MetricChart({
       legendItems.push({ name: t('chartVdotForecast'), icon: 'roundRect', itemStyle: { color: '#10b981' } })
     }
 
-    const isMarathon = shortKey === 'marathon-prediction'
     const option: echarts.EChartsCoreOption = {
       tooltip: {
         trigger: 'axis',
@@ -1149,8 +1162,10 @@ export const MetricChart = memo(function MetricChart({
             ]
           : isRecovery
             ? [recoveryCautionMin - 10, Math.max(recoveryGoMin, 50) + 15]
-            : shortKey === 'marathon-prediction'
-              ? [thresholds?.goal_min]
+            : isMarathon
+              ? marathonGoalMin !== null
+                ? [marathonGoalMin]
+                : []
               : shortKey === 'walking-asymmetry'
                 ? [thresholds?.caution, thresholds?.danger]
                 : [],
