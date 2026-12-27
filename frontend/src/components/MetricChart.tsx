@@ -243,6 +243,7 @@ export const MetricChart = memo(function MetricChart({
       scale: MetricYScale | null | undefined,
       opts: {
         extraValues?: Array<number | null | undefined>
+        dataValues?: Array<number | null | undefined>
         labelFormatter?: (v: number) => string
         name?: string
         splitLine?: Record<string, any>
@@ -250,6 +251,7 @@ export const MetricChart = memo(function MetricChart({
         inverse?: boolean
       } = {},
     ): Record<string, any> => {
+      let stepForFmt: number | undefined
       const axis: Record<string, any> = {
         type: 'value',
         ...(opts.name ? { name: opts.name } : {}),
@@ -257,7 +259,7 @@ export const MetricChart = memo(function MetricChart({
         axisLabel: {
           color: pal.axisLabel,
           fontSize: 11,
-          formatter: opts.labelFormatter ?? ((v: number) => formatAxisValue(v)),
+          formatter: opts.labelFormatter ?? ((v: number) => formatAxisValue(v, stepForFmt)),
         },
         splitLine: opts.splitLine ?? { lineStyle: { color: pal.splitLine } },
       }
@@ -268,8 +270,28 @@ export const MetricChart = memo(function MetricChart({
       const extras = (opts.extraValues ?? []).filter(
         (v): v is number => typeof v === 'number' && Number.isFinite(v) && isWithinStrictScale(v, scale),
       )
-      axis.min = (v: { min: number; max: number }) => computeYAxisBounds(v.min, v.max, scale, extras).min
-      axis.max = (v: { min: number; max: number }) => computeYAxisBounds(v.min, v.max, scale, extras).max
+      const finiteData = (opts.dataValues ?? []).filter(
+        (v): v is number => typeof v === 'number' && Number.isFinite(v),
+      )
+      if (finiteData.length > 0) {
+        const bounds = computeYAxisBounds(Math.min(...finiteData), Math.max(...finiteData), scale, extras)
+        stepForFmt = bounds.interval
+        if (!hasZoom) {
+          axis.min = bounds.min
+          axis.max = bounds.max
+          axis.interval = bounds.interval
+        } else {
+          axis.min = (v: { min: number; max: number }) => computeYAxisBounds(v.min, v.max, scale, extras).min
+          axis.max = (v: { min: number; max: number }) => computeYAxisBounds(v.min, v.max, scale, extras).max
+          axis.splitNumber = Math.max(
+            2,
+            Math.min(8, Math.round((bounds.max - bounds.min) / Math.max(bounds.interval, 1e-9))),
+          )
+        }
+      } else {
+        axis.min = (v: { min: number; max: number }) => computeYAxisBounds(v.min, v.max, scale, extras).min
+        axis.max = (v: { min: number; max: number }) => computeYAxisBounds(v.min, v.max, scale, extras).max
+      }
       if (scale.integer_ticks) {
         axis.minInterval = 1
       }
@@ -617,6 +639,7 @@ export const MetricChart = memo(function MetricChart({
           axisLabel: dateXAxisLabel,
         },
         yAxis: buildScaledYAxis(yScale, {
+          dataValues: series.flatMap((d) => [d.sys_min ?? d.sys, d.sys_max ?? d.sys, d.dia_min ?? d.dia, d.dia_max ?? d.dia]),
           extraValues: [sysNormal, diaNormal],
         }),
         series: [
@@ -725,7 +748,10 @@ export const MetricChart = memo(function MetricChart({
         grid: baseGrid,
         dataZoom,
         xAxis: { type: 'category', data: labels, axisLabel: dateXAxisLabel },
-        yAxis: buildScaledYAxis(yScale, { fallbackScale: true }),
+        yAxis: buildScaledYAxis(yScale, {
+          fallbackScale: true,
+          dataValues: series.flatMap((d) => [d.min ?? d.value, d.max ?? d.value]),
+        }),
         series: [
           {
             name: t('chartRange'),
@@ -787,7 +813,9 @@ export const MetricChart = memo(function MetricChart({
             data: labels,
             axisLabel: dateXAxisLabel,
           },
-          yAxis: buildScaledYAxis(yScale),
+          yAxis: buildScaledYAxis(yScale, {
+            dataValues: series.flatMap((d) => [d.ctl, d.atl, d.tsb]),
+          }),
           series: [
             { name: t('chartCtl'), type: 'line', smooth: true, showSymbol: false, itemStyle: { color: '#38bdf8' }, lineStyle: { width: 2.5, color: '#38bdf8' }, data: series.map((d) => d.ctl) },
             { name: t('chartAtl'), type: 'line', smooth: true, showSymbol: false, itemStyle: { color: '#f59e0b' }, lineStyle: { width: 2, color: '#f59e0b' }, data: series.map((d) => d.atl) },
@@ -809,6 +837,7 @@ export const MetricChart = memo(function MetricChart({
             axisLabel: dateXAxisLabel,
           },
           yAxis: buildScaledYAxis(yScale, {
+            dataValues: series.map((d) => d.value),
             extraValues: [
               thresholds?.sweet_low ?? 0.8,
               thresholds?.sweet_high ?? 1.3,
@@ -866,9 +895,13 @@ export const MetricChart = memo(function MetricChart({
           dataZoom,
           xAxis: { type: 'category', data: labels, axisLabel: dateXAxisLabel },
           yAxis: [
-            buildScaledYAxis(yScale, { name: t('chartMonotony') }),
+            buildScaledYAxis(yScale, {
+              name: t('chartMonotony'),
+              dataValues: series.map((d) => d.monotony),
+            }),
             buildScaledYAxis(yScaleSecondary, {
               name: t('chartStrain'),
+              dataValues: series.map((d) => d.strain),
               splitLine: { show: false },
             }),
           ],
@@ -904,6 +937,7 @@ export const MetricChart = memo(function MetricChart({
         dataZoom,
         xAxis: { type: 'category', data: labels, axisLabel: dateXAxisLabel },
         yAxis: buildScaledYAxis(yScale, {
+          dataValues: series.map((d) => mapVal(d.value)),
           extraValues: goal != null ? [goal] : [],
           labelFormatter: isMenstrualFlow
             ? (v: number) => (v > 0 ? formatMenstrualFlowLevel(v, lang) : '')
@@ -944,7 +978,7 @@ export const MetricChart = memo(function MetricChart({
     }
 
     // 6. Standard Line & Line with Baseline
-    const labels = series.map((d) => formatXLabel(d.t, range, lang))
+    const labels = series.map((d) => formatXLabel(d.t, range, lang, multiYear))
     const hasBaseline = series.some((d) => d.baseline !== undefined && d.baseline !== null)
     const hasSecondLine = shortKey === 'marathon-prediction' && series.some((d) => d.vdot_min != null)
     const isVitals = shortKey === 'vitals-overview'
@@ -1205,6 +1239,11 @@ export const MetricChart = memo(function MetricChart({
       yAxis: buildScaledYAxis(yScale, {
         fallbackScale: true,
         inverse: isInversePace,
+        dataValues: [
+          ...series.map((d) => mapVal(d.value)),
+          ...(hasBaseline ? series.map((d) => mapVal(d.baseline)) : []),
+          ...(hasSecondLine ? series.map((d) => mapVal(d.vdot_min)) : []),
+        ],
         extraValues: isVitals
           ? [
               0,

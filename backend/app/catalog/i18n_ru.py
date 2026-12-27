@@ -138,7 +138,7 @@ RU_METRICS: dict[str, tuple[str, str, Optional[str]]] = {
         None,
     ),
     "breathing-disturbances": (
-        "Нарушения дыхания во сне (BD)",
+        "Нарушения дыхания во сне (Breathing Disturbances)",
         "Количество эпизодов учащённого или нарушенного дыхания в час во время ночного сна.",
         None,
     ),
@@ -238,7 +238,7 @@ RU_METRICS: dict[str, tuple[str, str, Optional[str]]] = {
     ),
     "vertical-oscillation": (
         "Вертикальные колебания (VO)",
-        "Вертикальный подскок корпуса во время бега (см); меньшие значения обычно отражают лучшую экономичность.",
+        "Вертикальный подскок корпуса во время бега; меньшие значения обычно отражают лучшую экономичность.",
         None,
     ),
     "ground-contact-time": (
@@ -270,7 +270,7 @@ RU_METRICS: dict[str, tuple[str, str, Optional[str]]] = {
     # ── Body Measurements ─────────────────────────────────────────────────────
     "weight": (
         "Вес (Weight)",
-        "Масса тела по данным умных весов или ручных записей (кг).",
+        "Масса тела по данным умных весов или ручных записей.",
         None,
     ),
     "body-fat": (
@@ -280,7 +280,7 @@ RU_METRICS: dict[str, tuple[str, str, Optional[str]]] = {
     ),
     "lean-body-mass": (
         "Сухая масса тела (Lean Mass)",
-        "Общий вес за вычетом расчётной жировой массы (кг).",
+        "Общий вес за вычетом расчётной жировой массы.",
         None,
     ),
     "bmi": (
@@ -290,12 +290,12 @@ RU_METRICS: dict[str, tuple[str, str, Optional[str]]] = {
     ),
     "height": (
         "Рост (Height)",
-        "Записанный рост в сантиметрах.",
+        "Записанный рост.",
         None,
     ),
     "body-temperature": (
         "Температура тела (Body Temp)",
-        "Измерения температуры тела в °C.",
+        "Измерения температуры тела.",
         None,
     ),
 
@@ -327,12 +327,12 @@ RU_METRICS: dict[str, tuple[str, str, Optional[str]]] = {
     ),
     "stair-ascent-speed": (
         "Скорость подъёма по лестнице (Stair Up)",
-        "Вертикальная скорость при подъёме вверх по ступеням (м/с).",
+        "Вертикальная скорость при подъёме вверх по ступеням.",
         None,
     ),
     "stair-descent-speed": (
         "Скорость спуска по лестнице (Stair Down)",
-        "Вертикальная скорость при спуске вниз по ступеням (м/с).",
+        "Вертикальная скорость при спуске вниз по ступеням.",
         None,
     ),
     "six-minute-walk-test-distance": (
@@ -385,7 +385,7 @@ RU_METRICS: dict[str, tuple[str, str, Optional[str]]] = {
     "protein": ("Белок (Protein)", "Суточное потребление белка (г).", None),
     "carbohydrates": ("Углеводы (Carbs)", "Суточное потребление углеводов (г).", None),
     "total-fat": ("Жиры (Fat)", "Суточное потребление жиров (г).", None),
-    "water": ("Вода (Water)", "Суточный объём выпитой жидкости (мл).", None),
+    "water": ("Вода (Water)", "Суточный объём выпитой жидкости.", None),
     "caffeine": ("Кофеин (Caffeine)", "Суточное потребление кофеина (мг).", None),
 
     # ── Cycle Tracking ────────────────────────────────────────────────────────
@@ -431,7 +431,7 @@ RU_METRICS: dict[str, tuple[str, str, Optional[str]]] = {
     ),
     "basal-body-temperature": (
         "Базальная температура (Basal Temp)",
-        "Базальная температура тела (°C) для отслеживания овуляции и фаз цикла.",
+        "Базальная температура тела для отслеживания овуляции и фаз цикла.",
         None,
     ),
     "progesterone-test-result": (
@@ -504,7 +504,7 @@ RU_METRICS: dict[str, tuple[str, str, Optional[str]]] = {
     # ── Sleep & wellbeing dynamic metrics ─────────────────────────────────────
     "sleep-duration-goal": ("Цель длительности сна (Sleep Goal)", "Целевая продолжительность сна, заданная в Apple Health (ч).", None),
     "sleep-apnea-event": ("События апноэ сна (Sleep Apnea)", "Уведомления Apple Health о возможных эпизодах апноэ во сне.", None),
-    "apple-sleeping-breathing-disturbances": ("Нарушения дыхания во сне (Breathing Disturb.)", "Показатель нарушений дыхания во сне по данным Apple Watch.", None),
+    "apple-sleeping-breathing-disturbances": ("Нарушения дыхания во сне (Breathing Disturbances)", "Показатель нарушений дыхания во сне по данным Apple Watch.", None),
     "toothbrushing-event": ("Чистка зубов (Toothbrushing)", "Записи о чистке зубов из Apple Health.", None),
     "handwashing-event": ("Мытьё рук (Handwashing)", "События мытья рук, зафиксированные Apple Watch.", None),
     "state-of-mind": ("Эмоциональное состояние (State of Mind)", "Оценка настроения и эмоционального состояния из Apple Health.", None),
@@ -526,7 +526,7 @@ RU_METRICS: dict[str, tuple[str, str, Optional[str]]] = {
 
     # ── Body, vitals, respiratory & nutrition dynamic metrics ─────────────────
     "body-mass-index": ("Индекс массы тела (BMI)", "Отношение массы тела к квадрату роста (кг/м²).", None),
-    "waist-circumference": ("Обхват талии (Waist)", "Измерение обхвата талии (см).", None),
+    "waist-circumference": ("Обхват талии (Waist)", "Измерение обхвата талии.", None),
     "blood-glucose": ("Глюкоза в крови (Blood Glucose)", "Уровень глюкозы в крови из Apple Health.", None),
     "blood-alcohol-content": ("Алкоголь в крови (BAC)", "Расчётная или измеренная концентрация алкоголя в крови (%).", None),
     "electrodermal-activity": ("Электродермальная активность (EDA)", "Изменения электрической проводимости кожи.", None),
