@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Info, Moon, Sparkles, X } from 'lucide-react'
 import { api, type MetricSeriesResponse, type TimeRange } from '../api/client'
 import { MetricChart } from '../components/MetricChart'
-import { Alert, Badge, Button, DateRangeStepper, FOCUS_RING_CLS, SegmentedControl, Select } from '../components/ui'
+import { Alert, Badge, Button, DateRangeStepper, SegmentedControl, Select } from '../components/ui'
 import { useI18n } from '../i18n/context'
 import { translations, type Lang } from '../i18n/translations'
 import { useUnits } from '../units/context'
@@ -336,18 +336,19 @@ export function MetricDetailPage({
                       {t('aboutPrefix')} {metric.display_name}
                     </span>
                   </div>
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconOnly
                     onClick={() => setInfoOpen(false)}
                     aria-label={t('aboutClose')}
-                    className={`rounded-control p-1 text-secondary transition hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
                   >
                     <X className="h-3.5 w-3.5" />
-                  </button>
+                  </Button>
                 </div>
                 <p className="text-xs leading-relaxed text-body-muted">{metric.description}</p>
                 {metric.methodology && (
-                  <div className="mt-3 rounded-control border border-subtle bg-surface-canvas/70 p-2.5 text-[11.5px] leading-relaxed text-secondary">
+                  <div className="mt-3 rounded-control border border-subtle bg-surface-canvas/70 p-2.5 text-[11px] leading-relaxed text-secondary">
                     <span className="font-semibold text-body">{t('methodologyThresholds')} </span>
                     {metric.methodology}
                   </div>
@@ -609,7 +610,7 @@ export function MetricDetailPage({
             {
               label: t('bpPulsePressure'),
               val: fmtVal(bpSum.pulse_pressure_avg),
-              sub: `${t('bpSystolic').slice(0, 3)} − ${t('bpDiastolic').slice(0, 3)}`,
+              sub: t('bpPulsePressureFormula'),
               dot: null,
             },
             {

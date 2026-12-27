@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type MouseEvent } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
   Check,
   FileDown,
@@ -116,20 +116,31 @@ export function AiDrawer({
   const [sessionHadLocalAssistant, setSessionHadLocalAssistant] = useState(false)
 
   const endRef = useRef<HTMLDivElement | null>(null)
+  const listContainerRef = useRef<HTMLDivElement | null>(null)
+  const stickToBottomRef = useRef(true)
   const abortControllerRef = useRef<AbortController | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const modelMenuRef = useRef<HTMLDivElement | null>(null)
   const historyRef = useRef<HTMLDivElement | null>(null)
-  const historyBtnRef = useRef<HTMLButtonElement | null>(null)
+  const historyBtnRef = useRef<HTMLSpanElement | null>(null)
   const focusTimerRef = useRef<number | null>(null)
   const copiedTimerRef = useRef<number | null>(null)
   const exportedTimerRef = useRef<number | null>(null)
   const exportedChatTimerRef = useRef<number | null>(null)
   const deltaRafRef = useRef<number | null>(null)
   const pendingDeltaRef = useRef('')
+  const mountedRef = useRef(true)
+  const modelsReqSeqRef = useRef(0)
+  const activeProviderRef = useRef<AiProviderId>(activeProvider)
+  activeProviderRef.current = activeProvider
+  const sendMessageRef = useRef<(textOverride?: string) => Promise<void>>(() => Promise.resolve())
+  const exportCtxRef = useRef({ messages, summary, selectedModel, lang, units })
+  exportCtxRef.current = { messages, summary, selectedModel, lang, units }
 
   useEffect(() => {
+    mountedRef.current = true
     return () => {
+      mountedRef.current = false
       abortControllerRef.current?.abort()
       abortControllerRef.current = null
       if (focusTimerRef.current !== null) window.clearTimeout(focusTimerRef.current)
@@ -150,15 +161,17 @@ export function AiDrawer({
     }
   }
 
-  const refreshOllamaInstalled = async (currentActiveProvider?: AiProviderId, currentModel?: string) => {
+  const refreshOllamaInstalled = useCallback(async (currentActiveProvider?: AiProviderId, currentModel?: string) => {
     try {
       const res = await api.listAiModels(false, 'ollama')
+      if (!mountedRef.current) return
       const reachable = Boolean(res.reachable)
       const installed = reachable ? res.models : []
       setOllamaReachable(reachable)
       setOllamaInstalledModels(installed)
       if (
         currentActiveProvider === 'ollama' &&
+        activeProviderRef.current === 'ollama' &&
         installed.length > 0 &&
         currentModel &&
         !installed.some((m) => m.id === currentModel)
@@ -166,47 +179,66 @@ export function AiDrawer({
         setSelectedModel(installed[0].id)
       }
     } catch {
+      if (!mountedRef.current) return
       setOllamaReachable(false)
       setOllamaInstalledModels([])
     }
-  }
+  }, [])
 
-  const refreshModels = async (provider?: AiProviderId, force = false) => {
+  const refreshModels = useCallback(async (provider?: AiProviderId, force = false) => {
+    const seq = ++modelsReqSeqRef.current
+    const targetProvider = provider ?? activeProviderRef.current
     try {
-      const res = await api.listAiModels(force, provider)
+      const res = await api.listAiModels(force, targetProvider)
+      if (
+        !mountedRef.current ||
+        seq !== modelsReqSeqRef.current ||
+        targetProvider !== activeProviderRef.current
+      ) {
+        return
+      }
       setLiveModels(res.models)
-      if (provider === 'ollama') {
+      if (targetProvider === 'ollama') {
         const reachable = Boolean(res.reachable)
         setOllamaReachable(reachable)
         setOllamaInstalledModels(reachable ? res.models : [])
-      } else if (provider === 'gemini' && res.source === 'live' && res.models.length > 0) {
+      } else if (targetProvider === 'gemini' && res.source === 'live' && res.models.length > 0) {
         const preferred = res.default_enabled?.[0] ?? res.models[0].id
         setSelectedModel((prev) =>
           !prev || !res.models.some((m) => m.id === prev) ? preferred : prev,
         )
       }
     } catch {
-      if (provider === 'ollama') {
+      if (
+        !mountedRef.current ||
+        seq !== modelsReqSeqRef.current ||
+        targetProvider !== activeProviderRef.current
+      ) {
+        return
+      }
+      if (targetProvider === 'ollama') {
         setOllamaReachable(false)
         setOllamaInstalledModels([])
       }
     }
-  }
+  }, [])
 
-  const applySettingsState = (res: AiSettingsResponse) => {
+  const applySettingsState = useCallback((res: AiSettingsResponse) => {
     setAiSettings(res)
     const pid = res.active_provider ?? 'gemini'
+    activeProviderRef.current = pid
     setActiveProvider(pid)
     setSelectedModel(res.model)
     if (res.configured) {
       void refreshModels(pid, false)
     } else {
+      modelsReqSeqRef.current += 1
       setLiveModels(null)
     }
     if (pid !== 'ollama') {
       void refreshOllamaInstalled(pid, res.model)
     }
-  }
+  }, [refreshModels, refreshOllamaInstalled])
 
   const refreshAiSettings = async () => {
     try {
@@ -275,8 +307,23 @@ export function AiDrawer({
     return () => window.removeEventListener('mousedown', onMouseDown)
   }, [historyOpen])
 
+  const handleListScroll = useCallback(() => {
+    const el = listContainerRef.current
+    if (!el) return
+    stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 96
+  }, [])
+
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' })
+    const el = listContainerRef.current
+    if (!el) return
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 96
+    if (nearBottom || stickToBottomRef.current) {
+      if (streaming) {
+        el.scrollTop = el.scrollHeight
+      } else {
+        endRef.current?.scrollIntoView({ behavior: 'auto' })
+      }
+    }
   }, [messages, streaming, activeTool])
 
   useEffect(() => {
@@ -289,6 +336,7 @@ export function AiDrawer({
 
   const loadSession = async (id: string) => {
     const res = await api.getSession(id)
+    stickToBottomRef.current = true
     setActiveSessionId(id)
     setMessages(res.messages)
     setSessionHadLocalAssistant(false)
@@ -297,6 +345,7 @@ export function AiDrawer({
 
   const startNewChat = () => {
     if (streaming) stopStreaming()
+    stickToBottomRef.current = true
     setHistoryOpen(false)
     setActiveSessionId(null)
     setMessages([])
@@ -311,11 +360,27 @@ export function AiDrawer({
   const clearAllSessions = async () => {
     await api.deleteAllSessions()
     setSessions([])
+    setAppliedPlanKeys({})
+    setPlanApplyError(null)
     startNewChat()
   }
 
   const removeSession = async (id: string) => {
     await api.deleteSession(id)
+    const prefix = `${id}:`
+    setAppliedPlanKeys((prev) => {
+      let changed = false
+      const next: Record<string, boolean> = {}
+      for (const [k, v] of Object.entries(prev)) {
+        if (k.startsWith(prefix)) {
+          changed = true
+        } else {
+          next[k] = v
+        }
+      }
+      return changed ? next : prev
+    })
+    setPlanApplyError((prev) => (prev && prev.key.startsWith(prefix) ? null : prev))
     if (activeSessionId === id) startNewChat()
     await refreshSessions()
   }
@@ -324,7 +389,7 @@ export function AiDrawer({
     abortControllerRef.current?.abort()
   }
 
-  const copyMessage = async (idx: number, content: string) => {
+  const copyMessage = useCallback(async (idx: number, content: string) => {
     try {
       await navigator.clipboard.writeText(content)
       setCopiedIdx(idx)
@@ -336,17 +401,18 @@ export function AiDrawer({
     } catch {
       // ignore clipboard errors
     }
-  }
+  }, [])
 
-  const exportMessageToObsidian = (idx: number) => {
+  const exportMessageToObsidian = useCallback((idx: number) => {
+    const ctx = exportCtxRef.current
     const { filename, content } = buildObsidianNote({
       mode: 'message',
-      messages,
+      messages: ctx.messages,
       targetIndex: idx,
-      summary,
-      model: selectedModel,
-      lang,
-      units,
+      summary: ctx.summary,
+      model: ctx.selectedModel,
+      lang: ctx.lang,
+      units: ctx.units,
     })
     downloadMarkdownFile(filename, content)
     setExportedIdx(idx)
@@ -355,7 +421,7 @@ export function AiDrawer({
       exportedTimerRef.current = null
       setExportedIdx((prev) => (prev === idx ? null : prev))
     }, 1500)
-  }
+  }, [])
 
   const exportChatToObsidian = () => {
     const { filename, content } = buildObsidianNote({
@@ -375,7 +441,7 @@ export function AiDrawer({
     }, 1500)
   }
 
-  const handleApplyAiPlan = async (planKey: string, plan: ParsedTrainingPlan) => {
+  const handleApplyAiPlan = useCallback(async (planKey: string, plan: ParsedTrainingPlan) => {
     setApplyingPlanKey(planKey)
     setPlanApplyError(null)
     try {
@@ -395,7 +461,27 @@ export function AiDrawer({
     } finally {
       setApplyingPlanKey(null)
     }
-  }
+  }, [onPlanApplied])
+
+  const handleOpenSettings = useCallback(() => {
+    setSettingsOpen(true)
+  }, [])
+
+  const handleCloseSettings = useCallback(() => {
+    setSettingsOpen(false)
+  }, [])
+
+  const handleSendPrompt = useCallback((prompt: string) => {
+    void sendMessageRef.current(prompt)
+  }, [])
+
+  const handleCopyMessage = useCallback((idx: number, content: string) => {
+    void copyMessage(idx, content)
+  }, [copyMessage])
+
+  const handleApplyPlan = useCallback((key: string, plan: ParsedTrainingPlan) => {
+    void handleApplyAiPlan(key, plan)
+  }, [handleApplyAiPlan])
 
   const handleSelectProviderModel = async (provider: AiProviderId, nextModel: string) => {
     setActiveProvider(provider)
@@ -419,6 +505,7 @@ export function AiDrawer({
 
     const controller = new AbortController()
     abortControllerRef.current = controller
+    stickToBottomRef.current = true
 
     const activePrivacy: AiPrivacyMode =
       aiSettings?.providers?.[activeProvider]?.privacy_mode ??
@@ -473,89 +560,107 @@ export function AiDrawer({
       const reader = res.body.getReader()
       const decoder = new TextDecoder()
       let buffer = ''
+      let streamDone = false
 
-      while (true) {
-        const { value, done } = await reader.read()
-        if (done) break
-        buffer += decoder.decode(value, { stream: true })
-        const events = buffer.split('\n\n')
-        buffer = events.pop() ?? ''
-
-        for (const rawEv of events) {
-          const lines = rawEv.split('\n')
-          let evType = 'message'
-          let dataStr = ''
-          for (const ln of lines) {
-            if (ln.startsWith('event: ')) evType = ln.slice(7).trim()
-            else if (ln.startsWith('data: ')) dataStr += ln.slice(6)
+      try {
+        while (true) {
+          const { value, done } = await reader.read()
+          if (done) {
+            streamDone = true
+            break
           }
-          if (!dataStr) continue
-          const payload = JSON.parse(dataStr)
+          buffer += decoder.decode(value, { stream: true })
+          const events = buffer.split('\n\n')
+          buffer = events.pop() ?? ''
 
-          if (evType === 'session' && payload.session_id) {
-            setActiveSessionId(payload.session_id)
-          } else if (evType === 'status' && payload.phase) {
-            setStreamPhase(String(payload.phase))
-          } else if (evType === 'tool') {
-            if (payload.status === 'running') {
-              setActiveTool(payload.name)
-            } else {
-              setActiveTool(null)
-              if (payload.name) {
-                flushPendingDelta()
-                setMessages((prev) => {
-                  const next = [...prev]
-                  const last = next[next.length - 1]
-                  if (last && last.role === 'assistant') {
-                    const existing = last.tool_calls ?? []
-                    next[next.length - 1] = {
-                      ...last,
-                      tool_calls: [...existing, { name: payload.name, args: payload.args }],
+          for (const rawEv of events) {
+            const lines = rawEv.split('\n')
+            let evType = 'message'
+            let dataStr = ''
+            for (const ln of lines) {
+              if (ln.startsWith('event: ')) evType = ln.slice(7).trim()
+              else if (ln.startsWith('data: ')) dataStr += ln.slice(6)
+            }
+            if (!dataStr) continue
+            let payload: Record<string, any>
+            try {
+              const parsed = JSON.parse(dataStr)
+              if (!parsed || typeof parsed !== 'object') continue
+              payload = parsed as Record<string, any>
+            } catch {
+              continue
+            }
+
+            if (evType === 'session' && payload.session_id) {
+              setActiveSessionId(payload.session_id)
+            } else if (evType === 'status' && payload.phase) {
+              setStreamPhase(String(payload.phase))
+            } else if (evType === 'tool') {
+              if (payload.status === 'running') {
+                setActiveTool(payload.name)
+              } else {
+                setActiveTool(null)
+                if (payload.name) {
+                  flushPendingDelta()
+                  setMessages((prev) => {
+                    const next = [...prev]
+                    const last = next[next.length - 1]
+                    if (last && last.role === 'assistant') {
+                      const existing = last.tool_calls ?? []
+                      next[next.length - 1] = {
+                        ...last,
+                        tool_calls: [...existing, { name: payload.name, args: payload.args }],
+                      }
                     }
+                    return next
+                  })
+                }
+              }
+            } else if (evType === 'delta') {
+              setStreamPhase('generating')
+              pendingDeltaRef.current += payload.text ?? ''
+              if (deltaRafRef.current === null) {
+                deltaRafRef.current = window.requestAnimationFrame(flushPendingDelta)
+              }
+            } else if (evType === 'done') {
+              flushPendingDelta()
+              if (activePrivacy === 'local') {
+                setSessionHadLocalAssistant(true)
+              }
+              setMessages((prev) => {
+                const next = [...prev]
+                const last = next[next.length - 1]
+                if (last && last.role === 'assistant') {
+                  next[next.length - 1] = {
+                    ...last,
+                    content: payload.content ?? last.content,
+                    tool_calls: payload.tool_calls ?? last.tool_calls ?? [],
+                    usage: payload.usage ?? last.usage,
                   }
-                  return next
-                })
-              }
-            }
-          } else if (evType === 'delta') {
-            setStreamPhase('generating')
-            pendingDeltaRef.current += payload.text ?? ''
-            if (deltaRafRef.current === null) {
-              deltaRafRef.current = window.requestAnimationFrame(flushPendingDelta)
-            }
-          } else if (evType === 'done') {
-            flushPendingDelta()
-            if (activePrivacy === 'local') {
-              setSessionHadLocalAssistant(true)
-            }
-            setMessages((prev) => {
-              const next = [...prev]
-              const last = next[next.length - 1]
-              if (last && last.role === 'assistant') {
-                next[next.length - 1] = {
-                  ...last,
-                  content: payload.content ?? last.content,
-                  tool_calls: payload.tool_calls ?? last.tool_calls ?? [],
-                  usage: payload.usage ?? last.usage,
                 }
-              }
-              return next
-            })
-          } else if (evType === 'error') {
-            flushPendingDelta()
-            setMessages((prev) => {
-              const next = [...prev]
-              const last = next[next.length - 1]
-              if (last && last.role === 'assistant') {
-                next[next.length - 1] = {
-                  ...last,
-                  content: `Error: ${payload.message ?? 'Unknown error'}`,
+                return next
+              })
+            } else if (evType === 'error') {
+              flushPendingDelta()
+              setMessages((prev) => {
+                const next = [...prev]
+                const last = next[next.length - 1]
+                if (last && last.role === 'assistant') {
+                  next[next.length - 1] = {
+                    ...last,
+                    content: `Error: ${payload.message ?? 'Unknown error'}`,
+                  }
                 }
-              }
-              return next
-            })
+                return next
+              })
+            }
           }
         }
+      } finally {
+        if (!streamDone) {
+          await reader.cancel().catch(() => {})
+        }
+        reader.releaseLock()
       }
       await refreshSessions()
     } catch (err) {
@@ -595,28 +700,41 @@ export function AiDrawer({
     }
   }
 
+  sendMessageRef.current = sendMessage
+
+  const allModels = useMemo(
+    () =>
+      liveModels ??
+      (aiSettings?.available_models?.length
+        ? aiSettings.available_models
+        : activeProvider === 'gemini'
+          ? FALLBACK_MODELS
+          : []),
+    [liveModels, aiSettings?.available_models, activeProvider],
+  )
+  const groupedSections = useMemo(
+    () =>
+      buildGroupedModelOptions(aiSettings, activeProvider, allModels, lang, {
+        ollamaInstalled: ollamaInstalledModels,
+        ollamaReachable,
+      }),
+    [aiSettings, activeProvider, allModels, lang, ollamaInstalledModels, ollamaReachable],
+  )
+  const modelById = useMemo(() => {
+    const map = new Map<string, AiModelOption>()
+    for (const m of allModels) map.set(m.id, m)
+    for (const sec of groupedSections) {
+      for (const m of sec.models) map.set(m.id, m)
+    }
+    return map
+  }, [allModels, groupedSections])
+
   if (!open) return null
 
   const quickPrompts =
     context.view === 'plan'
       ? translations[lang].aiPlanQuickPrompts
       : translations[lang].quickPromptList
-  const allModels =
-    liveModels ??
-    (aiSettings?.available_models?.length
-      ? aiSettings.available_models
-      : activeProvider === 'gemini'
-        ? FALLBACK_MODELS
-        : [])
-  const groupedSections = buildGroupedModelOptions(aiSettings, activeProvider, allModels, lang, {
-    ollamaInstalled: ollamaInstalledModels,
-    ollamaReachable,
-  })
-  const modelById = new Map<string, AiModelOption>()
-  for (const m of allModels) modelById.set(m.id, m)
-  for (const sec of groupedSections) {
-    for (const m of sec.models) modelById.set(m.id, m)
-  }
 
   const activePrivacy: AiPrivacyMode =
     aiSettings?.providers?.[activeProvider]?.privacy_mode ??
@@ -671,7 +789,7 @@ export function AiDrawer({
                   {activePrivacy === 'local'
                     ? t('aiPrivacyLocalBadge')
                     : activePrivacy === 'loopback_unverified'
-                      ? 'Loopback'
+                      ? t('aiPrivacyLoopbackShort')
                       : t('aiPrivacyCloudBadge')}
                 </Badge>
               )}
@@ -680,59 +798,68 @@ export function AiDrawer({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
-          <button
-            ref={historyBtnRef}
-            type="button"
-            onClick={() => setHistoryOpen((prev) => !prev)}
-            title={t('aiHistory')}
-            className={`rounded-control p-1.5 transition ${FOCUS_RING_CLS} ${
-              historyOpen
-                ? 'bg-surface-subtle text-primary'
-                : 'text-secondary hover:bg-surface-subtle hover:text-primary'
-            }`}
-          >
-            <History className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
+          <span ref={historyBtnRef} className="inline-flex">
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              onClick={() => setHistoryOpen((prev) => !prev)}
+              aria-label={t('aiHistory')}
+              title={t('aiHistory')}
+              className={historyOpen ? 'bg-surface-subtle text-primary' : undefined}
+            >
+              <History className="h-4 w-4" />
+            </Button>
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
             onClick={() => {
               setHistoryOpen(false)
               setSettingsOpen(true)
             }}
+            aria-label={t('aiSettingsTitle')}
             title={t('aiSettingsTitle')}
-            className={`relative rounded-control p-1.5 text-secondary transition hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
+            className="relative"
           >
             <Settings className="h-4 w-4" />
             {aiSettings && !isConfigured && (
               <span className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-amber-400" />
             )}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
             onClick={exportChatToObsidian}
             disabled={!hasExportableReply || streaming}
+            aria-label={t('aiExportChatObsidian')}
             title={t('aiExportChatObsidian')}
-            className={`rounded-control p-1.5 text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:cursor-default disabled:opacity-35 ${FOCUS_RING_CLS}`}
           >
             {exportedChat ? <Check className="h-4 w-4 text-emerald-400" /> : <FileDown className="h-4 w-4" />}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
             onClick={startNewChat}
             disabled={messages.length === 0 && activeSessionId === null && !historyOpen}
+            aria-label={t('newChat')}
             title={t('newChat')}
-            className={`rounded-control p-1.5 text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:cursor-default disabled:opacity-35 ${FOCUS_RING_CLS}`}
           >
             <Plus className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
             onClick={onClose}
+            aria-label={t('closePanel')}
             title={t('closePanel')}
-            className={`rounded-control p-1.5 text-secondary hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
           >
             <X className="h-4 w-4" />
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -745,7 +872,7 @@ export function AiDrawer({
           <span className="flex min-w-0 items-center gap-2">
             <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-sky-400" />
             <span className="truncate font-mono">
-              {lang === 'ru' ? `Загрузка ${pullSnap.model}` : `Downloading ${pullSnap.model}`}
+              {t('aiDownloadingModel').replace('{model}', pullSnap.model)}
             </span>
           </span>
           <span className="shrink-0 tabular-nums text-secondary">
@@ -781,11 +908,13 @@ export function AiDrawer({
         appliedPlanKeys={appliedPlanKeys}
         planApplyError={planApplyError}
         endRef={endRef}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onSendPrompt={(prompt) => void sendMessage(prompt)}
-        onCopyMessage={(idx, content) => void copyMessage(idx, content)}
+        scrollRef={listContainerRef}
+        onScroll={handleListScroll}
+        onOpenSettings={handleOpenSettings}
+        onSendPrompt={handleSendPrompt}
+        onCopyMessage={handleCopyMessage}
         onExportMessage={exportMessageToObsidian}
-        onApplyPlan={(key, plan) => void handleApplyAiPlan(key, plan)}
+        onApplyPlan={handleApplyPlan}
         onOpenPlan={onOpenPlan}
       />
 
@@ -829,13 +958,15 @@ export function AiDrawer({
         onOpenManageProviders={() => setSettingsOpen(true)}
       />
 
-      <AiSettingsModal
-        open={settingsOpen}
-        initialProvider={activeProvider}
-        settings={aiSettings}
-        onClose={() => setSettingsOpen(false)}
-        onSettingsUpdated={(next) => applySettingsState(next)}
-      />
+      {settingsOpen && (
+        <AiSettingsModal
+          open={settingsOpen}
+          initialProvider={activeProvider}
+          settings={aiSettings}
+          onClose={handleCloseSettings}
+          onSettingsUpdated={applySettingsState}
+        />
+      )}
     </aside>
   )
 }

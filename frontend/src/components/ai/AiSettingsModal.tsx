@@ -25,6 +25,7 @@ import {
   type AiSettingsResponse,
 } from '../../api/client'
 import { useI18n } from '../../i18n/context'
+import type { TranslationKey } from '../../i18n/translations'
 import { AI_PROVIDER_META, AI_PROVIDER_ORDER } from '../../utils/aiProviders'
 import {
   cancelOllamaPull,
@@ -43,6 +44,15 @@ interface AiSettingsModalProps {
   settings: AiSettingsResponse | null
   onClose: () => void
   onSettingsUpdated: (next: AiSettingsResponse) => void
+}
+
+const PROVIDER_SUBTITLE_KEYS: Record<AiProviderId, TranslationKey> = {
+  gemini: 'aiProviderSubGemini',
+  ollama: 'aiProviderSubOllama',
+  openai: 'aiProviderSubOpenai',
+  anthropic: 'aiProviderSubAnthropic',
+  openrouter: 'aiProviderSubOpenrouter',
+  custom: 'aiProviderSubCustom',
 }
 
 function isLoopbackUrlInput(raw: string): boolean {
@@ -127,7 +137,21 @@ export function AiSettingsModal({
   const [hardware, setHardware] = useState<AiHardwareInfo | null>(null)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
-  const [statusMsg, setStatusMsg] = useState<{ kind: 'ok' | 'err'; en: string; ru: string } | null>(null)
+  const [statusMsg, setStatusMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+
+  const mountedRef = useRef(true)
+  const openRef = useRef(open)
+  openRef.current = open
+  const selectedPidRef = useRef<AiProviderId>(selectedPid)
+  selectedPidRef.current = selectedPid
+  const modelsReqSeqRef = useRef(0)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   // Ollama background model pull & delete state
   const [pullSnap, setPullSnap] = useState<OllamaPullSnapshot>(() => getOllamaPullSnapshot())
@@ -155,12 +179,14 @@ export function AiSettingsModal({
   const meta = AI_PROVIDER_META[selectedPid]
 
   const hydrateProviderForm = (pid: AiProviderId, srcSettings: AiSettingsResponse | null) => {
+    modelsReqSeqRef.current += 1
     const st = srcSettings?.providers?.[pid]
     setApiKeyInput('')
     setStatusMsg(null)
     setLiveModels(null)
     setModelsSource('fallback')
     setOllamaReachable(null)
+    setLoadingModels(false)
     setBaseUrlInput(st?.base_url ?? (pid === 'ollama' ? 'http://127.0.0.1:11434' : ''))
     setAllowLan(Boolean(st?.allow_lan))
     setNumCtxChoice(st?.num_ctx ? String(st.num_ctx) : 'auto')
@@ -177,16 +203,20 @@ export function AiSettingsModal({
   useEffect(() => {
     if (!open) {
       // Do NOT abort Ollama pull on modal close so downloads finish in the background.
+      modelsReqSeqRef.current += 1
       setDeleteModalOpen(false)
       return
     }
     setTab('providers')
     const startPid = initialProvider ?? settings?.active_provider ?? 'gemini'
+    selectedPidRef.current = startPid
     setSelectedPid(startPid)
     hydrateProviderForm(startPid, settings)
     void api
       .getAiHardware()
-      .then((hw) => setHardware(hw))
+      .then((hw) => {
+        if (mountedRef.current && openRef.current) setHardware(hw)
+      })
       .catch(() => {})
     if (startPid === 'ollama') {
       void refreshModels(startPid, false)
@@ -195,6 +225,7 @@ export function AiSettingsModal({
 
   const handleSelectProvider = (pid: AiProviderId) => {
     if (pid === selectedPid) return
+    selectedPidRef.current = pid
     setSelectedPid(pid)
     hydrateProviderForm(pid, settings)
     if (pid === 'ollama' || settings?.providers?.[pid]?.configured) {
@@ -202,11 +233,20 @@ export function AiSettingsModal({
     }
   }
 
-  const refreshModels = async (pid: AiProviderId = selectedPid, force = false, showFeedback = false) => {
+  const refreshModels = async (pid: AiProviderId = selectedPidRef.current, force = false, showFeedback = false) => {
+    const seq = ++modelsReqSeqRef.current
     setLoadingModels(true)
     if (showFeedback) setStatusMsg(null)
     try {
       const res = await api.listAiModels(force, pid)
+      if (
+        !mountedRef.current ||
+        !openRef.current ||
+        seq !== modelsReqSeqRef.current ||
+        pid !== selectedPidRef.current
+      ) {
+        return undefined
+      }
       setLiveModels(res.models)
       setModelsSource(res.source)
       if (pid === 'ollama') {
@@ -230,60 +270,68 @@ export function AiSettingsModal({
           if (showFeedback) {
             setStatusMsg({
               kind: 'ok',
-              ru: `Ollama подключена: моделей ${res.models.length}`,
-              en: `Ollama connected: ${res.models.length} ${res.models.length === 1 ? 'model' : 'models'}`,
+              text:
+                res.models.length === 1
+                  ? t('aiStatusOllamaConnectedOne')
+                  : t('aiStatusOllamaConnected').replace('{count}', String(res.models.length)),
             })
           }
         } else if (showFeedback) {
           setStatusMsg({
             kind: 'err',
-            ru: 'Ollama не запущена или недоступна',
-            en: 'Ollama is not running or unreachable',
+            text: t('aiStatusOllamaUnreachable'),
           })
         }
       } else {
         if (res.source === 'live' && res.models.length > 0) {
           const validIds = new Set(res.models.map((m) => m.id))
           const preferred = res.default_enabled?.[0] ?? res.models[0].id
-          const nextPinned =
-            pinnedIds.some((id) => validIds.has(id))
-              ? pinnedIds.filter((id) => validIds.has(id))
-              : res.default_enabled?.length
-                ? res.default_enabled
-                : res.models.slice(0, 3).map((m) => m.id)
-          if (!customModelInput.trim() || !validIds.has(customModelInput.trim())) {
-            setCustomModelInput(preferred)
-          }
-          if (!pinnedIds.some((id) => validIds.has(id))) {
-            setPinnedIds(nextPinned)
-          }
+          const fallbackEnabled = res.default_enabled?.length
+            ? res.default_enabled
+            : res.models.slice(0, 3).map((m) => m.id)
+          setCustomModelInput((prev) =>
+            !prev.trim() || !validIds.has(prev.trim()) ? preferred : prev,
+          )
+          setPinnedIds((prev) => {
+            if (prev.some((id) => validIds.has(id))) {
+              const filtered = prev.filter((id) => validIds.has(id))
+              return filtered.length === prev.length ? prev : filtered
+            }
+            return fallbackEnabled
+          })
         }
         if (showFeedback) {
           setStatusMsg({
             kind: 'ok',
-            ru: `Список моделей обновлён (${res.models.length})`,
-            en: `Model list refreshed (${res.models.length})`,
+            text: t('aiStatusModelsRefreshed').replace('{count}', String(res.models.length)),
           })
         }
       }
       return res
     } catch {
+      if (
+        !mountedRef.current ||
+        !openRef.current ||
+        seq !== modelsReqSeqRef.current ||
+        pid !== selectedPidRef.current
+      ) {
+        return undefined
+      }
       if (pid === 'ollama') setOllamaReachable(false)
       if (showFeedback) {
         setStatusMsg({
           kind: 'err',
-          ru:
+          text:
             pid === 'ollama'
-              ? 'Ollama не запущена или недоступна'
-              : 'Не удалось обновить список моделей',
-          en:
-            pid === 'ollama'
-              ? 'Ollama is not running or unreachable'
-              : 'Failed to refresh model list',
+              ? t('aiStatusOllamaUnreachable')
+              : t('aiStatusModelsRefreshFailed'),
         })
       }
+      return undefined
     } finally {
-      setLoadingModels(false)
+      if (mountedRef.current && seq === modelsReqSeqRef.current) {
+        setLoadingModels(false)
+      }
     }
   }
 
@@ -317,119 +365,124 @@ export function AiSettingsModal({
   }
 
   const handleSave = async (setActive: boolean) => {
+    const targetPid = selectedPid
     setSaving(true)
     setStatusMsg(null)
     try {
       const saved = await api.updateAiSettings(buildSavePatch(setActive))
-      onSettingsUpdated(saved)
+      if (!mountedRef.current) return
+      onSettingsUpdatedRef.current(saved)
+      if (!openRef.current || selectedPidRef.current !== targetPid) return
       setApiKeyInput('')
       setStatusMsg({
         kind: 'ok',
-        ru: 'Настройки сохранены',
-        en: 'Settings saved',
+        text: t('aiStatusSaved'),
       })
-      if (selectedPid === 'ollama' || saved.providers?.[selectedPid]?.configured) {
-        const res = await refreshModels(selectedPid, true)
-        if (selectedPid !== 'ollama' && res && res.source === 'live' && res.models.length > 0) {
+      if (targetPid === 'ollama' || saved.providers?.[targetPid]?.configured) {
+        const res = await refreshModels(targetPid, true)
+        if (!mountedRef.current || !openRef.current || selectedPidRef.current !== targetPid) return
+        if (targetPid !== 'ollama' && res && res.source === 'live' && res.models.length > 0) {
           const validIds = new Set(res.models.map((m) => m.id))
-          const savedModel = (saved.providers?.[selectedPid]?.model ?? saved.model ?? '').trim()
+          const savedModel = (saved.providers?.[targetPid]?.model ?? saved.model ?? '').trim()
           if (!savedModel || !validIds.has(savedModel)) {
             const preferred = res.default_enabled?.[0] ?? res.models[0].id
             const nextEnabled = res.default_enabled?.length
               ? res.default_enabled
               : res.models.slice(0, 3).map((m) => m.id)
             const reconciled = await api.updateAiSettings({
-              provider: selectedPid,
+              provider: targetPid,
               set_active: setActive,
               model: preferred,
               enabled_models: nextEnabled,
             })
-            onSettingsUpdated(reconciled)
-            setCustomModelInput(preferred)
-            setPinnedIds(nextEnabled)
+            if (!mountedRef.current) return
+            onSettingsUpdatedRef.current(reconciled)
+            if (openRef.current && selectedPidRef.current === targetPid) {
+              setCustomModelInput(preferred)
+              setPinnedIds(nextEnabled)
+            }
           }
         }
       }
     } catch (err) {
-      const m = err instanceof Error ? err.message : 'Save failed'
-      setStatusMsg({ kind: 'err', en: m, ru: m })
+      if (!mountedRef.current || !openRef.current || selectedPidRef.current !== targetPid) return
+      setStatusMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Save failed' })
     } finally {
-      setSaving(false)
+      if (mountedRef.current) setSaving(false)
     }
   }
 
   const handleTest = async () => {
+    const targetPid = selectedPid
     setTesting(true)
     setStatusMsg(null)
     try {
       const res = await api.testAiConnection({
-        provider: selectedPid,
+        provider: targetPid,
         ...(apiKeyInput.trim() ? { api_key: apiKeyInput.trim() } : {}),
         ...(meta.supportsBaseUrl ? { base_url: baseUrlInput.trim(), allow_lan: allowLan } : {}),
         ...(customModelInput.trim() ? { model: customModelInput.trim() } : {}),
       })
-      if (selectedPid === 'ollama') {
+      if (!mountedRef.current || !openRef.current || selectedPidRef.current !== targetPid) return
+      if (targetPid === 'ollama') {
         setOllamaReachable(res.reachable !== false)
         void refreshModels('ollama', true)
       }
       if (res.ok) {
         const latencyPart = res.latency_ms ? ` (${res.latency_ms} ms)` : ''
-        const replyRu =
-          selectedPid === 'ollama'
-            ? `моделей: ${res.models_count ?? 0}`
-            : (res.reply ?? '')
-        const replyEn =
-          selectedPid === 'ollama'
+        const replyText =
+          targetPid === 'ollama'
             ? (() => {
                 const count = res.models_count ?? 0
-                return `${count} ${count === 1 ? 'model' : 'models'} detected`
+                return count === 1
+                  ? t('aiStatusOllamaModelCountOne')
+                  : t('aiStatusOllamaModelsCount').replace('{count}', String(count))
               })()
             : (res.reply ?? '')
         setStatusMsg({
           kind: 'ok',
-          ru: `${res.model}${latencyPart}${replyRu ? `: ${replyRu}` : ''}`,
-          en: `${res.model}${latencyPart}${replyEn ? `: ${replyEn}` : ''}`,
+          text: `${res.model}${latencyPart}${replyText ? `: ${replyText}` : ''}`,
         })
       } else {
-        if (selectedPid === 'ollama' && res.error_kind === 'unreachable') {
+        if (targetPid === 'ollama' && res.error_kind === 'unreachable') {
           setStatusMsg({
             kind: 'err',
-            ru: 'Ollama не отвечает. Убедитесь, что приложение запущено.',
-            en: 'Ollama is not reachable. Make sure the app is running.',
+            text: t('aiStatusOllamaUnreachableHint'),
           })
         } else {
           setStatusMsg({
             kind: 'err',
-            ru: res.error || 'Ошибка проверки подключения',
-            en: res.error || 'Connection test failed',
+            text: res.error || t('aiStatusTestFailed'),
           })
         }
       }
     } catch (err) {
-      const m = err instanceof Error ? err.message : 'Connection failed'
-      setStatusMsg({ kind: 'err', en: m, ru: m })
+      if (!mountedRef.current || !openRef.current || selectedPidRef.current !== targetPid) return
+      setStatusMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Connection failed' })
     } finally {
-      setTesting(false)
+      if (mountedRef.current) setTesting(false)
     }
   }
 
   const handleRemoveKey = async () => {
+    const targetPid = selectedPid
     setSaving(true)
     setStatusMsg(null)
     try {
-      const saved = await api.updateAiSettings({ provider: selectedPid, clear_api_key: true })
-      onSettingsUpdated(saved)
+      const saved = await api.updateAiSettings({ provider: targetPid, clear_api_key: true })
+      if (!mountedRef.current) return
+      onSettingsUpdatedRef.current(saved)
+      if (!openRef.current || selectedPidRef.current !== targetPid) return
       setApiKeyInput('')
       setStatusMsg({
         kind: 'ok',
-        ru: 'Ключ удалён',
-        en: 'API key removed',
+        text: t('aiStatusKeyRemoved'),
       })
     } catch (err) {
-      const m = err instanceof Error ? err.message : 'Remove failed'
-      setStatusMsg({ kind: 'err', en: m, ru: m })
+      if (!mountedRef.current || !openRef.current || selectedPidRef.current !== targetPid) return
+      setStatusMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Remove failed' })
     } finally {
-      setSaving(false)
+      if (mountedRef.current) setSaving(false)
     }
   }
 
@@ -444,7 +497,9 @@ export function AiSettingsModal({
         if (!cancelled) onSettingsUpdatedRef.current(next)
       })
       .catch(() => {})
-    void refreshModels('ollama', true)
+    if (selectedPidRef.current === 'ollama') {
+      void refreshModels('ollama', true)
+    }
     return () => {
       cancelled = true
     }
@@ -455,16 +510,17 @@ export function AiSettingsModal({
     if (pullSnap.completedModel) {
       const doneModel = pullSnap.completedModel
       clearOllamaPullFeedback()
-      setCustomModelInput(doneModel)
+      if (selectedPidRef.current === 'ollama') {
+        setCustomModelInput(doneModel)
+      }
       setStatusMsg({
         kind: 'ok',
-        ru: `Модель ${doneModel} установлена и выбрана`,
-        en: `${doneModel} installed and active`,
+        text: t('aiStatusModelInstalled').replace('{model}', doneModel),
       })
     } else if (pullSnap.error) {
       const errText = pullSnap.error
       clearOllamaPullFeedback()
-      setStatusMsg({ kind: 'err', en: errText, ru: errText })
+      setStatusMsg({ kind: 'err', text: errText })
     }
   }, [open, pullSnap.completedModel, pullSnap.error])
 
@@ -490,15 +546,14 @@ export function AiSettingsModal({
       const saved = await api.updateAiSettings(patch)
       onSettingsUpdated(saved)
     } catch (err) {
-      const m = err instanceof Error ? err.message : 'Update failed'
-      setStatusMsg({ kind: 'err', en: m, ru: m })
+      setStatusMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Update failed' })
     }
   }
 
   const formatSizeMb = (mb?: number | null) => {
     if (!mb || mb <= 0) return ''
-    if (mb >= 1024) return `${(mb / 1024).toFixed(1)} ${lang === 'ru' ? 'ГБ' : 'GB'}`
-    return `${Math.round(mb)} ${lang === 'ru' ? 'МБ' : 'MB'}`
+    if (mb >= 1024) return `${(mb / 1024).toFixed(1)} ${t('aiUnitGB')}`
+    return `${Math.round(mb)} ${t('aiUnitMB')}`
   }
 
   const handleDeleteOllamaModels = async () => {
@@ -511,35 +566,42 @@ export function AiSettingsModal({
         base_url: baseUrlInput.trim() || undefined,
         allow_lan: allowLan,
       })
+      if (!mountedRef.current) return
       const rem = res.remaining_models ?? []
-      setLiveModels(rem)
-      const remSet = new Set(rem.map((m) => m.id))
-      setPinnedIds((prev) => prev.filter((id) => remSet.has(id)))
-      setCustomModelInput((prev) => (prev && remSet.has(prev) ? prev : (rem[0]?.id ?? '')))
-      onSettingsUpdated(res.settings)
+      if (openRef.current && selectedPidRef.current === 'ollama') {
+        setLiveModels(rem)
+        const remSet = new Set(rem.map((m) => m.id))
+        setPinnedIds((prev) => prev.filter((id) => remSet.has(id)))
+        setCustomModelInput((prev) => (prev && remSet.has(prev) ? prev : (rem[0]?.id ?? '')))
+      }
+      onSettingsUpdatedRef.current(res.settings)
       setDeleteModalOpen(false)
       if (res.failed.length > 0) {
         setStatusMsg({
           kind: 'err',
-          ru: `Удалено: ${res.deleted.length}, ошибок: ${res.failed.length} (${res.failed[0].model}: ${res.failed[0].error})`,
-          en: `Deleted: ${res.deleted.length}, failed: ${res.failed.length} (${res.failed[0].model}: ${res.failed[0].error})`,
+          text: t('aiStatusDeletePartial')
+            .replace('{deleted}', String(res.deleted.length))
+            .replace('{failed}', String(res.failed.length))
+            .replace('{detail}', `${res.failed[0].model}: ${res.failed[0].error}`),
         })
       } else {
         setStatusMsg({
           kind: 'ok',
-          ru: `Удалено моделей: ${res.deleted.length}`,
-          en: `Deleted ${res.deleted.length} model${res.deleted.length === 1 ? '' : 's'}`,
+          text:
+            res.deleted.length === 1
+              ? t('aiStatusDeletedModelsOne')
+              : t('aiStatusDeletedModels').replace('{count}', String(res.deleted.length)),
         })
       }
     } catch (err) {
+      if (!mountedRef.current) return
       setDeleteModalOpen(false)
       setStatusMsg({
         kind: 'err',
-        ru: err instanceof Error ? err.message : 'Не удалось удалить модели',
-        en: err instanceof Error ? err.message : 'Failed to delete models',
+        text: err instanceof Error ? err.message : t('aiStatusDeleteFailed'),
       })
     } finally {
-      setDeletingModels(false)
+      if (mountedRef.current) setDeletingModels(false)
     }
   }
 
@@ -637,7 +699,7 @@ export function AiSettingsModal({
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-xs font-medium text-primary">{pMeta.title}</div>
                     <div className="truncate text-[11px] text-muted">
-                      {lang === 'ru' ? pMeta.subtitleRu : pMeta.subtitleEn}
+                      {t(PROVIDER_SUBTITLE_KEYS[pid])}
                     </div>
                   </div>
                 </button>
@@ -688,15 +750,15 @@ export function AiSettingsModal({
                       <span className="font-medium">{t('aiHwBannerTitle')}:</span>{' '}
                       <span className="tabular-nums text-secondary">
                         {hardware.cpu_brand} · {Math.round(hardware.ram_gb)}{' '}
-                        {lang === 'ru' ? 'ГБ RAM' : 'GB RAM'} · {Math.round(hardware.free_disk_gb)}{' '}
-                        {lang === 'ru' ? 'ГБ свободно' : 'GB free'}
+                        {t('aiHwRamUnit')} · {Math.round(hardware.free_disk_gb)}{' '}
+                        {t('aiHwFreeUnit')}
                       </span>
                     </div>
                     <Badge tone={hardware.gpu_accelerated ? 'positive' : 'caution'}>
                       <span className="tabular-nums">
                         {t('aiHwRecommended')}: {hardware.recommended_model} ·{' '}
                         {hardware.models_catalog.find((m) => m.id === hardware.recommended_model)?.size_gb ?? 4.7}{' '}
-                        {lang === 'ru' ? 'ГБ' : 'GB'}
+                        {t('aiUnitGB')}
                       </span>
                     </Badge>
                   </div>
@@ -836,8 +898,8 @@ export function AiSettingsModal({
                     type="button"
                     onClick={() => void refreshModels(selectedPid, true, true)}
                     disabled={loadingModels}
-                    aria-label={lang === 'ru' ? 'Обновить список моделей' : 'Refresh model list'}
-                    title={lang === 'ru' ? 'Обновить список моделей' : 'Refresh model list'}
+                    aria-label={t('aiRefreshModels')}
+                    title={t('aiRefreshModels')}
                     className={`inline-flex h-6 w-6 items-center justify-center rounded-control text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:opacity-45 ${FOCUS_RING_CLS}`}
                   >
                     <RefreshCw className={`h-3 w-3 ${loadingModels ? 'animate-spin' : ''}`} />
@@ -947,7 +1009,7 @@ export function AiSettingsModal({
                   )
                 }
               >
-                <span className="break-words">{lang === 'ru' ? statusMsg.ru : statusMsg.en}</span>
+                <span className="break-words">{statusMsg.text}</span>
               </Alert>
             )}
           </div>
@@ -1047,11 +1109,7 @@ export function AiSettingsModal({
                     Boolean(pullingModel)
                   }
                   title={
-                    ollamaReachable === false
-                      ? lang === 'ru'
-                        ? 'Запустите Ollama, чтобы удалить локальные модели'
-                        : 'Start Ollama to delete local models'
-                      : undefined
+                    ollamaReachable === false ? t('aiOllamaStartToDeleteHint') : undefined
                   }
                   onClick={() => {
                     setDeleteSelection(allModels.map((m) => m.id))

@@ -1,4 +1,4 @@
-import { memo, useMemo, type RefObject } from 'react'
+import { memo, useMemo, useRef, type RefObject } from 'react'
 import {
   Bot,
   CalendarCheck2,
@@ -319,6 +319,8 @@ interface AiMessageListProps {
   appliedPlanKeys: Record<string, boolean>
   planApplyError: { key: string; message: string } | null
   endRef: RefObject<HTMLDivElement | null>
+  scrollRef?: RefObject<HTMLDivElement | null>
+  onScroll?: () => void
   onOpenSettings: () => void
   onSendPrompt: (prompt: string) => void
   onCopyMessage: (idx: number, content: string) => void
@@ -327,7 +329,7 @@ interface AiMessageListProps {
   onOpenPlan?: () => void
 }
 
-export function AiMessageList({
+export const AiMessageList = memo(function AiMessageList({
   messages,
   activeSessionId,
   contextView,
@@ -343,6 +345,8 @@ export function AiMessageList({
   appliedPlanKeys,
   planApplyError,
   endRef,
+  scrollRef,
+  onScroll,
   onOpenSettings,
   onSendPrompt,
   onCopyMessage,
@@ -351,14 +355,21 @@ export function AiMessageList({
   onOpenPlan,
 }: AiMessageListProps) {
   const { lang, t } = useI18n()
+  const draftCheckCacheRef = useRef<WeakMap<ChatMessage, boolean>>(new WeakMap())
 
   const lastDraftIdx = useMemo(() => {
+    const cache = draftCheckCacheRef.current
     for (let idx = messages.length - 1; idx >= 0; idx--) {
       const msg = messages[idx]
       if (msg.role !== 'assistant' || !msg.content.includes('```')) continue
       const isLastRow = idx === messages.length - 1
       if (isLastRow && streaming) continue
-      if (extractTrainingPlanBlock(msg.content, false)?.planDraft) {
+      let hasDraft = cache.get(msg)
+      if (hasDraft === undefined) {
+        hasDraft = Boolean(extractTrainingPlanBlock(msg.content, false)?.planDraft)
+        cache.set(msg, hasDraft)
+      }
+      if (hasDraft) {
         return idx
       }
     }
@@ -380,7 +391,11 @@ export function AiMessageList({
   }, [activeSessionId, appliedPlanKeys])
 
   return (
-    <div className="flex-1 space-y-3 overflow-y-auto p-3.5 text-xs">
+    <div
+      ref={scrollRef}
+      onScroll={onScroll}
+      className="flex-1 space-y-3 overflow-y-auto p-3.5 text-xs"
+    >
       {messages.length === 0 ? (
         <div className="space-y-3">
           {aiSettings && !isConfigured && !settingsOpen && (
@@ -466,4 +481,4 @@ export function AiMessageList({
       <div ref={endRef} />
     </div>
   )
-}
+})

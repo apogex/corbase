@@ -194,3 +194,45 @@ test('FEAT-15 translations obey Quiet Precision & UI-29 (zero em-dashes, no Вк
   assert.equal(composerSrc.includes('bg-orange-500/20'), false, 'AiComposer must not use orange wash')
   assert.equal(composerSrc.includes('medicalDisclaimerCompact'), true, 'AiComposer must display medical disclaimer')
 })
+
+test('Pass-2 AI/i18n invariants: exact EN/RU key symmetry, zero em-dashes, removed aiOllamaPulling, trimmed RU parentheticals', () => {
+  const enKeys = Object.keys(translations.en).sort()
+  const ruKeys = Object.keys(translations.ru).sort()
+  assert.deepEqual(ruKeys, enKeys, 'EN and RU translation keys must match exactly')
+
+  const translationsSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/i18n/translations.ts'),
+    'utf-8',
+  )
+  assert.equal(translationsSrc.includes('\u2014'), false, 'translations.ts must contain zero em-dashes')
+  assert.equal('aiOllamaPulling' in translations.en, false)
+  assert.equal('aiOllamaPulling' in translations.ru, false)
+
+  assert.equal(translations.en.bpPulsePressureFormula, 'Sys - Dia')
+  assert.equal(translations.ru.bpPulsePressureFormula, 'Сис - Диас')
+  assert.equal(translations.ru.coreSleep, 'Базовый сон')
+  assert.equal(translations.ru.chartStrain, 'Напряжение')
+  assert.equal(translations.ru.sleepWeight, 'Вес сна')
+  assert.equal(translations.ru.updatesManualReadonlyHint.includes('(Applications)'), false)
+  assert.ok(translations.ru.updatesManualReadonlyHint.includes('«Программы»'))
+
+  const drawerSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/AiDrawer.tsx'),
+    'utf-8',
+  )
+  assert.ok(drawerSrc.includes('reader.cancel()'))
+  assert.ok(drawerSrc.includes('reader.releaseLock()'))
+  assert.ok(drawerSrc.includes('modelsReqSeqRef'))
+  assert.ok(drawerSrc.includes('{settingsOpen && ('))
+  assert.equal(drawerSrc.includes("'Loopback'"), false)
+  assert.equal(drawerSrc.includes("lang === 'ru'"), false)
+
+  const modalSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/ai/AiSettingsModal.tsx'),
+    'utf-8',
+  )
+  assert.ok(modalSrc.includes('modelsReqSeqRef'))
+  assert.ok(modalSrc.includes('selectedPidRef'))
+  assert.equal(modalSrc.includes('statusMsg.ru'), false)
+  assert.equal(modalSrc.includes('pMeta.subtitleRu'), false)
+})
