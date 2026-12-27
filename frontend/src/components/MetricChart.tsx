@@ -12,7 +12,7 @@ import { useI18n } from '../i18n/context'
 import type { Lang } from '../i18n/translations'
 import { useTheme } from '../theme/context'
 import { useUnits } from '../units/context'
-import { computeYAxisBounds, formatAxisValue, isWithinStrictScale } from '../utils/chartScale'
+import { computeYAxisBounds, formatAxisValue, isWithinStrictScale, minMaxFinite } from '../utils/chartScale'
 import {
   formatDate,
   formatDateRange,
@@ -274,8 +274,9 @@ export const MetricChart = memo(function MetricChart({
       const finiteData = (opts.dataValues ?? []).filter(
         (v): v is number => typeof v === 'number' && Number.isFinite(v),
       )
-      if (finiteData.length > 0) {
-        const bounds = computeYAxisBounds(Math.min(...finiteData), Math.max(...finiteData), scale, extras)
+      const dataBounds = minMaxFinite(finiteData)
+      if (dataBounds) {
+        const bounds = computeYAxisBounds(dataBounds[0], dataBounds[1], scale, extras)
         stepForFmt = bounds.interval
         if (!hasZoom) {
           axis.min = bounds.min
@@ -395,7 +396,7 @@ export const MetricChart = memo(function MetricChart({
             const en = Number(vals[2])
             const dur = Number(vals[3])
             const fmt = (ms: number) => new Date(ms).toTimeString().slice(0, 5)
-            return `<b>${item?.name ?? ''}</b><br/>${fmt(st)} – ${fmt(en)} (${formatDurationHM(dur, lang)})`
+            return `<b>${escapeHtml(item?.name ?? '')}</b><br/>${fmt(st)} – ${fmt(en)} (${formatDurationHM(dur, lang)})`
           },
         },
         grid: { top: 16, right: 12, bottom: 8, left: 8, containLabel: true },
@@ -458,9 +459,10 @@ export const MetricChart = memo(function MetricChart({
       const sleepTotals = series
         .map((d) => Math.max(Number(d.value ?? 0), Number(d.deep ?? 0) + Number(d.core ?? 0) + Number(d.rem ?? 0) + Number(d.awake ?? 0)))
         .filter((v) => Number.isFinite(v))
+      const sleepTotalBounds = minMaxFinite(sleepTotals)
       const sleepBounds = computeYAxisBounds(
         0,
-        sleepTotals.length > 0 ? Math.max(...sleepTotals) : goalMin,
+        sleepTotalBounds ? sleepTotalBounds[1] : goalMin,
         sleepScale,
         [goalMin],
       )
@@ -480,7 +482,7 @@ export const MetricChart = memo(function MetricChart({
             ]
             for (const item of arr) {
               if (item.seriesName === '_sleep_shadow') continue
-              lines.push(`${item.marker}${item.seriesName}: ${formatDurationHM(Number(item.value), lang)}`)
+              lines.push(`${item.marker}${escapeHtml(item.seriesName ?? '')}: ${formatDurationHM(Number(item.value), lang)}`)
             }
             return lines.join('<br/>')
           },
@@ -612,7 +614,7 @@ export const MetricChart = memo(function MetricChart({
             const lines = [
               `<b>${escapeHtml(labels[idx])}</b>`,
               `<span style="color:${pal.bpSysTooltip}">● ${escapeHtml(t('bpSystolic'))}:</span> ${escapeHtml(fmtSpan(d.sys, d.sys_min, d.sys_max))}`,
-              `<span style="color:#fb7185">◆ ${escapeHtml(t('bpDiastolic'))}:</span> ${escapeHtml(fmtSpan(d.dia, d.dia_min, d.dia_max))}`,
+              `<span style="color:${pal.bpDiaLabel}">◆ ${escapeHtml(t('bpDiastolic'))}:</span> ${escapeHtml(fmtSpan(d.dia, d.dia_min, d.dia_max))}`,
               `${escapeHtml(t('bpPulsePressure'))}: ${escapeHtml(pp)}`,
             ]
             if (d.count && Number(d.count) > 1) {

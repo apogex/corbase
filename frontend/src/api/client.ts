@@ -1047,10 +1047,10 @@ export const api = {
       signal,
     })
   },
-  getSleepRhythm: (days: 14 | 30 = 14, end?: string) => {
+  getSleepRhythm: (days: 14 | 30 = 14, end?: string, signal?: AbortSignal) => {
     const qs = new URLSearchParams({ days: String(days) })
     if (end) qs.set('end', end)
-    return fetchJson<SleepRhythmResponse>(`/api/sleep/rhythm?${qs}`)
+    return fetchJson<SleepRhythmResponse>(`/api/sleep/rhythm?${qs}`, { signal })
   },
   getIngestStatus: () => fetchJson<IngestStatusResponse>('/api/ingest/status'),
   scanIngestNow: () =>

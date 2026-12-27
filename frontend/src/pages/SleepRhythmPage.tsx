@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type {
   CustomSeriesRenderItemAPI,
   CustomSeriesRenderItemParams,
   TooltipComponentFormatterCallbackParams,
 } from 'echarts'
-import { echarts, type EChartsCoreOption } from '../utils/echarts'
+import { echarts, escapeHtml, type EChartsCoreOption } from '../utils/echarts'
 import {
   Check,
   Clock,
@@ -18,7 +18,7 @@ import { EChartBox } from '../components/MetricChart'
 import { Alert, Badge, Button, DateRangeStepper, FOCUS_RING_CLS, SegmentedControl, type BadgeTone } from '../components/ui'
 import { useI18n } from '../i18n/context'
 import { useTheme } from '../theme/context'
-import { SLEEP_DEBT_Y_SCALE, computeYAxisBounds, formatAxisValue } from '../utils/chartScale'
+import { SLEEP_DEBT_Y_SCALE, computeYAxisBounds, formatAxisValue, minMaxFinite } from '../utils/chartScale'
 import { formatDate, formatDateRange, formatUnit, spansMultipleYears } from '../utils/format'
 import {
   computeAlignedMarkerPositions,
@@ -57,7 +57,7 @@ const STAGE_COLORS: Record<string, string> = {
 
 const DELTA_TEXT_CLASS: Record<'met' | 'mild' | 'severe', string> = {
   met: 'text-emerald-400',
-  mild: 'text-amber-400',
+  mild: 'text-amber-300',
   severe: 'text-rose-400',
 }
 
@@ -78,6 +78,7 @@ export function SleepRhythmPage({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [goalMin, setGoalMin] = useState<number>(480)
+  const deferredGoalMin = useDeferredValue(goalMin)
   const [configGoalMin, setConfigGoalMin] = useState<number>(480)
   const [selectedDay, setSelectedDay] = useState<string | null>(focusDay ?? null)
   const pendingFocusDayRef = useRef<string | null>(focusDay ?? null)
@@ -113,13 +114,13 @@ export function SleepRhythmPage({
   )
 
   useEffect(() => {
-    let cancelled = false
+    const controller = new AbortController()
     setLoading(true)
     setError(null)
     api
-      .getSleepRhythm(days, endDate)
+      .getSleepRhythm(days, endDate, controller.signal)
       .then((res) => {
-        if (cancelled) return
+        if (controller.signal.aborted) return
         setData(res)
         setConfigGoalMin(res.config_goal_min)
         if (!initializedGoalRef.current) {
@@ -128,13 +129,14 @@ export function SleepRhythmPage({
         }
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : t('sleepRhythmError'))
+        if (controller.signal.aborted) return
+        setError(err instanceof Error ? err.message : t('sleepRhythmError'))
       })
       .finally(() => {
-        if (!cancelled) setLoading(false)
+        if (!controller.signal.aborted) setLoading(false)
       })
     return () => {
-      cancelled = true
+      controller.abort()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [days, endDate])
@@ -143,6 +145,9 @@ export function SleepRhythmPage({
   const nightsMultiYear = useMemo(() => spansMultipleYears(nights.map((n) => n.day)), [nights])
   const ganttLeftColCls = nightsMultiYear ? 'w-[112px]' : 'w-[82px]'
   const ganttLeftOverlayCls = nightsMultiYear ? 'left-[112px]' : 'left-[82px]'
+  const hasAnyNaps = useMemo(() => nights.some((x) => (x.nap_min ?? 0) > 0), [nights])
+  const rightColCls = hasAnyNaps ? 'w-[184px]' : 'w-[132px]'
+  const rightOverlayCls = hasAnyNaps ? 'right-[184px]' : 'right-[132px]'
   const goalSavedTimerRef = useRef<number | null>(null)
   useEffect(() => {
     return () => {
@@ -197,7 +202,10 @@ export function SleepRhythmPage({
     }
   }, [nights, selectedDay, data?.start_date, data?.end_date, loading, onClearFocusDay])
 
-  const stats = useMemo(() => computeSleepRhythmStats(nights, goalMin), [nights, goalMin])
+  const stats = useMemo(
+    () => computeSleepRhythmStats(nights, deferredGoalMin),
+    [nights, deferredGoalMin],
+  )
   const axisBounds = useMemo(() => computeGanttAxisBounds(nights), [nights])
 
   const selectedNight: SleepRhythmNight | null = useMemo(() => {
@@ -266,8 +274,14 @@ export function SleepRhythmPage({
     const filtered = segs.filter((s) => stageOrder.includes(s.stage))
     if (filtered.length === 0) return null
 
-    const minH = Math.min(...filtered.map((s) => s.start_h))
-    const maxH = Math.max(...filtered.map((s) => s.end_h))
+    let minH = Infinity
+    let maxH = -Infinity
+    for (let i = 0; i < filtered.length; i += 1) {
+      const s = filtered[i]
+      if (Number.isFinite(s.start_h) && s.start_h < minH) minH = s.start_h
+      if (Number.isFinite(s.end_h) && s.end_h > maxH) maxH = s.end_h
+    }
+    if (minH === Infinity || maxH === -Infinity) return null
     const padSpan = Math.max(0.1, (maxH - minH) * 0.02)
 
     const items = filtered.map((s) => ({
@@ -288,7 +302,7 @@ export function SleepRhythmPage({
           const st = Number(vals[1])
           const en = Number(vals[2])
           const dur = Number(vals[3])
-          return `<b>${item?.name ?? ''}</b><br/>${formatClockH(st)} – ${formatClockH(en)} (${formatSignedDurationMin(dur, lang)})`
+          return `<b>${escapeHtml(item?.name ?? '')}</b><br/>${formatClockH(st)} – ${formatClockH(en)} (${formatSignedDurationMin(dur, lang)})`
         },
       },
       grid: { top: 10, right: 12, bottom: 22, left: 6, containLabel: true },
@@ -357,9 +371,10 @@ export function SleepRhythmPage({
     )
     const hrSuffix = lang === 'ru' ? 'ч' : 'h'
     const debtVals = stats.debtSeries.map((pt) => pt.cumulative_min)
+    const debtRange = minMaxFinite(debtVals) ?? [0, 0]
     const debtBounds = computeYAxisBounds(
-      Math.min(...debtVals),
-      Math.max(...debtVals),
+      debtRange[0],
+      debtRange[1],
       SLEEP_DEBT_Y_SCALE,
       [0],
     )
@@ -514,7 +529,7 @@ export function SleepRhythmPage({
     stats.debtLevel === 'balanced'
       ? 'text-emerald-400'
       : stats.debtLevel === 'moderate'
-        ? 'text-amber-400'
+        ? 'text-amber-300'
         : 'text-rose-400'
   const debtBadgeTone: BadgeTone =
     stats.debtLevel === 'balanced'
@@ -544,7 +559,7 @@ export function SleepRhythmPage({
         ? t('consVariable')
         : stats.consistencyLevel === 'irregular'
           ? t('consIrregular')
-          : '—'
+          : '-'
 
   const jetlagBadgeTone: BadgeTone =
     stats.jetlagLevel === null
@@ -760,10 +775,10 @@ export function SleepRhythmPage({
           </div>
           <div className="text-xs text-secondary tabular-nums">
             {t('debtSubtitlePrefix')} {formatNightsCount(stats.recordedNights, lang)}{' '}
-            {t('debtSubtitleVsGoal')} {formatSignedDurationMin(goalMin, lang, { alwaysShowHours: true })}
+            {t('debtSubtitleVsGoal')} {formatSignedDurationMin(deferredGoalMin, lang, { alwaysShowHours: true })}
           </div>
           {stats.totalNapMin > 0 && (
-            <div className="text-xs text-sky-400 tabular-nums">
+            <div className="text-xs text-sky-300 tabular-nums">
               {t('sleepDebtInclNaps')
                 .replace('{dur}', formatSignedDurationMin(stats.totalNapMin, lang))
                 .replace('{days}', formatDaysCount(stats.napDays, lang))}
@@ -839,19 +854,19 @@ export function SleepRhythmPage({
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-secondary">
               <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-sm bg-[#6366f1]" />
+                <span className="h-2 w-2 rounded-full bg-[#6366f1]" />
                 {t('stageDeep')}
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-sm bg-[#3b82f6]" />
+                <span className="h-2 w-2 rounded-full bg-[#3b82f6]" />
                 {t('stageCore')}
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-sm bg-[#38bdf8]" />
+                <span className="h-2 w-2 rounded-full bg-[#38bdf8]" />
                 {t('stageRem')}
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-sm bg-[#fb7185]" />
+                <span className="h-2 w-2 rounded-full bg-[#fb7185]" />
                 {t('stageAwake')}
               </span>
             </div>
@@ -899,7 +914,7 @@ export function SleepRhythmPage({
                     ) : null,
                   )}
                 </div>
-                <div className="w-[132px] shrink-0" />
+                <div className={`${rightColCls} shrink-0`} />
               </div>
 
               {/* Hour axis header */}
@@ -916,13 +931,13 @@ export function SleepRhythmPage({
                     </span>
                   ))}
                 </div>
-                <div className="w-[132px] shrink-0" />
+                <div className={`${rightColCls} shrink-0`} />
               </div>
 
               {/* Timeline body with continuous vertical gridlines and translucent selection */}
               <div className="relative">
                 {/* Vertical hour gridlines behind rows */}
-                <div className={`pointer-events-none absolute inset-y-0 right-[132px] ${ganttLeftOverlayCls} z-0`}>
+                <div className={`pointer-events-none absolute inset-y-0 ${rightOverlayCls} ${ganttLeftOverlayCls} z-0`}>
                   {axisBounds.gridHours.map((h) => (
                     <div
                       key={h}
@@ -933,7 +948,7 @@ export function SleepRhythmPage({
                 </div>
 
                 {/* Avg Bed / Midpoint / Avg Wake dashed vertical lines overlaid cleanly */}
-                <div className={`pointer-events-none absolute inset-y-0 right-[132px] ${ganttLeftOverlayCls} z-20`}>
+                <div className={`pointer-events-none absolute inset-y-0 ${rightOverlayCls} ${ganttLeftOverlayCls} z-20`}>
                   {avgOverlayMarkers.map((marker) =>
                     marker.h !== null ? (
                       <div
@@ -947,10 +962,7 @@ export function SleepRhythmPage({
 
                 {/* Night rows */}
                 <div className="relative z-10 space-y-0.5">
-                  {(() => {
-                    const hasAnyNaps = nights.some((x) => (x.nap_min ?? 0) > 0)
-                    const rightColCls = hasAnyNaps ? 'w-[184px]' : 'w-[132px]'
-                    return nights.map((n) => {
+                  {nights.map((n) => {
                       const labelText = `${formatDate(n.day, lang, { alwaysShowYear: nightsMultiYear })} ${getWeekdayLabel(n.weekday, lang)}`
                       const rowPy = days <= 14 ? 'py-1' : 'py-[2px]'
                       const barHeightClass = days <= 14 ? 'h-[14px]' : 'h-[11px]'
@@ -973,7 +985,7 @@ export function SleepRhythmPage({
                             >
                               <span
                                 className={`${ganttLeftColCls} shrink-0 truncate pl-2.5 pr-1 text-[11px] tabular-nums ${
-                                  n.is_weekend ? 'text-sky-400' : 'text-body-muted'
+                                  n.is_weekend ? 'text-sky-300' : 'text-body-muted'
                                 }`}
                               >
                                 {labelText}
@@ -982,7 +994,7 @@ export function SleepRhythmPage({
                                 <div className="w-full border-t border-dashed border-subtle" />
                               </div>
                               <span
-                                className={`${rightColCls} shrink-0 pl-1.5 pr-2 text-right text-[11px] font-medium tabular-nums whitespace-nowrap text-sky-400`}
+                                className={`${rightColCls} shrink-0 pl-1.5 pr-2 text-right text-[11px] font-medium tabular-nums whitespace-nowrap text-sky-300`}
                               >
                                 +{formatSignedDurationMin(napMin, lang)}
                               </span>
@@ -1006,7 +1018,7 @@ export function SleepRhythmPage({
                         )
                       }
 
-                      const deltaMin = Math.round((n.asleep_min ?? 0) + napMin - goalMin)
+                      const deltaMin = Math.round((n.asleep_min ?? 0) + napMin - deferredGoalMin)
                       const deltaClass = DELTA_TEXT_CLASS[getNightDeltaLevel(deltaMin)]
                       const bedPct = barPct(n.bed_h)
                       const wakePct = barPct(n.wake_h)
@@ -1029,7 +1041,7 @@ export function SleepRhythmPage({
                               n.is_weekend
                                 ? isSel
                                   ? 'font-semibold text-sky-300'
-                                  : 'text-sky-400'
+                                  : 'text-sky-300'
                                 : isSel
                                   ? 'font-semibold text-primary'
                                   : 'text-body-muted'
@@ -1073,7 +1085,7 @@ export function SleepRhythmPage({
                           >
                             {formatSignedDurationMin(n.asleep_min, lang, { alwaysShowHours: true })}
                             {napMin > 0 && (
-                              <span className="ml-1 text-sky-400">
+                              <span className="ml-1 text-sky-300">
                                 +{formatSignedDurationMin(napMin, lang)}
                               </span>
                             )}{' '}
@@ -1081,8 +1093,7 @@ export function SleepRhythmPage({
                           </span>
                         </button>
                       )
-                    })
-                  })()}
+                    })}
                 </div>
               </div>
             </div>
@@ -1115,7 +1126,7 @@ export function SleepRhythmPage({
                 <div className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums">
                   {selectedNight.has_data && (() => {
                     const napMin = selectedNight.nap_min ?? 0
-                    const delta = Math.round((selectedNight.asleep_min ?? 0) + napMin - goalMin)
+                    const delta = Math.round((selectedNight.asleep_min ?? 0) + napMin - deferredGoalMin)
                     const deltaClass = DELTA_TEXT_CLASS[getNightDeltaLevel(delta)]
                     return (
                       <span className="rounded-control border border-subtle bg-surface-canvas px-2.5 py-1 font-medium text-primary">
@@ -1212,7 +1223,7 @@ export function SleepRhythmPage({
                     )}
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5 tabular-nums">
-                    <span className="font-semibold text-sky-400">
+                    <span className="font-semibold text-sky-300">
                       +
                       {formatSignedDurationMin(
                         selectedNight.naps && selectedNight.naps.length > 0
@@ -1235,7 +1246,7 @@ export function SleepRhythmPage({
                   <div className="mt-0.5 text-sm font-semibold tabular-nums text-sky-300">
                     {selectedNight.hrv_ms !== null
                       ? `${selectedNight.hrv_ms} ${formatUnit('ms', lang)}`
-                      : '—'}
+                      : '-'}
                   </div>
                 </div>
                 <div className="rounded-panel border border-subtle/80 bg-surface-canvas px-3 py-2">
@@ -1243,7 +1254,7 @@ export function SleepRhythmPage({
                   <div className="mt-0.5 text-sm font-semibold tabular-nums text-rose-300">
                     {selectedNight.rhr_bpm !== null
                       ? `${Math.round(selectedNight.rhr_bpm)} ${formatUnit('bpm', lang)}`
-                      : '—'}
+                      : '-'}
                   </div>
                 </div>
                 <div className="rounded-panel border border-subtle/80 bg-surface-canvas px-3 py-2">
@@ -1251,7 +1262,7 @@ export function SleepRhythmPage({
                   <div className="mt-0.5 text-sm font-semibold tabular-nums text-emerald-300">
                     {selectedNight.recovery_score !== null
                       ? `${Math.round(selectedNight.recovery_score)}%`
-                      : '—'}
+                      : '-'}
                   </div>
                 </div>
               </div>
@@ -1299,13 +1310,13 @@ export function SleepRhythmPage({
                 stats.jetlagLevel === 'aligned'
                   ? 'text-emerald-400'
                   : stats.jetlagLevel === 'shifted'
-                    ? 'text-amber-400'
+                    ? 'text-amber-300'
                     : 'text-secondary'
               }`}
             >
               {stats.socialJetlagMin !== null
                 ? `${t('rhythmMidpointShift')}: ${formatShiftDurationMin(stats.socialJetlagMin, lang, { signed: true })}`
-                : '—'}
+                : '-'}
             </span>
           </div>
 
@@ -1378,7 +1389,7 @@ export function SleepRhythmPage({
                       </div>
                     ) : (
                       <div className="text-xs tabular-nums text-muted">
-                        {t('rhythmMidpoint')}: —
+                        {t('rhythmMidpoint')}: -
                       </div>
                     )}
                   </div>

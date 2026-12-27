@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
-import { ChevronDown, RotateCcw, Thermometer } from 'lucide-react'
-import { Button, FOCUS_RING_CLS, NumericStepper } from '../../components/ui'
+import { RotateCcw, Thermometer } from 'lucide-react'
+import { Button, NumericStepper, Select } from '../../components/ui'
 import { useI18n } from '../../i18n/context'
 import { useUnits } from '../../units/context'
 import {
@@ -23,39 +23,27 @@ interface HourSelectProps {
 }
 
 function HourSelect({ ariaLabel, value, onChange, dirty = false, hasError = false }: HourSelectProps) {
-  const borderCls = hasError
-    ? 'border-rose-500/70 focus-within:border-rose-400'
-    : dirty
-      ? 'border-amber-500/55 focus-within:border-focus'
-      : 'border-subtle focus-within:border-focus'
-  const label = `${String(Number(value) || 0).padStart(2, '0')}:00`
+  const extraCls = [
+    'text-center [text-align-last:center] tabular-nums',
+    dirty && !hasError ? 'border-amber-500/55 focus:border-focus' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
   return (
-    <div
-      className={`relative flex h-9 w-full items-center justify-center rounded-control border bg-surface-canvas transition ${borderCls}`}
+    <Select
+      aria-label={ariaLabel}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      size="lg"
+      hasError={hasError}
+      className={extraCls}
     >
-      <span
-        aria-hidden="true"
-        className="pointer-events-none text-xs font-medium tabular-nums text-primary"
-      >
-        {label}
-      </span>
-      <ChevronDown
-        aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-secondary"
-      />
-      <select
-        aria-label={ariaLabel}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={`absolute inset-0 h-full w-full cursor-pointer rounded-control opacity-0 ${FOCUS_RING_CLS}`}
-      >
-        {Array.from({ length: 24 }, (_, h) => (
-          <option key={h} value={String(h)}>
-            {String(h).padStart(2, '0')}:00
-          </option>
-        ))}
-      </select>
-    </div>
+      {Array.from({ length: 24 }, (_, h) => (
+        <option key={h} value={String(h)}>
+          {String(h).padStart(2, '0')}:00
+        </option>
+      ))}
+    </Select>
   )
 }
 

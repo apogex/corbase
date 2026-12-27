@@ -7,6 +7,7 @@ import {
   SPARKLINE_Y_SCALES,
   computeYAxisBounds,
   formatAxisValue,
+  minMaxFinite,
   roundToStepPrecision,
 } from '../src/utils/chartScale'
 import { formatDate, formatMenstrualFlowLevel, formatUnit, spansMultipleYears } from '../src/utils/format'
@@ -232,4 +233,15 @@ test('Cycle Tracking units and Menstrual Flow severity labels are localized in R
   assert.equal(formatMenstrualFlowLevel(1, 'en'), 'Light')
   assert.equal(formatMenstrualFlowLevel(2, 'en'), 'Medium')
   assert.equal(formatMenstrualFlowLevel(3, 'en'), 'Heavy')
+})
+
+test('minMaxFinite computes bounds in O(n) without call-stack overflow', () => {
+  assert.equal(minMaxFinite([]), null)
+  assert.equal(minMaxFinite([Number.NaN, Infinity, -Infinity]), null)
+  assert.deepEqual(minMaxFinite([42]), [42, 42])
+  assert.deepEqual(minMaxFinite([Number.NaN, -10.5, 0, Infinity, 7.25, -Infinity]), [-10.5, 7.25])
+
+  // Large array that would throw RangeError with Math.min(...arr)
+  const big = Array.from({ length: 200_000 }, (_, i) => i - 50_000)
+  assert.deepEqual(minMaxFinite(big), [-50_000, 149_999])
 })

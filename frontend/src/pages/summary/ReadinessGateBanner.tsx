@@ -272,7 +272,7 @@ export const ReadinessGateBanner = memo(function ReadinessGateBanner({
                         }
                       }}
                       {...bindHighlight(sig)}
-                      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-pill border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium leading-tight text-sky-300 transition hover:bg-sky-500/15 disabled:cursor-default ${FOCUS_RING_CLS}`}
+                      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-pill border border-[var(--color-btn-secondary-border)] bg-[var(--color-btn-secondary-bg)] px-2 py-0.5 text-[11px] font-medium leading-tight text-body transition hover:bg-[var(--color-btn-secondary-hover)] hover:text-primary disabled:cursor-default ${FOCUS_RING_CLS}`}
                     >
                       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${severityDotCls(sig.severity)}`} />
                       <span>{formatReadinessSignalState(sig, t)}</span>

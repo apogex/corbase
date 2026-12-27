@@ -1372,7 +1372,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
             {xmlOpen && (
               <div className="space-y-2.5 border-t border-subtle/70 p-3">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-[11.5px] text-body">{t('syncV2XmlReplaceLabel')}</span>
+                  <span className="text-[11px] text-body">{t('syncV2XmlReplaceLabel')}</span>
                   <ToggleSwitch
                     checked={xmlReplaceWin}
                     disabled={savingXmlCfg}
@@ -1381,7 +1381,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                   />
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-[11.5px] text-secondary">{t('xmlWindowDaysLabel')}</span>
+                  <span className="text-[11px] text-secondary">{t('xmlWindowDaysLabel')}</span>
                   <Select
                     size="sm"
                     disabled={!xmlReplaceWin || savingXmlCfg}
@@ -1422,7 +1422,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
             <h2 className="text-sm font-semibold tracking-[-0.01em] text-primary">
               {t('syncV2StorageTitle')}
             </h2>
-            <p className="mt-0.5 text-[11.5px] text-secondary">{t('syncV2StorageSub')}</p>
+            <p className="mt-0.5 text-[11px] text-secondary">{t('syncV2StorageSub')}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
             <Badge tone="neutral" className="font-mono">
@@ -1776,7 +1776,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                   return (
                     <div
                       key={log.id}
-                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3.5 py-2.5 text-[11.5px] md:grid-cols-[120px_minmax(0,1fr)_auto_auto_auto]"
+                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3.5 py-2.5 text-[11px] md:grid-cols-[120px_minmax(0,1fr)_auto_auto_auto]"
                     >
                       <span className="hidden items-center gap-1.5 font-medium text-body-muted md:inline-flex">
                         {srcMeta.icon}

@@ -407,7 +407,7 @@ export function OnboardingWizardModal({
 
         {step === 0 && (
           <div className="space-y-3.5">
-            <div className="divide-y divide-subtle/70 overflow-hidden rounded-[14px] border border-subtle bg-surface-canvas">
+            <div className="divide-y divide-subtle/70 overflow-hidden rounded-panel border border-subtle bg-surface-canvas">
               {/* Age */}
               <div className="flex min-h-[54px] items-center justify-between gap-4 px-4 py-2.5">
                 <div className="shrink-0">
@@ -516,7 +516,7 @@ export function OnboardingWizardModal({
               </div>
             </div>
 
-            <div className="divide-y divide-subtle/70 overflow-hidden rounded-[14px] border border-subtle bg-surface-canvas">
+            <div className="divide-y divide-subtle/70 overflow-hidden rounded-panel border border-subtle bg-surface-canvas">
               {/* Language */}
               <div className="flex min-h-[52px] items-center justify-between gap-4 px-4 py-2.5">
                 <div className="text-[13px] font-medium text-primary">{t('interfaceLanguage')}</div>
@@ -626,7 +626,7 @@ export function OnboardingWizardModal({
                   key={key}
                   type="button"
                   onClick={() => setWizardPreset(key)}
-                  className={`flex min-h-[146px] flex-col gap-2 rounded-[14px] border p-4 text-left transition ${
+                  className={`flex min-h-[146px] flex-col gap-2 rounded-panel border p-4 text-left transition ${
                     active
                       ? 'border-orange-500/75 bg-surface-elevated text-primary shadow-sm'
                       : 'border-subtle bg-surface-canvas text-body-muted hover:border-strong'
@@ -673,7 +673,7 @@ export function OnboardingWizardModal({
             {raceChoice === 'none' ? (
               <p className="text-xs text-muted">{t('onbV2GoalSkipHint')}</p>
             ) : (
-              <div className="space-y-4 rounded-[14px] border border-subtle bg-surface-canvas p-4">
+              <div className="space-y-4 rounded-panel border border-subtle bg-surface-canvas p-4">
                 {raceChoice === 'custom_event' ? (
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <FormField label={t('goalEventNameLabel')}>
@@ -782,7 +782,7 @@ export function OnboardingWizardModal({
 
         {step === 3 && (
           <div className="space-y-4">
-            <div className="divide-y divide-subtle/70 overflow-hidden rounded-[14px] border border-subtle bg-surface-canvas">
+            <div className="divide-y divide-subtle/70 overflow-hidden rounded-panel border border-subtle bg-surface-canvas">
               {/* iCloud Drive */}
               <button
                 type="button"
@@ -943,7 +943,7 @@ export function OnboardingWizardModal({
               <div className="flex flex-col items-center gap-3">
                 <CorbaseSyncQrImage size={184} />
                 <Button
-                  variant="primary"
+                  variant="secondary"
                   size="md"
                   onClick={() => void openExternalUrl(CORBASE_SYNC_APP_STORE_URL)}
                 >
@@ -1004,7 +1004,7 @@ export function OnboardingWizardModal({
             size="lg"
             disabled={saving || (step === 0 && step0HasError) || (step === 2 && step2HasError)}
             onClick={() => setStep((s) => Math.min(TOTAL_STEPS - 1, s + 1))}
-            className="min-w-[120px] rounded-[10px]"
+            className="min-w-[120px] rounded-control"
           >
             {t('onbV2Continue')}
           </Button>
@@ -1014,7 +1014,7 @@ export function OnboardingWizardModal({
             size="lg"
             disabled={saving}
             onClick={() => void handleFinish()}
-            className="min-w-[120px] rounded-[10px]"
+            className="min-w-[120px] rounded-control"
           >
             {saving ? t('onbSaving') : t('onbV2GetStarted')}
           </Button>

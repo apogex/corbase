@@ -11,7 +11,7 @@ import {
 import type { AppSettingsTab } from './components/AppSettingsModal'
 import { MarathonCelebrationOverlay } from './components/MarathonCelebrationOverlay'
 import { Sidebar, RAIL_WIDTH } from './components/Sidebar'
-import { Badge, Button, Modal } from './components/ui'
+import { Badge, Button, FOCUS_RING_CLS, Modal } from './components/ui'
 import { SUPPORTED_LANGUAGES, useI18n } from './i18n/context'
 import { useTheme, isThemePreference } from './theme/context'
 import { useUnits } from './units/context'
@@ -1087,7 +1087,7 @@ export default function App() {
                 onClick={toggleSidebarCollapsed}
                 title={`${t('expandMetricsPanel')} (${MOD_KEY}B)`}
                 aria-label={t('expandMetricsPanel')}
-                className="shrink-0 rounded-lg border border-subtle bg-surface-panel/70 p-1.5 text-secondary transition hover:border-strong hover:text-primary"
+                className="shrink-0 rounded-control border border-subtle bg-surface-panel/70 p-1.5 text-secondary transition hover:border-strong hover:text-primary"
               >
                 <PanelLeftOpen className="h-3.5 w-3.5" />
               </button>
@@ -1153,10 +1153,10 @@ export default function App() {
               onClick={() => setAiOpen((prev) => !prev)}
               title={`${activeView.type === 'plan' ? t('aiCoach') : t('aiAnalyst')} (${MOD_KEY}K)`}
               aria-pressed={aiOpen}
-              className={`flex h-8 min-w-[124px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition ${
+              className={`flex h-8 min-w-[124px] items-center justify-center gap-1.5 whitespace-nowrap rounded-control border px-3 text-xs font-medium transition ${FOCUS_RING_CLS} ${
                 aiOpen
                   ? 'border-orange-500/80 bg-surface-elevated text-orange-400'
-                  : 'border-subtle bg-surface-panel text-body hover:border-orange-500/50 hover:text-primary'
+                  : 'border-subtle bg-surface-panel text-body hover:border-strong hover:text-primary'
               }`}
             >
               <Sparkles className="h-3.5 w-3.5 text-orange-400" />
@@ -1382,7 +1382,7 @@ export default function App() {
       {zoomBadgePct !== null && (
         <div
           aria-live="polite"
-          className="pointer-events-none fixed right-5 bottom-5 z-50 rounded-lg border border-strong/80 bg-surface-elevated/95 px-2.5 py-1 font-mono text-xs font-medium text-primary shadow-xl backdrop-blur"
+          className="pointer-events-none fixed right-5 bottom-5 z-50 rounded-control border border-strong/80 bg-surface-elevated/95 px-2.5 py-1 font-mono text-xs font-medium text-primary shadow-xl backdrop-blur"
         >
           {zoomBadgePct}%
         </div>

@@ -6,6 +6,18 @@ export interface YAxisBounds {
   interval: number
 }
 
+export function minMaxFinite(values: readonly number[]): [number, number] | null {
+  let lo = Infinity
+  let hi = -Infinity
+  for (let i = 0; i < values.length; i += 1) {
+    const v = values[i]
+    if (!Number.isFinite(v)) continue
+    if (v < lo) lo = v
+    if (v > hi) hi = v
+  }
+  return lo === Infinity ? null : [lo, hi]
+}
+
 function getStepDecimals(step: number): number {
   if (!Number.isFinite(step) || step <= 0) return 0
   if (Math.abs(step - Math.round(step)) < 1e-10) return 0
@@ -92,7 +104,8 @@ export function computeYAxisBounds(
     }
   }
 
-  if (finiteInputs.length === 0) {
+  const bounds = minMaxFinite(finiteInputs)
+  if (!bounds) {
     const fbMin = scale.soft_min ?? scale.hard_min ?? 0
     const fbMax = scale.soft_max ?? scale.hard_max ?? 100
     const fbStep = pickNiceStep(Math.max(fbMax - fbMin, 1), scale)
@@ -103,8 +116,7 @@ export function computeYAxisBounds(
     }
   }
 
-  let dataLo = Math.min(...finiteInputs)
-  let dataHi = Math.max(...finiteInputs)
+  let [dataLo, dataHi] = bounds
 
   // Step 2: start_at_zero & soft_min / soft_max
   if (scale.start_at_zero && dataLo >= 0) {

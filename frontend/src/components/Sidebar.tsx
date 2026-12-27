@@ -403,7 +403,7 @@ export function Sidebar({
               type="button"
               onClick={onOpenAbout}
               aria-label={t('aboutApp')}
-              className="hm-brand-heartbeat flex h-9 w-9 items-center justify-center rounded-xl"
+              className="hm-brand-heartbeat flex h-9 w-9 items-center justify-center rounded-panel"
             >
               <img
                 src={brandIcon}
@@ -429,7 +429,7 @@ export function Sidebar({
                 type="button"
                 onClick={item.onClick}
                 aria-label={item.label}
-                className={`group relative flex h-10 w-10 items-center justify-center rounded-xl transition ${
+                className={`group relative flex h-10 w-10 items-center justify-center rounded-panel transition ${
                   item.active
                     ? item.activeBox
                     : 'text-secondary hover:bg-surface-subtle/70 hover:text-primary'
@@ -455,7 +455,7 @@ export function Sidebar({
             type="button"
             onClick={onSelectSync}
             aria-label={t('importSync')}
-            className={`group relative flex h-10 w-10 items-center justify-center rounded-xl transition ${
+            className={`group relative flex h-10 w-10 items-center justify-center rounded-panel transition ${
               activeView.type === 'sync'
                 ? 'bg-surface-active text-cyan-400 ring-1 ring-inset ring-cyan-500/70 shadow-sm shadow-cyan-500/15'
                 : 'text-secondary hover:bg-surface-subtle/70 hover:text-primary'
@@ -493,7 +493,7 @@ export function Sidebar({
             type="button"
             onClick={onOpenAppSettings}
             aria-label={t('appSettings')}
-            className={`group relative flex h-10 w-10 items-center justify-center rounded-xl transition ${
+            className={`group relative flex h-10 w-10 items-center justify-center rounded-panel transition ${
               appSettingsOpen
                 ? 'bg-surface-active text-primary ring-1 ring-inset ring-strong/80 shadow-sm'
                 : 'text-secondary hover:bg-surface-subtle/70 hover:text-primary'
@@ -667,7 +667,7 @@ export function Sidebar({
                                 onSelectMetric(m.short_key)
                               }}
                               title={m.display_name}
-                              className={`flex w-full items-center justify-between gap-2 rounded-control-sm px-2 py-1.5 text-left text-[11.5px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/70 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-panel ${
+                              className={`flex w-full items-center justify-between gap-2 rounded-control-sm px-2 py-1.5 text-left text-[11px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/70 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-panel ${
                                 isMetricKbFocused
                                   ? isActive
                                     ? 'bg-surface-active font-medium text-orange-300 ring-1 ring-orange-500/70'

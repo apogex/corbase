@@ -161,7 +161,7 @@ export function renderKpiWidget(
               {t('deepLabel')} {formatDurationHM(kpis.sleep.deep_min, lang)} · {t('remLabel')}{' '}
               {formatDurationHM(kpis.sleep.rem_min, lang)}
               {napMin > 0 && (
-                <span className="text-sky-400">
+                <span className="text-sky-300">
                   {' '}
                   · +{formatSignedDurationMin(napMin, lang)} {t('sleepNapWord')}
                 </span>

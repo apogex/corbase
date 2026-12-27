@@ -35,7 +35,7 @@ export function renderHeroWidget(
     case 'recovery': {
       const weights = readiness.weights ?? { hrv: 0.45, rhr: 0.30, sleep: 0.25, stress: 0.0 }
       const comps = [
-        { label: t('compHrv'), weight: weights.hrv ?? 0, val: readiness.components.hrv_comp, color: 'bg-sky-400', textColor: 'text-sky-400' },
+        { label: t('compHrv'), weight: weights.hrv ?? 0, val: readiness.components.hrv_comp, color: 'bg-sky-400', textColor: 'text-sky-300' },
         { label: t('compRhr'), weight: weights.rhr ?? 0, val: readiness.components.rhr_comp, color: 'bg-rose-400', textColor: 'text-rose-400' },
         { label: t('compSleep'), weight: weights.sleep ?? 0, val: readiness.components.sleep_comp, color: 'bg-indigo-400', textColor: 'text-indigo-400' },
         { label: t('compTsb'), weight: weights.stress ?? 0, val: readiness.components.tsb_comp, color: 'bg-emerald-400', textColor: 'text-emerald-400' },
