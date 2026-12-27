@@ -716,7 +716,7 @@ export const translations = {
     aiPrivacyNoticeBody:
       'Cloud BYOK providers receive a compact health snapshot, your chat messages, and read-only tool results over HTTPS under their own privacy policies. Local Ollama models run offline on this device without sending data externally. Private journal tags and days with sharing disabled are always excluded.',
     medicalDisclaimerCompact:
-      'Informational sports-science tool only, not medical advice or diagnosis.',
+      'For informational purposes only, not medical advice or diagnosis.',
     queryingTool: 'Querying',
     analyzing: 'Analyzing...',
     quickPromptList: [
@@ -1870,7 +1870,7 @@ export const translations = {
     aiPrivacyNoticeBody:
       'Облачные провайдеры с вашим ключом API получают компактную сводку показателей, сообщения чата и результаты read-only инструментов по HTTPS в соответствии со своей политикой конфиденциальности. Локальные модели Ollama работают офлайн на этом устройстве без отправки данных наружу. Приватные теги дневника и дни с выключенной передачей всегда исключены.',
     medicalDisclaimerCompact:
-      'Только информационная спортивно-аналитическая оценка, не является медицинской консультацией или диагнозом.',
+      'Носит информационный характер, не является медицинской консультацией или диагнозом.',
     queryingTool: 'Запрос',
     analyzing: 'Анализирую...',
     quickPromptList: [
