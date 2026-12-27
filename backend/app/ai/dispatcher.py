@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, AsyncGenerator, Optional
 
-from app.ai.config import load_ai_settings, sanitize_provider_id
+from app.ai.config import PROVIDER_DEFAULT_MODELS, load_ai_settings, sanitize_provider_id
 from app.ai.gemini import list_live_gemini_models, stream_gemini_reply, test_gemini_connection
 from app.ai.prompt import _sse
 from app.ai.providers.anthropic import (
@@ -167,7 +167,35 @@ async def list_ai_provider_models(
     provider: Optional[str] = None,
     force_refresh: bool = False,
 ) -> dict[str, Any]:
-    pid = sanitize_provider_id(provider) if provider else load_ai_settings()["active_provider"]
+    active_cfg = load_ai_settings()
+    pid = sanitize_provider_id(provider) if provider else active_cfg["active_provider"]
+    if active_cfg.get("local_only_lock"):
+        allow_network = False
+        if pid == "ollama":
+            ollama_cfg = active_cfg if pid == active_cfg["active_provider"] else load_ai_settings("ollama")
+            raw_url = ollama_cfg.get("base_url") or "http://127.0.0.1:11434"
+            eff_allow_lan = bool(ollama_cfg.get("allow_lan", False))
+            try:
+                validated_url = await validate_provider_url_async(
+                    normalize_ollama_base_url(raw_url),
+                    provider_id="ollama",
+                    allow_lan=eff_allow_lan,
+                    resolve_dns=True,
+                )
+                allow_network = classify_endpoint_privacy("ollama", validated_url) == "local"
+            except ValueError:
+                allow_network = False
+        if not allow_network:
+            fallback = PROVIDER_DEFAULT_MODELS.get(pid, [])
+            payload: dict[str, Any] = {
+                "provider": pid,
+                "source": "locked",
+                "models": fallback,
+                "default_enabled": [m["id"] for m in fallback],
+            }
+            if pid == "ollama":
+                payload["reachable"] = False
+            return payload
     if pid == "gemini":
         res = await list_live_gemini_models(force_refresh=force_refresh)
         return {"provider": pid, **res}

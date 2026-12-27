@@ -36,11 +36,6 @@ ZONE_COLUMNS = [f"z{i}_min" for i in range(1, 6)]
 _MAX_SAMPLE_GAP_MIN = 2.0
 
 
-def assign_zone(hr: float, max_hr: int) -> int:
-    """Return zone number (1–5) for a single heart-rate reading."""
-    return int(np.searchsorted(_ZONE_UPPER, hr / max_hr, side="right")) + 1
-
-
 # ── HR sample access ──────────────────────────────────────────────────────────
 
 def hr_series(df_health: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
@@ -106,21 +101,6 @@ def workout_zone_minutes(
         zones = np.searchsorted(_ZONE_UPPER, vals[:-1] / max_hr, side="right")
         out.loc[idx] = np.bincount(zones, weights=dt_min, minlength=5)[:5]
     return out.round(1)
-
-
-def polarisation(zone_minutes: pd.DataFrame) -> dict:
-    """Summarise zone minutes → totals + share of easy (Z1–Z2) vs hard (Z3+) time."""
-    tot = zone_minutes[ZONE_COLUMNS].sum()
-    total = float(tot.sum())
-    if total <= 0:
-        return {"total_min": 0.0, "easy_pct": None, "hard_pct": None, "by_zone": tot.to_dict()}
-    easy = float(tot["z1_min"] + tot["z2_min"])
-    return {
-        "total_min": total,
-        "easy_pct": easy / total * 100,
-        "hard_pct": (total - easy) / total * 100,
-        "by_zone": tot.to_dict(),
-    }
 
 
 def workout_cardio_metrics(

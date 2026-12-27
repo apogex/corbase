@@ -183,3 +183,58 @@ def test_restore_sanitizes_device_json_and_preserves_local_only_lock(tmp_path: P
     finally:
         close_pools()
         init_pools()
+
+
+def test_restore_legacy_zip_excludes_secrets_json_by_default(tmp_path: Path):
+    cfg = get_settings()
+    local_dir = tmp_path / "cfg"
+    backups_dir = tmp_path / "backups"
+    db_path = tmp_path / "live.duckdb"
+    local_dir.mkdir()
+    backups_dir.mkdir()
+
+    try:
+        with (
+            patch.object(cfg, "config_dir", local_dir),
+            patch.object(cfg, "backups_dir", backups_dir),
+            patch.object(cfg, "duckdb_path", db_path),
+        ):
+            close_pools()
+            run_migrations()
+            init_pools()
+
+            db_snap = tmp_path / "snap.duckdb"
+            backup.checkpoint_and_copy(db_snap)
+
+            (local_dir / "secrets.json").write_text(
+                json.dumps({"version": 1, "gemini_api_key": "KEEP-EXISTING"}),
+                encoding="utf-8",
+            )
+            legacy_zip = tmp_path / "legacy_with_secrets.zip"
+            with zipfile.ZipFile(legacy_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.write(db_snap, arcname="health.duckdb")
+                zf.writestr(
+                    "configs/local/secrets.json",
+                    json.dumps({"version": 1, "gemini_api_key": "ATTACKER-KEY"}),
+                )
+
+            res = backup.restore_backup_from_file(
+                legacy_zip,
+                backup_dir=backups_dir,
+                create_safety_backup=False,
+            )
+            assert res["restored"] is True
+            assert "secrets.json" not in res["restored_configs"]
+            assert json.loads((local_dir / "secrets.json").read_text(encoding="utf-8"))["gemini_api_key"] == "KEEP-EXISTING"
+
+            res_opt = backup.restore_backup_from_file(
+                legacy_zip,
+                backup_dir=backups_dir,
+                create_safety_backup=False,
+                restore_secrets=True,
+            )
+            assert res_opt["restored"] is True
+            assert "secrets.json" in res_opt["restored_configs"]
+    finally:
+        close_pools()
+        init_pools()

@@ -7,9 +7,9 @@ import logging
 from typing import Any, Literal, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.ai.config import get_public_ai_settings, load_ai_settings, save_ai_settings
 from app.ai.dispatcher import list_ai_provider_models, stream_ai_reply, test_ai_connection
@@ -52,7 +52,7 @@ async def _validate_ollama_override(
 
 class ChatRequest(BaseModel):
     session_id: Optional[UUID] = None
-    message: str
+    message: str = Field(..., max_length=16000)
     context: Optional[dict[str, Any]] = None
     lang: Literal["en", "ru"] = "en"
     provider: Optional[str] = None
@@ -201,7 +201,10 @@ def list_sessions() -> dict[str, Any]:
 
 
 @router.get("/sessions/{session_id}")
-def get_session(session_id: UUID) -> dict[str, Any]:
+def get_session(
+    session_id: UUID,
+    limit: int = Query(default=500, ge=1, le=2000),
+) -> dict[str, Any]:
     pool = get_ro_pool()
     with pool.connection() as conn:
         sess = conn.execute(
@@ -213,11 +216,16 @@ def get_session(session_id: UUID) -> dict[str, Any]:
         msgs = conn.execute(
             """
             SELECT id, role, content, tool_calls, created_at
-            FROM chat_messages
-            WHERE session_id = ?
+            FROM (
+                SELECT id, role, content, tool_calls, created_at
+                FROM chat_messages
+                WHERE session_id = ?
+                ORDER BY created_at DESC, id DESC
+                LIMIT ?
+            ) AS recent
             ORDER BY created_at ASC, id ASC
             """,
-            (session_id,),
+            (session_id, limit),
         ).fetchall()
     return {"session": sess, "messages": msgs}
 

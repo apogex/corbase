@@ -60,8 +60,8 @@ _BACKUP_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,112}\.(?:corbase|zip
 _REQUIRED_TABLES = frozenset({"metric_catalog", "health_samples", "workouts", "schema_migrations"})
 
 _V1_ONLY_LOCAL_FILES: frozenset[str] = frozenset({"storage.json", "sync.json", "ui.json", "dashboard.json", "ai.json"})
-# Allow restoring legacy backups that contained secrets.json; new backups never export it (in_backup=False).
-_ALLOWED_LOCAL_SET = frozenset(LOCAL_BACKUP_CONFIG_FILES) | _V1_ONLY_LOCAL_FILES | frozenset({"secrets.json"})
+# Exclude secrets.json from auto-restore by default so untrusted legacy .zip archives cannot overwrite Keychain keys.
+_ALLOWED_LOCAL_SET = frozenset(LOCAL_BACKUP_CONFIG_FILES) | _V1_ONLY_LOCAL_FILES
 _ALLOWED_MANAGED_SET = frozenset(MANAGED_CONFIG_FILES) | frozenset(LEGACY_V1_MANAGED_FILES)
 _V2_CONFIG_NAMES = frozenset({"athlete.json", "preferences.json", "device.json", "secrets.json"})
 
@@ -618,6 +618,7 @@ def restore_backup_from_file(
     create_safety_backup: bool = True,
     keep_count: int = DEFAULT_BACKUP_KEEP_COUNT,
     password: Optional[str] = None,
+    restore_secrets: bool = False,
 ) -> dict[str, Any]:
     """Validate and restore a .corbase (encrypted), .zip (full), or legacy .duckdb backup."""
     if not source_path.is_file():
@@ -657,13 +658,14 @@ def restore_backup_from_file(
                 with zf.open("health.duckdb", "r") as src_db, tmp_db.open("wb") as dst_db:
                     _copy_member_bounded(src_db, dst_db, _MAX_BACKUP_DB_BYTES, "Backup database")
 
+                allowed_local = _ALLOWED_LOCAL_SET | (frozenset({"secrets.json"}) if restore_secrets else frozenset())
                 for info in zf.infolist():
                     member = info.filename
                     if info.is_dir() or ".." in member or member.startswith("/"):
                         continue
                     if member.startswith("configs/local/"):
                         fname = member[len("configs/local/") :]
-                        target = local_payloads if fname in _ALLOWED_LOCAL_SET else None
+                        target = local_payloads if fname in allowed_local else None
                     elif member.startswith("configs/managed/"):
                         fname = member[len("configs/managed/") :]
                         target = managed_payloads if fname in _ALLOWED_MANAGED_SET else None
@@ -829,8 +831,9 @@ def restore_backup_from_file(
         if has_legacy_v1 and not has_v2_files:
             migrate_configs_v1_to_v2(overwrite_v2=True)
 
-        # Immediately migrate any restored plain-text API key into the OS keychain.
-        migrate_file_secrets_to_keychain()
+        # Immediately migrate any restored plain-text API key into the OS keychain when secrets were explicitly restored.
+        if restore_secrets or "ai.json" in restored_names:
+            migrate_file_secrets_to_keychain()
 
         with open_ro_connection(dict_rows=True) as rconn:
             counts = rconn.execute(
@@ -867,6 +870,7 @@ def restore_backup_by_filename(
     backup_dir: Optional[Path] = None,
     create_safety_backup: bool = True,
     password: Optional[str] = None,
+    restore_secrets: bool = False,
 ) -> dict[str, Any]:
     """Restore Corbase from a named backup strictly inside backups_dir."""
     source_path = resolve_backup_path(filename, backup_dir=backup_dir)
@@ -877,6 +881,7 @@ def restore_backup_by_filename(
         backup_dir=backup_dir,
         create_safety_backup=create_safety_backup,
         password=password,
+        restore_secrets=restore_secrets,
     )
 
 

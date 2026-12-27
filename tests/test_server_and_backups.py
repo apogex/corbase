@@ -554,8 +554,9 @@ def test_full_backup_and_encrypted_backup_restore_with_configs(tmp_path: Path):
                 p.name.startswith("corbase_") and p.suffix == ".zip"
                 for p in backups_dir.iterdir()
             )
-            assert "secrets.json" in r_restore_zip.json()["restored_configs"]
-            assert json.loads((local_cfg_dir / "secrets.json").read_text())["gemini_api_key"] == secret_key
+            # Legacy .zip secrets.json is NOT auto-restored by default (so untrusted archives cannot overwrite Keychain keys).
+            assert "secrets.json" not in r_restore_zip.json()["restored_configs"]
+            assert json.loads((local_cfg_dir / "secrets.json").read_text())["gemini_api_key"] == "CHANGED"
             assert json.loads((local_cfg_dir / "athlete.json").read_text())["personal"]["age"] == 33
             assert (local_cfg_dir / "device.json").is_file()
             with open_ro_connection() as conn:
@@ -602,7 +603,7 @@ def test_full_backup_and_encrypted_backup_restore_with_configs(tmp_path: Path):
             bomb_zip = backups_dir / "corbase_20990101_000000_bomb.zip"
             with zipfile.ZipFile(src_zip) as zin, zipfile.ZipFile(bomb_zip, "w", zipfile.ZIP_DEFLATED) as zout:
                 for info in zin.infolist():
-                    if info.filename == "configs/local/secrets.json":
+                    if info.filename == "configs/managed/athlete.json":
                         zout.writestr(info.filename, b"x" * 4096)
                     else:
                         zout.writestr(info, zin.read(info))

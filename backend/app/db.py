@@ -387,14 +387,6 @@ def _atomic_stream_copy(src: Path, dst: Path) -> None:
     atomic_stream_copy(src, dst, mode=0o600, chunk_bytes=1024 * 1024)
 
 
-def checkpoint_database() -> None:
-    """Flush DuckDB WAL to the main database file under the write lock."""
-    with _write_lock:
-        with _init_lock:
-            conn = _get_root_connection()
-            conn.execute("CHECKPOINT")
-
-
 def checkpoint_and_copy(dest_path: Path) -> Path:
     """Checkpoint the live DuckDB file and atomically stream-copy it to dest_path."""
     cfg = get_settings()

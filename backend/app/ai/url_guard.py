@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextvars import ContextVar
 import ipaddress
 import logging
 import socket
@@ -31,7 +32,10 @@ _BLOCKED_NETWORKS: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = (
     ipaddress.ip_network("64:ff9b::/96"),   # NAT64 well-known prefix
     ipaddress.ip_network("2002::/16"),      # 6to4 transition prefix
     ipaddress.ip_network("2001::/32"),      # Teredo transition prefix
+    ipaddress.ip_network("fd00:ec2::254/128"),  # AWS EC2 IMDSv6 link-local metadata endpoint
 )
+
+_CURRENT_REQUEST_SCHEME: ContextVar[Optional[str]] = ContextVar("_CURRENT_REQUEST_SCHEME", default=None)
 
 
 def _normalize_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
@@ -160,7 +164,10 @@ def validate_provider_url(
                 raise ValueError(
                     "Private LAN IP addresses require explicitly enabling 'Allow local network'."
                 )
-            if scheme != "https" and not (allow_lan and any_lan):
+            all_loopback_or_lan = bool(ips) and all(
+                _is_loopback_ip(ip) or _is_private_lan_ip(ip) for ip in ips
+            )
+            if scheme != "https" and not (allow_lan and any_lan and all_loopback_or_lan):
                 raise ValueError("Remote endpoints must use HTTPS.")
             # Reject non-global IPs for non-loopback/non-LAN cloud endpoints.
             for ip in ips:
@@ -266,6 +273,8 @@ def _build_safe_transport(*, allow_lan: bool = False, allow_loopback: bool = Tru
             ips = await asyncio.to_thread(_resolve_host_ips, clean_host, port, resolve_dns=True)
             if not ips:
                 raise ValueError(f"Could not resolve hostname '{clean_host}'.")
+            scheme = _CURRENT_REQUEST_SCHEME.get()
+            is_plaintext_http = (scheme == "http") or (scheme is None and port == 80)
             for ip in ips:
                 if _is_blocked_ip(ip):
                     raise ValueError(f"Blocked IP address '{ip}' resolved for '{clean_host}'.")
@@ -279,6 +288,8 @@ def _build_safe_transport(*, allow_lan: bool = False, allow_loopback: bool = Tru
                         )
                 elif not _is_global_ip(ip):
                     raise ValueError(f"Non-global IP '{ip}' resolved for '{clean_host}'.")
+                elif is_plaintext_http:
+                    raise ValueError(f"Plaintext HTTP connection to non-local IP '{ip}' is blocked.")
 
             # Pin the TCP connect to the validated IP to prevent DNS rebinding TOCTOU.
             # TLS SNI and the HTTP Host header remain anchored to the original hostname inside httpcore.
@@ -308,7 +319,16 @@ def _build_safe_transport(*, allow_lan: bool = False, allow_loopback: bool = Tru
         async def sleep(self, seconds: float) -> None:
             await self._inner.sleep(seconds)
 
-    transport = httpx.AsyncHTTPTransport(
+    class _SafeAsyncHTTPTransport(httpx.AsyncHTTPTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            scheme = (request.url.scheme or "").lower()
+            token = _CURRENT_REQUEST_SCHEME.set(scheme)
+            try:
+                return await super().handle_async_request(request)
+            finally:
+                _CURRENT_REQUEST_SCHEME.reset(token)
+
+    transport = _SafeAsyncHTTPTransport(
         trust_env=False,
         limits=httpx.Limits(max_keepalive_connections=16, max_connections=32, keepalive_expiry=30.0),
     )

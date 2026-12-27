@@ -514,9 +514,10 @@ def get_training_load_history(days: Optional[int] = 30) -> dict[str, Any]:
 
 
 def _has_balanced_parens(sql: str) -> bool:
-    """Ensure parentheses stay balanced outside single-quoted string literals."""
+    """Ensure parentheses stay balanced outside single-quoted literals and double-quoted identifiers."""
     depth = 0
     in_single = False
+    in_double = False
     i = 0
     n = len(sql)
     while i < n:
@@ -527,9 +528,17 @@ def _has_balanced_parens(sql: str) -> bool:
                     i += 2
                     continue
                 in_single = False
+        elif in_double:
+            if ch == '"':
+                if i + 1 < n and sql[i + 1] == '"':
+                    i += 2
+                    continue
+                in_double = False
         else:
             if ch == "'":
                 in_single = True
+            elif ch == '"':
+                in_double = True
             elif ch == "(":
                 depth += 1
             elif ch == ")":
@@ -537,7 +546,94 @@ def _has_balanced_parens(sql: str) -> bool:
                 if depth < 0:
                     return False
         i += 1
-    return not in_single and depth == 0
+    return not in_single and not in_double and depth == 0
+
+
+_FROM_TERMINATORS = frozenset(
+    {
+        "WHERE",
+        "GROUP",
+        "HAVING",
+        "ORDER",
+        "LIMIT",
+        "OFFSET",
+        "UNION",
+        "INTERSECT",
+        "EXCEPT",
+        "QUALIFY",
+        "WINDOW",
+        "FETCH",
+        "SETTINGS",
+    }
+)
+
+
+def _strip_sql_literals_and_quoted_idents(sql: str) -> str:
+    """Replace single-quoted string literals and double-quoted identifiers with neutral tokens."""
+    out: list[str] = []
+    i = 0
+    n = len(sql)
+    while i < n:
+        ch = sql[i]
+        if ch == "'":
+            i += 1
+            while i < n:
+                if sql[i] == "'":
+                    if i + 1 < n and sql[i + 1] == "'":
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                i += 1
+            out.append("''")
+        elif ch == '"':
+            i += 1
+            while i < n:
+                if sql[i] == '"':
+                    if i + 1 < n and sql[i + 1] == '"':
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                i += 1
+            out.append('"id"')
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def _has_comma_from_join(sql: str) -> bool:
+    """Detect comma-separated multi-table joins inside any FROM clause (including subqueries/CTEs)."""
+    stripped = _strip_sql_literals_and_quoted_idents(sql)
+    token_re = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[(),]")
+    depth = 0
+    from_depths: list[int] = []
+    prev_word = ""
+    for m in token_re.finditer(stripped):
+        tok = m.group(0)
+        if tok == "(":
+            depth += 1
+            prev_word = ""
+        elif tok == ")":
+            while from_depths and from_depths[-1] >= depth:
+                from_depths.pop()
+            depth -= 1
+            prev_word = ""
+        elif tok == ",":
+            if from_depths and from_depths[-1] == depth:
+                return True
+            prev_word = ""
+        else:
+            word = tok.upper()
+            if word == "FROM" and prev_word != "DISTINCT":
+                if not from_depths or from_depths[-1] != depth:
+                    from_depths.append(depth)
+            elif word in _FROM_TERMINATORS:
+                while from_depths and from_depths[-1] >= depth:
+                    from_depths.pop()
+            prev_word = word
+    return False
 
 
 def run_readonly_sql(sql: str) -> dict[str, Any]:
@@ -566,7 +662,7 @@ def run_readonly_sql(sql: str) -> dict[str, Any]:
         r"nextval|currval|setval|"
         r"read_csv|read_csv_auto|read_parquet|read_json|read_json_auto|read_ndjson|read_ndjson_auto|"
         r"read_text|read_blob|sniff_csv|glob|"
-        r"query|query_table|range|generate_series|repeat|"
+        r"query|query_table|range|generate_series|repeat|lpad|rpad|"
         r"information_schema|sqlite_master|pg_catalog|"
         r"duckdb_\w+|"
         r"pragma_database_list|pragma_version|pragma_storage_info|pragma_table_info|"
@@ -580,6 +676,8 @@ def run_readonly_sql(sql: str) -> dict[str, Any]:
         return {"error": "Write, DDL, or restricted system functions are forbidden."}
     if re.search(r"\bCROSS\s+JOIN\b", cleaned, re.IGNORECASE):
         return {"error": "CROSS JOIN queries are not permitted."}
+    if _has_comma_from_join(cleaned):
+        return {"error": "Comma-separated multi-table FROM joins are not permitted."}
 
     with open_ai_readonly_connection(dict_rows=True) as conn:
         raw_conn = getattr(conn, "_raw", None)

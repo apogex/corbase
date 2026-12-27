@@ -723,3 +723,153 @@ def test_precompute_daily_asymmetry_matches_window_avg():
         ref = asymmetry_window_avg(df, end_date=d, window_days=7)
         fast = asymmetry_window_avg_from_daily(daily, end_date=d, window_days=7)
         assert ref == pytest.approx(fast) if ref is not None else fast is None
+
+
+def test_list_ai_provider_models_enforces_local_only_lock():
+    import asyncio
+    from unittest.mock import AsyncMock
+    from app.ai.dispatcher import list_ai_provider_models
+
+    async def _run():
+        def _fake_settings(provider=None):
+            if provider == "ollama":
+                return {
+                    "active_provider": "ollama",
+                    "local_only_lock": True,
+                    "base_url": "http://192.168.1.50:11434",
+                    "allow_lan": True,
+                }
+            return {
+                "active_provider": "openai",
+                "local_only_lock": True,
+                "base_url": "",
+                "allow_lan": False,
+            }
+
+        with (
+            patch("app.ai.dispatcher.load_ai_settings", side_effect=_fake_settings),
+            patch("app.ai.dispatcher.list_live_gemini_models", new_callable=AsyncMock) as m_gem,
+            patch("app.ai.dispatcher.list_anthropic_models", new_callable=AsyncMock) as m_ant,
+            patch("app.ai.dispatcher.list_openai_compat_models", new_callable=AsyncMock) as m_oai,
+            patch("app.ai.dispatcher.list_ollama_models", new_callable=AsyncMock) as m_oll,
+        ):
+            for pid in ("gemini", "openai", "anthropic", "openrouter", "custom"):
+                res = await list_ai_provider_models(provider=pid, force_refresh=True)
+                assert res["source"] == "locked"
+                assert res["provider"] == pid
+            res_ollama = await list_ai_provider_models(provider="ollama")
+            assert res_ollama["source"] == "locked"
+            assert res_ollama["reachable"] is False
+            m_gem.assert_not_called()
+            m_ant.assert_not_called()
+            m_oai.assert_not_called()
+            m_oll.assert_not_called()
+
+    asyncio.run(_run())
+
+
+def test_sql_guard_lpad_rpad_comma_joins_and_quoted_parens():
+    from app.ai.tools import _has_balanced_parens, _has_comma_from_join
+
+    for bad_sql in (
+        "SELECT lpad('a', 1000000, 'b')",
+        "SELECT rpad('a', 1000000, 'b')",
+        "SELECT * FROM daily_analytics a, daily_analytics b",
+        "SELECT * FROM daily_analytics, workouts",
+        "SELECT * FROM (SELECT * FROM daily_analytics, workouts) s",
+        "SELECT * FROM daily_analytics WHERE date = 'x' UNION SELECT * FROM daily_analytics, workouts",
+    ):
+        res = run_readonly_sql(bad_sql)
+        assert "error" in res, f"Expected error for: {bad_sql}"
+
+    # Quoted identifier containing unmatched paren should still balance cleanly
+    assert _has_balanced_parens('SELECT "col(name" FROM daily_analytics') is True
+    assert _has_balanced_parens('SELECT "col""(name" FROM daily_analytics') is True
+    assert _has_balanced_parens('SELECT "unclosed FROM daily_analytics') is False
+
+    # Valid commas (SELECT list, CTEs, functions, strings, DISTINCT FROM) must NOT be flagged
+    assert _has_comma_from_join("SELECT COALESCE(a, b), c FROM daily_analytics WHERE note = 'from a, b'") is False
+    assert _has_comma_from_join(
+        "WITH c1 AS (SELECT a FROM t1), c2 AS (SELECT b FROM t2) SELECT * FROM c1 JOIN c2 ON c1.a = c2.b"
+    ) is False
+    assert _has_comma_from_join("SELECT a IS DISTINCT FROM b, c FROM daily_analytics") is False
+
+
+def test_chat_request_max_length_and_session_limit(tmp_path: Path):
+    from app.db import close_pools, init_pools, open_writer_connection, run_migrations
+
+    cfg = get_settings()
+    db_file = tmp_path / "ai_limits.duckdb"
+    with (
+        patch.object(cfg, "config_dir", tmp_path),
+        patch.object(cfg, "duckdb_path", db_file),
+    ):
+        close_pools()
+        init_pools()
+        run_migrations()
+        try:
+            with TestClient(app) as client:
+                too_long = client.post("/api/ai/chat", json={"message": "x" * 16001, "lang": "en"})
+                assert too_long.status_code == 422
+
+                with open_writer_connection() as conn:
+                    sid = conn.execute(
+                        "INSERT INTO chat_sessions (title) VALUES ('limit-test') RETURNING id"
+                    ).fetchone()[0]
+                    for i in range(5):
+                        conn.execute(
+                            "INSERT INTO chat_messages (session_id, role, content) VALUES (?, 'user', ?)",
+                            (sid, f"msg-{i}"),
+                        )
+                    conn.commit()
+
+                r_lim = client.get(f"/api/ai/sessions/{sid}?limit=2")
+                assert r_lim.status_code == 200
+                contents = [m["content"] for m in r_lim.json()["messages"]]
+                assert contents == ["msg-3", "msg-4"]
+                assert client.get(f"/api/ai/sessions/{sid}?limit=0").status_code == 422
+                assert client.get(f"/api/ai/sessions/{sid}?limit=2001").status_code == 422
+        finally:
+            close_pools()
+
+
+def test_stream_ollama_pull_blocks_redirect(tmp_path: Path):
+    import asyncio
+    from contextlib import asynccontextmanager
+    from unittest.mock import MagicMock
+    from app.ai.providers.ollama import stream_ollama_pull
+
+    class _FakeResp:
+        status_code = 302
+
+        async def aread(self):
+            return b""
+
+        async def aiter_lines(self):
+            if False:
+                yield ""
+
+    class _FakeClient:
+        def stream(self, *args, **kwargs):
+            @asynccontextmanager
+            async def _cm():
+                yield _FakeResp()
+            return _cm()
+
+    @asynccontextmanager
+    async def _fake_borrow(*args, **kwargs):
+        yield _FakeClient()
+
+    async def _run():
+        events = []
+        with (
+            patch("app.ai.providers.ollama.load_ai_settings", return_value={"base_url": "http://127.0.0.1:11434", "allow_lan": False, "num_ctx": 4096}),
+            patch("app.ai.providers.ollama.borrow_safe_async_client", _fake_borrow),
+        ):
+            async for ev in stream_ollama_pull("qwen2.5:7b"):
+                events.append(ev)
+        assert len(events) == 1
+        assert "event: error" in events[0]
+        assert "302" in events[0]
+
+    asyncio.run(_run())

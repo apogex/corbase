@@ -38,28 +38,10 @@ from app.ai.url_guard import (
     classify_endpoint_privacy,
     create_safe_async_client,
     normalize_ollama_base_url,
-    validate_provider_url,
     validate_provider_url_async,
 )
 
 logger = logging.getLogger(__name__)
-
-
-def _resolve_ollama_url_and_ctx(
-    ai_cfg: dict[str, Any],
-    base_url_override: Optional[str] = None,
-    allow_lan_override: Optional[bool] = None,
-) -> tuple[str, int]:
-    raw_url = (base_url_override or "").strip() or ai_cfg.get("base_url") or "http://127.0.0.1:11434"
-    allow_lan = bool(allow_lan_override) if allow_lan_override is not None else bool(ai_cfg.get("allow_lan", False))
-    norm_url = normalize_ollama_base_url(raw_url)
-    validated = validate_provider_url(norm_url, provider_id="ollama", allow_lan=allow_lan, resolve_dns=True)
-    num_ctx = ai_cfg.get("num_ctx")
-    if isinstance(num_ctx, int) and num_ctx >= 2048:
-        eff_ctx = num_ctx
-    else:
-        eff_ctx = int(detect_local_llm_hardware()["recommended_num_ctx"])
-    return validated, eff_ctx
 
 
 async def _resolve_ollama_url_and_ctx_async(
@@ -541,6 +523,12 @@ async def stream_ollama_pull(
                 json={"name": clean_model, "stream": True},
                 **timeout_kwargs(client, 1800.0),
             ) as resp:
+                if 300 <= resp.status_code < 400:
+                    yield _sse(
+                        "error",
+                        {"message": f"Ollama pull refused redirect (HTTP {resp.status_code})."},
+                    )
+                    return
                 if resp.status_code >= 400:
                     raw = (await resp.aread()).decode("utf-8", errors="replace")
                     yield _sse("error", {"message": f"Ollama pull failed (HTTP {resp.status_code}): {raw[:240]}"})

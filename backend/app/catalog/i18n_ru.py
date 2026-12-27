@@ -384,7 +384,7 @@ RU_METRICS: dict[str, tuple[str, str, Optional[str]]] = {
     "dietary-energy": ("Калорийность рациона (Calories)", "Суточное потребление калорий с пищей.", None),
     "protein": ("Белок (Protein)", "Суточное потребление белка (г).", None),
     "carbohydrates": ("Углеводы (Carbs)", "Суточное потребление углеводов (г).", None),
-    "total-fat": ("Жиры (Fat)", "Суточное потребление жиров (г).", None),
+    "total-fat": ("Жиры (Fat)", "Суточное потребление жиров.", None),
     "water": ("Вода (Water)", "Суточный объём выпитой жидкости.", None),
     "caffeine": ("Кофеин (Caffeine)", "Суточное потребление кофеина (мг).", None),
 

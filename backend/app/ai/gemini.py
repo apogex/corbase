@@ -116,7 +116,12 @@ async def stream_gemini_reply(
     from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=60_000))
+    http_options = types.HttpOptions(
+        timeout=60_000,
+        client_args={"trust_env": False, "follow_redirects": False},
+        async_client_args={"trust_env": False, "follow_redirects": False},
+    )
+    client = genai.Client(api_key=api_key, http_options=http_options)
 
     effective_lang = _resolve_reply_language(user_message, history, lang)
     snapshot_text = await asyncio.to_thread(build_compact_snapshot, context, lang=effective_lang)
@@ -356,7 +361,11 @@ async def test_gemini_connection(
     t0 = time.monotonic()
     client = None
     try:
-        client = genai.Client(api_key=effective_key)
+        http_options = types.HttpOptions(
+            client_args={"trust_env": False, "follow_redirects": False},
+            async_client_args={"trust_env": False, "follow_redirects": False},
+        )
+        client = genai.Client(api_key=effective_key, http_options=http_options)
         resp = await asyncio.wait_for(
             client.aio.models.generate_content(
                 model=effective_model,
@@ -488,10 +497,15 @@ async def list_live_gemini_models(
             return cached_payload
 
     from google import genai
+    from google.genai import types
 
     client = None
     try:
-        client = genai.Client(api_key=effective_key)
+        http_options = types.HttpOptions(
+            client_args={"trust_env": False, "follow_redirects": False},
+            async_client_args={"trust_env": False, "follow_redirects": False},
+        )
+        client = genai.Client(api_key=effective_key, http_options=http_options)
 
         async def _collect() -> list[dict[str, str]]:
             pager = await client.aio.models.list()

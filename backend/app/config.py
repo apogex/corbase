@@ -44,8 +44,8 @@ def detect_system_timezone() -> str:
                 candidate = resolved.split("/zoneinfo/", 1)[1].strip("/")
                 if _is_valid_timezone(candidate):
                     return candidate
-    except OSError:
-        pass
+    except OSError as exc:
+        logger.debug("Failed to read /etc/localtime: %s", exc)
 
     timezone_file = Path("/etc/timezone")
     try:
@@ -53,16 +53,16 @@ def detect_system_timezone() -> str:
             candidate = timezone_file.read_text(encoding="utf-8").strip()
             if _is_valid_timezone(candidate):
                 return candidate
-    except OSError:
-        pass
+    except OSError as exc:
+        logger.debug("Failed to read /etc/timezone: %s", exc)
 
     try:
         tzinfo = datetime.now().astimezone().tzinfo
         key = getattr(tzinfo, "key", None)
         if isinstance(key, str) and _is_valid_timezone(key):
             return key
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("Failed to detect timezone via datetime.astimezone(): %s", exc)
 
     try:
         import tzlocal  # type: ignore[import-not-found]
@@ -70,8 +70,8 @@ def detect_system_timezone() -> str:
         candidate = str(tzlocal.get_localzone_name() or "").strip()
         if _is_valid_timezone(candidate):
             return candidate
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("Failed to detect timezone via tzlocal: %s", exc)
 
     return "UTC"
 

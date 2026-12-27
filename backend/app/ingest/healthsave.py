@@ -217,12 +217,6 @@ def iter_csv_payloads_from_zip_path(
         yield from _iter_csv_payloads_from_zipfile(zf, label)
 
 
-def extract_csv_payloads_from_zip(raw_bytes: bytes, zip_filename: str) -> list[tuple[str, bytes]]:
-    """Extract non-hidden .csv files from a ZIP archive safely with an uncompressed byte cap."""
-    with zipfile.ZipFile(io.BytesIO(raw_bytes), "r") as zf:
-        return list(_iter_csv_payloads_from_zipfile(zf, zip_filename))
-
-
 def _resolve_metric_code(metric_key: str) -> str:
     s = metric_key.strip()
     if s.startswith("HK"):
