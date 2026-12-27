@@ -108,3 +108,36 @@ def test_category_values_ru_localization():
     assert _humanize_category_value("HKCategoryValueEnvironmentalAudioExposureEventMomentaryLimit", "ru") == "Кратковременное превышение"
     assert _humanize_category_value("HKCategoryValueHeadphoneAudioExposureEventSevenDayLimit", "ru") == "Превышение за 7 дней"
     assert _humanize_category_value("HKCategoryValueMenstrualFlowMedium", "en") == "Medium"
+
+
+def test_dynamic_healthkit_metrics_and_fallback_desc_ru_localization():
+    for sk, expected_fragment in (
+        ("high-heart-rate-event", "Высокий пульс в покое"),
+        ("low-heart-rate-event", "Низкий пульс в покое"),
+        ("irregular-heart-rhythm-event", "Нерегулярный ритм"),
+        ("sleep-duration-goal", "Цель длительности сна"),
+    ):
+        loc = localize_metric(
+            {
+                "short_key": sk,
+                "display_name": sk,
+                "category": "Heart",
+                "description": f"Apple HealthKit metric ({sk}) imported from health records.",
+            },
+            "ru",
+        )
+        assert expected_fragment in loc["display_name"]
+        assert "Apple HealthKit metric" not in loc["description"]
+
+    future = localize_metric(
+        {
+            "short_key": "future-unknown-metric",
+            "display_name": "Future Unknown Metric",
+            "category": "Other Data",
+            "description": "Apple HealthKit metric (HKCategoryTypeIdentifierFutureThing) imported from health records.",
+        },
+        "ru",
+    )
+    assert future["description"] == (
+        "Показатель Apple HealthKit (HKCategoryTypeIdentifierFutureThing), импортированный из истории здоровья."
+    )

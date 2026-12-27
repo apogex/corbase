@@ -492,6 +492,69 @@ RU_METRICS: dict[str, tuple[str, str, Optional[str]]] = {
     "dry-skin": ("Сухость кожи (Dry Skin)", "Записи о сухости кожи из Apple Health.", None),
     "memory-lapse": ("Провалы в памяти (Memory Lapse)", "Записи о снижении концентрации / памяти из Apple Health.", None),
 
+    # ── Heart events & additional dynamic HealthKit metrics ───────────────────
+    "high-heart-rate-event": ("Высокий пульс в покое (High HR Event)", "Уведомления Apple Watch о повышенном пульсе в состоянии покоя дольше 10 минут.", None),
+    "low-heart-rate-event": ("Низкий пульс в покое (Low HR Event)", "Уведомления Apple Watch о сниженном пульсе в состоянии покоя дольше 10 минут.", None),
+    "irregular-heart-rhythm-event": ("Нерегулярный ритм (Irregular Rhythm)", "Уведомления Apple Watch о признаках нерегулярного сердечного ритма.", None),
+    "low-cardio-fitness-event": ("Низкий VO2 max (Low Cardio Fitness)", "Уведомления Apple Health о низком уровне кардиореспираторной выносливости.", None),
+    "atrial-fibrillation-burden": ("Нагрузка ФП (AFib Burden)", "Оценка доли времени с признаками фибрилляции предсердий (%).", None),
+    "peripheral-perfusion-index": ("Индекс перфузии (Perfusion Index)", "Показатель кровотока на уровне периферических сосудов (%).", None),
+    "electrocardiogram": ("ЭКГ (ECG)", "Записи электрокардиограммы, снятые с помощью Apple Watch.", None),
+
+    # ── Sleep & wellbeing dynamic metrics ─────────────────────────────────────
+    "sleep-duration-goal": ("Цель длительности сна (Sleep Goal)", "Целевая продолжительность сна, заданная в Apple Health (ч).", None),
+    "sleep-apnea-event": ("События апноэ сна (Sleep Apnea)", "Уведомления Apple Health о возможных эпизодах апноэ во сне.", None),
+    "apple-sleeping-breathing-disturbances": ("Нарушения дыхания во сне (Breathing Disturb.)", "Показатель нарушений дыхания во сне по данным Apple Watch.", None),
+    "toothbrushing-event": ("Чистка зубов (Toothbrushing)", "Записи о чистке зубов из Apple Health.", None),
+    "handwashing-event": ("Мытьё рук (Handwashing)", "События мытья рук, зафиксированные Apple Watch.", None),
+    "state-of-mind": ("Эмоциональное состояние (State of Mind)", "Оценка настроения и эмоционального состояния из Apple Health.", None),
+
+    # ── Mobility, hearing & activity dynamic metrics ──────────────────────────
+    "apple-walking-steadiness-event": ("Уведомления об устойчивости (Steadiness Event)", "Уведомления Apple Health о снижении устойчивости ходьбы.", None),
+    "environmental-audio-exposure-event": ("Уведомления о шуме (Env. Audio Event)", "События превышения безопасного порога громкости окружающей среды.", None),
+    "distance-downhill-snow-sports": ("Дистанция: зимний спорт (Snow Distance)", "Пройденная дистанция на горных лыжах или сноуборде.", None),
+    "distance-wheelchair": ("Дистанция: коляска (Wheelchair Dist.)", "Пройденная дистанция на инвалидной коляске.", None),
+    "push-count": ("Количество толчков (Push Count)", "Число толчков руками при движении на инвалидной коляске.", None),
+    "cycling-functional-threshold-power": ("ФПМ вело (Cycling FTP)", "Функциональная пороговая мощность при езде на велосипеде (Вт).", None),
+    "cross-country-skiing-speed": ("Скорость: беговые лыжи (XC Ski Speed)", "Скорость передвижения на беговых лыжах.", None),
+    "paddle-sports-speed": ("Скорость: гребля стоя/байдарка (Paddle Speed)", "Скорость в водных гребных видах спорта.", None),
+    "rowing-speed": ("Скорость: гребля (Rowing Speed)", "Скорость гребли.", None),
+    "underwater-depth": ("Глубина погружения (Underwater Depth)", "Глубина под водой по датчику Apple Watch Ultra.", None),
+    "water-temperature": ("Температура воды (Water Temp)", "Измеренная температура воды во время плавания или дайвинга.", None),
+    "nike-fuel": ("NikeFuel (Nike Fuel)", "Баллы активности NikeFuel из архивных записей Apple Health.", None),
+    "uv-exposure": ("УФ-индекс (UV Exposure)", "Оценка воздействия ультрафиолетового излучения.", None),
+
+    # ── Body, vitals, respiratory & nutrition dynamic metrics ─────────────────
+    "body-mass-index": ("Индекс массы тела (BMI)", "Отношение массы тела к квадрату роста (кг/м²).", None),
+    "waist-circumference": ("Обхват талии (Waist)", "Измерение обхвата талии (см).", None),
+    "blood-glucose": ("Глюкоза в крови (Blood Glucose)", "Уровень глюкозы в крови из Apple Health.", None),
+    "blood-alcohol-content": ("Алкоголь в крови (BAC)", "Расчётная или измеренная концентрация алкоголя в крови (%).", None),
+    "electrodermal-activity": ("Электродермальная активность (EDA)", "Изменения электрической проводимости кожи.", None),
+    "forced-expiratory-volume1": ("ОФВ1 (FEV1)", "Объём форсированного выдоха за первую секунду.", None),
+    "forced-vital-capacity": ("ФЖЕЛ (FVC)", "Форсированная жизненная ёмкость лёгких.", None),
+    "peak-expiratory-flow-rate": ("Пиковая скорость выдоха (PEFR)", "Максимальная скорость воздушного потока при выдохе.", None),
+    "inhaler-usage": ("Ингалятор (Inhaler Usage)", "Записи об использовании ингалятора.", None),
+    "insulin-delivery": ("Введение инсулина (Insulin Delivery)", "Записи о дозах введённого инсулина.", None),
+    "dietary-fiber": ("Клетчатка (Fiber)", "Суточное потребление пищевых волокон (г).", None),
+    "dietary-sugar": ("Сахар (Sugar)", "Суточное потребление сахара (г).", None),
+    "dietary-sodium": ("Натрий (Sodium)", "Суточное потребление натрия (мг).", None),
+    "dietary-cholesterol": ("Холестерин (Cholesterol)", "Суточное потребление холестерина (мг).", None),
+    "dietary-fat-saturated": ("Насыщенные жиры (Saturated Fat)", "Суточное потребление насыщенных жиров (г).", None),
+    "dietary-fat-monounsaturated": ("Мононенасыщенные жиры (Mono Fat)", "Суточное потребление мононенасыщенных жиров (г).", None),
+    "dietary-fat-polyunsaturated": ("Полиненасыщенные жиры (Poly Fat)", "Суточное потребление полиненасыщенных жиров (г).", None),
+    "dietary-calcium": ("Кальций (Calcium)", "Суточное потребление кальция (мг).", None),
+    "dietary-iron": ("Железо (Iron)", "Суточное потребление железа (мг).", None),
+    "dietary-potassium": ("Калий (Potassium)", "Суточное потребление калия (мг).", None),
+    "dietary-magnesium": ("Магний (Magnesium)", "Суточное потребление магния (мг).", None),
+    "dietary-zinc": ("Цинк (Zinc)", "Суточное потребление цинка (мг).", None),
+    "dietary-vitamin-a": ("Витамин A (Vitamin A)", "Суточное потребление витамина A.", None),
+    "dietary-vitamin-b6": ("Витамин B6 (Vitamin B6)", "Суточное потребление витамина B6.", None),
+    "dietary-vitamin-b12": ("Витамин B12 (Vitamin B12)", "Суточное потребление витамина B12.", None),
+    "dietary-vitamin-c": ("Витамин C (Vitamin C)", "Суточное потребление витамина C.", None),
+    "dietary-vitamin-d": ("Витамин D (Vitamin D)", "Суточное потребление витамина D.", None),
+    "dietary-vitamin-e": ("Витамин E (Vitamin E)", "Суточное потребление витамина E.", None),
+    "dietary-vitamin-k": ("Витамин K (Vitamin K)", "Суточное потребление витамина K.", None),
+
     # ── Other Data ────────────────────────────────────────────────────────────
     "number-of-times-fallen": (
         "Зафиксированные падения (Falls)",
@@ -637,6 +700,11 @@ _RMSSD_FALLBACK: tuple[str, str, Optional[str]] = (
 )
 
 
+_HEALTHKIT_FALLBACK_DESC_RE = re.compile(
+    r"^Apple HealthKit metric \(([^)]+)\) imported from health records\.$"
+)
+
+
 def localize_metric(metric: dict[str, Any], lang: str, gender: str = "male") -> dict[str, Any]:
     if lang != "ru":
         return metric
@@ -656,6 +724,10 @@ def localize_metric(metric: dict[str, Any], lang: str, gender: str = "male") -> 
         out["display_name"] = title
         if "description" in out and not out.get("description"):
             out["description"] = _apply_ru_gender(desc, gender)
+    elif "description" in out and isinstance(out.get("description"), str):
+        m_desc = _HEALTHKIT_FALLBACK_DESC_RE.match(out["description"].strip())
+        if m_desc:
+            out["description"] = f"Показатель Apple HealthKit ({m_desc.group(1)}), импортированный из истории здоровья."
     return out
 
 
