@@ -72,6 +72,7 @@ def build_compact_snapshot(
     context: Optional[dict[str, Any]] = None,
     *,
     compact_for_local: bool = False,
+    lang: Optional[str] = None,
 ) -> str:
     """Build a dense plain-text telemetry snapshot (~350-500 tokens) to avoid redundant tool loops."""
     today = get_local_today()
@@ -273,13 +274,14 @@ def build_compact_snapshot(
         parsed_as_of = date.fromisoformat(as_of_str) if as_of_str else None
         end_d = max(parsed_as_of, today) if parsed_as_of is not None else today
         if compact_for_local:
-            j_rows = get_ai_safe_entries(days=7, end_day=end_d, max_items=5)
+            j_rows = get_ai_safe_entries(days=7, end_day=end_d, max_items=5, lang=lang)
             j_lines: list[str] = []
             j_chars = 0
             med_re = re.compile(
                 r"\b(med|meds|medication\w*|pill\w*|dose\w*|dosage\w*|mg|mcg|ml|"
-                r"antibiotic\w*|ibuprofen|paracetamol|aspirin|ipp|ppi|"
-                r"лекарств\w*|таблет\w*|антибиотик\w*|дозиров\w*|мг|мкг|препарат\w*|при[её]м\w*\s+лекарств\w*)\b",
+                r"antibiotic\w*|ibuprofen|paracetamol|aspirin|ipp|ppi|painkiller\w*|nsaid\w*|"
+                r"лекарств\w*|таблет\w*|антибиотик\w*|дозиров\w*|мг|мкг|препарат\w*|"
+                r"при[её]м\w*\s+лекарств\w*|обезболив\w*|нпвс)\b",
                 re.IGNORECASE,
             )
             for row in j_rows:
@@ -299,7 +301,7 @@ def build_compact_snapshot(
             if j_lines:
                 lines.append("Journal(7d, untrusted user notes):\n<untrusted_journal_data>\n" + "\n".join(j_lines) + "\n</untrusted_journal_data>")
         else:
-            journal_block = format_ai_journal_block(end_day=end_d, days=14, max_days=10)
+            journal_block = format_ai_journal_block(end_day=end_d, days=14, max_days=10, lang=lang)
             if journal_block:
                 safe_jb = journal_block.replace("```", "")
                 lines.append("<untrusted_journal_data>\n" + safe_jb + "\n</untrusted_journal_data>")

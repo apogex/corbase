@@ -295,3 +295,46 @@ def test_journal_note_length_limit_16000(tmp_path):
         )
         assert r_cap.status_code == 200
         assert len(r_cap.json()["entry"]["note"]) == 16000
+
+
+def test_journal_ai_tags_respect_language(tmp_path):
+    from app.config_store.preferences import save_ui_preferences
+
+    cfg = get_settings()
+    day1 = date.today()
+    day1_s = day1.isoformat()
+
+    with (
+        patch.object(cfg, "config_dir", tmp_path),
+        TestClient(app) as client,
+    ):
+        r1 = client.put(
+            f"/api/journal/entries/{day1_s}",
+            json={
+                "tags": ["illness", "sauna"],
+                "note": "Test note",
+                "share_with_ai": True,
+            },
+        )
+        assert r1.status_code == 200
+
+        # Explicit lang='ru' in formatter and compact snapshot
+        block_ru = format_ai_journal_block(end_day=day1, days=14, lang="ru")
+        assert "Болезнь" in block_ru
+        assert "Сауна / баня" in block_ru
+        assert "Illness" not in block_ru
+        assert "Sauna" not in block_ru
+
+        with patch("app.ai.tools.get_summary", return_value={"has_data": True, "as_of": day1_s}):
+            snap_ru = build_compact_snapshot(lang="ru")
+        assert "Болезнь" in snap_ru
+        assert "Illness" not in snap_ru
+
+        # Tool default follows active UI language preference
+        save_ui_preferences(lang="ru")
+        res_ru = get_journal_entries(days=30)
+        assert res_ru["entries"][0]["tags"] == ["Болезнь", "Сауна / баня"]
+
+        save_ui_preferences(lang="en")
+        res_en = get_journal_entries(days=30)
+        assert res_en["entries"][0]["tags"] == ["Illness", "Sauna"]

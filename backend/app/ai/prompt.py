@@ -204,7 +204,7 @@ def _build_system_prompt(
         )
 
     lang_rule = (
-        "Respond strictly in clear, evidence-based Russian (keep abbreviations like HRV, RHR, TRIMP, CTL, ATL, TSB, ACWR, VO2Max)."
+        "Respond strictly in clear, evidence-based Russian (keep abbreviations like HRV, RHR, TRIMP, CTL, ATL, TSB, ACWR, VO2Max). Mention journal tags in Russian (do not quote raw English tag names)."
         if lang == "ru"
         else "Respond strictly in clear, evidence-based English."
     )

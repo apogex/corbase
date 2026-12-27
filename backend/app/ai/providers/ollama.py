@@ -120,7 +120,9 @@ async def stream_ollama_reply(
 
     yield _sse("status", {"phase": "loading_model", "model": model_name, "num_ctx": num_ctx})
 
-    snapshot_text = await asyncio.to_thread(build_compact_snapshot, context, compact_for_local=True)
+    snapshot_text = await asyncio.to_thread(
+        build_compact_snapshot, context, compact_for_local=True, lang=effective_lang
+    )
     snapshot_block = f"\n\n[Live Telemetry Snapshot]\n{snapshot_text}" if snapshot_text else ""
 
     sys_prompt = _build_system_prompt(

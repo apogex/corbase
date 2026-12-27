@@ -118,7 +118,8 @@ async def stream_gemini_reply(
 
     client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=60_000))
 
-    snapshot_text = await asyncio.to_thread(build_compact_snapshot, context)
+    effective_lang = _resolve_reply_language(user_message, history, lang)
+    snapshot_text = await asyncio.to_thread(build_compact_snapshot, context, lang=effective_lang)
     snapshot_block = f"\n\n[Live Telemetry Snapshot]\n{snapshot_text}" if snapshot_text else ""
 
     contents: list[types.Content] = []
@@ -132,7 +133,6 @@ async def stream_gemini_reply(
         types.Content(role="user", parts=[types.Part.from_text(text=user_message + snapshot_block)])
     )
 
-    effective_lang = _resolve_reply_language(user_message, history, lang)
     sys_prompt = _build_system_prompt(
         effective_lang,
         response_style=response_style,

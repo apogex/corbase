@@ -793,16 +793,25 @@ def get_ai_safe_entries(
     days: int = 14,
     end_day: Optional[date] = None,
     max_items: int = 30,
+    lang: Optional[str] = None,
 ) -> list[dict[str, Any]]:
     """
     Return AI-safe journal entries within the requested trailing window.
     Strictly respects the global share_journal_with_ai toggle, excludes days
     marked share_with_ai=False, and omits private or unknown tags.
     """
-    from app.config_store.preferences import load_ai_preferences
+    from app.config_store.preferences import load_ai_preferences, load_ui_preferences
 
     if load_ai_preferences().get("share_journal_with_ai", True) is False:
         return []
+
+    if lang is not None and lang.strip():
+        eff_lang = lang.strip().lower()
+    else:
+        try:
+            eff_lang = str(load_ui_preferences().get("lang") or "en").strip().lower()
+        except Exception:
+            eff_lang = "en"
 
     with _LOCK:
         tags = load_tags()
@@ -846,7 +855,11 @@ def get_ai_safe_entries(
             if tag_obj is None:
                 # Never risk leaking a deleted private tag
                 continue
-            visible_labels.append(tag_obj["label_en"])
+            if eff_lang == "ru":
+                label = tag_obj.get("label_ru") or tag_obj.get("label_en") or tid
+            else:
+                label = tag_obj.get("label_en") or tag_obj.get("label_ru") or tid
+            visible_labels.append(str(label))
 
         note = (entry.get("note") or "").strip()
         if not visible_labels and not note:
@@ -869,9 +882,10 @@ def format_ai_journal_block(
     end_day: Optional[date] = None,
     days: int = 14,
     max_days: int = 10,
+    lang: Optional[str] = None,
 ) -> str:
-    """Format compact plain-text Journal(Nd) block for Gemini snapshot injection."""
-    safe_rows = get_ai_safe_entries(days=days, end_day=end_day, max_items=max_days)
+    """Format compact plain-text Journal(Nd) block for AI snapshot injection."""
+    safe_rows = get_ai_safe_entries(days=days, end_day=end_day, max_items=max_days, lang=lang)
     if not safe_rows:
         return ""
     lines = [f"Journal({days}d):"]

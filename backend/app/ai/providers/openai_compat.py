@@ -134,10 +134,10 @@ async def stream_openai_compat_reply(
         yield _sse("done", {"content": msg, "tool_calls": []})
         return
 
-    snapshot_text = await asyncio.to_thread(build_compact_snapshot, context)
+    effective_lang = _resolve_reply_language(user_message, history, lang)
+    snapshot_text = await asyncio.to_thread(build_compact_snapshot, context, lang=effective_lang)
     snapshot_block = f"\n\n[Live Telemetry Snapshot]\n{snapshot_text}" if snapshot_text else ""
 
-    effective_lang = _resolve_reply_language(user_message, history, lang)
     sys_prompt = _build_system_prompt(
         effective_lang,
         response_style=response_style,
