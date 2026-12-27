@@ -51,6 +51,17 @@ const RU_UNITS: Record<string, string> = {
   ratio: 'коэффициент',
   index: 'индекс',
   'TRIMP/d': 'TRIMP/день',
+  flow: 'ур.',
+  result: 'зап.',
+  type: 'тип',
+  status: 'статус',
+}
+
+export function formatMenstrualFlowLevel(value: number, lang: Lang = 'en'): string {
+  if (!Number.isFinite(value) || value <= 0) return ''
+  if (value <= 1.4) return lang === 'ru' ? 'Лёгкие' : 'Light'
+  if (value <= 2.4) return lang === 'ru' ? 'Умеренные' : 'Medium'
+  return lang === 'ru' ? 'Обильные' : 'Heavy'
 }
 
 export function formatUnit(unit: string | null | undefined, lang: Lang = 'en'): string {

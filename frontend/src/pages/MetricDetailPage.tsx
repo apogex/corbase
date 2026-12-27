@@ -6,7 +6,14 @@ import { Alert, Badge, Button, FOCUS_RING_CLS, SegmentedControl, Select } from '
 import { useI18n } from '../i18n/context'
 import { translations, type Lang } from '../i18n/translations'
 import { useUnits } from '../units/context'
-import { formatDate, formatDateRange, formatDurationHM, formatDurationHMS, formatUnit } from '../utils/format'
+import {
+  formatDate,
+  formatDateRange,
+  formatDurationHM,
+  formatDurationHMS,
+  formatMenstrualFlowLevel,
+  formatUnit,
+} from '../utils/format'
 import {
   formatMetricValue,
   getConversionSpec,
@@ -66,6 +73,11 @@ function formatStat(
   }
   if (shortKey === 'steps') {
     return Math.round(val).toLocaleString()
+  }
+  if (shortKey === 'menstrual-flow') {
+    if (Math.abs(val - Math.round(val)) < 1e-6 && val >= 1 && val <= 3) {
+      return formatMenstrualFlowLevel(Math.round(val), lang)
+    }
   }
   if (spec && shortKey !== 'workouts-efficiency') {
     return formatMetricValue(val, spec, lang)

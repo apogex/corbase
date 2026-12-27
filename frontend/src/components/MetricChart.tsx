@@ -18,6 +18,7 @@ import {
   formatDateRange,
   formatDurationHM,
   formatDurationHMS,
+  formatMenstrualFlowLevel,
   formatUnit,
   spansMultipleYears,
 } from '../utils/format'
@@ -885,18 +886,30 @@ export const MetricChart = memo(function MetricChart({
       const labels = series.map((d) => formatXLabel(d.t, range, lang, multiYear))
       const rawGoal = thresholds?.goal
       const goal = rawGoal != null ? convertValue(Number(rawGoal), unitSpec) : null
+      const isMenstrualFlow = shortKey === 'menstrual-flow'
       const option: echarts.EChartsCoreOption = {
         tooltip: {
           trigger: 'axis',
           ...tooltipBase,
-          valueFormatter: unitSpec && unitSpec.kind !== 'identity' ? fmtTooltipVal : undefined,
+          valueFormatter: isMenstrualFlow
+            ? (v: unknown) => {
+                const n = Number(v)
+                return Number.isFinite(n) && n > 0 ? formatMenstrualFlowLevel(n, lang) : '-'
+              }
+            : unitSpec && unitSpec.kind !== 'identity'
+              ? fmtTooltipVal
+              : undefined,
         },
         grid: baseGrid,
         dataZoom,
         xAxis: { type: 'category', data: labels, axisLabel: dateXAxisLabel },
         yAxis: buildScaledYAxis(yScale, {
           extraValues: goal != null ? [goal] : [],
-          labelFormatter: unitSpec && unitSpec.kind !== 'identity' ? fmtTick : undefined,
+          labelFormatter: isMenstrualFlow
+            ? (v: number) => (v > 0 ? formatMenstrualFlowLevel(v, lang) : '')
+            : unitSpec && unitSpec.kind !== 'identity'
+              ? fmtTick
+              : undefined,
         }),
         series: [
           {

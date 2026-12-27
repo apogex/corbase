@@ -9,7 +9,7 @@ import {
   formatAxisValue,
   roundToStepPrecision,
 } from '../src/utils/chartScale'
-import { formatDate, spansMultipleYears } from '../src/utils/format'
+import { formatDate, formatMenstrualFlowLevel, formatUnit, spansMultipleYears } from '../src/utils/format'
 
 function makeScale(overrides: Partial<MetricYScale> = {}): MetricYScale {
   return {
@@ -217,4 +217,19 @@ test('spansMultipleYears detects year boundaries and formatDate keeps years cons
   assert.equal(formatDate(`${curYear}-01-01`, 'ru', { alwaysShowYear: true }), `1\u00A0Янв\u00A0${curYear}`)
   assert.equal(formatDate(`${prevYear}-08-09`, 'en', { alwaysShowYear: true }), `Aug\u00A09,\u00A0${prevYear}`)
   assert.equal(formatDate(`${curYear}-01-01`, 'en', { alwaysShowYear: true }), `Jan\u00A01,\u00A0${curYear}`)
+})
+
+test('Cycle Tracking units and Menstrual Flow severity labels are localized in RU and EN', () => {
+  assert.equal(formatUnit('flow', 'ru'), 'ур.')
+  assert.equal(formatUnit('result', 'ru'), 'зап.')
+  assert.equal(formatUnit('type', 'ru'), 'тип')
+  assert.equal(formatUnit('status', 'ru'), 'статус')
+
+  assert.equal(formatMenstrualFlowLevel(0, 'ru'), '')
+  assert.equal(formatMenstrualFlowLevel(1, 'ru'), 'Лёгкие')
+  assert.equal(formatMenstrualFlowLevel(2, 'ru'), 'Умеренные')
+  assert.equal(formatMenstrualFlowLevel(3, 'ru'), 'Обильные')
+  assert.equal(formatMenstrualFlowLevel(1, 'en'), 'Light')
+  assert.equal(formatMenstrualFlowLevel(2, 'en'), 'Medium')
+  assert.equal(formatMenstrualFlowLevel(3, 'en'), 'Heavy')
 })

@@ -473,7 +473,7 @@ def test_recompute_analytics_end_to_end_cycle_baselines(tmp_path: Path):
                     mf = next(m for m in ct["metrics"] if m["short_key"] == "menstrual-flow")
                     assert mf["has_data"] is True
                     assert mf["sample_count"] == 12
-                    assert mf["latest_display"] == "Medium"
+                    assert mf["latest_display"] == ("Умеренные" if lang == "ru" else "Medium")
 
                 det = client.get("/api/metrics/menstrual-flow")
                 assert det.status_code == 200

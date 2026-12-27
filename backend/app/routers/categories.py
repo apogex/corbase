@@ -22,11 +22,36 @@ _CAT_VALUE_PREFIXES = (
     "HKCategoryValueVaginalBleeding",
     "HKCategoryValueMenstrualFlow",
     "HKCategoryValueContraceptive",
+    "HKCategoryValueEnvironmentalAudioExposureEvent",
+    "HKCategoryValueHeadphoneAudioExposureEvent",
     "HKCategoryValue",
 )
 
 
-def _humanize_category_value(raw: Optional[str]) -> Optional[str]:
+_RU_CATEGORY_VALUES: dict[str, str] = {
+    "Light": "Лёгкие",
+    "Medium": "Умеренные",
+    "Heavy": "Обильные",
+    "Unspecified": "Не указано",
+    "None": "Нет",
+    "Negative": "Отрицательный",
+    "Positive": "Положительный",
+    "Indeterminate": "Неопределённый",
+    "Estrogen Surge": "Пик эстрогена",
+    "Luteinizing Hormone Surge": "Пик ЛГ",
+    "Oral": "Перорально",
+    "Implant": "Имплант",
+    "Injection": "Инъекция",
+    "Intrauterine Device": "ВМС",
+    "Intravaginal Ring": "Кольцо",
+    "Patch": "Пластырь",
+    "Not Applicable": "Не применимо",
+    "Momentary Limit": "Кратковременное превышение",
+    "Seven Day Limit": "Превышение за 7 дней",
+}
+
+
+def _humanize_category_value(raw: Optional[str], lang: str = "en") -> Optional[str]:
     if not raw:
         return None
     s = raw.strip()
@@ -39,7 +64,10 @@ def _humanize_category_value(raw: Optional[str]) -> Optional[str]:
     if not s:
         return raw.strip()
     words = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", s)
-    return re.sub(r"\s+", " ", words).strip() or None
+    humanized = re.sub(r"\s+", " ", words).strip() or None
+    if humanized and lang == "ru":
+        return _RU_CATEGORY_VALUES.get(humanized, humanized)
+    return humanized
 
 
 @router.get("/categories")
@@ -244,7 +272,7 @@ def list_categories(lang: Literal["en", "ru"] = Query(default="en")) -> dict[str
                     sample_count = int(cst["total_count"])
                     clt = cat_latest_map.get(code)
                     latest_display = (
-                        _humanize_category_value(clt["value_text"]) if clt else None
+                        _humanize_category_value(clt["value_text"], lang) if clt else None
                     ) or str(sample_count)
                     latest_at = cst["last_at"].date().isoformat() if cst["last_at"] else None
 

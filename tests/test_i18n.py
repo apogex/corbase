@@ -6,6 +6,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from app.catalog.i18n_ru import localize_metric, localize_readiness_reason
+from app.routers.categories import _humanize_category_value
 from app.main import app
 
 
@@ -96,3 +97,14 @@ def test_ru_gender_agreement(tmp_path: Path):
             s_female = client.get("/api/summary?lang=ru")
             assert s_female.status_code == 200
             assert s_female.json()["gender"] == "female"
+
+
+def test_category_values_ru_localization():
+    assert _humanize_category_value("HKCategoryValueMenstrualFlowLight", "ru") == "Лёгкие"
+    assert _humanize_category_value("HKCategoryValueMenstrualFlowMedium", "ru") == "Умеренные"
+    assert _humanize_category_value("HKCategoryValueMenstrualFlowHeavy", "ru") == "Обильные"
+    assert _humanize_category_value("HKCategoryValueOvulationTestResultLuteinizingHormoneSurge", "ru") == "Пик ЛГ"
+    assert _humanize_category_value("HKCategoryValueContraceptiveOral", "ru") == "Перорально"
+    assert _humanize_category_value("HKCategoryValueEnvironmentalAudioExposureEventMomentaryLimit", "ru") == "Кратковременное превышение"
+    assert _humanize_category_value("HKCategoryValueHeadphoneAudioExposureEventSevenDayLimit", "ru") == "Превышение за 7 дней"
+    assert _humanize_category_value("HKCategoryValueMenstrualFlowMedium", "en") == "Medium"
