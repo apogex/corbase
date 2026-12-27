@@ -645,13 +645,17 @@ export const translations = {
     aiPrivacyCloudBadge: 'Cloud',
     aiPrivacyLocalDesc: 'Health data stays on this computer. No API keys or subscriptions.',
     aiPrivacyLoopbackDesc: 'Loopback address detected. Corbase cannot verify whether it forwards to the cloud.',
-    aiPrivacyCloudDesc: 'Only the compact snapshot and tool results you ask about are sent over HTTPS.',
+    aiPrivacyCloudDesc:
+      'Sends your compact health snapshot, chat messages, and read-only tool results (including SQL queries across your analytical DuckDB database) over HTTPS. Private journal tags and unshared days are always excluded.',
+    aiProvidersCloudPrivacyCompact:
+      'Cloud APIs receive your snapshot, chat, and read-only DuckDB tool results (including run_readonly_sql; private tags and unshared days are excluded). Free tiers such as Google AI Studio Free Tier, free OpenRouter routes, and other free tiers may use your data to train models.',
     aiPrivacyCustomUnsetDesc: 'Works with cloud APIs (Groq, DeepSeek) or local OpenAI-compatible servers (LM Studio, llama.cpp).',
     aiManageProvidersBtn: 'Manage providers…',
     aiGetKeyLink: 'Get API key',
     aiBaseUrlLabel: 'Server address',
     aiAllowLanLabel: 'Allow local network (LAN) addresses',
-    aiAllowLanHint: 'Enable only if your local model server runs on another trusted computer on your network.',
+    aiAllowLanHint:
+      'Enable only if your local model server runs on another trusted computer on your network. Note: plain http:// connections over LAN are not encrypted (no TLS).',
     aiContextWindowLabel: 'Context window',
     aiContextWindowAuto: 'Auto (recommended)',
     aiContextShortWarn: 'Short context can truncate metrics and cause inaccurate numbers.',
@@ -674,6 +678,8 @@ export const translations = {
     aiOllamaPullBtn: 'Install recommended model',
     aiOllamaPulling: 'Downloading model…',
     aiOllamaPullCancel: 'Cancel download',
+    aiOllamaModelLicenseHint:
+      "Models are downloaded from Ollama's registry under their respective third-party licenses.",
     aiOllamaDeleteModelsBtn: 'Delete models',
     aiOllamaDeleteTitle: 'Delete local Ollama models',
     aiOllamaDeleteDesc: 'Selected models will be removed from Ollama on this computer to free disk space. The Ollama app itself will not be uninstalled.',
@@ -686,7 +692,8 @@ export const translations = {
     aiStartNewCloudChat: 'Start new cloud chat',
     aiPhaseLoadingModel: 'Loading model & analyzing context…',
     aiPhaseToolFallback: 'Model does not support tools. Answering from snapshot only.',
-    backupsNoSecretsWarn: 'AI API keys are stored only in your system keychain and are not included in backup archives. Save them separately if needed.',
+    backupsNoSecretsWarn:
+      'AI API keys are stored locally on this device (system keychain or local secrets file) and are not included in backup archives. Save them separately if needed.',
     aiApiKeyLabel: 'API Key',
     aiClearKey: 'Remove key',
     aiTestConnection: 'Test',
@@ -695,10 +702,10 @@ export const translations = {
     aiCustomModelPlaceholder: 'Or enter custom model ID...',
     aiLiveModelsHint: 'Live from API',
     aiOllamaLiveHint: 'From local Ollama',
-    aiNotConfiguredTitle: 'Connect Gemini API Key',
+    aiNotConfiguredTitle: 'Connect an AI Provider',
     aiNotConfiguredDesc:
-      'Add your Gemini API key once in the panel settings - it is stored locally in your system keychain (or secrets.json as fallback) and works immediately without a restart.',
-    aiConfigureNow: 'Configure Gemini',
+      'Add a cloud API key (Gemini, OpenAI, Anthropic, OpenRouter, or a custom endpoint) or enable local Ollama offline without a key. API keys are stored locally on this device (system keychain or local secrets file) and work immediately without a restart.',
+    aiConfigureNow: 'Configure AI Provider',
     aiSend: 'Send',
     aiStop: 'Stop',
     aiCopy: 'Copy',
@@ -714,7 +721,7 @@ export const translations = {
     quickPrompts: 'Quick Prompts',
     aiPlaceholder: 'Ask about recovery, sleep, or next workout...',
     aiPrivacyNoticeBody:
-      'Cloud BYOK providers receive a compact health snapshot, your chat messages, and read-only tool results over HTTPS under their own privacy policies. Local Ollama models run offline on this device without sending data externally. Private journal tags and days with sharing disabled are always excluded.',
+      'Cloud BYOK providers receive your compact health snapshot, chat messages, and read-only tool results (including run_readonly_sql queries across your analytical DuckDB database) over HTTPS under their own privacy policies. Free tiers such as Google AI Studio Free Tier, free OpenRouter routes, and other free tiers may use submitted data to train models. Local Ollama models run offline on this device (except :cloud models and LAN servers). Private journal tags and days with sharing disabled are always excluded.',
     medicalDisclaimerCompact:
       'For informational purposes only, not medical advice or diagnosis.',
     queryingTool: 'Querying',
@@ -904,7 +911,7 @@ export const translations = {
     aboutMedicalDisclaimer:
       'Medical Disclaimer: Corbase is an informational sports-science and wellness telemetry tool. It is not a medical device and does not provide medical advice, diagnosis, or treatment. Cycle-Aware Baselines are solely for training and wellness context and must not be used for contraception or fertility planning. Consult a qualified healthcare professional regarding any health concerns.',
     aboutTrademarksNotice:
-      'Trademarks: Corbase is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Apple Inc., Google LLC, or any other trademark holders. Apple Health, Apple Watch, iCloud, and Gemini are trademarks of their respective owners.',
+      'Trademarks: Corbase is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Apple Inc., Google LLC, OpenAI, Anthropic, OpenRouter, Ollama, or any other trademark holders. Apple Health, Apple Watch, iCloud, Gemini, OpenAI, Anthropic, Claude, OpenRouter, and Ollama are trademarks of their respective owners.',
     updatesCheckBtn: 'Check for Updates',
     updatesChecking: 'Checking...',
     updatesUpToDate: 'You are on the latest version',
@@ -1798,13 +1805,17 @@ export const translations = {
     aiPrivacyCloudBadge: 'Облако',
     aiPrivacyLocalDesc: 'Данные о здоровье не покидают компьютер. Без ключей и подписок.',
     aiPrivacyLoopbackDesc: 'Указан локальный адрес, но Corbase не может проверить, пересылает ли он запросы в облако.',
-    aiPrivacyCloudDesc: 'По HTTPS отправляется только компактная сводка и результаты нужных инструментов.',
+    aiPrivacyCloudDesc:
+      'По HTTPS отправляются компактная сводка показателей, сообщения чата и результаты read-only инструментов (включая SQL-запросы ко всей аналитической базе DuckDB). Приватные теги дневника и непередаваемые дни всегда исключены.',
+    aiProvidersCloudPrivacyCompact:
+      'Облачные API получают сводку, чат и результаты read-only инструментов DuckDB (включая run_readonly_sql; приватные теги и скрытые дни исключены). Бесплатные тарифы (Google AI Studio Free Tier, бесплатные маршруты OpenRouter и др.) могут использовать данные для обучения моделей.',
     aiPrivacyCustomUnsetDesc: 'Подходит для облачных API (Groq, DeepSeek) и локальных серверов (LM Studio, llama.cpp).',
     aiManageProvidersBtn: 'Управление провайдерами…',
     aiGetKeyLink: 'Получить ключ',
     aiBaseUrlLabel: 'Адрес сервера',
     aiAllowLanLabel: 'Разрешить адреса локальной сети',
-    aiAllowLanHint: 'Включайте, только если сервер моделей запущен на другом доверенном компьютере дома.',
+    aiAllowLanHint:
+      'Включайте, только если сервер моделей запущен на другом доверенном компьютере в локальной сети. Внимание: соединения по http:// в локальной сети передаются без шифрования TLS.',
     aiContextWindowLabel: 'Объём памяти диалога',
     aiContextWindowAuto: 'Авто (рекомендуется)',
     aiContextShortWarn: 'Короткий контекст может обрезать метрики и искажать цифры.',
@@ -1827,6 +1838,8 @@ export const translations = {
     aiOllamaPullBtn: 'Установить рекомендуемую модель',
     aiOllamaPulling: 'Скачивание модели…',
     aiOllamaPullCancel: 'Отменить загрузку',
+    aiOllamaModelLicenseHint:
+      'Модели загружаются из реестра Ollama на условиях соответствующих сторонних лицензий.',
     aiOllamaDeleteModelsBtn: 'Удалить модели',
     aiOllamaDeleteTitle: 'Удалить локальные модели Ollama',
     aiOllamaDeleteDesc: 'Выбранные модели будут удалены из Ollama на этом компьютере, освободив место на диске. Само приложение Ollama останется установленным.',
@@ -1839,7 +1852,8 @@ export const translations = {
     aiStartNewCloudChat: 'Начать новый облачный чат',
     aiPhaseLoadingModel: 'Загрузка модели и анализ контекста…',
     aiPhaseToolFallback: 'Модель не поддерживает инструменты. Ответ формируется по сводке.',
-    backupsNoSecretsWarn: 'Ключи API хранятся только в системном хранилище ключей и не попадают в архив резервной копии. Сохраните их отдельно при необходимости.',
+    backupsNoSecretsWarn:
+      'Ключи API хранятся локально на этом устройстве (в системном хранилище ключей или локальном файле секретов) и не попадают в архив резервной копии. Сохраните их отдельно при необходимости.',
     aiApiKeyLabel: 'Ключ API',
     aiClearKey: 'Удалить ключ',
     aiTestConnection: 'Проверить',
@@ -1848,10 +1862,10 @@ export const translations = {
     aiCustomModelPlaceholder: 'Или введите ID модели...',
     aiLiveModelsHint: 'По вашему ключу',
     aiOllamaLiveHint: 'Из локальной Ollama',
-    aiNotConfiguredTitle: 'Подключите ключ Gemini API',
+    aiNotConfiguredTitle: 'Подключите ИИ-провайдера',
     aiNotConfiguredDesc:
-      'Вставьте ключ Gemini API в настройках панели - он сохранится локально в системном хранилище ключей (или в secrets.json при отсутствии) и заработает сразу без перезапуска.',
-    aiConfigureNow: 'Настроить Gemini',
+      'Добавьте ключ облачного API (Gemini, OpenAI, Anthropic, OpenRouter или свой сервер) либо включите локальную Ollama офлайн без ключа. Ключи хранятся локально на этом устройстве (в системном хранилище ключей или локальном файле секретов) и работают сразу без перезапуска.',
+    aiConfigureNow: 'Настроить ИИ-провайдера',
     aiSend: 'Отправить',
     aiStop: 'Стоп',
     aiCopy: 'Копировать',
@@ -1867,7 +1881,7 @@ export const translations = {
     quickPrompts: 'Быстрые запросы',
     aiPlaceholder: 'Спросите про восстановление, сон или тренировку...',
     aiPrivacyNoticeBody:
-      'Облачные провайдеры с вашим ключом API получают компактную сводку показателей, сообщения чата и результаты read-only инструментов по HTTPS в соответствии со своей политикой конфиденциальности. Локальные модели Ollama работают офлайн на этом устройстве без отправки данных наружу. Приватные теги дневника и дни с выключенной передачей всегда исключены.',
+      'Облачные провайдеры с вашим ключом API получают компактную сводку показателей, сообщения чата и результаты read-only инструментов (включая SQL-запросы run_readonly_sql ко всей аналитической базе DuckDB) по HTTPS в соответствии со своей политикой конфиденциальности. Бесплатные тарифы (Google AI Studio Free Tier, бесплатные маршруты OpenRouter и другие бесплатные планы) могут использовать переданные данные для обучения моделей. Локальные модели Ollama работают офлайн на этом устройстве (кроме :cloud-моделей и серверов в локальной сети). Приватные теги дневника и дни с выключенной передачей всегда исключены.',
     medicalDisclaimerCompact:
       'Носит информационный характер, не является медицинской консультацией или диагнозом.',
     queryingTool: 'Запрос',
@@ -2057,7 +2071,7 @@ export const translations = {
     aboutMedicalDisclaimer:
       'Медицинский дисклеймер: Corbase - информационный инструмент для спортивной аналитики и оценки самочувствия. Приложение не является медицинским изделием и не заменяет консультацию врача, диагностику или лечение. Базовые линии с учётом цикла предназначены исключительно для тренировочного контекста и не могут использоваться для контрацепции или планирования беременности.',
     aboutTrademarksNotice:
-      'Товарные знаки: Corbase - независимый проект с открытым исходным кодом, не аффилированный и не одобренный Apple Inc., Google LLC или другими правообладателями. Apple Health, Apple Watch, iCloud и Gemini являются товарными знаками соответствующих владельцев.',
+      'Товарные знаки: Corbase - независимый проект с открытым исходным кодом, не аффилированный и не одобренный Apple Inc., Google LLC, OpenAI, Anthropic, OpenRouter, Ollama или другими правообладателями. Apple Health, Apple Watch, iCloud, Gemini, OpenAI, Anthropic, Claude, OpenRouter и Ollama являются товарными знаками соответствующих владельцев.',
     updatesCheckBtn: 'Проверить обновления',
     updatesChecking: 'Проверка...',
     updatesUpToDate: 'Установлена последняя версия',

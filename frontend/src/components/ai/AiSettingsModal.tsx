@@ -765,6 +765,9 @@ export function AiSettingsModal({
                           </div>
                         </div>
                       )}
+                      <p className="mt-2 text-[11px] leading-relaxed text-secondary">
+                        {t('aiOllamaModelLicenseHint')}
+                      </p>
                     </div>
                   )}
               </div>
@@ -785,23 +788,36 @@ export function AiSettingsModal({
 
             {/* API Key field (all except Ollama) */}
             {selectedPid !== 'ollama' && (
-              <FormField
-                label={t('aiApiKeyLabel')}
-                hint={
-                  pState?.key_masked
-                    ? `${pState.key_source === 'ui' ? (pState.key_storage === 'keychain' ? 'Keychain' : 'secrets.json') : 'env'}: ${pState.key_masked}`
-                    : undefined
-                }
-              >
-                <Input
-                  type="password"
-                  autoComplete="off"
-                  value={apiKeyInput}
-                  onChange={(e) => setApiKeyInput(e.target.value)}
-                  placeholder={pState?.key_masked ?? meta.keyPlaceholder}
-                  className="font-mono"
-                />
-              </FormField>
+              <>
+                <FormField
+                  label={t('aiApiKeyLabel')}
+                  hint={
+                    pState?.key_masked
+                      ? `${pState.key_source === 'ui' ? (pState.key_storage === 'keychain' ? 'Keychain' : 'secrets.json') : 'env'}: ${pState.key_masked}`
+                      : undefined
+                  }
+                >
+                  <Input
+                    type="password"
+                    autoComplete="off"
+                    value={apiKeyInput}
+                    onChange={(e) => setApiKeyInput(e.target.value)}
+                    placeholder={pState?.key_masked ?? meta.keyPlaceholder}
+                    className="font-mono"
+                  />
+                </FormField>
+                <div className="rounded-panel border border-subtle/80 bg-surface-canvas/60 px-3 py-2 text-[11px] leading-relaxed text-secondary">
+                  <span>{t('aiProvidersCloudPrivacyCompact')} </span>
+                  <button
+                    type="button"
+                    onClick={() => void openExternalUrl(lang === 'ru' ? DEFAULT_PRIVACY_URL_RU : DEFAULT_PRIVACY_URL)}
+                    className={`inline-flex items-center gap-1 font-medium text-orange-400 hover:underline ${FOCUS_RING_CLS}`}
+                  >
+                    <span>{t('aboutPrivacyPolicy')}</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </button>
+                </div>
+              </>
             )}
 
             {/* Models */}

@@ -26,7 +26,7 @@ If you wear an Apple Watch to track sleep, recovery, running, or endurance train
 **Corbase puts everything on your own desktop in a single local DuckDB database:**
 - No Docker, no external database servers, no accounts, and no telemetry leaving your machine.
 - Your data stays in plain local files under your OS user folder - and you can optionally sync your athlete profile, training plan, and daily journal through **iCloud Drive** or any custom synced folder without touching external servers.
-- Built-in **Gemini AI Analyst** is completely optional: bring your own API key, decide which journal tags stay private (locked), and ask questions grounded directly in your local numbers.
+- Built-in **Multi-Provider AI Analyst (Cloud BYOK & Local Ollama)** is completely optional: connect your own API key (Google Gemini, OpenAI, Anthropic, OpenRouter, or a custom OpenAI-compatible server) or run 100% offline local models via **Ollama** with **Local-Only Lock**, decide which journal tags stay private (locked), and ask questions grounded directly in your local numbers.
 
 ## What You Get
 
@@ -34,10 +34,10 @@ If you wear an Apple Watch to track sleep, recovery, running, or endurance train
 - **Recovery Score, Readiness Gate & Cycle-Aware Baselines**: Transparent physiological weighting (`HRV 45%`, `Resting HR 30%`, `Sleep 25%`, `baseline 50%`) paired with a daily `GO` / `CAUTION` / `NO-GO` gate watching HRV z-score, elevated RHR, wrist temperature spikes (with Cycle Tracking luteal-phase awareness), respiratory rate, and walking asymmetry.
 - **Sleep Rhythm & Sleep Debt**: Dedicated Gantt timeline for sleep stages (`Deep`, `Core`, `REM`, `Awake`) or sleep windows, live sleep goal slider (`6h-10h`), cumulative sleep debt curve, bedtime consistency (`SD`), weekday vs weekend social jetlag, and side-by-side night inspector.
 - **Training Load & Expandable Running Race Goals (`5K`..`Marathon` & Custom)**: Banister TRIMP, `CTL` / `ATL` / `TSB`, EWMA `ACWR`, Monotony & Strain, weekly Mon-Sun safe TRIMP budget, Run-VDOT predictions for `5K`, `10K`, `Half Marathon`, `Marathon`, and custom distances up to 42.2 km, plus Event Readiness & Countdown for ultra (`> 42.2 km`) and custom endurance targets.
-- **Display Units (`Metric` / `Imperial` / `Custom`) & Smart Y-Axis Scales**: Instant client-side unit conversion across 25 convertible metrics, Summary KPIs, workouts, training plan, settings, AI context, and Obsidian exports (with inverted running pace Y-axis), plus physiological Y-axis bounds across all 76 catalog metrics with non-destructive outlier badges.
+- **Display Units (`Metric` / `Imperial` / `Custom`) & Smart Y-Axis Scales**: Instant client-side unit conversion across 25 convertible metrics, Summary KPIs, workouts, training plan, settings, AI context, and Obsidian exports (with inverted running pace Y-axis), plus physiological Y-axis bounds across all 77 catalog metrics with non-destructive outlier badges.
 - **Deep Telemetry Explorer & Multi-Sport Training Plan**: Full Apple Health catalog across `1D`..`1Y` + `ALL` with rolling personal baselines, deduplicated steps/sleep, unified Blood Pressure charts, keyboard tree navigation (`↑` `↓` `←` `→` `Enter`), and a drag-and-drop weekly workout calendar matched against real workouts (`Done`, `Partial / Over`, `Missed`, `Bonus`).
 - **Daily Journal, `corbase-*.zip` Ingest & Encrypted Backups**: Plain JSON logs outside DuckDB with per-tag privacy locks (`private`), Markdown notes (`⌘N` / `Ctrl+N`), native `corbase-*.zip` sync archive ingestion (plus `export.zip`), and unified full **AES-256-GCM** encrypted `.corbase` snapshots (DuckDB + all configs, password required; backward-compatible restore for legacy `.zip`, `.duckdb`, and `.corbase-journal` journal archives).
-- **Optional Gemini AI Analyst (`⌘K` / `Ctrl+K`) & Signed Notarized Builds**: Compact physiological snapshot + read-only DuckDB query tools (`ROLLBACK`-sandboxed), streaming answers, Obsidian `.md` export, guided first-run onboarding, manual signed in-app updates in **App Settings → About**, and Developer ID signed + Apple notarized macOS releases.
+- **Optional Multi-Provider AI Analyst (`⌘K` / `Ctrl+K`) & Signed Notarized Builds**: Cloud BYOK (`Google Gemini`, `OpenAI`, `Anthropic`, `OpenRouter`, `Custom OpenAI-compatible`) or offline local **Ollama** with **Local-Only Lock**, API keys stored in OS Keychain / `libsecret` (`secrets.json` `0o600` fallback, excluded from backups), compact physiological snapshot + read-only DuckDB query tools (`BEGIN TRANSACTION READ ONLY ... ROLLBACK`), streaming answers, Obsidian `.md` export, guided first-run onboarding, manual signed in-app updates in **App Settings → About**, and Developer ID signed + Apple notarized macOS releases.
 
 > Full setup guides, sports-science formulas, and privacy details live at [**corbase.app/docs**](https://corbase.app/docs/) ([Methodology](https://corbase.app/docs/methodology/), [Import & Sync](https://corbase.app/docs/import-and-sync/), [AI & Privacy](https://corbase.app/docs/ai-and-privacy/)).
 
@@ -82,7 +82,7 @@ If you wear an Apple Watch to track sleep, recovery, running, or endurance train
   </tr>
   <tr>
     <td colspan="2" align="center">
-      <strong>Gemini AI Analyst Side Panel</strong> - Ask questions grounded in your live readiness, HRV trends, sleep architecture, and non-private journal context:<br /><br />
+      <strong>AI Analyst Side Panel (Cloud BYOK & Local Ollama)</strong> - Ask questions grounded in your live readiness, HRV trends, sleep architecture, and non-private journal context:<br /><br />
       <img src="docs/screenshots/ai-analyst.png" alt="Corbase AI Analyst Drawer" width="680" />
     </td>
   </tr>
@@ -147,7 +147,7 @@ brew install --cask apogex/tap/corbase
 - **Ongoing automatic sync:** Use **[Corbase Sync](https://apps.apple.com/app/id6850810423)** on iPhone:
   - **iCloud Drive / Custom folder:** Export `corbase-*.zip` directly into iCloud Drive or any folder you choose on your computer.
   - **Downloads watcher:** Send `corbase-*.zip` files into `~/Downloads` - Corbase imports and moves them to Trash automatically.
-- **Syncing settings & journal across machines:** In **Import & Sync → User Configs & Backup Location**, keep `athlete.json`, `preferences.json`, `training_plan.json`, `journal.json`, and `journal_tags.json` in `Corbase/Configs` inside iCloud Drive or any custom folder you choose while keeping `device.json`, `desktop.json`, and `secrets.json` (your Gemini key) strictly local.
+- **Syncing settings & journal across machines:** In **Import & Sync → User Configs & Backup Location**, keep `athlete.json`, `preferences.json`, `training_plan.json`, `journal.json`, and `journal_tags.json` in `Corbase/Configs` inside iCloud Drive or any custom folder you choose while keeping `device.json` and `desktop.json` strictly local. AI API keys are stored in your OS Keychain (macOS) or `libsecret` (Linux), with a local `secrets.json` (`0o600`) fallback when unavailable, and are strictly local and excluded from backup archives.
 
 ### Where Your Data Lives
 
@@ -180,10 +180,13 @@ brew install --cask apogex/tap/corbase
 ## Privacy & Cloud Boundary
 
 - The local FastAPI sidecar binds exclusively to `127.0.0.1` on an ephemeral port and requires a per-launch cryptographic `X-Corbase-Token` header on `/api/*`.
-- If you enable Gemini AI, health telemetry, chat messages, and **non-private** journal entries (days with *Share with AI* enabled and unlocked tags) are sent directly to Google LLC's Gemini API. Through the read-only SQL tool (`run_readonly_sql`), the model can query any analytical table/metric in your local DuckDB database (private journal tags and unshared days are excluded). Queries run inside a strict keyword blocklist and an explicit `BEGIN ... ROLLBACK` transaction. Note that on **Google AI Studio Free Tier**, Google may use submitted data to improve its models.
+- If you enable a cloud BYOK AI provider (`Google Gemini`, `OpenAI`, `Anthropic`, `OpenRouter`, or a custom OpenAI-compatible server), a compact health snapshot, chat messages, **non-private** journal entries (days with *Share with AI* enabled and unlocked tags), and read-only tool results are sent over HTTPS directly to the selected provider under its own privacy policy. Through the read-only SQL tool (`run_readonly_sql`), the model can query any analytical table/metric in your local DuckDB database (private journal tags and unshared days are excluded). Queries run inside a strict keyword blocklist and an explicit `BEGIN TRANSACTION READ ONLY ... ROLLBACK` transaction.
+- Local **Ollama** models run 100% locally on this machine with no external network requests (except Ollama `:cloud` models and optional unencrypted `http://` LAN servers). Enable **Local-Only Lock** in AI settings to block all external cloud requests.
+- Custom and local AI endpoint URLs are validated with SSRF and DNS-pinning protection (`url_guard.py`). AI API keys are stored in your OS Keychain (macOS) or `libsecret` (Linux), with a local `secrets.json` (`0o600`) fallback when unavailable, and are always excluded from `.corbase` backup archives.
+- Note that free tiers - including **Google AI Studio Free Tier**, free **OpenRouter** routes, and other free tiers - may use submitted data to train or improve models.
 - Full details: [**Privacy Policy**](https://corbase.app/privacy/) · [**Security Policy**](SECURITY.md).
 - **Disclaimer:** Corbase is an informational sports-science and wellness telemetry tool, not a medical device and not medical advice, diagnosis, or treatment. Cycle-Aware Baselines must not be used for contraception or fertility planning.
-- **Trademarks:** Corbase is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Apple Inc., Google LLC, or other trademark holders. Apple Health, Apple Watch, iCloud, and Gemini are trademarks of their respective owners.
+- **Trademarks:** Corbase is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Apple Inc., Google LLC, OpenAI, Anthropic, OpenRouter, Ollama, or other trademark holders. Apple Health, Apple Watch, iCloud, Gemini, OpenAI, Anthropic, Claude, OpenRouter, and Ollama are trademarks of their respective owners.
 
 ## Building from Source
 
