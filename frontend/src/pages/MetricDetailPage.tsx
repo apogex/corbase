@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Info, Moon, RotateCcw, Sparkles, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Info, Moon, Sparkles, X } from 'lucide-react'
 import { api, type MetricSeriesResponse, type TimeRange } from '../api/client'
 import { MetricChart } from '../components/MetricChart'
 import { Alert, Badge, Button, FOCUS_RING_CLS, SegmentedControl, Select } from '../components/ui'
@@ -18,7 +18,6 @@ import {
   formatMetricValue,
   getConversionSpec,
   getDisplayUnitOptionLabel,
-  getMetricGlobalUnit,
   getMetricUnitOptions,
   resolveMetricUnit,
   type DisplayUnitId,
@@ -222,12 +221,8 @@ export function MetricDetailPage({
   ]
   const mUnit = lang === 'ru' ? 'м' : 'm'
   const unitOptions = getMetricUnitOptions(metric.short_key, metric.unit)
-  const globalUnit = getMetricGlobalUnit(metric.short_key, metric.unit, units)
   const activeUnit = resolveMetricUnit(metric.short_key, metric.unit, units)
   const unitSpec = getConversionSpec(metric.short_key, metric.unit, activeUnit)
-  const isUnitOverridden = Boolean(
-    activeUnit && globalUnit && activeUnit !== globalUnit && units.metric_overrides[metric.short_key],
-  )
   const isInversePace = Boolean(unitSpec?.inverseAxis)
   const distSpec = getConversionSpec('workouts-efficiency', 'km', resolveMetricUnit('workouts-efficiency', 'km', units))
 
@@ -286,18 +281,6 @@ export function MetricDetailPage({
                     </option>
                   ))}
                 </Select>
-              )}
-              {isUnitOverridden && globalUnit && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  iconOnly
-                  onClick={() => setMetricOverride(metric.short_key, metric.unit, null)}
-                  title={`${t('unitsResetToGlobal')}: ${getDisplayUnitOptionLabel(globalUnit, lang)}`}
-                  aria-label={`${t('unitsResetToGlobal')}: ${getDisplayUnitOptionLabel(globalUnit, lang)}`}
-                >
-                  <RotateCcw className="h-3 w-3 text-body-muted" />
-                </Button>
               )}
             </div>
           )}
