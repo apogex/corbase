@@ -18,42 +18,39 @@ from app.catalog.scales import (
 )
 from app.config import get_settings
 from app.db import get_ro_pool
+from app.routers._category_helpers import (
+    _MENSTRUAL_FLOW_CODE,
+    _STAND_HOUR_CODE,
+    _is_generic_category_metric,
+    _stand_hour_hs_may_be_newer,
+    query_category_hourly_1d,
+    query_category_latest_day,
+    query_generic_category_bounds,
+    query_generic_category_daily_map,
+    query_stand_hour_activity_bounds,
+    query_stand_hour_activity_stats,
+    query_stand_hour_daily_map,
+    query_stand_hour_goal,
+    query_stand_hour_hs_bounds,
+    query_stand_hour_latest_hs,
+)
 from app.storage import get_athlete_config_path
 
 router = APIRouter(prefix="/api", tags=["metrics"])
 
 _BP_SYS_CODE = "HKQuantityTypeIdentifierBloodPressureSystolic"
 _BP_DIA_CODE = "HKQuantityTypeIdentifierBloodPressureDiastolic"
-_STAND_HOUR_CODE = "HKCategoryTypeIdentifierAppleStandHour"
-_SPECIAL_CATEGORY_CODES = frozenset(
-    {
-        "HKCategoryTypeIdentifierSleepAnalysis",
-        "HKCategoryTypeIdentifierMindfulSession",
-        _STAND_HOUR_CODE,
-    }
-)
-
-
-def _is_generic_category_metric(code: str) -> bool:
-    return code.startswith("HKCategoryTypeIdentifier") and code not in _SPECIAL_CATEGORY_CODES
 
 
 def _normalize_category_metric_unit(m: dict[str, Any]) -> dict[str, Any]:
     code = str(m.get("code") or "")
     if (
         _is_generic_category_metric(code)
-        and code != "HKCategoryTypeIdentifierMenstrualFlow"
+        and code != _MENSTRUAL_FLOW_CODE
         and not str(m.get("unit") or "").strip()
     ):
         return {**m, "unit": "events"}
     return m
-
-
-def _is_stood_stand_hour(value_text: Any) -> bool:
-    txt = str(value_text or "").strip().lower()
-    if not txt or "idle" in txt:
-        return False
-    return "stood" in txt or txt in ("0", "0.0")
 
 
 def _parse_duration_minutes(raw: Optional[str]) -> Optional[float]:
@@ -165,25 +162,12 @@ def _default_end_date(conn: Any, metric: dict[str, Any]) -> date:
         if row and row["d"]:
             return row["d"]
     if code == _STAND_HOUR_CODE:
-        row_act = conn.execute(
-            """
-            SELECT MAX(day) AS d
-            FROM activity_summaries
-            WHERE stand_hours IS NOT NULL
-              AND day <= CURRENT_DATE + 1
-            """
-        ).fetchone()
-        row_hs = conn.execute(
-            """
-            SELECT MAX(((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date) AS d
-            FROM health_samples
-            WHERE metric_code = ?
-              AND start_at <= NOW() + INTERVAL '1 day'
-              AND (LOWER(COALESCE(value_text, '')) LIKE '%stood%' OR TRIM(COALESCE(value_text, '')) IN ('0', '0.0'))
-            """,
-            (code,),
-        ).fetchone()
-        candidates = [r["d"] for r in (row_act, row_hs) if r and r["d"]]
+        _, act_max = query_stand_hour_activity_bounds(conn)
+        candidates = [act_max] if act_max is not None else []
+        if _stand_hour_hs_may_be_newer(conn, act_max):
+            _, hs_max = query_stand_hour_hs_bounds(conn)
+            if hs_max is not None:
+                candidates.append(hs_max)
         if candidates:
             return max(candidates)
     if code == "HKQuantityTypeIdentifierAppleSleepingWristTemperature":
@@ -192,6 +176,14 @@ def _default_end_date(conn: Any, metric: dict[str, Any]) -> date:
         ).fetchone()
         if row and row["d"]:
             return row["d"]
+    if _is_generic_category_metric(code):
+        _, hs_max = query_generic_category_bounds(conn, code)
+        if hs_max is not None:
+            return hs_max
+        row2 = conn.execute("SELECT MAX(day) AS d FROM daily_analytics").fetchone()
+        if row2 and row2["d"]:
+            return row2["d"]
+        return date.today()
     row = conn.execute(
         """
         SELECT MAX(bucket)::date AS d
@@ -218,30 +210,51 @@ def _default_end_date(conn: Any, metric: dict[str, Any]) -> date:
     return date.today()
 
 
+def _default_date_bounds(conn: Any, metric: dict[str, Any]) -> tuple[date, date]:
+    """Return (start_d, end_d) for range=ALL using a single health_samples scan where possible."""
+    code = metric["code"]
+    if code == _STAND_HOUR_CODE:
+        act_min, act_max = query_stand_hour_activity_bounds(conn)
+        hs_min, hs_max = query_stand_hour_hs_bounds(conn)
+        max_candidates = [d for d in (act_max, hs_max) if d is not None]
+        if max_candidates:
+            end_d = max(max_candidates)
+        else:
+            row2 = conn.execute("SELECT MAX(day) AS d FROM daily_analytics").fetchone()
+            end_d = row2["d"] if (row2 and row2["d"]) else date.today()
+        min_candidates = [d for d in (act_min, hs_min) if d is not None]
+        if min_candidates:
+            start_d = min(min(min_candidates), end_d)
+        else:
+            start_d = end_d - timedelta(days=364)
+        return start_d, end_d
+    if _is_generic_category_metric(code):
+        hs_min, hs_max = query_generic_category_bounds(conn, code)
+        if hs_max is not None:
+            end_d = hs_max
+            start_d = min(hs_min, end_d) if hs_min is not None else end_d - timedelta(days=364)
+            return start_d, end_d
+        row2 = conn.execute("SELECT MAX(day) AS d FROM daily_analytics").fetchone()
+        end_d = row2["d"] if (row2 and row2["d"]) else date.today()
+        return end_d - timedelta(days=364), end_d
+    end_d = _default_end_date(conn, metric)
+    start_d = _default_start_date(conn, metric, end_d)
+    return start_d, end_d
+
+
 def _default_start_date(conn: Any, metric: dict[str, Any], end_d: date) -> date:
     code = metric["code"]
     if code == _STAND_HOUR_CODE:
-        row_act = conn.execute(
-            """
-            SELECT MIN(day) AS d
-            FROM activity_summaries
-            WHERE stand_hours IS NOT NULL
-              AND day <= CURRENT_DATE + 1
-            """
-        ).fetchone()
-        row_hs = conn.execute(
-            """
-            SELECT MIN(((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date) AS d
-            FROM health_samples
-            WHERE metric_code = ?
-              AND start_at <= NOW() + INTERVAL '1 day'
-              AND (LOWER(COALESCE(value_text, '')) LIKE '%stood%' OR TRIM(COALESCE(value_text, '')) IN ('0', '0.0'))
-            """,
-            (code,),
-        ).fetchone()
-        candidates = [r["d"] for r in (row_act, row_hs) if r and r["d"]]
+        act_min, _ = query_stand_hour_activity_bounds(conn)
+        hs_min, _ = query_stand_hour_hs_bounds(conn)
+        candidates = [d for d in (act_min, hs_min) if d is not None]
         if candidates:
             return min(min(candidates), end_d)
+    if _is_generic_category_metric(code):
+        hs_min, _ = query_generic_category_bounds(conn, code)
+        if hs_min is not None:
+            return min(hs_min, end_d)
+        return end_d - timedelta(days=364)
     sql_by_code = {
         "derived:workouts_efficiency": "SELECT MIN(start_at)::date AS d FROM workouts WHERE start_at <= NOW() + INTERVAL '1 day'",
         "HKCategoryTypeIdentifierSleepAnalysis": "SELECT MIN(day) AS d FROM daily_analytics WHERE sleep_total_min IS NOT NULL",
@@ -344,35 +357,20 @@ def get_metric_detail(
         ).fetchone()
         latest_sample = None
         if not m["is_derived"] and m["code"] == _STAND_HOUR_CODE:
-            act_latest = conn.execute(
-                """
-                SELECT day, stand_hours
-                FROM activity_summaries
-                WHERE stand_hours IS NOT NULL
-                  AND day <= CURRENT_DATE + 1
-                ORDER BY day DESC
-                LIMIT 1
-                """
-            ).fetchone()
-            hs_latest = conn.execute(
-                """
-                SELECT
-                    ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date AS day,
-                    COUNT(DISTINCT date_trunc('hour', (start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT))))::bigint AS stood_hours
-                FROM health_samples
-                WHERE metric_code = ?
-                  AND start_at <= NOW() + INTERVAL '1 day'
-                  AND (LOWER(COALESCE(value_text, '')) LIKE '%stood%' OR TRIM(COALESCE(value_text, '')) IN ('0', '0.0'))
-                GROUP BY 1
-                ORDER BY 1 DESC
-                LIMIT 1
-                """,
-                (_STAND_HOUR_CODE,),
-            ).fetchone()
-            act_day = act_latest["day"] if act_latest else None
+            act_latest = query_stand_hour_activity_stats(conn)
+            act_day = (
+                act_latest["last_day"]
+                if act_latest and act_latest["last_day"]
+                else None
+            )
+            hs_latest = (
+                query_stand_hour_latest_hs(conn)
+                if _stand_hour_hs_may_be_newer(conn, act_day)
+                else None
+            )
             hs_day = hs_latest["day"] if hs_latest else None
             if act_day is not None and (hs_day is None or act_day >= hs_day):
-                val = round(float(act_latest["stand_hours"]), 0)
+                val = round(float(act_latest["latest_hours"]), 0)
                 latest_sample = {
                     "day": act_day,
                     "avg_val": val,
@@ -400,20 +398,7 @@ def get_metric_detail(
                     (m["code"],),
                 ).fetchone()
             if latest_sample is None:
-                cat_latest = conn.execute(
-                    """
-                    SELECT
-                        ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date AS day,
-                        COUNT(*)::bigint AS sample_count
-                    FROM health_samples
-                    WHERE metric_code = ?
-                      AND start_at <= NOW() + INTERVAL '1 day'
-                    GROUP BY 1
-                    ORDER BY 1 DESC
-                    LIMIT 1
-                    """,
-                    (m["code"],),
-                ).fetchone()
+                cat_latest = query_category_latest_day(conn, m["code"])
                 if cat_latest is not None:
                     cnt = int(cat_latest["sample_count"])
                     latest_sample = {
@@ -451,13 +436,13 @@ def get_metric_series(
         m = _normalize_category_metric_unit(
             localize_metric(m_raw, lang, gender=athlete_gender)
         )
-        max_end_d = _default_end_date(conn, m_raw)
         if range == "ALL":
-            end_d = max_end_d
-            start_d = _default_start_date(conn, m_raw, end_d)
+            start_d, end_d = _default_date_bounds(conn, m_raw)
+            max_end_d = end_d
             prev_end: Optional[date] = None
             prev_start: Optional[date] = None
         else:
+            max_end_d = _default_end_date(conn, m_raw)
             end_d = min(end, max_end_d) if end else max_end_d
             n_days = RANGE_DAYS[range]
             start_d = end_d - timedelta(days=n_days - 1)
@@ -1251,56 +1236,19 @@ def get_metric_series(
                 m["aggregation"] == "count" or code.startswith("HKCategoryTypeIdentifier")
             )
             if is_cat_fallback:
-                cat_rows = conn.execute(
-                    """
-                    SELECT
-                        date_trunc('hour', (start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT))) AS t_local,
-                        value_text
-                    FROM health_samples
-                    WHERE metric_code = ?
-                      AND start_at >= (?::TIMESTAMP - INTERVAL '1 day')
-                      AND start_at < (?::TIMESTAMP + INTERVAL '2 days')
-                      AND ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date = ?
-                    ORDER BY 1 ASC
-                    """,
-                    (code, end_d, end_d, end_d),
-                ).fetchall()
-                buckets: dict[str, float] = {}
-                is_menstrual = code == "HKCategoryTypeIdentifierMenstrualFlow"
+                is_menstrual = code == _MENSTRUAL_FLOW_CODE
                 is_stand_hour = code == _STAND_HOUR_CODE
+                cat_rows = query_category_hourly_1d(conn, code, end_d)
                 for r in cat_rows:
-                    t_key = r["t_local"].isoformat()
-                    txt = str(r["value_text"] or "").strip().lower()
-                    if is_stand_hour:
-                        if not _is_stood_stand_hour(txt):
-                            continue
-                        buckets[t_key] = 1.0
-                    elif is_menstrual:
-                        if not txt or "none" in txt or txt in ("0", "0.0", "false", "no", "no_flow"):
-                            continue
-                        score = 3.0 if "heavy" in txt else (2.0 if "medium" in txt else 1.0)
-                        buckets[t_key] = max(buckets.get(t_key, 0.0), score)
-                    else:
-                        buckets[t_key] = buckets.get(t_key, 0.0) + 1.0
-                for t_key in sorted(buckets.keys()):
-                    v = buckets[t_key]
+                    v = float(r["val"])
                     vals.append(v)
-                    series.append({"t": t_key, "value": v})
+                    series.append({"t": r["t_local"].isoformat(), "value": v})
                 out_thresholds = dict(thresholds)
                 out_chart_type = (
                     "bar" if (is_stand_hour or _is_generic_category_metric(code)) else m["chart_type"]
                 )
                 if is_stand_hour:
-                    goal_row = conn.execute(
-                        """
-                        SELECT stand_goal
-                        FROM activity_summaries
-                        WHERE stand_goal IS NOT NULL
-                        ORDER BY day DESC
-                        LIMIT 1
-                        """
-                    ).fetchone()
-                    out_thresholds["goal"] = float(goal_row["stand_goal"]) if goal_row and goal_row["stand_goal"] is not None else 12.0
+                    out_thresholds["goal"] = query_stand_hour_goal(conn)
                 return _with_y_scale(
                     {
                         "metric": m,
@@ -1371,98 +1319,27 @@ def get_metric_series(
 
         # Fallback for categorical metrics (value_num IS NULL, not present in samples_daily)
         if not rows and (m["aggregation"] == "count" or code.startswith("HKCategoryTypeIdentifier")):
-            is_menstrual = code == "HKCategoryTypeIdentifierMenstrualFlow"
+            is_menstrual = code == _MENSTRUAL_FLOW_CODE
             is_stand_hour = code == _STAND_HOUR_CODE
+            query_lo = prev_start if prev_start is not None else start_d
+            if is_stand_hour:
+                all_map = query_stand_hour_daily_map(conn, query_lo, end_d)
+            else:
+                all_map = query_generic_category_daily_map(conn, code, query_lo, end_d)
 
-            def _agg_cat(d_lo: date, d_hi: date) -> dict[date, float]:
-                if is_stand_hour:
-                    raw_stand = conn.execute(
-                        """
-                        SELECT
-                            ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT))) AS t_local,
-                            value_text
-                        FROM health_samples
-                        WHERE metric_code = ?
-                          AND start_at >= (?::TIMESTAMP - INTERVAL '1 day')
-                          AND start_at < (?::TIMESTAMP + INTERVAL '2 days')
-                          AND ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date BETWEEN ? AND ?
-                        ORDER BY 1 ASC
-                        """,
-                        (code, d_lo, d_hi, d_lo, d_hi),
-                    ).fetchall()
-                    hours_by_day: dict[date, set[int]] = {}
-                    for sr in raw_stand:
-                        if not _is_stood_stand_hour(sr["value_text"]):
-                            continue
-                        t_loc = sr["t_local"]
-                        hours_by_day.setdefault(t_loc.date(), set()).add(t_loc.hour)
-                    day_map: dict[date, float] = {
-                        d_key: min(24.0, float(len(hrs)))
-                        for d_key, hrs in hours_by_day.items()
-                    }
-                    act_rows = conn.execute(
-                        """
-                        SELECT day, stand_hours
-                        FROM activity_summaries
-                        WHERE stand_hours IS NOT NULL
-                          AND day BETWEEN ? AND ?
-                        ORDER BY day ASC
-                        """,
-                        (d_lo, d_hi),
-                    ).fetchall()
-                    for ar in act_rows:
-                        day_map[ar["day"]] = round(float(ar["stand_hours"]), 2)
-                    return day_map
-
-                raw_cat = conn.execute(
-                    """
-                    SELECT
-                        ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date AS day,
-                        value_text
-                    FROM health_samples
-                    WHERE metric_code = ?
-                      AND start_at >= (?::TIMESTAMP - INTERVAL '1 day')
-                      AND start_at < (?::TIMESTAMP + INTERVAL '2 days')
-                      AND ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date BETWEEN ? AND ?
-                    ORDER BY 1 ASC
-                    """,
-                    (code, d_lo, d_hi, d_lo, d_hi),
-                ).fetchall()
-                day_map = {}
-                for cr in raw_cat:
-                    d_key = cr["day"]
-                    txt = str(cr["value_text"] or "").strip().lower()
-                    if is_menstrual:
-                        if not txt or "none" in txt or txt in ("0", "0.0", "false", "no", "no_flow"):
-                            continue
-                        score = 3.0 if "heavy" in txt else (2.0 if "medium" in txt else 1.0)
-                        day_map[d_key] = max(day_map.get(d_key, 0.0), score)
-                    else:
-                        day_map[d_key] = day_map.get(d_key, 0.0) + 1.0
-                return day_map
-
-            cur_map = _agg_cat(start_d, end_d)
-            prev_map = (
-                _agg_cat(prev_start, prev_end)
+            cur_map = {d: v for d, v in all_map.items() if start_d <= d <= end_d}
+            prev_vals = (
+                [v for d, v in all_map.items() if prev_start <= d <= prev_end]
                 if prev_start is not None and prev_end is not None
-                else {}
+                else []
             )
-            series = [{"t": d_key.isoformat(), "value": cur_map[d_key]} for d_key in sorted(cur_map.keys())]
-            vals = [cur_map[d_key] for d_key in sorted(cur_map.keys())]
-            prev_vals = list(prev_map.values())
+            sorted_days = sorted(cur_map.keys())
+            series = [{"t": d_key.isoformat(), "value": cur_map[d_key]} for d_key in sorted_days]
+            vals = [cur_map[d_key] for d_key in sorted_days]
             resp_start, resp_end = _bounds(series)
             out_thresholds = dict(thresholds)
             if is_stand_hour:
-                goal_row = conn.execute(
-                    """
-                    SELECT stand_goal
-                    FROM activity_summaries
-                    WHERE stand_goal IS NOT NULL
-                    ORDER BY day DESC
-                    LIMIT 1
-                    """
-                ).fetchone()
-                out_thresholds["goal"] = float(goal_row["stand_goal"]) if goal_row and goal_row["stand_goal"] is not None else 12.0
+                out_thresholds["goal"] = query_stand_hour_goal(conn)
             return _with_y_scale(
                 {
                     "metric": m,

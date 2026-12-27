@@ -11,23 +11,24 @@ from app.analytics.engine.helpers import load_config
 from app.catalog.i18n_ru import localize_category_name, localize_metric
 from app.catalog.seed import GLOBAL_CATEGORIES, HIDDEN_METRIC_CODES
 from app.db import get_ro_pool
+from app.routers._category_helpers import (
+    _STAND_HOUR_CODE,
+    _is_generic_category_metric,
+    _stand_hour_hs_may_be_newer,
+    query_category_and_stand_stats,
+    query_stand_hour_activity_stats,
+)
 from app.storage import get_athlete_config_path
 
 router = APIRouter(prefix="/api", tags=["categories"])
 
 _BP_SYS_CODE = "HKQuantityTypeIdentifierBloodPressureSystolic"
 _BP_DIA_CODE = "HKQuantityTypeIdentifierBloodPressureDiastolic"
-_SPECIAL_CATEGORY_CODES = frozenset(
-    {
-        "HKCategoryTypeIdentifierSleepAnalysis",
-        "HKCategoryTypeIdentifierMindfulSession",
-        "HKCategoryTypeIdentifierAppleStandHour",
-    }
+_DAILY_ANALYTICS_SIDEBAR_COLS = (
+    "day, recovery_score, trimp_daily, ctl, acwr, monotony, sleep_score, "
+    "marathon_pred_vdot_min, marathon_pred_vo2_min, wrist_temp_delta, "
+    "sleep_total_min, steps_dedup"
 )
-
-
-def _is_generic_category_metric(code: str) -> bool:
-    return code.startswith("HKCategoryTypeIdentifier") and code not in _SPECIAL_CATEGORY_CODES
 
 
 _CAT_VALUE_PREFIXES = (
@@ -118,27 +119,24 @@ def list_categories(lang: Literal["en", "ru"] = Query(default="en")) -> dict[str
         stats_map = {r["metric_code"]: r for r in sample_stats}
         latest_map = stats_map
 
-        # Non-sleep categorical samples (include generic HKCategory rows even if legacy value_num was 0.0)
-        cat_stats = conn.execute(
-            """
-            SELECT
-                metric_code,
-                COUNT(*)::bigint AS total_count,
-                MAX(start_at) AS last_at,
-                MAX(start_at) AS start_at,
-                arg_max(value_text, start_at) AS value_text
-            FROM health_samples
-            WHERE (value_num IS NULL OR metric_code LIKE 'HKCategoryTypeIdentifier%')
-              AND metric_code NOT IN (
-                  'HKCategoryTypeIdentifierSleepAnalysis',
-                  'HKCategoryTypeIdentifierMindfulSession',
-                  'HKCategoryTypeIdentifierAppleStandHour'
-              )
-              AND start_at <= NOW() + INTERVAL '1 day'
-            GROUP BY metric_code
-            """
-        ).fetchall()
-        cat_stats_map = {r["metric_code"]: r for r in cat_stats}
+        # Authoritative Stand Hour stats from activity_summaries (small table)
+        stand_act_st = query_stand_hour_activity_stats(conn)
+        act_day = (
+            stand_act_st["last_day"]
+            if stand_act_st and stand_act_st["last_day"]
+            else None
+        )
+        include_stand_hs = _stand_hour_hs_may_be_newer(conn, act_day)
+
+        # Single health_samples pass for non-sleep categorical stats + optional Stand Hour fallback
+        generic_cat_codes = [
+            m["code"] for m in catalog if _is_generic_category_metric(m["code"])
+        ]
+        cat_stats_map, stand_hs_st = query_category_and_stand_stats(
+            conn,
+            generic_cat_codes,
+            include_stand_hs=include_stand_hs,
+        )
         cat_latest_map = cat_stats_map
 
         # Sleep segment count + latest sleep night
@@ -149,42 +147,17 @@ def list_categories(lang: Literal["en", "ru"] = Query(default="en")) -> dict[str
             """
         ).fetchone()
 
-        # Latest derived analytics row
+        # Latest derived analytics row (explicit columns only)
         latest_daily = conn.execute(
-            """
-            SELECT * FROM daily_analytics
+            f"""
+            SELECT {_DAILY_ANALYTICS_SIDEBAR_COLS}
+            FROM daily_analytics
             ORDER BY day DESC
             LIMIT 1
             """
         ).fetchone()
         daily_count = conn.execute("SELECT COUNT(*)::bigint AS cnt FROM daily_analytics").fetchone()["cnt"]
         workout_count = conn.execute("SELECT COUNT(*)::bigint AS cnt FROM workouts").fetchone()["cnt"]
-
-        stand_act_st = conn.execute(
-            """
-            SELECT
-                COUNT(*)::bigint AS total_count,
-                MAX(day) AS last_day,
-                arg_max(stand_hours, day) AS latest_hours
-            FROM activity_summaries
-            WHERE stand_hours IS NOT NULL
-              AND day <= CURRENT_DATE + 1
-            """
-        ).fetchone()
-        stand_hs_st = conn.execute(
-            """
-            SELECT
-                ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date AS day,
-                COUNT(DISTINCT date_trunc('hour', (start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT))))::bigint AS stood_hours
-            FROM health_samples
-            WHERE metric_code = 'HKCategoryTypeIdentifierAppleStandHour'
-              AND start_at <= NOW() + INTERVAL '1 day'
-              AND (LOWER(COALESCE(value_text, '')) LIKE '%stood%' OR TRIM(COALESCE(value_text, '')) IN ('0', '0.0'))
-            GROUP BY 1
-            ORDER BY 1 DESC
-            LIMIT 1
-            """
-        ).fetchone()
 
     derived_latest: dict[str, tuple[Any, Any]] = {}
     if latest_daily:
@@ -256,16 +229,22 @@ def list_categories(lang: Literal["en", "ru"] = Query(default="en")) -> dict[str
             has_data = sample_count > 0 or latest_daily.get("steps_dedup") is not None
             latest_val = latest_daily.get("steps_dedup")
             latest_at = latest_daily["day"].isoformat() if latest_val is not None else None
-        elif code == "HKCategoryTypeIdentifierAppleStandHour":
+        elif code == _STAND_HOUR_CODE:
             act_day = stand_act_st["last_day"] if stand_act_st and stand_act_st["last_day"] else None
             hs_day = stand_hs_st["day"] if stand_hs_st and stand_hs_st["day"] else None
             if act_day is not None or hs_day is not None:
                 has_data = True
-                sample_count = (
+                act_count = (
                     int(stand_act_st["total_count"])
                     if (stand_act_st and stand_act_st["total_count"])
-                    else int(stand_hs_st["stood_hours"])
+                    else 0
                 )
+                hs_days = (
+                    int(stand_hs_st["total_days"])
+                    if (stand_hs_st and stand_hs_st["total_days"])
+                    else 0
+                )
+                sample_count = max(act_count, hs_days)
                 if act_day is not None and (hs_day is None or act_day >= hs_day):
                     latest_val = round(float(stand_act_st["latest_hours"]), 0)
                     latest_at = act_day.isoformat()
