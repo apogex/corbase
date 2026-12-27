@@ -202,6 +202,16 @@ METRIC_Y_SCALES: dict[str, Optional[MetricYScale]] = {
         min_span=30.0,
         outlier_policy="clip_and_badge",
     ),
+    "HKCategoryTypeIdentifierAppleStandHour": MetricYScale(
+        hard_min=0.0,
+        hard_max=24.0,
+        clamp_mode="strict",
+        start_at_zero=True,
+        integer_ticks=True,
+        min_span=12.0,
+        nice_steps=(2.0, 4.0, 6.0, 12.0),
+        outlier_policy="clip_and_badge",
+    ),
     "HKCategoryTypeIdentifierMindfulSession": MetricYScale(
         hard_min=0.0,
         hard_max=1440.0,

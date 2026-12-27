@@ -18,7 +18,7 @@ from app.main import app
 
 
 def test_catalog_completeness_and_bounds_invariants():
-    assert len(METRICS_CATALOG) == 76
+    assert len(METRICS_CATALOG) == 77
     catalog_codes = {m.code for m in METRICS_CATALOG}
     assert catalog_codes == set(METRIC_Y_SCALES.keys())
 

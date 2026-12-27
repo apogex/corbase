@@ -115,6 +115,32 @@ def list_categories(lang: Literal["en", "ru"] = Query(default="en")) -> dict[str
         daily_count = conn.execute("SELECT COUNT(*)::bigint AS cnt FROM daily_analytics").fetchone()["cnt"]
         workout_count = conn.execute("SELECT COUNT(*)::bigint AS cnt FROM workouts").fetchone()["cnt"]
 
+        stand_act_st = conn.execute(
+            """
+            SELECT
+                COUNT(*)::bigint AS total_count,
+                MAX(day) AS last_day,
+                arg_max(stand_hours, day) AS latest_hours
+            FROM activity_summaries
+            WHERE stand_hours IS NOT NULL
+              AND day <= CURRENT_DATE + 1
+            """
+        ).fetchone()
+        stand_hs_st = conn.execute(
+            """
+            SELECT
+                ((start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT)))::date AS day,
+                COUNT(DISTINCT date_trunc('hour', (start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT))))::bigint AS stood_hours
+            FROM health_samples
+            WHERE metric_code = 'HKCategoryTypeIdentifierAppleStandHour'
+              AND start_at <= NOW() + INTERVAL '1 day'
+              AND (LOWER(COALESCE(value_text, '')) LIKE '%stood%' OR TRIM(COALESCE(value_text, '')) IN ('0', '0.0'))
+            GROUP BY 1
+            ORDER BY 1 DESC
+            LIMIT 1
+            """
+        ).fetchone()
+
     derived_latest: dict[str, tuple[Any, Any]] = {}
     if latest_daily:
         d = latest_daily["day"].isoformat()
@@ -185,6 +211,22 @@ def list_categories(lang: Literal["en", "ru"] = Query(default="en")) -> dict[str
             has_data = sample_count > 0 or latest_daily.get("steps_dedup") is not None
             latest_val = latest_daily.get("steps_dedup")
             latest_at = latest_daily["day"].isoformat() if latest_val is not None else None
+        elif code == "HKCategoryTypeIdentifierAppleStandHour":
+            act_day = stand_act_st["last_day"] if stand_act_st and stand_act_st["last_day"] else None
+            hs_day = stand_hs_st["day"] if stand_hs_st and stand_hs_st["day"] else None
+            if act_day is not None or hs_day is not None:
+                has_data = True
+                sample_count = (
+                    int(stand_act_st["total_count"])
+                    if (stand_act_st and stand_act_st["total_count"])
+                    else int(stand_hs_st["stood_hours"])
+                )
+                if act_day is not None and (hs_day is None or act_day >= hs_day):
+                    latest_val = round(float(stand_act_st["latest_hours"]), 0)
+                    latest_at = act_day.isoformat()
+                else:
+                    latest_val = min(24.0, float(stand_hs_st["stood_hours"]))
+                    latest_at = hs_day.isoformat()
         else:
             st = stats_map.get(code)
             if st and st["total_count"] > 0:

@@ -481,6 +481,17 @@ METRICS_CATALOG: list[MetricDef] = [
         sort_order=40,
     ),
     MetricDef(
+        code="HKCategoryTypeIdentifierAppleStandHour",
+        short_key="apple-stand-hour",
+        category="Activity",
+        display_name="Stand Hours",
+        unit="hr",
+        aggregation="count",
+        chart_type="bar_goal",
+        description="Hours per day with at least one minute of standing and moving (Apple Stand Ring).",
+        sort_order=49,
+    ),
+    MetricDef(
         code="HKQuantityTypeIdentifierAppleStandTime",
         short_key="stand-minutes",
         category="Activity",
