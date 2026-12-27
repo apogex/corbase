@@ -207,6 +207,7 @@ def test_generic_hk_category_intermenstrual_bleeding_counts_events_and_translate
             assert res.status_code == 200, res.text
             body = res.json()
             assert body["metric"]["display_name"] == "Межменструальные выделения (Intermenstrual)"
+            assert body["metric"]["unit"] == "events"
             assert body["chart_type"] == "bar"
             assert body["y_scale"]["integer_ticks"] is True
             assert body["series"] == [
@@ -217,6 +218,7 @@ def test_generic_hk_category_intermenstrual_bleeding_counts_events_and_translate
 
             det = client.get("/api/metrics/intermenstrual-bleeding?lang=ru")
             assert det.status_code == 200, det.text
+            assert det.json()["metric"]["unit"] == "events"
             assert det.json()["latest_sample"]["sum_val"] == 1
 
             cats = client.get("/api/categories?lang=ru")
@@ -229,5 +231,37 @@ def test_generic_hk_category_intermenstrual_bleeding_counts_events_and_translate
             )
             assert item["display_name"] == "Межменструальные выделения (Intermenstrual)"
             assert item["latest_display"] == "2"
+    finally:
+        close_pools()
+
+
+def test_ensure_metrics_registered_and_normalize_category_unit(tmp_path: Path, monkeypatch):
+    from app.catalog.seed import ensure_metrics_registered
+    from app.routers.metrics import _normalize_category_metric_unit
+
+    assert (
+        _normalize_category_metric_unit(
+            {"code": "HKCategoryTypeIdentifierIntermenstrualBleeding", "unit": ""}
+        )["unit"]
+        == "events"
+    )
+    assert (
+        _normalize_category_metric_unit(
+            {"code": "HKCategoryTypeIdentifierMenstrualFlow", "unit": ""}
+        )["unit"]
+        == ""
+    )
+
+    _setup_temp_db(tmp_path, monkeypatch)
+    try:
+        with open_writer_connection() as conn:
+            ensure_metrics_registered(
+                conn,
+                {"HKCategoryTypeIdentifierIntermenstrualBleeding": ("", False)},
+            )
+            row = conn.execute(
+                "SELECT unit, aggregation, chart_type FROM metric_catalog WHERE code = 'HKCategoryTypeIdentifierIntermenstrualBleeding'"
+            ).fetchone()
+            assert row == ("events", "count", "bar")
     finally:
         close_pools()

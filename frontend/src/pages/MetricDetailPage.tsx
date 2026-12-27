@@ -11,6 +11,7 @@ import {
   formatDateRange,
   formatDurationHM,
   formatDurationHMS,
+  formatEventsCount,
   formatMenstrualFlowLevel,
   formatUnit,
 } from '../utils/format'
@@ -77,6 +78,9 @@ function formatStat(
     if (Math.abs(val - Math.round(val)) < 1e-6 && val >= 1 && val <= 3) {
       return formatMenstrualFlowLevel(Math.round(val), lang)
     }
+  }
+  if (unit === 'events' || unit === 'event') {
+    return formatEventsCount(val, lang)
   }
   if (spec && shortKey !== 'workouts-efficiency') {
     return formatMetricValue(val, spec, lang)
@@ -224,6 +228,8 @@ export function MetricDetailPage({
   const activeUnit = resolveMetricUnit(metric.short_key, metric.unit, units)
   const unitSpec = getConversionSpec(metric.short_key, metric.unit, activeUnit)
   const isInversePace = Boolean(unitSpec?.inverseAxis)
+  const isEventMetric = metric.unit === 'events' || metric.unit === 'event'
+  const eventHeadlineVal = isEventMetric ? (stats.total ?? stats.latest) : null
   const distSpec = getConversionSpec('workouts-efficiency', 'km', resolveMetricUnit('workouts-efficiency', 'km', units))
 
   return (
@@ -236,8 +242,15 @@ export function MetricDetailPage({
             data.summary?.latest_sys != null &&
             data.summary?.latest_dia != null
               ? `${Math.round(Number(data.summary.latest_sys))} / ${Math.round(Number(data.summary.latest_dia))} ${formatUnit(metric.unit, lang)}`
-              : formatStat(stats.latest, metric.unit, metric.short_key, lang, unitSpec)}
+              : isEventMetric
+                ? formatStat(eventHeadlineVal, metric.unit, metric.short_key, lang, unitSpec)
+                : formatStat(stats.latest, metric.unit, metric.short_key, lang, unitSpec)}
           </span>
+          {isEventMetric && eventHeadlineVal !== null && (
+            <Badge tone="neutral">
+              {range === '1D' ? t('eventsForDay') : t('eventsForPeriod')}
+            </Badge>
+          )}
           {stats.baseline !== null && (
             <Badge tone="neutral">
               {t('baselineLabel')}: {formatStat(stats.baseline, metric.unit, metric.short_key, lang, unitSpec)}
@@ -256,6 +269,7 @@ export function MetricDetailPage({
             <div className="inline-flex items-center gap-1.5">
               {unitOptions.length <= 3 ? (
                 <SegmentedControl<DisplayUnitId>
+                  key={metric.short_key}
                   ariaLabel={t('unitsSelectLabel')}
                   size="sm"
                   value={activeUnit}
@@ -267,6 +281,7 @@ export function MetricDetailPage({
                 />
               ) : (
                 <Select
+                  key={metric.short_key}
                   aria-label={t('unitsSelectLabel')}
                   size="md"
                   wrapperClassName="w-auto shrink-0"

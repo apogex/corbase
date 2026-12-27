@@ -38,6 +38,17 @@ def _is_generic_category_metric(code: str) -> bool:
     return code.startswith("HKCategoryTypeIdentifier") and code not in _SPECIAL_CATEGORY_CODES
 
 
+def _normalize_category_metric_unit(m: dict[str, Any]) -> dict[str, Any]:
+    code = str(m.get("code") or "")
+    if (
+        _is_generic_category_metric(code)
+        and code != "HKCategoryTypeIdentifierMenstrualFlow"
+        and not str(m.get("unit") or "").strip()
+    ):
+        return {**m, "unit": "events"}
+    return m
+
+
 def _is_stood_stand_hour(value_text: Any) -> bool:
     txt = str(value_text or "").strip().lower()
     if not txt or "idle" in txt:
@@ -413,7 +424,9 @@ def get_metric_detail(
                     }
 
     return {
-        "metric": localize_metric(m, lang, gender=_get_athlete_gender()),
+        "metric": _normalize_category_metric_unit(
+            localize_metric(m, lang, gender=_get_athlete_gender())
+        ),
         "default_end_date": end_d.isoformat(),
         "latest_sample": latest_sample,
         "latest_day": latest_daily["day"].isoformat() if latest_daily else None,
@@ -435,7 +448,9 @@ def get_metric_series(
 
     with pool.connection() as conn:
         m_raw = _get_metric_row(conn, short_key)
-        m = localize_metric(m_raw, lang, gender=athlete_gender)
+        m = _normalize_category_metric_unit(
+            localize_metric(m_raw, lang, gender=athlete_gender)
+        )
         max_end_d = _default_end_date(conn, m_raw)
         if range == "ALL":
             end_d = max_end_d

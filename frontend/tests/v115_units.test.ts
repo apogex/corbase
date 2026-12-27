@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { MetricYScale } from '../src/api/client'
 import { translations } from '../src/i18n/translations'
+import { formatEventsCount } from '../src/utils/format'
 import {
   IMPERIAL_PRESET_UNITS,
   METRIC_PRESET_UNITS,
@@ -149,4 +150,20 @@ test('EN and RU translations remain symmetric including Display Units keys', () 
   assert.ok('unitsTitle' in translations.en)
   assert.ok('unitsResetOverrides' in translations.en)
   assert.ok('unitsPaceFastest' in translations.en)
+})
+
+test('formatEventsCount pluralizes EN/RU and 6MWT resolves to m/ft by default', () => {
+  assert.equal(formatEventsCount(1, 'ru'), '1 событие')
+  assert.equal(formatEventsCount(2, 'ru'), '2 события')
+  assert.equal(formatEventsCount(5, 'ru'), '5 событий')
+  assert.equal(formatEventsCount(11, 'ru'), '11 событий')
+  assert.equal(formatEventsCount(21, 'ru'), '21 событие')
+  assert.equal(formatEventsCount(1.5, 'ru'), '1.5 события')
+
+  assert.equal(formatEventsCount(1, 'en'), '1 event')
+  assert.equal(formatEventsCount(2, 'en'), '2 events')
+  assert.equal(formatEventsCount(1.5, 'en'), '1.5 events')
+
+  assert.equal(resolveMetricUnit('six-minute-walk-test-distance', 'km', METRIC_PRESET_UNITS), 'm')
+  assert.equal(resolveMetricUnit('six-minute-walk-test-distance', 'km', IMPERIAL_PRESET_UNITS), 'ft')
 })

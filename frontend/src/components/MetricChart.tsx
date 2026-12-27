@@ -18,6 +18,7 @@ import {
   formatDateRange,
   formatDurationHM,
   formatDurationHMS,
+  formatEventsCount,
   formatMenstrualFlowLevel,
   formatUnit,
   spansMultipleYears,
@@ -552,7 +553,7 @@ export const MetricChart = memo(function MetricChart({
 
     // 2.5 Apple Health Unified Blood Pressure Chart (Systolic + Diastolic)
     if (chart_type === 'blood_pressure') {
-      const labels = series.map((d) => formatXLabel(d.t, range, lang))
+      const labels = series.map((d) => formatXLabel(d.t, range, lang, multiYear))
       const unitLabel = formatUnit(metric.unit, lang)
       const sysNormal = Number(thresholds?.sys_normal ?? 120)
       const diaNormal = Number(thresholds?.dia_normal ?? 80)
@@ -792,7 +793,7 @@ export const MetricChart = memo(function MetricChart({
 
     // 4. Composite Charts (CTL/ATL/TSB, ACWR, Monotony/Strain)
     if (chart_type === 'composite') {
-      const labels = series.map((d) => formatXLabel(d.t, range, lang))
+      const labels = series.map((d) => formatXLabel(d.t, range, lang, multiYear))
 
       if (shortKey === 'fitness-fatigue') {
         const option: echarts.EChartsCoreOption = {
@@ -920,6 +921,7 @@ export const MetricChart = memo(function MetricChart({
       const rawGoal = thresholds?.goal
       const goal = rawGoal != null ? convertValue(Number(rawGoal), unitSpec) : null
       const isMenstrualFlow = shortKey === 'menstrual-flow'
+      const isEventCount = metric.unit === 'events' || metric.unit === 'event'
       const option: echarts.EChartsCoreOption = {
         tooltip: {
           trigger: 'axis',
@@ -929,9 +931,14 @@ export const MetricChart = memo(function MetricChart({
                 const n = Number(v)
                 return Number.isFinite(n) && n > 0 ? formatMenstrualFlowLevel(n, lang) : '-'
               }
-            : unitSpec && unitSpec.kind !== 'identity'
-              ? fmtTooltipVal
-              : undefined,
+            : isEventCount
+              ? (v: unknown) => {
+                  const n = Number(v)
+                  return Number.isFinite(n) ? formatEventsCount(n, lang) : '-'
+                }
+              : unitSpec && unitSpec.kind !== 'identity'
+                ? fmtTooltipVal
+                : undefined,
         },
         grid: baseGrid,
         dataZoom,

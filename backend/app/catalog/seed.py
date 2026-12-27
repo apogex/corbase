@@ -1268,6 +1268,7 @@ def ensure_metrics_registered(
             else:
                 agg = "sum" if is_cumulative else "mean"
                 chart_type = "bar" if is_cumulative else "line"
+            resolved_unit = unit or ("events" if agg == "count" else "")
             cur.execute(
                 """
                 INSERT INTO metric_catalog (
@@ -1281,7 +1282,7 @@ def ensure_metrics_registered(
                     slug,
                     category,
                     title,
-                    unit or "",
+                    resolved_unit,
                     agg,
                     chart_type,
                     f"Apple HealthKit metric ({code}) imported from health records.",

@@ -45,6 +45,7 @@ const RU_UNITS: Record<string, string> = {
   flights: 'пролётов',
   steps: 'шагов',
   count: 'раз',
+  events: 'событий',
   'count/hr': 'раз/ч',
   strokes: 'гребков',
   rpm: 'об/мин',
@@ -224,4 +225,15 @@ export function formatSessionsCount(count: number, lang: Lang = 'en'): string {
   const n = Math.round(count)
   if (lang === 'ru') return `${n} ${pluralRu(n, 'тренировка', 'тренировки', 'тренировок')}`
   return `${n} ${Math.abs(n) === 1 ? 'session' : 'sessions'}`
+}
+
+export function formatEventsCount(count: number, lang: Lang = 'en'): string {
+  if (!Number.isFinite(count)) return '-'
+  if (Math.abs(count - Math.round(count)) < 1e-6) {
+    const n = Math.round(count)
+    if (lang === 'ru') return `${n} ${pluralRu(n, 'событие', 'события', 'событий')}`
+    return `${n} ${Math.abs(n) === 1 ? 'event' : 'events'}`
+  }
+  const formatted = count.toFixed(2).replace(/\.?0+$/, '')
+  return lang === 'ru' ? `${formatted} события` : `${formatted} events`
 }

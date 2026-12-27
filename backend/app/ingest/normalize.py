@@ -51,7 +51,7 @@ SLEEP_PHASES: dict[str, str] = {
 }
 
 _ENERGY_TO_KCAL = {"kcal": 1.0, "Cal": 1.0, "cal": 0.001, "kJ": 0.239005736}
-_DISTANCE_TO_KM = {"km": 1.0, "m": 0.001, "mi": 1.609344, "yd": 0.0009144}
+_DISTANCE_TO_KM = {"km": 1.0, "m": 0.001, "mi": 1.609344, "yd": 0.0009144, "ft": 0.0003048}
 _ELEVATION_TO_M = {"cm": 0.01, "m": 1.0, "ft": 0.3048, "km": 1000.0}
 _MASS_TO_KG = {"kg": 1.0, "g": 0.001, "lb": 0.45359237, "lbs": 0.45359237}
 
