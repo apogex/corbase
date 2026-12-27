@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Check,
@@ -35,7 +35,7 @@ import {
   type OllamaPullSnapshot,
 } from '../../utils/ollamaPullStore'
 import { DEFAULT_PRIVACY_URL, DEFAULT_PRIVACY_URL_RU, openExternalUrl } from '../../utils/platform'
-import { Alert, Badge, Button, FOCUS_RING_CLS, FormField, Modal, SegmentedControl, Select } from '../ui'
+import { Alert, Badge, Button, FOCUS_RING_CLS, FormField, Input, Modal, SegmentedControl, Select } from '../ui'
 
 interface AiSettingsModalProps {
   open: boolean
@@ -131,9 +131,17 @@ export function AiSettingsModal({
 
   // Ollama background model pull & delete state
   const [pullSnap, setPullSnap] = useState<OllamaPullSnapshot>(() => getOllamaPullSnapshot())
+  const lastCompletedSeqRef = useRef(pullSnap.completedSeq)
+  const onSettingsUpdatedRef = useRef(onSettingsUpdated)
+  onSettingsUpdatedRef.current = onSettingsUpdated
   const pullingModel = pullSnap.model
   const pullPct = pullSnap.pct
-  const pullStatusText = pullSnap.statusText
+  const pullStatusText =
+    pullSnap.statusCode === 'failed'
+      ? t('aiPullStatusFailed')
+      : pullSnap.statusCode === 'downloading'
+        ? pullSnap.statusText || t('aiPullStatusDownloading')
+        : pullSnap.statusText
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [deleteSelection, setDeleteSelection] = useState<string[]>([])
   const [deletingModels, setDeletingModels] = useState(false)
@@ -389,10 +397,26 @@ export function AiSettingsModal({
 
   useEffect(() => {
     if (!open) return
+    if (pullSnap.completedSeq === lastCompletedSeqRef.current) return
+    lastCompletedSeqRef.current = pullSnap.completedSeq
+    let cancelled = false
+    void api
+      .getAiSettings()
+      .then((next) => {
+        if (!cancelled) onSettingsUpdatedRef.current(next)
+      })
+      .catch(() => {})
+    void refreshModels('ollama', true)
+    return () => {
+      cancelled = true
+    }
+  }, [open, pullSnap.completedSeq])
+
+  useEffect(() => {
+    if (!open) return
     if (pullSnap.completedModel) {
       const doneModel = pullSnap.completedModel
       clearOllamaPullFeedback()
-      void refreshModels('ollama', true)
       setCustomModelInput(doneModel)
       setStatusMsg({
         kind: 'ok',
@@ -413,9 +437,9 @@ export function AiSettingsModal({
       model: modelId,
       baseUrl: baseUrlInput.trim() || undefined,
       allowLan,
-      initialStatusText: t('aiOllamaPulling'),
+      initialStatusText: t('aiPullStatusDownloading'),
+      failedStatusText: t('aiPullStatusFailed'),
       pinnedIds,
-      onSettingsUpdated,
     })
   }
 
@@ -711,12 +735,12 @@ export function AiSettingsModal({
             {/* Custom URL field (always visible for Custom) */}
             {selectedPid === 'custom' && (
               <FormField label={t('aiBaseUrlLabel')}>
-                <input
+                <Input
                   type="url"
                   value={baseUrlInput}
                   onChange={(e) => setBaseUrlInput(e.target.value)}
                   placeholder="https://api.example.com/v1"
-                  className="h-9 w-full rounded-control border border-subtle bg-surface-canvas px-3 font-mono text-xs text-primary placeholder-muted focus:border-focus focus:outline-none"
+                  className="font-mono"
                 />
               </FormField>
             )}
@@ -731,13 +755,13 @@ export function AiSettingsModal({
                     : undefined
                 }
               >
-                <input
+                <Input
                   type="password"
                   autoComplete="off"
                   value={apiKeyInput}
                   onChange={(e) => setApiKeyInput(e.target.value)}
                   placeholder={pState?.key_masked ?? meta.keyPlaceholder}
-                  className="h-9 w-full rounded-control border border-subtle bg-surface-canvas px-3 font-mono text-xs text-primary placeholder-muted focus:border-focus focus:outline-none"
+                  className="font-mono"
                 />
               </FormField>
             )}
@@ -791,12 +815,12 @@ export function AiSettingsModal({
                   })}
                 </div>
               )}
-              <input
+              <Input
                 type="text"
                 value={customModelInput}
                 onChange={(e) => setCustomModelInput(e.target.value)}
                 placeholder={t('aiCustomModelPlaceholder')}
-                className="h-9 w-full rounded-control border border-subtle bg-surface-canvas px-3 font-mono text-xs text-primary placeholder-muted focus:border-focus focus:outline-none"
+                className="font-mono"
               />
             </div>
 
@@ -816,12 +840,12 @@ export function AiSettingsModal({
                     {selectedPid === 'ollama' && (
                       <>
                         <FormField label={t('aiBaseUrlLabel')}>
-                          <input
+                          <Input
                             type="url"
                             value={baseUrlInput}
                             onChange={(e) => setBaseUrlInput(e.target.value)}
                             placeholder="http://127.0.0.1:11434"
-                            className="h-9 w-full rounded-control border border-subtle bg-surface-canvas px-3 font-mono text-xs text-primary focus:border-focus focus:outline-none"
+                            className="font-mono"
                           />
                         </FormField>
                         <FormField label={t('aiContextWindowLabel')}>

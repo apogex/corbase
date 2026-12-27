@@ -17,6 +17,7 @@ from app.ai.prompt import (
     _sse,
     is_plan_intent,
 )
+from app.ai.providers.common import DisconnectFn, normalize_history, resolve_model_override
 from app.ai.tools import (
     TOOL_REGISTRY,
     build_compact_snapshot,
@@ -79,17 +80,16 @@ async def stream_gemini_reply(
     context: Optional[dict[str, Any]] = None,
     lang: str = "en",
     model_override: Optional[str] = None,
+    is_disconnected: DisconnectFn = None,
 ) -> AsyncGenerator[str, None]:
     ai_cfg = load_ai_settings("gemini")
     api_key = ai_cfg["api_key"]
-    model_name = ai_cfg["model"]
     response_style = ai_cfg.get("response_style", "concise")
-    if model_override is not None and model_override.strip():
-        try:
-            model_name = sanitize_model_name(model_override)
-        except ValueError as exc:
-            yield _sse("error", {"message": str(exc)})
-            return
+    try:
+        model_name = resolve_model_override(ai_cfg["model"], model_override)
+    except ValueError as exc:
+        yield _sse("error", {"message": str(exc)})
+        return
 
     if not api_key:
         msg = (
@@ -123,12 +123,10 @@ async def stream_gemini_reply(
     snapshot_block = f"\n\n[Live Telemetry Snapshot]\n{snapshot_text}" if snapshot_text else ""
 
     contents: list[types.Content] = []
-    for item in history[-6:]:
-        role = "user" if item["role"] == "user" else "model"
-        txt = item["content"]
-        if len(txt) > 1200:
-            txt = txt[:1200] + "…"
-        contents.append(types.Content(role=role, parts=[types.Part.from_text(text=txt)]))
+    for item in normalize_history(history, max_items=6, max_chars=1200, assistant_role="model"):
+        contents.append(
+            types.Content(role=item["role"], parts=[types.Part.from_text(text=item["content"])])
+        )
     contents.append(
         types.Content(role="user", parts=[types.Part.from_text(text=user_message + snapshot_block)])
     )
@@ -170,10 +168,14 @@ async def stream_gemini_reply(
     total_in_tokens = 0
     total_out_tokens = 0
     total_thoughts_tokens = 0
+    aborted = False
 
     try:
         # Tool-calling loop capped at 5 rounds (max 4 tool rounds + 1 final synthesis round)
         for round_idx in range(5):
+            if is_disconnected and await is_disconnected():
+                aborted = True
+                break
             active_config = gen_config_final if round_idx == 4 else gen_config_with_tools
             api_calls += 1
             round_parts: list[types.Part] = []
@@ -187,6 +189,9 @@ async def stream_gemini_reply(
                 )
                 try:
                     async for chunk in stream:
+                        if is_disconnected and await is_disconnected():
+                            aborted = True
+                            break
                         um = getattr(chunk, "usage_metadata", None)
                         if um is not None:
                             round_usage = um
@@ -214,6 +219,9 @@ async def stream_gemini_reply(
                         except Exception:
                             pass
 
+            if aborted:
+                return
+
             if round_usage is not None:
                 total_in_tokens += int(getattr(round_usage, "prompt_token_count", 0) or 0)
                 total_out_tokens += int(getattr(round_usage, "candidates_token_count", 0) or 0)
@@ -228,6 +236,8 @@ async def stream_gemini_reply(
 
             fn_response_parts: list[types.Part] = []
             for fc in round_fn_calls:
+                if is_disconnected and await is_disconnected():
+                    return
                 name = fc.name or ""
                 args = dict(fc.args or {})
                 yield _sse("tool", {"name": name, "args": args, "status": "running"})
@@ -236,8 +246,11 @@ async def stream_gemini_reply(
                 if fn is None:
                     result: Any = {"error": f"Unknown tool '{name}'"}
                 else:
+                    call_kwargs = dict(args)
+                    if name in ("get_journal_entries", "get_period_report"):
+                        call_kwargs["lang"] = effective_lang
                     try:
-                        result = await asyncio.to_thread(fn, **args)
+                        result = await asyncio.to_thread(fn, **call_kwargs)
                     except Exception as exc:
                         result = {"error": str(exc)}
 
@@ -249,8 +262,13 @@ async def stream_gemini_reply(
 
             contents.append(types.Content(role="user", parts=fn_response_parts))
 
+        if aborted:
+            return
+
         # Fallback: if tool calls succeeded but visible output is still empty, request a direct synthesis.
         if recorded_tools and not "".join(full_text_parts).strip():
+            if is_disconnected and await is_disconnected():
+                return
             api_calls += 1
             prompt_hint = (
                 "Сформируй итоговый ответ на основе полученных данных выше."
@@ -437,7 +455,17 @@ def _compute_default_enabled(sorted_models: list[dict[str, str]]) -> list[str]:
 
 
 _MODELS_CACHE_TTL_SEC = 6 * 3600
+_MODELS_CACHE_MAX_ENTRIES = 8
 _MODELS_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+
+
+def _prune_models_cache(now: float) -> None:
+    expired = [k for k, (ts, _) in _MODELS_CACHE.items() if now - ts >= _MODELS_CACHE_TTL_SEC]
+    for k in expired:
+        _MODELS_CACHE.pop(k, None)
+    while len(_MODELS_CACHE) > _MODELS_CACHE_MAX_ENTRIES:
+        oldest_key = min(_MODELS_CACHE, key=lambda k: _MODELS_CACHE[k][0])
+        _MODELS_CACHE.pop(oldest_key, None)
 
 
 async def list_live_gemini_models(
@@ -451,10 +479,12 @@ async def list_live_gemini_models(
     if not effective_key:
         return {"source": "fallback", "models": AVAILABLE_MODELS, "default_enabled": fallback_ids}
 
+    now = time.monotonic()
+    _prune_models_cache(now)
     cache_key = hashlib.sha256(effective_key.encode("utf-8")).hexdigest()[:16]
     if not force_refresh and cache_key in _MODELS_CACHE:
         cached_at, cached_payload = _MODELS_CACHE[cache_key]
-        if time.monotonic() - cached_at < _MODELS_CACHE_TTL_SEC:
+        if now - cached_at < _MODELS_CACHE_TTL_SEC:
             return cached_payload
 
     from google import genai
@@ -492,6 +522,7 @@ async def list_live_gemini_models(
         default_enabled = _compute_default_enabled(collected)
         result = {"source": "live", "models": collected, "default_enabled": default_enabled}
         _MODELS_CACHE[cache_key] = (time.monotonic(), result)
+        _prune_models_cache(time.monotonic())
         return result
     except Exception as exc:
         logger.warning("Failed to list live Gemini models: %s", exc)

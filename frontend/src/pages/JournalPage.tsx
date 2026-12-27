@@ -842,7 +842,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
       {/* Header Row */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-subtle/90 bg-surface-card p-4">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-panel bg-emerald-500/15 text-emerald-400">
             <NotebookPen className="h-4 w-4" />
           </div>
           <div className="min-w-0">
@@ -888,7 +888,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
             <div className="flex items-center gap-1.5">
               <Select
                 size="sm"
-                aria-label="Select month"
+                aria-label={t('journalSelectMonth')}
                 value={viewMonth.month}
                 onChange={(e) =>
                   setViewMonth((prev) => ({ ...prev, month: Number(e.target.value) }))
@@ -903,7 +903,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
               </Select>
               <Select
                 size="sm"
-                aria-label="Select year"
+                aria-label={t('journalSelectYear')}
                 value={viewMonth.year}
                 onChange={(e) =>
                   setViewMonth((prev) => ({ ...prev, year: Number(e.target.value) }))
@@ -930,7 +930,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                 variant="secondary"
                 size="sm"
                 onClick={() => setViewMonth((prev) => shiftMonth(prev.year, prev.month, -1))}
-                aria-label="Previous month"
+                aria-label={t('journalPrevMonth')}
                 className="px-1.5"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
@@ -939,7 +939,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                 variant="secondary"
                 size="sm"
                 onClick={() => setViewMonth((prev) => shiftMonth(prev.year, prev.month, 1))}
-                aria-label="Next month"
+                aria-label={t('journalNextMonth')}
                 className="px-1.5"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
@@ -1080,7 +1080,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                 variant="secondary"
                 size="sm"
                 onClick={() => selectDay(shiftIsoDay(selectedDay, -1))}
-                aria-label="Previous day"
+                aria-label={t('journalPrevDay')}
                 className="px-1.5"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
@@ -1090,7 +1090,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                 variant="secondary"
                 size="sm"
                 onClick={() => selectDay(shiftIsoDay(selectedDay, 1))}
-                aria-label="Next day"
+                aria-label={t('journalNextDay')}
                 className="px-1.5"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
@@ -1144,7 +1144,7 @@ export function JournalPage({ defaultDate, keyboardDisabled = false }: JournalPa
                   <span
                     className={`pointer-events-none absolute top-[2px] left-[2px] h-3.5 w-3.5 rounded-full transition-transform ${
                       currentEntry.share_with_ai
-                        ? 'translate-x-[14px] bg-[#060608]'
+                        ? 'translate-x-[14px] bg-[var(--color-on-accent)]'
                         : 'translate-x-0 bg-ink-secondary'
                     }`}
                   />
@@ -1731,14 +1731,34 @@ function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge')
   const [importing, setImporting] = useState(false)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const closeTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current)
+        closeTimerRef.current = null
+      }
+    }
+  }, [])
+
+  const handleSafeClose = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+    onClose()
+  }, [onClose])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') {
+        handleSafeClose()
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  }, [handleSafeClose])
 
   const handleExport = async () => {
     setModalError(null)
@@ -1803,7 +1823,13 @@ function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
       })
       onImported(res.state)
       setModalSuccess(t('journalImportSuccess'))
-      window.setTimeout(onClose, 700)
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current)
+      }
+      closeTimerRef.current = window.setTimeout(() => {
+        closeTimerRef.current = null
+        onClose()
+      }, 700)
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'Import failed')
     } finally {
@@ -1814,21 +1840,22 @@ function JournalBackupModal({ onClose, onImported }: JournalBackupModalProps) {
   return (
     <Modal
       open
-      onClose={onClose}
+      onClose={handleSafeClose}
       ariaLabel={t('journalBackupTitle')}
       maxWidthClass="max-w-md"
       className="p-5"
     >
       <div className="flex items-center justify-between border-b border-subtle/80 pb-3.5">
         <h3 className="text-sm font-semibold text-primary">{t('journalBackupTitle')}</h3>
-        <button
-          type="button"
-          onClick={onClose}
+        <Button
+          variant="ghost"
+          size="sm"
+          iconOnly
+          onClick={handleSafeClose}
           aria-label={t('aboutClose')}
-          className={`shrink-0 rounded-control p-1 text-secondary transition hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
         >
           <X className="h-4 w-4" />
-        </button>
+        </Button>
       </div>
 
       {/* Tabs */}

@@ -393,7 +393,7 @@ export function TrainingPlanPage({
       {/* Header & Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-subtle/90 bg-surface-card p-4">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-panel bg-sky-500/15 text-sky-400">
             <CalendarRange className="h-4 w-4" />
           </div>
           <div className="min-w-0">
@@ -723,10 +723,7 @@ export function TrainingPlanPage({
                               <Badge tone="neutral">{d.sessions.length}x</Badge>
                             )}
                             {d.is_today && (
-                              <Badge
-                                tone="caution"
-                                className="max-w-full truncate border-orange-500/50 bg-surface-card text-orange-400"
-                              >
+                              <Badge tone="caution" className="max-w-full truncate">
                                 {t('planTodayBadge')}
                               </Badge>
                             )}

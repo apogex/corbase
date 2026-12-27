@@ -38,6 +38,8 @@ export function useSummaryDrag(
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({})
   const endSlotRefs = useRef<Partial<Record<SummaryWidgetGroup, HTMLDivElement | null>>>({})
   const prevRectsRef = useRef<Map<string, DOMRect>>(new Map())
+  const flipRafIdsRef = useRef<Set<number>>(new Set())
+  const flipTimerIdsRef = useRef<Set<number>>(new Set())
   const lastHoverSwapRef = useRef<{ key: string; at: number } | null>(null)
   const [hoverEndGroup, setHoverEndGroup] = useState<SummaryWidgetGroup | null>(null)
   const [pointerDrag, setPointerDrag] = useState<PointerDragState | null>(null)
@@ -73,6 +75,17 @@ export function useSummaryDrag(
     }
   }, [layout])
 
+  useEffect(() => {
+    const rafIds = flipRafIdsRef.current
+    const timerIds = flipTimerIdsRef.current
+    return () => {
+      for (const id of rafIds) window.cancelAnimationFrame(id)
+      rafIds.clear()
+      for (const id of timerIds) window.clearTimeout(id)
+      timerIds.clear()
+    }
+  }, [])
+
   useLayoutEffect(() => {
     const prevMap = prevRectsRef.current
     if (prevMap.size === 0) return
@@ -89,15 +102,19 @@ export function useSummaryDrag(
         el.style.transition = 'none'
         el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`
         void el.getBoundingClientRect()
-        requestAnimationFrame(() => {
+        const rafId = window.requestAnimationFrame(() => {
+          flipRafIdsRef.current.delete(rafId)
           el.style.transition = 'transform 220ms cubic-bezier(0.2, 0.85, 0.25, 1)'
           el.style.transform = ''
-          window.setTimeout(() => {
+          const timerId = window.setTimeout(() => {
+            flipTimerIdsRef.current.delete(timerId)
             if (el.style.transform === '') {
               el.style.transition = ''
             }
           }, 240)
+          flipTimerIdsRef.current.add(timerId)
         })
+        flipRafIdsRef.current.add(rafId)
       }
     }
   }, [draftLayout])

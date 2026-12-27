@@ -3,7 +3,7 @@ import { Check, ChevronUp, Cloud, Cpu, Send, Settings, Square } from 'lucide-rea
 import type { AiModelOption, AiProviderId } from '../../api/client'
 import { useI18n } from '../../i18n/context'
 import type { GroupedSwitcherSection } from '../../utils/aiProviders'
-import { FOCUS_RING_CLS } from '../ui'
+import { Button, FOCUS_RING_CLS } from '../ui'
 
 interface AiComposerProps {
   input: string
@@ -56,7 +56,7 @@ export function AiComposer({
       }}
       className="border-t border-subtle/80 p-3"
     >
-      <div className="rounded-xl border border-subtle bg-surface-panel/80 p-2.5 transition-colors focus-within:border-focus">
+      <div className="rounded-panel border border-subtle bg-surface-panel/80 p-2.5 transition-colors focus-within:border-focus">
         <textarea
           ref={inputRef}
           rows={5}
@@ -154,23 +154,29 @@ export function AiComposer({
           </div>
 
           {streaming ? (
-            <button
+            <Button
               type="button"
+              variant="danger"
+              size="sm"
+              iconOnly
               onClick={onStopStreaming}
               title={t('aiStop')}
-              className="flex h-7 w-7 items-center justify-center rounded-control border border-rose-500/40 bg-rose-500/15 text-rose-300 transition hover:bg-rose-500/25"
+              aria-label={t('aiStop')}
             >
               <Square className="h-3 w-3 fill-current" />
-            </button>
+            </Button>
           ) : (
-            <button
+            <Button
               type="submit"
+              variant="primary"
+              size="sm"
+              iconOnly
               disabled={!input.trim()}
               title={t('aiSend')}
-              className="flex h-7 w-7 items-center justify-center rounded-control bg-orange-500 text-black transition hover:bg-orange-400 disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-muted"
+              aria-label={t('aiSend')}
             >
               <Send className="h-3.5 w-3.5" />
-            </button>
+            </Button>
           )}
         </div>
       </div>

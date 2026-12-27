@@ -20,10 +20,13 @@ import duckdb
 
 from app.catalog.seed import seed_catalog
 from app.config import get_settings
-from app.config_store.device import DEFAULT_SYNC_CONFIGS_SUBFOLDER
+from app.config_store.device import (
+    DEFAULT_SYNC_CONFIGS_SUBFOLDER,
+    _default_ai_device_section,
+    load_device_ai_config,
+)
 from app.config_store.migration import migrate_configs_v1_to_v2
 from app.config_store.registry import (
-    CONFIG_VERSION,
     LEGACY_V1_ARCHIVE_DIR,
     LEGACY_V1_CONFIG_FILES,
     LEGACY_V1_MANAGED_FILES,
@@ -33,7 +36,6 @@ from app.config_store.registry import (
 )
 from app.config_store.secrets import (
     clear_all_secrets,
-    load_secrets,
     migrate_file_secrets_to_keychain,
 )
 from app.db import (
@@ -134,7 +136,7 @@ class _EncryptedBackupStream:
         _allow_legacy_password: bool = False,
     ) -> None:
         min_len = 4 if _allow_legacy_password else _MIN_PASSWORD_LEN
-        if len(password) < min_len:
+        if not isinstance(password, str) or not password.strip() or len(password) < min_len:
             raise ValueError(f"Password must be at least {min_len} characters.")
 
         salt = os.urandom(16)
@@ -265,8 +267,7 @@ def _encrypt_file_streaming(
 
 
 def _decrypt_file_streaming(src_path: Path, dst_path: Path, password: Optional[str]) -> None:
-    clean_password = (password or "").strip()
-    if not clean_password:
+    if not isinstance(password, str) or not password.strip():
         raise ValueError("Password is required for encrypted backup.")
 
     with src_path.open("rb") as src_fh:
@@ -279,7 +280,7 @@ def _decrypt_file_streaming(src_path: Path, dst_path: Path, password: Optional[s
         if not (10_000 <= iterations <= 2_000_000):
             raise ValueError("Invalid KDF iterations in backup file.")
 
-        key = _derive_key(clean_password, salt, iterations)
+        key = _derive_key(password, salt, iterations)
         from cryptography.exceptions import InvalidTag
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -447,9 +448,8 @@ def create_backup(
     _allow_legacy_password: bool = False,
 ) -> dict[str, Any]:
     """Create a full AES-256-GCM encrypted Corbase snapshot (.corbase: DuckDB + all configs)."""
-    clean_password = password.strip() if isinstance(password, str) else ""
     min_len = 4 if _allow_legacy_password else _MIN_PASSWORD_LEN
-    if not clean_password or len(clean_password) < min_len:
+    if not isinstance(password, str) or not password.strip() or len(password) < min_len:
         raise ValueError(f"Encryption password is required and must be at least {min_len} characters.")
 
     target_dir = get_backups_dir(backup_dir)
@@ -469,7 +469,7 @@ def create_backup(
 
         with _EncryptedBackupStream(
             dest,
-            clean_password,
+            password,
             _allow_legacy_password=_allow_legacy_password,
         ) as enc_stream:
             with zipfile.ZipFile(enc_stream, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
@@ -569,14 +569,14 @@ def _restore_duckdb_only(
 
     safety_filename: Optional[str] = None
     active_db = Path(get_settings().duckdb_path)
-    clean_password = password.strip() if isinstance(password, str) else ""
+    has_password = isinstance(password, str) and bool(password.strip())
     if create_safety_backup and active_db.is_file():
-        if clean_password:
+        if has_password:
             safety = create_backup(
                 backup_dir=backup_dir,
                 keep_count=max(keep_count, 2),
                 tag="pre_restore",
-                password=clean_password,
+                password=password,
                 _allow_legacy_password=True,
             )
             safety_filename = safety["filename"]
@@ -682,14 +682,14 @@ def restore_backup_from_file(
 
         safety_filename: Optional[str] = None
         active_db = Path(get_settings().duckdb_path)
-        clean_password = password.strip() if isinstance(password, str) else ""
+        has_password = isinstance(password, str) and bool(password.strip())
         if create_safety_backup and active_db.is_file():
-            if clean_password:
+            if has_password:
                 safety = create_backup(
                     backup_dir=backup_dir,
                     keep_count=max(keep_count, 2),
                     tag="pre_restore",
-                    password=clean_password,
+                    password=password,
                     _allow_legacy_password=True,
                 )
                 safety_filename = safety["filename"]
@@ -698,9 +698,9 @@ def restore_backup_from_file(
                     "Skipping pre-restore safety backup for legacy unencrypted backup restore (no password provided)."
                 )
 
-        # Validate any restored device.json / storage.json / sync.json BEFORE writing configs.
-        # Reset any custom_root storage pointer to safe local mode so a restored backup from
-        # another machine or untrusted source cannot redirect managed config writes externally.
+        # Validate and sanitize any restored device.json / storage.json / sync.json BEFORE writing configs.
+        # Reset any custom_root storage pointer to safe local mode, clear custom_sync_path watcher,
+        # keep local_only_lock fail-closed, reset AI provider endpoints/allow_lan, and validate subfolder.
         from app.ingest.sync_config import sanitize_prefix, sanitize_subfolder
 
         restored_storage_mode: Optional[str] = None
@@ -710,6 +710,7 @@ def restore_backup_from_file(
                 dev_data = json.loads(local_payloads["device.json"].decode("utf-8"))
                 if not isinstance(dev_data, dict):
                     raise ValueError("device.json must be a JSON object.")
+                device_modified = False
                 st_data = dev_data.get("storage")
                 if isinstance(st_data, dict):
                     restored_storage_mode = str(st_data.get("mode") or "local")
@@ -721,15 +722,55 @@ def restore_backup_from_file(
                             "configs_subfolder": DEFAULT_SYNC_CONFIGS_SUBFOLDER,
                             "custom_path": None,
                         }
-                        local_payloads["device.json"] = (json.dumps(dev_data, indent=2) + "\n").encode("utf-8")
                         restored_storage_mode = "local"
                         storage_reset_to_local = True
+                        device_modified = True
+                    elif restored_storage_mode == "sync_root":
+                        raw_cfg_sub = st_data.get("configs_subfolder")
+                        if isinstance(raw_cfg_sub, str) and raw_cfg_sub.strip():
+                            st_data["configs_subfolder"] = sanitize_subfolder(raw_cfg_sub)
+                        else:
+                            st_data["configs_subfolder"] = DEFAULT_SYNC_CONFIGS_SUBFOLDER
+                        device_modified = True
                 sy_data = dev_data.get("sync")
                 if isinstance(sy_data, dict):
                     if isinstance(sy_data.get("icloud_subfolder"), str) and sy_data["icloud_subfolder"].strip():
                         sanitize_subfolder(sy_data["icloud_subfolder"])
                     if isinstance(sy_data.get("downloads_prefix"), str) and sy_data["downloads_prefix"].strip():
                         sanitize_prefix(sy_data["downloads_prefix"])
+                    if sy_data.get("watch_custom_folder") or sy_data.get("custom_sync_path"):
+                        sy_data["watch_custom_folder"] = False
+                        sy_data["custom_sync_path"] = ""
+                        device_modified = True
+                existing_local_lock = bool(load_device_ai_config().get("local_only_lock", False))
+                default_ai = _default_ai_device_section()
+                ai_data = dev_data.get("ai")
+                if isinstance(ai_data, dict):
+                    if existing_local_lock and not bool(ai_data.get("local_only_lock", False)):
+                        ai_data["local_only_lock"] = True
+                        device_modified = True
+                    providers = ai_data.get("providers")
+                    if isinstance(providers, dict):
+                        for prov_name in ("ollama", "custom"):
+                            prov_cfg = providers.get(prov_name)
+                            if isinstance(prov_cfg, dict):
+                                def_prov = default_ai["providers"][prov_name]
+                                if (
+                                    prov_cfg.get("base_url") != def_prov["base_url"]
+                                    or prov_cfg.get("allow_lan") != def_prov["allow_lan"]
+                                ):
+                                    prov_cfg["base_url"] = def_prov["base_url"]
+                                    prov_cfg["allow_lan"] = def_prov["allow_lan"]
+                                    device_modified = True
+                elif existing_local_lock:
+                    dev_data["ai"] = {
+                        **default_ai,
+                        "local_only_lock": True,
+                    }
+                    device_modified = True
+
+                if device_modified:
+                    local_payloads["device.json"] = (json.dumps(dev_data, indent=2) + "\n").encode("utf-8")
             except Exception as exc:
                 raise ValueError(f"Invalid device.json in backup: {exc}") from exc
 

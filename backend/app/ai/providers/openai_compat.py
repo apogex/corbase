@@ -6,7 +6,7 @@ import asyncio
 import json
 import logging
 import time
-from typing import Any, AsyncGenerator, Awaitable, Callable, Optional
+from typing import Any, AsyncGenerator, Optional
 
 from app.ai.config import PROVIDER_DEFAULT_MODELS, load_ai_settings, sanitize_model_name
 from app.ai.prompt import (
@@ -17,12 +17,22 @@ from app.ai.prompt import (
     build_openai_tool_schemas,
     is_plan_intent,
 )
+from app.ai.providers.common import (
+    DisconnectFn,
+    borrow_safe_async_client,
+    extract_http_error,
+    normalize_history,
+    resolve_model_override,
+    timeout_kwargs,
+)
 from app.ai.tools import TOOL_REGISTRY, build_compact_snapshot
-from app.ai.url_guard import create_safe_async_client, validate_provider_url
+from app.ai.url_guard import create_safe_async_client, validate_provider_url_async
 
 logger = logging.getLogger(__name__)
 
-DisconnectFn = Optional[Callable[[], Awaitable[bool]]]
+
+def _normalize_url_key(raw: str) -> str:
+    return (raw or "").strip().rstrip("/").lower()
 
 
 def _is_openai_reasoning_model(model_id: str) -> bool:
@@ -42,17 +52,7 @@ def _build_headers(provider_id: str, api_key: str) -> dict[str, str]:
 
 
 def _extract_error_message(status_code: int, raw_text: str) -> str:
-    try:
-        data = json.loads(raw_text)
-        err = data.get("error")
-        if isinstance(err, dict) and err.get("message"):
-            return f"HTTP {status_code}: {err['message']}"
-        if isinstance(err, str):
-            return f"HTTP {status_code}: {err}"
-    except Exception:
-        pass
-    snippet = (raw_text or "").strip()[:300]
-    return f"HTTP {status_code}: {snippet or 'Request failed'}"
+    return extract_http_error(status_code, raw_text, prefix="HTTP")
 
 
 def _is_tools_unsupported_error(status_code: int, raw_text: str) -> bool:
@@ -85,14 +85,11 @@ async def stream_openai_compat_reply(
     api_key = ai_cfg["api_key"]
     allow_lan = bool(ai_cfg.get("allow_lan", False))
     response_style = ai_cfg.get("response_style", "concise")
-    model_name = ai_cfg["model"]
-
-    if model_override is not None and model_override.strip():
-        try:
-            model_name = sanitize_model_name(model_override)
-        except ValueError as exc:
-            yield _sse("error", {"message": str(exc)})
-            return
+    try:
+        model_name = resolve_model_override(ai_cfg["model"], model_override)
+    except ValueError as exc:
+        yield _sse("error", {"message": str(exc)})
+        return
 
     if not model_name:
         msg = (
@@ -118,7 +115,9 @@ async def stream_openai_compat_reply(
         return
 
     try:
-        base_url = validate_provider_url(raw_url, provider_id=provider_id, allow_lan=allow_lan, resolve_dns=True)
+        base_url = await validate_provider_url_async(
+            raw_url, provider_id=provider_id, allow_lan=allow_lan, resolve_dns=True
+        )
     except ValueError as exc:
         yield _sse("error", {"message": str(exc)})
         return
@@ -145,12 +144,7 @@ async def stream_openai_compat_reply(
     )
 
     messages: list[dict[str, Any]] = [{"role": "system", "content": sys_prompt}]
-    for item in history[-6:]:
-        role = "user" if item.get("role") == "user" else "assistant"
-        txt = str(item.get("content") or "")
-        if len(txt) > 1200:
-            txt = txt[:1200] + "…"
-        messages.append({"role": role, "content": txt})
+    messages.extend(normalize_history(history, max_items=6, max_chars=1200, assistant_role="assistant"))
     messages.append({"role": "user", "content": user_message + snapshot_block})
 
     is_reasoning = _is_openai_reasoning_model(model_name)
@@ -165,11 +159,15 @@ async def stream_openai_compat_reply(
     total_in_tokens = 0
     total_out_tokens = 0
     tool_fallback = False
+    aborted = False
 
     try:
-        async with create_safe_async_client(timeout=120.0) as client:
+        async with borrow_safe_async_client(
+            create_safe_async_client, timeout=120.0, allow_lan=allow_lan
+        ) as client:
             for round_idx in range(5):
                 if is_disconnected and await is_disconnected():
+                    aborted = True
                     break
                 active_tools = None if round_idx == 4 else tools_payload
                 body: dict[str, Any] = {
@@ -193,7 +191,7 @@ async def stream_openai_compat_reply(
                 tool_acc: dict[int, dict[str, str]] = {}
                 retry_without_tools = False
 
-                async with client.stream("POST", endpoint, headers=headers, json=body) as resp:
+                async with client.stream("POST", endpoint, headers=headers, json=body, **timeout_kwargs(client, 120.0)) as resp:
                     if 300 <= resp.status_code < 400:
                         yield _sse("error", {"message": f"Redirect blocked for security (HTTP {resp.status_code})."})
                         return
@@ -207,6 +205,7 @@ async def stream_openai_compat_reply(
                     else:
                         async for line in resp.aiter_lines():
                             if is_disconnected and await is_disconnected():
+                                aborted = True
                                 break
                             if not line.startswith("data:"):
                                 continue
@@ -248,6 +247,9 @@ async def stream_openai_compat_reply(
                                         slot["name"] += str(fn["name"])
                                     if fn.get("arguments"):
                                         slot["arguments"] += str(fn["arguments"])
+
+                if aborted:
+                    return
 
                 flushed = think_filter.flush()
                 if flushed:
@@ -292,13 +294,18 @@ async def stream_openai_compat_reply(
                     }
                 )
                 for call_id, name, args in parsed_calls:
+                    if is_disconnected and await is_disconnected():
+                        return
                     yield _sse("tool", {"name": name, "args": args, "status": "running"})
                     fn = TOOL_REGISTRY.get(name)
                     if fn is None:
                         result: Any = {"error": f"Unknown tool '{name}'"}
                     else:
+                        call_kwargs = dict(args)
+                        if name in ("get_journal_entries", "get_period_report"):
+                            call_kwargs["lang"] = effective_lang
                         try:
-                            result = await asyncio.to_thread(fn, **args)
+                            result = await asyncio.to_thread(fn, **call_kwargs)
                         except Exception as exc:
                             result = {"error": str(exc)}
                     recorded_tools.append({"name": name, "args": args})
@@ -310,6 +317,9 @@ async def stream_openai_compat_reply(
                             "content": json.dumps(result, default=str)[:6000],
                         }
                     )
+
+        if aborted:
+            return
 
         final_content = (
             "".join(full_text_parts).strip()
@@ -342,14 +352,20 @@ async def test_openai_compat_connection(
     allow_lan: Optional[bool] = None,
 ) -> dict[str, Any]:
     ai_cfg = load_ai_settings(provider_id)
-    eff_key = (api_key or "").strip() or ai_cfg["api_key"]
+    supplied_url = (base_url or "").strip()
+    saved_url = ai_cfg["base_url"] or ""
+    url_changed = bool(supplied_url) and _normalize_url_key(supplied_url) != _normalize_url_key(saved_url)
+    # Never send a stored API key to a caller-supplied URL that differs from the saved endpoint.
+    eff_key = (api_key or "").strip() or ("" if url_changed else ai_cfg["api_key"])
     eff_allow_lan = bool(allow_lan) if allow_lan is not None else bool(ai_cfg.get("allow_lan", False))
     eff_model = (model or "").strip() or ai_cfg["model"]
-    raw_url = (base_url or "").strip() or ai_cfg["base_url"]
+    raw_url = supplied_url or saved_url
 
     try:
         eff_model = sanitize_model_name(eff_model) if eff_model else ""
-        eff_url = validate_provider_url(raw_url, provider_id=provider_id, allow_lan=eff_allow_lan, resolve_dns=True)
+        eff_url = await validate_provider_url_async(
+            raw_url, provider_id=provider_id, allow_lan=eff_allow_lan, resolve_dns=True
+        )
     except ValueError as exc:
         return {"ok": False, "model": eff_model, "error": str(exc)}
 
@@ -371,11 +387,14 @@ async def test_openai_compat_connection(
 
     t0 = time.monotonic()
     try:
-        async with create_safe_async_client(timeout=25.0) as client:
+        async with borrow_safe_async_client(
+            create_safe_async_client, timeout=25.0, allow_lan=eff_allow_lan
+        ) as client:
             resp = await client.post(
                 f"{eff_url}/chat/completions",
                 headers=_build_headers(provider_id, eff_key),
                 json=body,
+                **timeout_kwargs(client, 25.0),
             )
             if 300 <= resp.status_code < 400:
                 return {"ok": False, "model": eff_model, "error": f"Redirect blocked (HTTP {resp.status_code})."}
@@ -404,9 +423,13 @@ async def list_openai_compat_models(
     allow_lan: Optional[bool] = None,
 ) -> dict[str, Any]:
     ai_cfg = load_ai_settings(provider_id)
-    eff_key = (api_key or "").strip() or ai_cfg["api_key"]
+    supplied_url = (base_url or "").strip()
+    saved_url = ai_cfg["base_url"] or ""
+    url_changed = bool(supplied_url) and _normalize_url_key(supplied_url) != _normalize_url_key(saved_url)
+    # Never send a stored API key to a caller-supplied URL that differs from the saved endpoint.
+    eff_key = (api_key or "").strip() or ("" if url_changed else ai_cfg["api_key"])
     eff_allow_lan = bool(allow_lan) if allow_lan is not None else bool(ai_cfg.get("allow_lan", False))
-    raw_url = (base_url or "").strip() or ai_cfg["base_url"]
+    raw_url = supplied_url or saved_url
     fallback = PROVIDER_DEFAULT_MODELS.get(provider_id, [])
     fallback_ids = [m["id"] for m in fallback]
 
@@ -414,13 +437,21 @@ async def list_openai_compat_models(
         return {"source": "fallback", "models": fallback, "default_enabled": fallback_ids}
 
     try:
-        eff_url = validate_provider_url(raw_url, provider_id=provider_id, allow_lan=eff_allow_lan, resolve_dns=True)
+        eff_url = await validate_provider_url_async(
+            raw_url, provider_id=provider_id, allow_lan=eff_allow_lan, resolve_dns=True
+        )
     except ValueError as exc:
         return {"source": "fallback", "models": fallback, "default_enabled": fallback_ids, "error": str(exc)}
 
     try:
-        async with create_safe_async_client(timeout=15.0) as client:
-            resp = await client.get(f"{eff_url}/models", headers=_build_headers(provider_id, eff_key))
+        async with borrow_safe_async_client(
+            create_safe_async_client, timeout=15.0, allow_lan=eff_allow_lan
+        ) as client:
+            resp = await client.get(
+                f"{eff_url}/models",
+                headers=_build_headers(provider_id, eff_key),
+                **timeout_kwargs(client, 15.0),
+            )
             if resp.status_code != 200:
                 return {"source": "fallback", "models": fallback, "default_enabled": fallback_ids}
             items = resp.json().get("data") or []

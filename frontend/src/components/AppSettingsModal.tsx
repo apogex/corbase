@@ -25,7 +25,7 @@ import { FoldersBackupsTab } from './settings/FoldersBackupsTab'
 import { InterfaceTab } from './settings/InterfaceTab'
 import { ResetDataModal } from './settings/ResetDataModal'
 import { ShortcutsTab } from './settings/ShortcutsTab'
-import { Alert, Button, FOCUS_RING_CLS, Modal, SegmentedControl } from './ui'
+import { Alert, Button, Modal, SegmentedControl } from './ui'
 
 export type AppSettingsTab = 'interface' | 'folders' | 'shortcuts' | 'about'
 
@@ -239,21 +239,22 @@ export function AppSettingsModal({
               <Settings className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-primary">
+              <h2 className="text-sm font-semibold text-primary">
                 {t('appSettings')}
               </h2>
               <p className="text-[11px] text-secondary">{t('appSettingsSubtitle')}</p>
             </div>
           </div>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
             disabled={updateBusy}
             onClick={onClose}
             aria-label={t('aboutClose')}
-            className={`rounded-control p-1 text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING_CLS}`}
           >
             <X className="h-4 w-4" />
-          </button>
+          </Button>
         </div>
 
         {/* Tabs */}

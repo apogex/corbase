@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import { api } from '../api/client'
 import {
   DEFAULT_UNIT_PREFERENCES,
@@ -116,18 +116,21 @@ export function UnitsProvider({
     })
   }, [])
 
+  const contextValue = useMemo<UnitsContextValue>(
+    () => ({
+      units,
+      unitsPersisted,
+      setPreset,
+      setDimension,
+      setMetricOverride,
+      resetAllOverrides,
+      replaceUnits: commit,
+    }),
+    [units, unitsPersisted, setPreset, setDimension, setMetricOverride, resetAllOverrides, commit],
+  )
+
   return (
-    <UnitsContext.Provider
-      value={{
-        units,
-        unitsPersisted,
-        setPreset,
-        setDimension,
-        setMetricOverride,
-        resetAllOverrides,
-        replaceUnits: commit,
-      }}
-    >
+    <UnitsContext.Provider value={contextValue}>
       {children}
     </UnitsContext.Provider>
   )

@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { ChevronDown, RotateCcw, Thermometer } from 'lucide-react'
-import { Button, NumericStepper } from '../../components/ui'
+import { Button, FOCUS_RING_CLS, NumericStepper } from '../../components/ui'
 import { useI18n } from '../../i18n/context'
 import { useUnits } from '../../units/context'
 import {
@@ -47,7 +47,7 @@ function HourSelect({ ariaLabel, value, onChange, dirty = false, hasError = fals
         aria-label={ariaLabel}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+        className={`absolute inset-0 h-full w-full cursor-pointer rounded-control opacity-0 ${FOCUS_RING_CLS}`}
       >
         {Array.from({ length: 24 }, (_, h) => (
           <option key={h} value={String(h)}>

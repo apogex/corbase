@@ -16,7 +16,6 @@ from app.config import get_settings
 from app.config_store.device import (
     DEFAULT_SYNC_CONFIGS_SUBFOLDER,
     DEFAULT_SYNC_DATA_SUBFOLDER,
-    DEFAULT_SYNC_ROOT_BASE,
     get_local_config_dir,
     load_device_config,
     save_device_storage_section,

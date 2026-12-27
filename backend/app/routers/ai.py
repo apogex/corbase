@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any, Literal, Optional
 from uuid import UUID
 
@@ -10,13 +11,43 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from app.ai.config import get_public_ai_settings, save_ai_settings
+from app.ai.config import get_public_ai_settings, load_ai_settings, save_ai_settings
 from app.ai.dispatcher import list_ai_provider_models, stream_ai_reply, test_ai_connection
 from app.ai.hardware import detect_local_llm_hardware
 from app.ai.providers.ollama import delete_ollama_models, stream_ollama_pull
+from app.ai.url_guard import (
+    classify_endpoint_privacy,
+    normalize_ollama_base_url,
+    validate_provider_url_async,
+)
 from app.db import get_ro_pool, get_writer_pool
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api/ai", tags=["ai"])
+
+
+async def _validate_ollama_override(
+    base_url: Optional[str],
+    allow_lan: Optional[bool],
+    *,
+    model: Optional[str] = None,
+) -> None:
+    ai_cfg = load_ai_settings("ollama")
+    raw_url = (base_url or "").strip() or ai_cfg.get("base_url") or "http://127.0.0.1:11434"
+    eff_allow_lan = bool(allow_lan) if allow_lan is not None else bool(ai_cfg.get("allow_lan", False))
+    norm_url = normalize_ollama_base_url(raw_url)
+    validated = await validate_provider_url_async(
+        norm_url,
+        provider_id="ollama",
+        allow_lan=eff_allow_lan,
+        resolve_dns=True,
+    )
+    if ai_cfg.get("local_only_lock"):
+        if classify_endpoint_privacy("ollama", validated, model_id=model or "") != "local":
+            raise ValueError(
+                "Local-only lock is enabled. Non-loopback or cloud Ollama endpoints are blocked."
+            )
 
 
 class ChatRequest(BaseModel):
@@ -122,6 +153,10 @@ async def list_ai_models(refresh: bool = False, provider: Optional[str] = None) 
 
 @router.post("/ollama/pull")
 async def pull_ollama_model(req: OllamaPullRequest, request: Request) -> StreamingResponse:
+    try:
+        await _validate_ollama_override(req.base_url, req.allow_lan, model=req.model)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return StreamingResponse(
         stream_ollama_pull(
             req.model,
@@ -140,6 +175,7 @@ async def pull_ollama_model(req: OllamaPullRequest, request: Request) -> Streami
 @router.post("/ollama/delete")
 async def remove_ollama_models(req: OllamaDeleteRequest) -> dict[str, Any]:
     try:
+        await _validate_ollama_override(req.base_url, req.allow_lan)
         return await delete_ollama_models(
             req.models,
             base_url=req.base_url,
@@ -230,14 +266,19 @@ async def chat_stream(req: ChatRequest, request: Request) -> StreamingResponse:
             if not exists:
                 raise HTTPException(status_code=404, detail="Chat session not found")
 
-        history = conn.execute(
-            """
-            SELECT role, content FROM chat_messages
-            WHERE session_id = ?
-            ORDER BY created_at ASC, id ASC
-            """,
-            (session_id,),
-        ).fetchall()
+        history = list(
+            reversed(
+                conn.execute(
+                    """
+                    SELECT role, content FROM chat_messages
+                    WHERE session_id = ?
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT 6
+                    """,
+                    (session_id,),
+                ).fetchall()
+            )
+        )
 
         conn.execute(
             "INSERT INTO chat_messages (session_id, role, content) VALUES (?, 'user', ?)",
@@ -266,11 +307,11 @@ async def chat_stream(req: ChatRequest, request: Request) -> StreamingResponse:
                     payload = json.loads(data_line)
                     final_content = payload.get("content", "")
                     final_tools = payload.get("tool_calls", [])
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Failed to parse SSE done payload for session %s: %s", session_id, exc)
             yield chunk
 
-        if final_content:
+        if final_content and not await request.is_disconnected():
             with pool.connection() as wconn:
                 wconn.execute(
                     """

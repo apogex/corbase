@@ -402,3 +402,93 @@ def test_open_ai_readonly_connection_blocks_writes_at_engine_level():
         ):
             with pytest.raises(duckdb.TransactionException):
                 conn.execute(stmt)
+
+
+def test_csp_header_and_testserver_host_gated(monkeypatch):
+    with TestClient(app) as client:
+        r_ok = client.get("/api/health")
+        assert r_ok.status_code == 200
+        headers_low = {k.lower(): v for k, v in r_ok.headers.items()}
+        csp = headers_low.get("content-security-policy", "")
+        assert "default-src 'self'" in csp
+        assert "object-src 'none'" in csp
+        assert "frame-ancestors 'none'" in csp
+
+        # Outside pytest, Host: testserver must be rejected
+        monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+        r_blocked = client.get("/api/health", headers={"Host": "testserver"})
+        assert r_blocked.status_code == 403
+
+
+def test_upload_path_rejects_symlinks_unauth_web_and_sanitizes_errors(tmp_path, monkeypatch):
+    from app.config import get_settings
+
+    real_csv = tmp_path / "real.csv"
+    real_csv.write_text("Date,Metric,Value,Unit,Source\n", encoding="utf-8")
+    link_csv = tmp_path / "link.csv"
+    link_csv.symlink_to(real_csv)
+
+    with TestClient(app) as client:
+        # Symlink final component rejected before resolve()
+        r_link = client.post("/api/ingest/upload-path", json={"path": str(link_csv)})
+        assert r_link.status_code == 400
+        assert "symlink" in r_link.json()["detail"].lower()
+
+        # Parser exception detail is sanitized
+        with patch("app.routers.ingest.ingest_csv_bytes", side_effect=RuntimeError("secret_internal_trace")):
+            r_err = client.post("/api/ingest/upload-path", json={"path": str(real_csv)})
+            assert r_err.status_code == 400
+            assert r_err.json()["detail"] == "Failed to parse export file."
+            assert "secret_internal_trace" not in r_err.text
+
+        # Unauthenticated web mode (no CORBASE_TOKEN and no PYTEST_CURRENT_TEST) rejects upload-path
+        cfg = get_settings()
+        with patch.object(cfg, "corbase_token", ""):
+            monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+            r_web = client.post(
+                "/api/ingest/upload-path",
+                json={"path": str(real_csv)},
+                headers={"Host": "127.0.0.1"},
+            )
+            assert r_web.status_code == 403
+
+
+def test_journal_get_latest_shareable_entry_respects_privacy(tmp_path):
+    from app.config import get_settings
+    from app.journal import store as jstore
+
+    cfg = get_settings()
+    with patch.object(cfg, "config_dir", tmp_path):
+        jstore.upsert_entry("2026-01-10", ["alcohol"], "Older shareable note", share_with_ai=True)
+        jstore.upsert_entry("2026-01-11", ["sex"], "", share_with_ai=True)
+        jstore.upsert_entry("2026-01-12", ["alcohol"], "Private day", share_with_ai=False)
+
+        latest = jstore.get_latest_shareable_entry(lang="en")
+        assert latest is not None
+        assert latest["day"] == "2026-01-10"
+        assert latest["note_preview"] == "Older shareable note"
+        assert "Alcohol" in latest["tags"]
+
+
+def test_watcher_prunes_stale_size_cache_entries(tmp_path):
+    from app.config import get_settings
+    from app.ingest.watcher import InboxWatcher
+
+    cfg = get_settings()
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    sample = inbox / "corbase-test.csv"
+    sample.write_text("Date,Metric,Value,Unit,Source\n", encoding="utf-8")
+
+    w = InboxWatcher()
+    with (
+        patch.object(cfg, "inbox_dir", inbox),
+        patch.object(cfg, "downloads_dir", tmp_path / "dl_missing"),
+        patch.object(cfg, "icloud_root_dir", tmp_path / "ic_missing"),
+        patch.object(cfg, "corbase_icloud_dir", tmp_path / "cic_missing"),
+    ):
+        w.scan_once()
+        assert str(sample) in w._size_cache
+        sample.unlink()
+        w.scan_once()
+        assert str(sample) not in w._size_cache

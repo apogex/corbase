@@ -1,0 +1,80 @@
+"""Shared utilities for AI provider adapters."""
+
+from __future__ import annotations
+
+import json
+from contextlib import asynccontextmanager
+from typing import Any, AsyncIterator, Awaitable, Callable, Optional
+
+from app.ai.config import sanitize_model_name
+from app.ai.url_guard import create_safe_async_client as _default_create_safe_async_client
+from app.ai.url_guard import get_shared_async_client
+
+DisconnectFn = Optional[Callable[[], Awaitable[bool]]]
+
+
+def resolve_model_override(default_model: str, model_override: Optional[str]) -> str:
+    """Validate and return model_override when provided, otherwise default_model."""
+    if model_override is not None and model_override.strip():
+        return sanitize_model_name(model_override)
+    return default_model
+
+
+def normalize_history(
+    history: list[dict[str, str]],
+    *,
+    max_items: int = 6,
+    max_chars: int = 1200,
+    assistant_role: str = "assistant",
+) -> list[dict[str, str]]:
+    """Trim and role-normalize chat history messages for upstream provider APIs."""
+    out: list[dict[str, str]] = []
+    for item in history[-max_items:]:
+        role = "user" if item.get("role") == "user" else assistant_role
+        txt = str(item.get("content") or "")
+        if len(txt) > max_chars:
+            txt = txt[:max_chars] + "…"
+        out.append({"role": role, "content": txt})
+    return out
+
+
+def extract_http_error(status_code: int, raw_text: str, *, prefix: str = "HTTP") -> str:
+    """Extract a concise human-readable error message from a JSON or plain-text HTTP error body."""
+    try:
+        data = json.loads(raw_text)
+        err = data.get("error")
+        if isinstance(err, dict) and err.get("message"):
+            return f"{prefix} {status_code}: {err['message']}"
+        if isinstance(err, str):
+            return f"{prefix} {status_code}: {err}"
+    except Exception:
+        pass
+    snippet = (raw_text or "").strip()[:300]
+    return f"{prefix} {status_code}: {snippet or 'Request failed'}"
+
+
+def timeout_kwargs(client: Any, seconds: float) -> dict[str, float]:
+    """Pass per-request timeout on real httpx.AsyncClient instances while staying compatible with minimal test fakes."""
+    if hasattr(client, "is_closed") and hasattr(client, "timeout"):
+        return {"timeout": seconds}
+    return {}
+
+
+@asynccontextmanager
+async def borrow_safe_async_client(
+    create_fn: Callable[..., Any],
+    *,
+    timeout: float = 90.0,
+    allow_lan: bool = False,
+    allow_loopback: bool = True,
+) -> AsyncIterator[Any]:
+    """Reuse the pooled shared AsyncClient unless a caller/test monkeypatched create_safe_async_client."""
+    if create_fn is _default_create_safe_async_client:
+        yield get_shared_async_client(
+            timeout=timeout,
+            allow_lan=allow_lan,
+            allow_loopback=allow_loopback,
+        )
+    else:
+        async with create_fn(timeout=timeout) as client:
+            yield client

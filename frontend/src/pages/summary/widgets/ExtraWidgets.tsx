@@ -311,17 +311,15 @@ export function renderExtraWidget(
                   return (
                     <div
                       key={`${s.day}-${idx}`}
-                      className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] ${
+                      className={`flex items-center justify-between gap-2 rounded-control border px-2.5 py-1.5 text-[11px] ${
                         isToday
-                          ? 'border-orange-500/45 bg-orange-500/10'
+                          ? 'border-orange-500/75 bg-surface-elevated'
                           : 'border-subtle bg-surface-canvas'
                       }`}
                     >
                       <div className="flex min-w-0 items-center gap-1.5">
                         {isToday && (
-                          <span className="shrink-0 rounded-full border border-orange-500/50 bg-orange-500/15 px-1.5 py-0.25 text-[11px] font-semibold text-orange-300">
-                            {t('todayBadge')}
-                          </span>
+                          <SummaryBadge tone="caution">{t('todayBadge')}</SummaryBadge>
                         )}
                         <span className="min-w-0 truncate font-medium text-body">
                           {isToday ? '' : `${formatDate(s.day, lang)} · `}

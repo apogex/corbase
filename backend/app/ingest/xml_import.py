@@ -21,7 +21,6 @@ from app.db import open_writer_connection, refresh_sample_aggregates, run_migrat
 from app.ingest.normalize import (
     _DISTANCE_TO_KM,
     _ENERGY_TO_KCAL,
-    SLEEP_PHASES,
     format_workout_display_type,
     is_cumulative_metric,
     make_value_key,

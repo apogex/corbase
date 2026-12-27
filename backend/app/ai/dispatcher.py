@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, AsyncGenerator, Awaitable, Callable, Optional
+from typing import Any, AsyncGenerator, Optional
 
 from app.ai.config import load_ai_settings, sanitize_provider_id
 from app.ai.gemini import list_live_gemini_models, stream_gemini_reply, test_gemini_connection
@@ -12,6 +12,7 @@ from app.ai.providers.anthropic import (
     stream_anthropic_reply,
     test_anthropic_connection,
 )
+from app.ai.providers.common import DisconnectFn
 from app.ai.providers.ollama import (
     list_ollama_models,
     stream_ollama_reply,
@@ -22,8 +23,7 @@ from app.ai.providers.openai_compat import (
     stream_openai_compat_reply,
     test_openai_compat_connection,
 )
-
-DisconnectFn = Optional[Callable[[], Awaitable[bool]]]
+from app.ai.url_guard import classify_endpoint_privacy, normalize_ollama_base_url, validate_provider_url_async
 
 
 async def stream_ai_reply(
@@ -64,9 +64,8 @@ async def stream_ai_reply(
             context,
             lang=lang,
             model_override=model_override,
+            is_disconnected=is_disconnected,
         ):
-            if is_disconnected and await is_disconnected():
-                break
             yield chunk
         return
 
@@ -115,7 +114,35 @@ async def test_ai_connection(
     model: Optional[str] = None,
     allow_lan: Optional[bool] = None,
 ) -> dict[str, Any]:
-    pid = sanitize_provider_id(provider) if provider else load_ai_settings()["active_provider"]
+    active_cfg = load_ai_settings()
+    pid = sanitize_provider_id(provider) if provider else active_cfg["active_provider"]
+    if active_cfg.get("local_only_lock"):
+        if pid != "ollama":
+            return {
+                "provider": pid,
+                "ok": False,
+                "error": "Local-only lock is enabled. Testing cloud or unverified providers is blocked.",
+            }
+        ollama_cfg = load_ai_settings("ollama")
+        raw_url = (base_url or "").strip() or ollama_cfg.get("base_url") or "http://127.0.0.1:11434"
+        eff_allow_lan = bool(allow_lan) if allow_lan is not None else bool(ollama_cfg.get("allow_lan", False))
+        eff_model = (model or "").strip() or ollama_cfg.get("model") or ""
+        try:
+            validated_url = await validate_provider_url_async(
+                normalize_ollama_base_url(raw_url),
+                provider_id="ollama",
+                allow_lan=eff_allow_lan,
+                resolve_dns=True,
+            )
+        except ValueError as exc:
+            return {"provider": pid, "ok": False, "model": eff_model, "error": str(exc)}
+        if classify_endpoint_privacy("ollama", validated_url, model_id=eff_model) != "local":
+            return {
+                "provider": pid,
+                "ok": False,
+                "model": eff_model,
+                "error": "Local-only lock is enabled. Non-loopback or cloud Ollama endpoints are blocked.",
+            }
     if pid == "gemini":
         res = await test_gemini_connection(api_key=api_key, model=model)
         return {"provider": pid, **res}

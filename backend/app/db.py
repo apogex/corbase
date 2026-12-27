@@ -5,9 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-import shutil
 import sys
-import tempfile
 import threading
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -22,6 +20,9 @@ logger = logging.getLogger(__name__)
 
 _init_lock = threading.RLock()
 _write_lock = threading.RLock()
+_ro_cond = threading.Condition(_init_lock)
+_active_ro_cursors: int = 0
+_closing_root: bool = False
 _root_conn: Optional[duckdb.DuckDBPyConnection] = None
 _root_db_path: Optional[Path] = None
 
@@ -219,31 +220,58 @@ class DuckDBPool:
         return None
 
 
-def _get_root_connection() -> duckdb.DuckDBPyConnection:
+def _open_root_connection_unlocked(db_path: Path) -> duckdb.DuckDBPyConnection:
+    """Open and initialize the shared root DuckDB connection. Caller must hold _ro_cond."""
     global _root_conn, _root_db_path
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = duckdb.connect(
+        str(db_path),
+        config={
+            "enable_external_access": "false",
+            "memory_limit": "2GB",
+            "threads": "4",
+        },
+    )
+    try:
+        os.chmod(db_path, 0o600)
+    except OSError:
+        pass
+    conn.execute("SET GLOBAL TimeZone = 'UTC'")
+    _root_conn = conn
+    _root_db_path = db_path
+    return _root_conn
+
+
+def _get_root_connection_unlocked() -> duckdb.DuckDBPyConnection:
+    """Return or reopen the root DuckDB connection. Caller must hold _ro_cond."""
+    global _root_conn, _root_db_path, _closing_root
     cfg = get_settings()
     db_path = Path(cfg.duckdb_path)
-    with _init_lock:
-        if _root_conn is not None and _root_db_path == db_path:
-            return _root_conn
-        if _root_conn is not None:
+    if _root_conn is not None and _root_db_path == db_path:
+        return _root_conn
+    if _root_conn is not None:
+        _closing_root = True
+        try:
+            while _active_ro_cursors > 0:
+                _ro_cond.wait()
             try:
                 _root_conn.execute("CHECKPOINT")
             except Exception:
                 pass
             _root_conn.close()
             _root_conn = None
+            _root_db_path = None
+        finally:
+            _closing_root = False
+            _ro_cond.notify_all()
+    return _open_root_connection_unlocked(db_path)
 
-        db_path.parent.mkdir(parents=True, exist_ok=True)
-        conn = duckdb.connect(str(db_path), config={"enable_external_access": "false"})
-        try:
-            os.chmod(db_path, 0o600)
-        except OSError:
-            pass
-        conn.execute("SET GLOBAL TimeZone = 'UTC'")
-        _root_conn = conn
-        _root_db_path = db_path
-        return _root_conn
+
+def _get_root_connection() -> duckdb.DuckDBPyConnection:
+    with _ro_cond:
+        while _closing_root:
+            _ro_cond.wait()
+        return _get_root_connection_unlocked()
 
 
 @contextmanager
@@ -272,9 +300,20 @@ def open_writer_connection(
 @contextmanager
 def open_ro_connection(*, dict_rows: bool = False) -> Iterator[DuckDBConnection]:
     """Open a read-only autocommit cursor on the shared DuckDB database."""
-    raw = _get_root_connection().cursor()
-    with DuckDBConnection(raw, dict_rows=dict_rows, lock=None, autocommit=True) as conn:
-        yield conn
+    global _active_ro_cursors
+    with _ro_cond:
+        while _closing_root:
+            _ro_cond.wait()
+        raw = _get_root_connection_unlocked().cursor()
+        _active_ro_cursors += 1
+    try:
+        with DuckDBConnection(raw, dict_rows=dict_rows, lock=None, autocommit=True) as conn:
+            yield conn
+    finally:
+        with _ro_cond:
+            _active_ro_cursors -= 1
+            if _active_ro_cursors == 0 and _closing_root:
+                _ro_cond.notify_all()
 
 
 @contextmanager
@@ -287,16 +326,27 @@ def open_ai_readonly_connection(*, dict_rows: bool = True) -> Iterator[DuckDBCon
     ``enable_external_access=false`` from the root connection) enforces read-only
     isolation in the DuckDB engine itself and always rolls back on exit.
     """
-    raw = _get_root_connection().cursor()
-    with DuckDBConnection(raw, dict_rows=dict_rows, lock=None, autocommit=True) as conn:
-        conn.execute("BEGIN TRANSACTION READ ONLY")
-        try:
-            yield conn
-        finally:
+    global _active_ro_cursors
+    with _ro_cond:
+        while _closing_root:
+            _ro_cond.wait()
+        raw = _get_root_connection_unlocked().cursor()
+        _active_ro_cursors += 1
+    try:
+        with DuckDBConnection(raw, dict_rows=dict_rows, lock=None, autocommit=True) as conn:
+            conn.execute("BEGIN TRANSACTION READ ONLY")
             try:
-                conn.execute("ROLLBACK")
-            except Exception:
-                pass
+                yield conn
+            finally:
+                try:
+                    conn.execute("ROLLBACK")
+                except Exception:
+                    pass
+    finally:
+        with _ro_cond:
+            _active_ro_cursors -= 1
+            if _active_ro_cursors == 0 and _closing_root:
+                _ro_cond.notify_all()
 
 
 def init_pools() -> None:
@@ -309,19 +359,26 @@ def init_pools() -> None:
 
 
 def close_pools() -> None:
-    global _writer_pool, _ro_pool, _root_conn, _root_db_path
+    global _writer_pool, _ro_pool, _root_conn, _root_db_path, _closing_root
     with _write_lock:
-        with _init_lock:
-            _writer_pool = None
-            _ro_pool = None
-            if _root_conn is not None:
-                try:
-                    _root_conn.execute("CHECKPOINT")
-                except Exception:
-                    pass
-                _root_conn.close()
-                _root_conn = None
-                _root_db_path = None
+        with _ro_cond:
+            _closing_root = True
+            try:
+                while _active_ro_cursors > 0:
+                    _ro_cond.wait()
+                _writer_pool = None
+                _ro_pool = None
+                if _root_conn is not None:
+                    try:
+                        _root_conn.execute("CHECKPOINT")
+                    except Exception:
+                        pass
+                    _root_conn.close()
+                    _root_conn = None
+                    _root_db_path = None
+            finally:
+                _closing_root = False
+                _ro_cond.notify_all()
 
 
 def _atomic_stream_copy(src: Path, dst: Path) -> None:
@@ -352,52 +409,66 @@ def checkpoint_and_copy(dest_path: Path) -> Path:
 
 def replace_database_file(source_path: Path) -> None:
     """Safely replace the active DuckDB file with source_path and reopen connections."""
-    global _writer_pool, _ro_pool, _root_conn, _root_db_path
+    global _writer_pool, _ro_pool, _root_conn, _root_db_path, _closing_root
     cfg = get_settings()
     db_path = Path(cfg.duckdb_path)
     with _write_lock:
-        with _init_lock:
-            _writer_pool = None
-            _ro_pool = None
-            if _root_conn is not None:
-                try:
-                    _root_conn.execute("CHECKPOINT")
-                except Exception:
-                    pass
-                _root_conn.close()
-                _root_conn = None
-                _root_db_path = None
+        with _ro_cond:
+            _closing_root = True
+            try:
+                while _active_ro_cursors > 0:
+                    _ro_cond.wait()
+                _writer_pool = None
+                _ro_pool = None
+                if _root_conn is not None:
+                    try:
+                        _root_conn.execute("CHECKPOINT")
+                    except Exception:
+                        pass
+                    _root_conn.close()
+                    _root_conn = None
+                    _root_db_path = None
 
-            for sidecar in (Path(f"{db_path}.wal"), Path(f"{db_path}.tmp")):
-                sidecar.unlink(missing_ok=True)
+                for sidecar in (Path(f"{db_path}.wal"), Path(f"{db_path}.tmp")):
+                    sidecar.unlink(missing_ok=True)
 
-            _atomic_stream_copy(source_path, db_path)
-            _get_root_connection()
+                _atomic_stream_copy(source_path, db_path)
+                _open_root_connection_unlocked(db_path)
+            finally:
+                _closing_root = False
+                _ro_cond.notify_all()
         run_migrations()
         init_pools()
 
 
 def wipe_database_file() -> None:
     """Close, delete, and recreate an empty migrated DuckDB database file."""
-    global _writer_pool, _ro_pool, _root_conn, _root_db_path
+    global _writer_pool, _ro_pool, _root_conn, _root_db_path, _closing_root
     cfg = get_settings()
     db_path = Path(cfg.duckdb_path)
     with _write_lock:
-        with _init_lock:
-            _writer_pool = None
-            _ro_pool = None
-            if _root_conn is not None:
-                try:
-                    _root_conn.close()
-                except Exception:
-                    pass
-                _root_conn = None
-                _root_db_path = None
+        with _ro_cond:
+            _closing_root = True
+            try:
+                while _active_ro_cursors > 0:
+                    _ro_cond.wait()
+                _writer_pool = None
+                _ro_pool = None
+                if _root_conn is not None:
+                    try:
+                        _root_conn.close()
+                    except Exception:
+                        pass
+                    _root_conn = None
+                    _root_db_path = None
 
-            for target in (db_path, Path(f"{db_path}.wal"), Path(f"{db_path}.tmp")):
-                target.unlink(missing_ok=True)
+                for target in (db_path, Path(f"{db_path}.wal"), Path(f"{db_path}.tmp")):
+                    target.unlink(missing_ok=True)
 
-            _get_root_connection()
+                _open_root_connection_unlocked(db_path)
+            finally:
+                _closing_root = False
+                _ro_cond.notify_all()
         run_migrations()
         init_pools()
 

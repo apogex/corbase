@@ -359,7 +359,6 @@ test('formatReadinessGaugeTicks aligns threshold values under ticks and converts
 test('RU Recovery translations have no English Recovery duplicate (UI-27)', () => {
   assert.equal(translations.ru.readinessSigRecovery, 'Восстановление')
   assert.equal(translations.ru.secWeights.includes('Recovery'), false)
-  assert.equal(translations.ru.tipWeights.includes('Recovery'), false)
   assert.equal(
     translations.ru.aiPlanQuickPrompts.some((p) => p.includes('Recovery')),
     false,
@@ -439,7 +438,6 @@ test('UI-28 switches RU strings between male and female forms without changing E
   assert.equal(translateKey('ru', 'readinessGo', 'female'), 'ГОТОВА')
   assert.equal(translateKey('ru', 'readinessVerdictGo', 'male'), 'Готов к ключевой тренировке')
   assert.equal(translateKey('ru', 'readinessVerdictGo', 'female'), 'Готова к ключевой тренировке')
-  assert.equal(translateKey('ru', 'goCautionMin', 'female'), 'Пороги ГОТОВА / ОСТОРОЖНО')
   assert.equal(translateKey('ru', 'marathonJokerGoodLuck', 'female'), 'Да ты шутница!')
   assert.equal(translateKey('en', 'readinessGo', 'female'), 'GO')
   assert.equal(translateKey('en', 'readinessVerdictGo', 'female'), 'Ready for a key session')

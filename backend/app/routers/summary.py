@@ -581,31 +581,9 @@ def get_summary(
 
     recent_journal_widget: Optional[dict[str, Any]] = None
     try:
-        from app.journal.store import load_entries, load_tags
+        from app.journal.store import get_latest_shareable_entry
 
-        j_tags = load_tags()
-        j_entries = load_entries()
-        tag_map = {t["id"]: t for t in j_tags}
-        private_ids = {t["id"] for t in j_tags if t.get("private")}
-        label_key = "label_ru" if lang == "ru" else "label_en"
-        for day_str in sorted(j_entries.keys(), reverse=True):
-            entry = j_entries[day_str]
-            if entry.get("share_with_ai") is False:
-                continue
-            labels = []
-            for tid in entry.get("tags") or []:
-                if tid in private_ids or tid not in tag_map:
-                    continue
-                labels.append(str(tag_map[tid].get(label_key) or tag_map[tid].get("label_en") or tid))
-            note_txt = str(entry.get("note") or "").strip()
-            if not labels and not note_txt:
-                continue
-            recent_journal_widget = {
-                "day": day_str,
-                "tags": labels[:6],
-                "note_preview": (note_txt[:260] + "...") if len(note_txt) > 260 else note_txt,
-            }
-            break
+        recent_journal_widget = get_latest_shareable_entry(lang=lang)
     except Exception:
         recent_journal_widget = None
 

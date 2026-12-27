@@ -8,10 +8,18 @@ VOLNAME="Corbase"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --app) APP_PATH="$2"; shift 2 ;;
-    --output) OUT_DMG="$2"; shift 2 ;;
-    --dmgbuild) DMGBUILD_BIN="$2"; shift 2 ;;
-    --volname) VOLNAME="$2"; shift 2 ;;
+    --app)
+      [[ $# -ge 2 ]] || { echo "error: missing value for $1" >&2; exit 1; }
+      APP_PATH="$2"; shift 2 ;;
+    --output)
+      [[ $# -ge 2 ]] || { echo "error: missing value for $1" >&2; exit 1; }
+      OUT_DMG="$2"; shift 2 ;;
+    --dmgbuild)
+      [[ $# -ge 2 ]] || { echo "error: missing value for $1" >&2; exit 1; }
+      DMGBUILD_BIN="$2"; shift 2 ;;
+    --volname)
+      [[ $# -ge 2 ]] || { echo "error: missing value for $1" >&2; exit 1; }
+      VOLNAME="$2"; shift 2 ;;
     *) echo "Unknown argument: $1" >&2; exit 1 ;;
   esac
 done

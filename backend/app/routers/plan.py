@@ -18,7 +18,6 @@ from app.plan.store import (
     create_session,
     delete_session,
     get_local_today,
-    list_sessions_in_range,
     load_sessions,
     update_session,
 )
@@ -234,10 +233,14 @@ def get_training_plan(
     if (end_d - start_d).days > 62:
         raise HTTPException(status_code=400, detail="Requested plan range cannot exceed 63 days.")
 
-    planned_list = list_sessions_in_range(start_d, end_d)
+    all_plan_sessions = load_sessions()
+    start_iso = start_d.isoformat()
+    end_iso = end_d.isoformat()
     planned_by_day: dict[str, list[dict[str, Any]]] = {}
-    for p in planned_list:
-        planned_by_day.setdefault(p["day"], []).append(p)
+    for p in all_plan_sessions:
+        p_day = p["day"]
+        if start_iso <= p_day <= end_iso:
+            planned_by_day.setdefault(p_day, []).append(p)
 
     actuals_by_day: dict[str, list[dict[str, Any]]] = {}
     safe_min: Optional[float] = None
@@ -259,10 +262,12 @@ def get_training_plan(
                     wa.trimp, wa.ef, wa.decoupling_pct
                 FROM workouts w
                 LEFT JOIN workout_analytics wa ON wa.workout_id = w.id
-                WHERE ((w.start_at AT TIME ZONE 'UTC') + to_minutes(CAST(COALESCE(w.tz_offset_min, 0) AS BIGINT)))::date BETWEEN ? AND ?
+                WHERE w.start_at >= (?::TIMESTAMP - INTERVAL '1 day')
+                  AND w.start_at < (?::TIMESTAMP + INTERVAL '2 days')
+                  AND ((w.start_at AT TIME ZONE 'UTC') + to_minutes(CAST(COALESCE(w.tz_offset_min, 0) AS BIGINT)))::date BETWEEN ? AND ?
                 ORDER BY w.start_at ASC
                 """,
-                (start_d, end_d),
+                (start_d, end_d, start_d, end_d),
             ).fetchall()
             for r in workout_rows:
                 d_iso = r["local_day"].isoformat()
@@ -351,7 +356,7 @@ def get_training_plan(
     kpis = _compute_week_kpis(kpi_week, today_iso, safe_min, safe_max, rec_trimp, acwr_val)
 
     default_suggestions = [localize_workout_type(name, lang) for name in _CANONICAL_EN_DEFAULTS]
-    all_plan_sports = [s["sport"] for s in load_sessions()]
+    all_plan_sports = [s["sport"] for s in all_plan_sessions]
     known_sports: list[str] = []
     other_tail: list[str] = []
     seen_keys: set[str] = set()

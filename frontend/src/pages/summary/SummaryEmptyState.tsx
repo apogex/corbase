@@ -1,5 +1,6 @@
 import { Activity, Loader2 } from 'lucide-react'
 import type { IngestStatusResponse } from '../../api/client'
+import { Badge, Button } from '../../components/ui'
 import { useI18n } from '../../i18n/context'
 
 interface SummaryEmptyStateProps {
@@ -41,9 +42,9 @@ export function SummaryEmptyState({
         <Loader2 className="h-10 w-10 animate-spin text-orange-400" />
         <h2 className="text-lg font-semibold text-primary">{title}</h2>
         {isXmlImporting && filename && (
-          <span className="rounded-pill border border-orange-500/35 bg-orange-500/10 px-2.5 py-0.5 font-mono text-[11px] text-orange-300">
+          <Badge tone="neutral" className="font-mono">
             {filename}
-          </span>
+          </Badge>
         )}
         <p className="max-w-md text-xs leading-relaxed text-secondary">{desc}</p>
       </div>
@@ -55,13 +56,9 @@ export function SummaryEmptyState({
       <Activity className="h-10 w-10 text-orange-400" />
       <h2 className="text-lg font-semibold text-primary">{t('noHealthDataTitle')}</h2>
       <p className="max-w-md text-xs text-secondary">{t('noHealthDataDesc')}</p>
-      <button
-        type="button"
-        onClick={onOpenUpload}
-        className="rounded-control bg-orange-500 px-4 py-2 text-xs font-semibold text-black hover:bg-orange-400"
-      >
+      <Button variant="primary" size="md" onClick={onOpenUpload}>
         {t('importHealthData')}
-      </button>
+      </Button>
     </div>
   )
 }

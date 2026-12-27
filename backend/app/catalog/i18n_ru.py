@@ -78,11 +78,6 @@ RU_METRICS: dict[str, tuple[str, str, Optional[str]]] = {
         "Стандартное отклонение нормальных межпульсовых интервалов (SDNN). Более высокий ночной HRV отражает лучшее парасимпатическое восстановление.",
         "Модель отдаёт приоритет ночным замерам (22:00–09:00) по 7-дневному скользящему среднему ln(SDNN) относительно 60-дневной личной базы.",
     ),
-    "heart-rate-variability-rmssd": (
-        "Вариабельность сердечного ритма (HRV RMSSD)",
-        "Корень из среднего квадрата разностей соседних межпульсовых интервалов (RMSSD) - чувствительный маркер парасимпатического восстановления.",
-        None,
-    ),
     "resting-heart-rate": (
         "Пульс в покое (RHR)",
         "Минимальный устойчивый пульс в состоянии покоя и сна. Резкий рост относительно нормы часто сигнализирует о недовосстановлении, обезвоживании или повышенной физиологической нагрузке.",
@@ -266,11 +261,6 @@ RU_METRICS: dict[str, tuple[str, str, Optional[str]]] = {
         "Расчётная удельная интенсивность энергозатрат относительно массы тела (ккал/ч·кг).",
         None,
     ),
-    "apple-stand-hour": (
-        "Часы с разминкой (Stand Hours)",
-        "Количество часов за день с выполненной минутой разминки.",
-        None,
-    ),
 
     # ── Body Measurements ─────────────────────────────────────────────────────
     "weight": (
@@ -374,16 +364,6 @@ RU_METRICS: dict[str, tuple[str, str, Optional[str]]] = {
         "Снижение окружающего шума (дБА), обеспечиваемое наушниками с активным шумоподавлением.",
         None,
     ),
-    "audio-exposure-event": (
-        "Уведомления о шуме (Audio Events)",
-        "События превышения безопасного порога громкости окружающей среды.",
-        None,
-    ),
-    "headphone-audio-exposure-event": (
-        "Громкие события в наушниках (Headphone Events)",
-        "События длительного превышения безопасной громкости в наушниках.",
-        None,
-    ),
 
     # ── Nutrition ─────────────────────────────────────────────────────────────
     "dietary-energy": ("Калорийность рациона (Calories)", "Суточное потребление калорий с пищей.", None),
@@ -461,7 +441,6 @@ RU_WORKOUT_TYPES: dict[str, str] = {
     "Snow Sports": "Зимний спорт",
     "Skating Sports": "Коньки / ролики",
     "Mind and Body": "Разум и тело",
-    "Mind And Body": "Разум и тело",
     "Pilates": "Пилатес",
     "Barre": "Барре",
     "Dance": "Танцы",
@@ -559,6 +538,13 @@ def _apply_ru_gender(text: str, gender: str) -> str:
     return out
 
 
+_RMSSD_FALLBACK: tuple[str, str, Optional[str]] = (
+    "Вариабельность сердечного ритма (HRV RMSSD)",
+    "Корень из среднего квадрата разностей соседних межпульсовых интервалов (RMSSD) - чувствительный маркер парасимпатического восстановления.",
+    None,
+)
+
+
 def localize_metric(metric: dict[str, Any], lang: str, gender: str = "male") -> dict[str, Any]:
     if lang != "ru":
         return metric
@@ -574,7 +560,7 @@ def localize_metric(metric: dict[str, Any], lang: str, gender: str = "male") -> 
         if "methodology" in out and meth is not None:
             out["methodology"] = _apply_ru_gender(meth, gender)
     elif "rmssd" in sk.lower() or "rmssd" in code_lower:
-        title, desc, _ = RU_METRICS["heart-rate-variability-rmssd"]
+        title, desc, _ = _RMSSD_FALLBACK
         out["display_name"] = title
         if "description" in out and not out.get("description"):
             out["description"] = _apply_ru_gender(desc, gender)

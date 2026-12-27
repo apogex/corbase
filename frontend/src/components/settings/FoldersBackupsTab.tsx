@@ -18,7 +18,7 @@ import {
 import { api, type BackupsListResponse, type StorageStatusResponse } from '../../api/client'
 import { useI18n } from '../../i18n/context'
 import { openDataFolder, type DesktopAppInfo } from '../../utils/platform'
-import { Alert, Badge, Button, FOCUS_RING_CLS } from '../ui'
+import { Alert, Badge, Button, FOCUS_RING_CLS, Input, getInputClassName } from '../ui'
 import { formatBytes } from './formatBytes'
 
 interface FoldersBackupsTabProps {
@@ -348,7 +348,7 @@ export function FoldersBackupsTab({
               }}
               placeholder={t('backupsPasswordPlaceholder')}
               aria-label={t('backupsPasswordPlaceholder')}
-              className="h-8 w-full rounded-control border border-subtle bg-surface-canvas pr-2.5 pl-8 text-xs text-primary placeholder-muted focus:border-focus focus:outline-none disabled:opacity-50"
+              className={getInputClassName({ size: 'md', className: 'pr-2.5 pl-8' })}
             />
           </div>
           <Button
@@ -560,7 +560,8 @@ export function FoldersBackupsTab({
                     {isConfirming && isEncrypted && (
                       <div className="relative">
                         <Lock className="pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-muted" />
-                        <input
+                        <Input
+                          size="md"
                           type="password"
                           autoFocus
                           value={restorePassword}
@@ -574,7 +575,7 @@ export function FoldersBackupsTab({
                             }
                           }}
                           placeholder={t('backupsRestorePasswordPlaceholder')}
-                          className="h-8 w-full rounded-control border border-subtle bg-surface-canvas pr-2.5 pl-8 text-xs text-primary placeholder-muted focus:border-focus focus:outline-none disabled:opacity-50"
+                          className="pl-8 pr-2.5"
                         />
                       </div>
                     )}
@@ -587,7 +588,7 @@ export function FoldersBackupsTab({
       </div>
 
       {/* Danger Zone: Delete All Data */}
-      <div className="w-full min-w-0 rounded-panel border border-rose-500/30 bg-rose-500/5 p-3.5">
+      <div className="w-full min-w-0 rounded-panel border border-rose-500/35 bg-surface-canvas/70 p-3.5">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-rose-300">

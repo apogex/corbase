@@ -48,6 +48,7 @@ import {
 } from '../utils/raceGoal'
 import { CorbaseSyncQrImage } from './CorbaseSyncQr'
 import {
+  Alert,
   Button,
   DateInput,
   FormField,
@@ -395,10 +396,13 @@ export function OnboardingWizardModal({
         </div>
 
         {errorMsg && (
-          <div className="mb-3.5 flex items-start gap-2 rounded-panel border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{errorMsg}</span>
-          </div>
+          <Alert
+            tone="danger"
+            icon={<AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />}
+            className="mb-3.5"
+          >
+            {errorMsg}
+          </Alert>
         )}
 
         {step === 0 && (

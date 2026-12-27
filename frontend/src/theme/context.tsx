@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, type ThemeMode, type ThemePreference } from '../api/client'
 import { setWindowTheme } from '../utils/platform'
 
@@ -135,16 +135,19 @@ export function ThemeProvider({
     setThemePreference(next)
   }, [theme, setThemePreference])
 
+  const contextValue = useMemo<ThemeContextValue>(
+    () => ({
+      theme,
+      themePreference,
+      setTheme: setThemePreference,
+      setThemePreference,
+      toggleTheme,
+    }),
+    [theme, themePreference, setThemePreference, toggleTheme],
+  )
+
   return (
-    <ThemeContext.Provider
-      value={{
-        theme,
-        themePreference,
-        setTheme: setThemePreference,
-        setThemePreference,
-        toggleTheme,
-      }}
-    >
+    <ThemeContext.Provider value={contextValue}>
       {children}
     </ThemeContext.Provider>
   )

@@ -40,6 +40,7 @@
   --color-orange-200: #ffdc9e;
   --color-orange-100: #fff0d4;
   --color-on-danger: #ffffff;
+  --color-on-accent: #060608;
   --color-accent-text: #ffb340;
 
   --radius-modal: 1rem;
@@ -87,14 +88,15 @@
   --background-color-ink-muted: #626b7c;
 
   --color-orange-500: #f08800;
-  --color-orange-400: #c96a00;
+  --color-orange-400: #b45309;
   --color-orange-300: #b45309;
   --color-orange-200: #9a4405;
   --color-orange-100: #7c3504;
   --color-on-danger: #ffffff;
+  --color-on-accent: #060608;
   --color-accent-text: #b45309;
 
-  --color-emerald-400: #059669;
+  --color-emerald-400: #047857;
   --color-emerald-300: #047857;
   --color-emerald-200: #065f46;
 
@@ -103,7 +105,7 @@
   --color-sky-200: #075985;
 
   --color-amber-400: #d49b00;
-  --color-amber-300: #9a6700;
+  --color-amber-300: #8a5600;
   --color-amber-200: #8a5600;
   --color-amber-100: #754900;
   --color-caution-graphic: #eab308;
@@ -129,7 +131,7 @@
   --color-indigo-300: #4338ca;
 
   --color-lime-400: #4d7c0f;
-  --color-teal-400: #0d9488;
+  --color-teal-400: #0f766e;
   --color-pink-400: #db2777;
   --color-blue-400: #2563eb;
 
@@ -614,39 +616,6 @@
   transform: translateY(0);
 }
 
-.readiness-chip-swap {
-  display: grid;
-  align-items: center;
-}
-
-.readiness-chip-front,
-.readiness-chip-back {
-  grid-area: 1 / 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-  transition: opacity 150ms ease, transform 150ms ease;
-}
-
-.readiness-chip-back {
-  opacity: 0;
-  transform: translateY(3px);
-  pointer-events: none;
-}
-
-.readiness-chip:hover .readiness-chip-front,
-.readiness-chip:focus-visible .readiness-chip-front {
-  opacity: 0;
-  transform: translateY(-3px);
-}
-
-.readiness-chip:hover .readiness-chip-back,
-.readiness-chip:focus-visible .readiness-chip-back {
-  opacity: 1;
-  transform: translateY(0);
-}
-
 .prose-ai p {
   margin-bottom: 0.6rem;
 }
@@ -800,9 +769,7 @@
     animation: none;
     opacity: 0;
   }
-  .readiness-flip-face,
-  .readiness-chip-front,
-  .readiness-chip-back {
+  .readiness-flip-face {
     transition-duration: 0.01ms !important;
     animation: none !important;
   }

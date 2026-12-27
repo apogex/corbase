@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { useI18n } from '../../i18n/context'
+import { FOCUS_RING_CLS } from './Button'
 
 export interface DatePopoverRect {
   top: number
@@ -308,7 +309,7 @@ export function DateInput({
             <button
               type="button"
               onClick={() => shiftMonth(-1)}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-secondary hover:bg-surface-subtle hover:text-primary"
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-secondary hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -346,7 +347,7 @@ export function DateInput({
             <button
               type="button"
               onClick={() => shiftMonth(1)}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-secondary hover:bg-surface-subtle hover:text-primary"
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-secondary hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -354,7 +355,7 @@ export function DateInput({
 
           <div className="mb-1 grid grid-cols-7 gap-0.5 text-center">
             {weekdays.map((wd) => (
-              <span key={wd} className="py-0.5 text-[10px] font-semibold text-muted">
+              <span key={wd} className="py-0.5 text-[11px] font-semibold text-muted">
                 {wd}
               </span>
             ))}
@@ -372,7 +373,7 @@ export function DateInput({
                     onChange(cell.iso)
                     setOpen(false)
                   }}
-                  className={`flex h-7 items-center justify-center rounded-control-sm text-[11px] tabular-nums transition ${
+                  className={`flex h-7 items-center justify-center rounded-control-sm text-[11px] tabular-nums transition ${FOCUS_RING_CLS} ${
                     isSelected
                       ? 'bg-orange-500 font-semibold text-black'
                       : isToday

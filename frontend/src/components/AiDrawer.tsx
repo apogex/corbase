@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { memo, useEffect, useRef, useState, type MouseEvent } from 'react'
 import {
   Check,
   FileDown,
@@ -60,6 +60,20 @@ const FALLBACK_MODELS: AiModelOption[] = [
   { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', tier: 'lite' },
 ]
 
+const StreamElapsedTimer = memo(function StreamElapsedTimer() {
+  const [elapsedSec, setElapsedSec] = useState(0)
+
+  useEffect(() => {
+    const startedAt = Date.now()
+    const id = window.setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - startedAt) / 1000))
+    }, 500)
+    return () => window.clearInterval(id)
+  }, [])
+
+  return <span className="shrink-0 font-mono tabular-nums text-muted">{elapsedSec}s</span>
+})
+
 export function AiDrawer({
   open,
   onClose,
@@ -82,7 +96,6 @@ export function AiDrawer({
   const [input, setInput] = useState('')
   const [streaming, setStreaming] = useState(false)
   const [streamPhase, setStreamPhase] = useState<string | null>(null)
-  const [streamElapsedSec, setStreamElapsedSec] = useState(0)
   const [activeTool, setActiveTool] = useState<string | null>(null)
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
   const [exportedIdx, setExportedIdx] = useState<number | null>(null)
@@ -109,6 +122,25 @@ export function AiDrawer({
   const modelMenuRef = useRef<HTMLDivElement | null>(null)
   const historyRef = useRef<HTMLDivElement | null>(null)
   const historyBtnRef = useRef<HTMLButtonElement | null>(null)
+  const focusTimerRef = useRef<number | null>(null)
+  const copiedTimerRef = useRef<number | null>(null)
+  const exportedTimerRef = useRef<number | null>(null)
+  const exportedChatTimerRef = useRef<number | null>(null)
+  const deltaRafRef = useRef<number | null>(null)
+  const pendingDeltaRef = useRef('')
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort()
+      abortControllerRef.current = null
+      if (focusTimerRef.current !== null) window.clearTimeout(focusTimerRef.current)
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current)
+      if (exportedTimerRef.current !== null) window.clearTimeout(exportedTimerRef.current)
+      if (exportedChatTimerRef.current !== null) window.clearTimeout(exportedChatTimerRef.current)
+      if (deltaRafRef.current !== null) window.cancelAnimationFrame(deltaRafRef.current)
+      pendingDeltaRef.current = ''
+    }
+  }, [])
 
   const refreshSessions = async () => {
     try {
@@ -200,18 +232,6 @@ export function AiDrawer({
   }, [open])
 
   useEffect(() => {
-    if (!streaming) {
-      setStreamElapsedSec(0)
-      return
-    }
-    const startedAt = Date.now()
-    const id = window.setInterval(() => {
-      setStreamElapsedSec(Math.floor((Date.now() - startedAt) / 1000))
-    }, 500)
-    return () => window.clearInterval(id)
-  }, [streaming])
-
-  useEffect(() => {
     if (!open || (!modelMenuOpen && !historyOpen)) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -277,7 +297,11 @@ export function AiDrawer({
     setActiveSessionId(null)
     setMessages([])
     setSessionHadLocalAssistant(false)
-    window.setTimeout(() => inputRef.current?.focus(), 0)
+    if (focusTimerRef.current !== null) window.clearTimeout(focusTimerRef.current)
+    focusTimerRef.current = window.setTimeout(() => {
+      focusTimerRef.current = null
+      inputRef.current?.focus()
+    }, 0)
   }
 
   const clearAllSessions = async () => {
@@ -300,7 +324,9 @@ export function AiDrawer({
     try {
       await navigator.clipboard.writeText(content)
       setCopiedIdx(idx)
-      window.setTimeout(() => {
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current)
+      copiedTimerRef.current = window.setTimeout(() => {
+        copiedTimerRef.current = null
         setCopiedIdx((prev) => (prev === idx ? null : prev))
       }, 1500)
     } catch {
@@ -320,7 +346,9 @@ export function AiDrawer({
     })
     downloadMarkdownFile(filename, content)
     setExportedIdx(idx)
-    window.setTimeout(() => {
+    if (exportedTimerRef.current !== null) window.clearTimeout(exportedTimerRef.current)
+    exportedTimerRef.current = window.setTimeout(() => {
+      exportedTimerRef.current = null
       setExportedIdx((prev) => (prev === idx ? null : prev))
     }, 1500)
   }
@@ -336,7 +364,11 @@ export function AiDrawer({
     })
     downloadMarkdownFile(filename, content)
     setExportedChat(true)
-    window.setTimeout(() => setExportedChat(false), 1500)
+    if (exportedChatTimerRef.current !== null) window.clearTimeout(exportedChatTimerRef.current)
+    exportedChatTimerRef.current = window.setTimeout(() => {
+      exportedChatTimerRef.current = null
+      setExportedChat(false)
+    }, 1500)
   }
 
   const handleApplyAiPlan = async (planKey: string, plan: ParsedTrainingPlan) => {
@@ -398,6 +430,25 @@ export function AiDrawer({
       { role: 'assistant', content: '', tool_calls: [] },
     ])
 
+    pendingDeltaRef.current = ''
+    const flushPendingDelta = () => {
+      if (deltaRafRef.current !== null) {
+        window.cancelAnimationFrame(deltaRafRef.current)
+        deltaRafRef.current = null
+      }
+      const chunk = pendingDeltaRef.current
+      if (!chunk) return
+      pendingDeltaRef.current = ''
+      setMessages((prev) => {
+        const next = [...prev]
+        const last = next[next.length - 1]
+        if (last && last.role === 'assistant') {
+          next[next.length - 1] = { ...last, content: last.content + chunk }
+        }
+        return next
+      })
+    }
+
     try {
       const res = await api.streamAiChat(
         {
@@ -447,6 +498,7 @@ export function AiDrawer({
             } else {
               setActiveTool(null)
               if (payload.name) {
+                flushPendingDelta()
                 setMessages((prev) => {
                   const next = [...prev]
                   const last = next[next.length - 1]
@@ -463,15 +515,12 @@ export function AiDrawer({
             }
           } else if (evType === 'delta') {
             setStreamPhase('generating')
-            setMessages((prev) => {
-              const next = [...prev]
-              const last = next[next.length - 1]
-              if (last && last.role === 'assistant') {
-                next[next.length - 1] = { ...last, content: last.content + (payload.text ?? '') }
-              }
-              return next
-            })
+            pendingDeltaRef.current += payload.text ?? ''
+            if (deltaRafRef.current === null) {
+              deltaRafRef.current = window.requestAnimationFrame(flushPendingDelta)
+            }
           } else if (evType === 'done') {
+            flushPendingDelta()
             if (activePrivacy === 'local') {
               setSessionHadLocalAssistant(true)
             }
@@ -489,6 +538,7 @@ export function AiDrawer({
               return next
             })
           } else if (evType === 'error') {
+            flushPendingDelta()
             setMessages((prev) => {
               const next = [...prev]
               const last = next[next.length - 1]
@@ -505,6 +555,7 @@ export function AiDrawer({
       }
       await refreshSessions()
     } catch (err) {
+      flushPendingDelta()
       if (err instanceof DOMException && err.name === 'AbortError') {
         setMessages((prev) => {
           const next = [...prev]
@@ -528,6 +579,11 @@ export function AiDrawer({
         })
       }
     } finally {
+      if (deltaRafRef.current !== null) {
+        window.cancelAnimationFrame(deltaRafRef.current)
+        deltaRafRef.current = null
+      }
+      pendingDeltaRef.current = ''
       abortControllerRef.current = null
       setStreaming(false)
       setStreamPhase(null)
@@ -735,7 +791,7 @@ export function AiDrawer({
           <span className="min-w-0 flex-1 truncate">
             {streamPhase === 'tool_fallback' ? t('aiPhaseToolFallback') : t('aiPhaseLoadingModel')}
           </span>
-          <span className="shrink-0 font-mono tabular-nums text-muted">{streamElapsedSec}s</span>
+          <StreamElapsedTimer />
         </div>
       )}
 

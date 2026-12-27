@@ -6,7 +6,7 @@ import asyncio
 import json
 import logging
 import time
-from typing import Any, AsyncGenerator, Awaitable, Callable, Optional
+from typing import Any, AsyncGenerator, Optional
 
 from app.ai.config import PROVIDER_DEFAULT_MODELS, load_ai_settings, sanitize_model_name
 from app.ai.prompt import (
@@ -16,6 +16,14 @@ from app.ai.prompt import (
     build_anthropic_tool_schemas,
     is_plan_intent,
 )
+from app.ai.providers.common import (
+    DisconnectFn,
+    borrow_safe_async_client,
+    extract_http_error,
+    normalize_history,
+    resolve_model_override,
+    timeout_kwargs,
+)
 from app.ai.tools import TOOL_REGISTRY, build_compact_snapshot
 from app.ai.url_guard import create_safe_async_client
 
@@ -23,8 +31,6 @@ logger = logging.getLogger(__name__)
 
 ANTHROPIC_BASE_URL = "https://api.anthropic.com"
 ANTHROPIC_VERSION = "2023-06-01"
-
-DisconnectFn = Optional[Callable[[], Awaitable[bool]]]
 
 
 def _headers(api_key: str) -> dict[str, str]:
@@ -36,14 +42,7 @@ def _headers(api_key: str) -> dict[str, str]:
 
 
 def _extract_error(status_code: int, raw_text: str) -> str:
-    try:
-        data = json.loads(raw_text)
-        err = data.get("error")
-        if isinstance(err, dict) and err.get("message"):
-            return f"HTTP {status_code}: {err['message']}"
-    except Exception:
-        pass
-    return f"HTTP {status_code}: {(raw_text or '').strip()[:300]}"
+    return extract_http_error(status_code, raw_text, prefix="HTTP")
 
 
 async def stream_anthropic_reply(
@@ -57,14 +56,11 @@ async def stream_anthropic_reply(
     ai_cfg = load_ai_settings("anthropic")
     api_key = ai_cfg["api_key"]
     response_style = ai_cfg.get("response_style", "concise")
-    model_name = ai_cfg["model"] or "claude-sonnet-4-20250514"
-
-    if model_override is not None and model_override.strip():
-        try:
-            model_name = sanitize_model_name(model_override)
-        except ValueError as exc:
-            yield _sse("error", {"message": str(exc)})
-            return
+    try:
+        model_name = resolve_model_override(ai_cfg["model"] or "claude-sonnet-4-20250514", model_override)
+    except ValueError as exc:
+        yield _sse("error", {"message": str(exc)})
+        return
 
     if not api_key:
         msg = (
@@ -87,11 +83,9 @@ async def stream_anthropic_reply(
     )
 
     messages: list[dict[str, Any]] = []
-    for item in history[-6:]:
-        role = "user" if item.get("role") == "user" else "assistant"
-        txt = str(item.get("content") or "")
-        if len(txt) > 1200:
-            txt = txt[:1200] + "…"
+    for item in normalize_history(history, max_items=6, max_chars=1200, assistant_role="assistant"):
+        role = item["role"]
+        txt = item["content"]
         if messages and messages[-1]["role"] == role:
             messages[-1]["content"] += "\n\n" + txt
         else:
@@ -111,11 +105,13 @@ async def stream_anthropic_reply(
     api_calls = 0
     total_in_tokens = 0
     total_out_tokens = 0
+    aborted = False
 
     try:
-        async with create_safe_async_client(timeout=120.0) as client:
+        async with borrow_safe_async_client(create_safe_async_client, timeout=120.0) as client:
             for round_idx in range(5):
                 if is_disconnected and await is_disconnected():
+                    aborted = True
                     break
                 body: dict[str, Any] = {
                     "model": model_name,
@@ -144,6 +140,7 @@ async def stream_anthropic_reply(
                     f"{ANTHROPIC_BASE_URL}/v1/messages",
                     headers=_headers(api_key),
                     json=body,
+                    **timeout_kwargs(client, 120.0),
                 ) as resp:
                     if 300 <= resp.status_code < 400:
                         yield _sse("error", {"message": f"Redirect blocked (HTTP {resp.status_code})."})
@@ -155,6 +152,7 @@ async def stream_anthropic_reply(
 
                     async for line in resp.aiter_lines():
                         if is_disconnected and await is_disconnected():
+                            aborted = True
                             break
                         if line.startswith("event:"):
                             cur_event = line[6:].strip()
@@ -201,6 +199,9 @@ async def stream_anthropic_reply(
                         elif cur_event == "message_stop":
                             break
 
+                if aborted:
+                    return
+
                 for idx in sorted(set(text_blocks) | set(tool_blocks)):
                     if idx in text_blocks:
                         joined = "".join(text_blocks[idx])
@@ -232,6 +233,8 @@ async def stream_anthropic_reply(
                 messages.append({"role": "assistant", "content": assistant_blocks})
                 tool_results: list[dict[str, Any]] = []
                 for tb in pending_tools:
+                    if is_disconnected and await is_disconnected():
+                        return
                     name = tb["name"]
                     args = tb["input"]
                     yield _sse("tool", {"name": name, "args": args, "status": "running"})
@@ -239,8 +242,11 @@ async def stream_anthropic_reply(
                     if fn is None:
                         result: Any = {"error": f"Unknown tool '{name}'"}
                     else:
+                        call_kwargs = dict(args)
+                        if name in ("get_journal_entries", "get_period_report"):
+                            call_kwargs["lang"] = effective_lang
                         try:
-                            result = await asyncio.to_thread(fn, **args)
+                            result = await asyncio.to_thread(fn, **call_kwargs)
                         except Exception as exc:
                             result = {"error": str(exc)}
                     recorded_tools.append({"name": name, "args": args})
@@ -253,6 +259,9 @@ async def stream_anthropic_reply(
                         }
                     )
                 messages.append({"role": "user", "content": tool_results})
+
+        if aborted:
+            return
 
         final_content = (
             "".join(full_text_parts).strip()
@@ -292,7 +301,7 @@ async def test_anthropic_connection(
 
     t0 = time.monotonic()
     try:
-        async with create_safe_async_client(timeout=25.0) as client:
+        async with borrow_safe_async_client(create_safe_async_client, timeout=25.0) as client:
             resp = await client.post(
                 f"{ANTHROPIC_BASE_URL}/v1/messages",
                 headers=_headers(eff_key),
@@ -301,6 +310,7 @@ async def test_anthropic_connection(
                     "max_tokens": 16,
                     "messages": [{"role": "user", "content": "Reply with OK."}],
                 },
+                **timeout_kwargs(client, 25.0),
             )
             if resp.status_code >= 400:
                 return {"ok": False, "model": eff_model, "error": _extract_error(resp.status_code, resp.text)}
@@ -324,8 +334,12 @@ async def list_anthropic_models(*, api_key: Optional[str] = None) -> dict[str, A
     if not eff_key:
         return {"source": "fallback", "models": fallback, "default_enabled": fallback_ids}
     try:
-        async with create_safe_async_client(timeout=15.0) as client:
-            resp = await client.get(f"{ANTHROPIC_BASE_URL}/v1/models", headers=_headers(eff_key))
+        async with borrow_safe_async_client(create_safe_async_client, timeout=15.0) as client:
+            resp = await client.get(
+                f"{ANTHROPIC_BASE_URL}/v1/models",
+                headers=_headers(eff_key),
+                **timeout_kwargs(client, 15.0),
+            )
             if resp.status_code != 200:
                 return {"source": "fallback", "models": fallback, "default_enabled": fallback_ids}
             items = resp.json().get("data") or []

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 from datetime import date, datetime, time, timedelta
 from typing import Any, Optional
@@ -10,18 +11,21 @@ from fastapi import APIRouter, Query
 
 from app.analytics.engine.helpers import load_config
 from app.analytics.engine.sleep import (
-    _ASLEEP_PHASES,
-    _MORNING_CUTOFF_HOUR,
-    _SESSION_GAP_HOURS,
-    _STAGE_PHASES,
+    ASLEEP_PHASES,
+    MORNING_CUTOFF_HOUR,
+    SESSION_GAP_HOURS,
+    STAGE_PHASES,
     classify_sleep_session,
+    dedupe_overlaps,
 )
 from app.db import get_ro_pool
 from app.storage import get_athlete_config_path
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api", tags=["sleep"])
 
-_SESSION_GAP = timedelta(hours=_SESSION_GAP_HOURS)
+_SESSION_GAP = timedelta(hours=SESSION_GAP_HOURS)
 
 
 def _read_sleep_goal_min() -> int:
@@ -30,7 +34,8 @@ def _read_sleep_goal_min() -> int:
         raw = (cfg.get("personal") or {}).get("total_sleep_goal_min", 480)
         val = int(round(float(raw)))
         return max(180, min(720, val))
-    except Exception:
+    except Exception as exc:
+        logger.warning("Failed to read sleep goal from athlete config; using 480m default: %s", exc)
         return 480
 
 
@@ -47,27 +52,6 @@ def _hours_from_anchor(dt: datetime, night_day: date) -> float:
     return (dt - anchor).total_seconds() / 3600.0
 
 
-def _dedupe_intervals(
-    segments: list[tuple[datetime, datetime, str]],
-) -> list[tuple[datetime, datetime, str, float]]:
-    """Clip overlapping stage intervals so each minute is counted once."""
-    ordered = sorted(segments, key=lambda item: (item[0], item[1]))
-    out: list[tuple[datetime, datetime, str, float]] = []
-    running_end: Optional[datetime] = None
-    for s_start, s_end, stage in ordered:
-        if s_end <= s_start:
-            continue
-        eff_start = s_start if running_end is None or s_start >= running_end else running_end
-        if s_end <= eff_start:
-            continue
-        dur_min = (s_end - eff_start).total_seconds() / 60.0
-        if dur_min < 0.05:
-            continue
-        out.append((eff_start, s_end, stage, dur_min))
-        running_end = s_end
-    return out
-
-
 def filter_main_sleep_segments(
     raw_segments: list[dict[str, Any]],
     target_day: date,
@@ -78,7 +62,7 @@ def filter_main_sleep_segments(
         s_start = _to_naive_local(row.get("start_local"))
         s_end = _to_naive_local(row.get("end_local"))
         stage = str(row.get("stage") or "")
-        if s_start is None or s_end is None or stage not in _STAGE_PHASES or s_end <= s_start:
+        if s_start is None or s_end is None or stage not in STAGE_PHASES or s_end <= s_start:
             continue
         valid.append((s_start, s_end, stage, row))
 
@@ -106,15 +90,15 @@ def filter_main_sleep_segments(
     kept: list[tuple[datetime, datetime, dict[str, Any]]] = []
     for sess in sessions:
         first_start = sess[0][0]
-        deduped = _dedupe_intervals([(st, en, stage) for st, en, stage, _ in sess])
+        deduped = dedupe_overlaps([(st, en, stage) for st, en, stage, _ in sess])
         if not deduped:
             continue
-        asleep_min = sum(dur for _, _, st, dur in deduped if st in _ASLEEP_PHASES)
+        asleep_min = sum(dur for _, _, st, dur in deduped if st in ASLEEP_PHASES)
         if classify_sleep_session(first_start.hour, asleep_min) != "main":
             continue
         night_day = (
             (first_start + timedelta(days=1)).date()
-            if first_start.hour >= _MORNING_CUTOFF_HOUR
+            if first_start.hour >= MORNING_CUTOFF_HOUR
             else first_start.date()
         )
         if night_day == target_day:
@@ -135,7 +119,7 @@ def _build_night_segments(
         s_start = _to_naive_local(row.get("start_local"))
         s_end = _to_naive_local(row.get("end_local"))
         stage = str(row.get("stage") or "")
-        if s_start is None or s_end is None or stage not in _STAGE_PHASES or s_end <= s_start:
+        if s_start is None or s_end is None or stage not in STAGE_PHASES or s_end <= s_start:
             continue
         cleaned.append((s_start, s_end, stage))
 
@@ -164,10 +148,10 @@ def _build_night_segments(
     naps_by_day: dict[date, list[dict[str, Any]]] = {}
     for sess in sessions:
         first_start = sess[0][0]
-        deduped = _dedupe_intervals(sess)
+        deduped = dedupe_overlaps(sess)
         if not deduped:
             continue
-        asleep_min = sum(dur for _, _, st, dur in deduped if st in _ASLEEP_PHASES)
+        asleep_min = sum(dur for _, _, st, dur in deduped if st in ASLEEP_PHASES)
         kind = classify_sleep_session(first_start.hour, asleep_min)
         if kind == "ignore":
             continue
@@ -193,7 +177,7 @@ def _build_night_segments(
             continue
         night_day = (
             (first_start + timedelta(days=1)).date()
-            if first_start.hour >= _MORNING_CUTOFF_HOUR
+            if first_start.hour >= MORNING_CUTOFF_HOUR
             else first_start.date()
         )
         if start_d <= night_day <= end_d:
@@ -203,7 +187,7 @@ def _build_night_segments(
 
     result: dict[date, list[dict[str, Any]]] = {}
     for night_day, segs in raw_by_night.items():
-        merged = _dedupe_intervals(segs)
+        merged = dedupe_overlaps(segs)
         result[night_day] = [
             {
                 "start_h": round(_hours_from_anchor(st_dt, night_day), 4),

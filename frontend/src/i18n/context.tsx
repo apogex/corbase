@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import { api } from '../api/client'
 import {
   translateKey,
@@ -88,8 +88,13 @@ export function LanguageProvider({
     [lang, gender],
   )
 
+  const contextValue = useMemo<LanguageContextValue>(
+    () => ({ lang, setLang, gender, setGender, t }),
+    [lang, setLang, gender, setGender, t],
+  )
+
   return (
-    <LanguageContext.Provider value={{ lang, setLang, gender, setGender, t }}>
+    <LanguageContext.Provider value={contextValue}>
       {children}
     </LanguageContext.Provider>
   )

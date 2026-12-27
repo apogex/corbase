@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, GripVertical, Plus, RotateCcw, X } from 'lucide-react'
+import { Button, FOCUS_RING_CLS } from '../components/ui'
 import type {
   IngestStatusResponse,
   SummaryResponse,
@@ -164,7 +165,7 @@ export function SummaryPage({
           disabled={idx === 0}
           title={t('sumMoveLeft')}
           onClick={() => commitLayout(moveWidgetInGroup(activeLayout, group, id, -1))}
-          className="rounded p-0.5 text-secondary hover:bg-surface-subtle hover:text-primary disabled:opacity-30"
+          className={`rounded-control-sm p-0.5 text-secondary hover:bg-surface-subtle hover:text-primary disabled:opacity-30 ${FOCUS_RING_CLS}`}
         >
           <ChevronLeft className="h-3.5 w-3.5" />
         </button>
@@ -173,7 +174,7 @@ export function SummaryPage({
           disabled={idx === total - 1}
           title={t('sumMoveRight')}
           onClick={() => commitLayout(moveWidgetInGroup(activeLayout, group, id, 1))}
-          className="rounded p-0.5 text-secondary hover:bg-surface-subtle hover:text-primary disabled:opacity-30"
+          className={`rounded-control-sm p-0.5 text-secondary hover:bg-surface-subtle hover:text-primary disabled:opacity-30 ${FOCUS_RING_CLS}`}
         >
           <ChevronRight className="h-3.5 w-3.5" />
         </button>
@@ -181,7 +182,7 @@ export function SummaryPage({
           type="button"
           title={t('sumHideBtn')}
           onClick={() => commitLayout(hideWidget(activeLayout, id))}
-          className="ml-0.5 rounded p-0.5 text-secondary hover:bg-rose-500/15 hover:text-rose-300"
+          className={`ml-0.5 rounded-control-sm p-0.5 text-secondary hover:bg-rose-500/15 hover:text-rose-300 ${FOCUS_RING_CLS}`}
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -215,7 +216,7 @@ export function SummaryPage({
                 data-widget-id={id}
                 data-widget-group={group}
                 style={{ minHeight: pointerDrag.height }}
-                className="rounded-card border-2 border-dashed border-orange-500/70 bg-orange-500/5 opacity-60 transition"
+                className="rounded-card border-2 border-dashed border-orange-500/70 bg-surface-elevated/60 opacity-60 transition"
               />
             )
           }
@@ -282,7 +283,7 @@ export function SummaryPage({
             }}
             className={`flex min-h-[140px] flex-col items-center justify-center gap-1.5 rounded-card border-2 border-dashed px-4 py-6 text-center text-[11px] font-medium transition ${
               hoverEndGroup === group
-                ? 'border-orange-500 bg-orange-500/10 text-orange-300'
+                ? 'border-orange-500/75 bg-surface-elevated text-orange-400'
                 : 'border-strong/90 bg-surface-panel/35 text-secondary'
             }`}
           >
@@ -318,7 +319,7 @@ export function SummaryPage({
 
       {/* Edit Mode Toolbar */}
       {editing && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-orange-500/40 bg-orange-500/10 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-subtle bg-surface-card px-4 py-3">
           <div className="space-y-1.5">
             <p className="text-xs text-body">{t('sumEditHint')}</p>
             <label className="inline-flex cursor-pointer select-none items-center gap-2 text-[11px] text-body-muted">
@@ -332,30 +333,30 @@ export function SummaryPage({
             </label>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="md"
               onClick={() => setAddModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-control border border-strong bg-surface-card px-3 py-1.5 text-xs font-medium text-body hover:bg-surface-subtle"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>{t('sumAddWidgetBtn')}</span>
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="danger"
+              size="md"
               disabled={!isCustomized}
               onClick={() => onSaveLayout(null)}
-              className="inline-flex items-center gap-1.5 rounded-control border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20 disabled:opacity-45"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>{t('sumResetDefaultBtn')}</span>
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
               onClick={() => onSetEditing(false)}
-              className="rounded-control bg-orange-500 px-3.5 py-1.5 text-xs font-semibold text-black hover:bg-orange-400"
             >
               {t('sumDoneBtn')}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -425,7 +426,7 @@ export function SummaryPage({
           }}
           className="@container/card pointer-events-none fixed z-50 flex flex-col justify-between overflow-hidden rounded-card border border-orange-500 bg-surface-card p-4 text-left shadow-[0_24px_60px_rgba(0,0,0,0.65)] ring-2 ring-orange-500/35 scale-[1.03]"
         >
-          <div className="mb-2.5 flex items-center justify-between gap-2 rounded-control border border-orange-500/35 bg-surface-canvas px-2 py-1 text-[10.5px] text-orange-300">
+          <div className="mb-2.5 flex items-center justify-between gap-2 rounded-control border border-orange-500/35 bg-surface-canvas px-2 py-1 text-[11px] text-orange-300">
             <span className="inline-flex items-center gap-1 font-medium">
               <GripVertical className="h-3.5 w-3.5 text-orange-400" />
               <span>{t('sumDragLabel')}</span>

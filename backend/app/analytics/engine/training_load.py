@@ -144,10 +144,12 @@ def compute_workouts_load(
 
     trimps = []
     methods = []
-    for (_, row), session_rhr in zip(df.iterrows(), rhr_per_session):
-        dur = float(row.get("duration", 0) or 0)
-        hr = row.get("hr_avg")
-        w_type = str(row.get("type", ""))
+    durs = df["duration"].tolist() if "duration" in df.columns else [0.0] * len(df)
+    hrs = df["hr_avg"].tolist() if "hr_avg" in df.columns else [None] * len(df)
+    types = df["type"].tolist() if "type" in df.columns else [""] * len(df)
+    for dur_raw, hr, w_type_raw, session_rhr in zip(durs, hrs, types, rhr_per_session):
+        dur = float(dur_raw or 0)
+        w_type = str(w_type_raw or "")
         trimp, method = compute_session_trimp(
             duration_min=dur,
             hr_avg=hr,

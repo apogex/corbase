@@ -156,13 +156,22 @@ def workout_cardio_metrics(
 
     starts, ends = workout_windows(df_workouts)
     has_hr = len(t_hr) > 0
+    n_rows = len(df_workouts)
 
-    for idx, row in df_workouts.iterrows():
-        wtype = str(row.get("type", ""))
-        dur = float(row["duration"]) if pd.notna(row.get("duration")) else 0.0
-        hr_avg = float(row["hr_avg"]) if pd.notna(row.get("hr_avg")) else np.nan
-        pwr = float(row["power_avg"]) if pd.notna(row.get("power_avg")) else np.nan
-        dist = float(row["distance_km"]) if pd.notna(row.get("distance_km")) else np.nan
+    types_col = df_workouts["type"].tolist() if "type" in df_workouts.columns else [""] * n_rows
+    durs_col = df_workouts["duration"].tolist() if "duration" in df_workouts.columns else [np.nan] * n_rows
+    hrs_col = df_workouts["hr_avg"].tolist() if "hr_avg" in df_workouts.columns else [np.nan] * n_rows
+    pwrs_col = df_workouts["power_avg"].tolist() if "power_avg" in df_workouts.columns else [np.nan] * n_rows
+    dists_col = df_workouts["distance_km"].tolist() if "distance_km" in df_workouts.columns else [np.nan] * n_rows
+
+    for idx, st, en, wtype_raw, dur_raw, hr_raw, pwr_raw, dist_raw in zip(
+        df_workouts.index, starts, ends, types_col, durs_col, hrs_col, pwrs_col, dists_col
+    ):
+        wtype = str(wtype_raw or "")
+        dur = float(dur_raw) if pd.notna(dur_raw) else 0.0
+        hr_avg = float(hr_raw) if pd.notna(hr_raw) else np.nan
+        pwr = float(pwr_raw) if pd.notna(pwr_raw) else np.nan
+        dist = float(dist_raw) if pd.notna(dist_raw) else np.nan
 
         # 1. Efficiency Factor (EF)
         if not np.isnan(hr_avg) and hr_avg > 0:
@@ -174,7 +183,6 @@ def workout_cardio_metrics(
         if not has_hr:
             continue
 
-        st, en = starts[idx], ends[idx]
         if pd.isna(st) or pd.isna(en) or en <= st:
             continue
 

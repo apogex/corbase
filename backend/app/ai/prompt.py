@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import logging
 import re
 from typing import Any, Optional
 
@@ -11,6 +12,8 @@ from app.ai.tools import TOOL_REGISTRY
 from app.analytics.engine.helpers import load_config
 from app.analytics.engine.marathon import resolve_active_race_goal
 from app.storage import get_athlete_config_path, load_ui_preferences
+
+logger = logging.getLogger(__name__)
 
 LOCAL_CORE_TOOL_NAMES: tuple[str, ...] = (
     "get_period_report",
@@ -102,7 +105,8 @@ def _load_athlete_dict() -> dict[str, Any]:
     try:
         raw = load_config(str(path))
         return raw if isinstance(raw, dict) else {}
-    except Exception:
+    except Exception as exc:
+        logger.warning("Failed to load athlete config from %s: %s", path, exc)
         return {}
 
 
@@ -342,6 +346,8 @@ def _fn_json_schema(name: str, fn: Any) -> dict[str, Any]:
     props: dict[str, Any] = {}
     req: list[str] = []
     for pname, param in sig.parameters.items():
+        if param.kind is inspect.Parameter.KEYWORD_ONLY:
+            continue
         ann = str(param.annotation)
         if "int" in ann:
             ptype = "integer"

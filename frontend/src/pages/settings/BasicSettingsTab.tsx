@@ -291,7 +291,7 @@ export function BasicSettingsTab({
                   variant="secondary"
                   size="sm"
                   iconOnly
-                  aria-label="Decrease sleep goal by 15 minutes"
+                  aria-label={t('settingsV2SleepDecAria')}
                   disabled={totalSleepNum <= 180}
                   onClick={() => stepSleepGoal(-15)}
                 >
@@ -304,7 +304,7 @@ export function BasicSettingsTab({
                   variant="secondary"
                   size="sm"
                   iconOnly
-                  aria-label="Increase sleep goal by 15 minutes"
+                  aria-label={t('settingsV2SleepIncAria')}
                   disabled={totalSleepNum >= 720}
                   onClick={() => stepSleepGoal(15)}
                 >
@@ -361,7 +361,7 @@ export function BasicSettingsTab({
                 <div className="mt-3 space-y-3">
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Field
-                      label="Deep"
+                      label={t('stageDeep')}
                       hint={`${deepPct}%`}
                       error={errors['personal.deep_sleep_goal_min']}
                       dirty={
@@ -386,7 +386,7 @@ export function BasicSettingsTab({
                       />
                     </Field>
                     <Field
-                      label="REM"
+                      label={t('stageRem')}
                       hint={`${remPct}%`}
                       error={errors['personal.rem_sleep_goal_min']}
                       dirty={
@@ -452,7 +452,7 @@ export function BasicSettingsTab({
               >
                 <button
                   type="button"
-                  aria-label="Decrease daily steps goal"
+                  aria-label={t('settingsV2StepsDecAria')}
                   disabled={(Number(sanitizeStepsInput(draft.personal.daily_steps_goal)) || 0) <= 1000}
                   onClick={() => stepStepsGoal(-500)}
                   className={`flex h-full w-7 shrink-0 items-center justify-center border-r border-subtle text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:opacity-35 ${FOCUS_RING_CLS}`}
@@ -477,7 +477,7 @@ export function BasicSettingsTab({
                 </div>
                 <button
                   type="button"
-                  aria-label="Increase daily steps goal"
+                  aria-label={t('settingsV2StepsIncAria')}
                   disabled={(Number(sanitizeStepsInput(draft.personal.daily_steps_goal)) || 0) >= 50000}
                   onClick={() => stepStepsGoal(500)}
                   className={`flex h-full w-7 shrink-0 items-center justify-center border-l border-subtle text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:opacity-35 ${FOCUS_RING_CLS}`}

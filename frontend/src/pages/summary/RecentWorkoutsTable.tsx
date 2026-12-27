@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import type { WorkoutRow } from '../../api/client'
+import { Button } from '../../components/ui'
 import { useI18n } from '../../i18n/context'
 import { useUnits } from '../../units/context'
 import { formatDate, formatUnit } from '../../utils/format'
@@ -64,23 +65,25 @@ export function RecentWorkoutsTable({
         </h2>
         <div className="flex items-center gap-2">
           {!editing && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => onSelectMetric('workouts-efficiency')}
-              className="text-xs text-rose-400 hover:text-rose-300"
+              className="text-orange-400 hover:text-orange-300"
             >
               {t('openFullTelemetry')}
-            </button>
+            </Button>
           )}
           {editing && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={onHide}
-              className="inline-flex items-center gap-1 rounded-control px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-500/15"
+              className="text-rose-300 hover:bg-rose-500/15 hover:text-rose-200"
             >
               <X className="h-3.5 w-3.5" />
               <span>{t('sumHideBtn')}</span>
-            </button>
+            </Button>
           )}
         </div>
       </div>

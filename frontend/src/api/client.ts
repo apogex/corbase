@@ -1034,10 +1034,18 @@ export const api = {
   },
   getMetricDetail: (shortKey: string, lang: Lang = 'en') =>
     fetchJson<MetricDetailResponse>(`/api/metrics/${encodeURIComponent(shortKey)}?lang=${lang}`),
-  getMetricSeries: (shortKey: string, range: TimeRange, lang: Lang = 'en', end?: string) => {
+  getMetricSeries: (
+    shortKey: string,
+    range: TimeRange,
+    lang: Lang = 'en',
+    end?: string,
+    signal?: AbortSignal,
+  ) => {
     const qs = new URLSearchParams({ range, lang })
     if (end) qs.set('end', end)
-    return fetchJson<MetricSeriesResponse>(`/api/metrics/${encodeURIComponent(shortKey)}/series?${qs}`)
+    return fetchJson<MetricSeriesResponse>(`/api/metrics/${encodeURIComponent(shortKey)}/series?${qs}`, {
+      signal,
+    })
   },
   getSleepRhythm: (days: 14 | 30 = 14, end?: string) => {
     const qs = new URLSearchParams({ days: String(days) })

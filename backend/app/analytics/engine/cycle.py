@@ -137,42 +137,47 @@ def _build_suppressed_days(
             suppressed.add(cur)
             cur += timedelta(days=1)
 
-    for _, row in df[df["type"].isin(_PREGNANCY_TYPES)].iterrows():
-        s_dt = pd.to_datetime(row["date"])
+    has_val = "value" in df.columns
+
+    def _span_iter(mask: pd.Series):
+        part = df.loc[mask]
+        if part.empty:
+            return
+        dates_col = pd.to_datetime(part["date"]).tolist()
+        ends_col = pd.to_datetime(part["end"]).tolist() if has_end else [pd.NaT] * len(part)
+        vals_col = part["value"].tolist() if has_val else [None] * len(part)
+        yield from zip(dates_col, ends_col, vals_col)
+
+    for s_dt, e_dt, _ in _span_iter(df["type"].isin(_PREGNANCY_TYPES)):
         if pd.isna(s_dt):
             continue
         start_d = s_dt.date()
-        e_dt = pd.to_datetime(row["end"]) if has_end and pd.notna(row["end"]) else None
-        if e_dt is not None and e_dt > s_dt:
+        if pd.notna(e_dt) and e_dt > s_dt:
             end_d = e_dt.date()
         else:
             nxt = _next_bleed_after(raw_bleed_days, start_d + timedelta(days=30))
             end_d = min(nxt - timedelta(days=1), start_d + timedelta(days=280)) if nxt else start_d + timedelta(days=280)
         _add_span(start_d, end_d)
 
-    for _, row in df[df["type"].isin(_LACTATION_TYPES)].iterrows():
-        s_dt = pd.to_datetime(row["date"])
+    for s_dt, e_dt, _ in _span_iter(df["type"].isin(_LACTATION_TYPES)):
         if pd.isna(s_dt):
             continue
         start_d = s_dt.date()
-        e_dt = pd.to_datetime(row["end"]) if has_end and pd.notna(row["end"]) else None
-        if e_dt is not None and e_dt > s_dt:
+        if pd.notna(e_dt) and e_dt > s_dt:
             end_d = e_dt.date()
         else:
             nxt = _next_bleed_after(raw_bleed_days, start_d + timedelta(days=30))
             end_d = min(nxt - timedelta(days=1), start_d + timedelta(days=180)) if nxt else start_d + timedelta(days=180)
         _add_span(start_d, end_d)
 
-    for _, row in df[df["type"].isin(_CONTRACEPTIVE_TYPES)].iterrows():
-        s_dt = pd.to_datetime(row["date"])
+    for s_dt, e_dt, val in _span_iter(df["type"].isin(_CONTRACEPTIVE_TYPES)):
         if pd.isna(s_dt):
             continue
         start_d = s_dt.date()
-        e_dt = pd.to_datetime(row["end"]) if has_end and pd.notna(row["end"]) else None
-        if e_dt is not None and e_dt > s_dt:
+        if pd.notna(e_dt) and e_dt > s_dt:
             end_d = e_dt.date()
         else:
-            dur = _contraceptive_duration_days(row["value"] if "value" in df.columns else None)
+            dur = _contraceptive_duration_days(val)
             end_d = start_d + timedelta(days=dur)
         _add_span(start_d, end_d)
 
@@ -237,25 +242,29 @@ def classify_cycle_phases(
     has_val = "value" in sub.columns
     has_num = "value_num" in sub.columns
 
+    menst = sub.loc[sub["type"].isin(_MENSTRUAL_TYPES)]
     raw_bleed_days = sorted(
         {
-            row["date"].date()
-            for _, row in sub[sub["type"].isin(_MENSTRUAL_TYPES)].iterrows()
-            if _is_bleeding_value(
-                row["value"] if has_val else None,
-                row["value_num"] if has_num else None,
+            dt.date()
+            for dt, val, vnum in zip(
+                menst["date"].tolist(),
+                menst["value"].tolist() if has_val else [None] * len(menst),
+                menst["value_num"].tolist() if has_num else [None] * len(menst),
             )
+            if _is_bleeding_value(val, vnum)
         }
     )
 
+    ovul = sub.loc[sub["type"].isin(_OVULATION_TYPES)]
     lh_days = sorted(
         {
-            row["date"].date()
-            for _, row in sub[sub["type"].isin(_OVULATION_TYPES)].iterrows()
-            if _is_positive_lh_surge(
-                row["value"] if has_val else None,
-                row["value_num"] if has_num else None,
+            dt.date()
+            for dt, val, vnum in zip(
+                ovul["date"].tolist(),
+                ovul["value"].tolist() if has_val else [None] * len(ovul),
+                ovul["value_num"].tolist() if has_num else [None] * len(ovul),
             )
+            if _is_positive_lh_surge(val, vnum)
         }
     )
 

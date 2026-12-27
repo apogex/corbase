@@ -46,6 +46,39 @@ DEFAULT_TEMP_SPIKE_DELTA = 0.5     # °C above wrist temp baseline -> spike / NO
 DEFAULT_RR_SPIKE_THRESHOLD = 1.5   # breaths/min above RR baseline -> spike / CAUTION signal
 
 
+def precompute_daily_asymmetry(df_health: pd.DataFrame) -> dict[date, tuple[float, int]]:
+    """Pre-aggregate daily walking asymmetry into ``{day: (sum, count)}`` for O(1) window queries."""
+    if df_health.empty or "type" not in df_health.columns:
+        return {}
+    asym = df_health.loc[df_health["type"] == "Asymmetry", ["date", "value_num"]].dropna()
+    if asym.empty:
+        return {}
+    grouped = asym.groupby(asym["date"].dt.date)["value_num"].agg(["sum", "count"])
+    return {
+        day: (float(total), int(cnt))
+        for day, total, cnt in zip(grouped.index, grouped["sum"].to_numpy(), grouped["count"].to_numpy())
+        if cnt > 0
+    }
+
+
+def asymmetry_window_avg_from_daily(
+    daily_asym: dict[date, tuple[float, int]],
+    end_date: date,
+    window_days: int = 7,
+) -> Optional[float]:
+    """Compute exact mean walking asymmetry over [end_date - window_days + 1, end_date] in O(window_days)."""
+    if not daily_asym:
+        return None
+    total = 0.0
+    count = 0
+    for offset in range(window_days):
+        entry = daily_asym.get(end_date - timedelta(days=offset))
+        if entry is not None:
+            total += entry[0]
+            count += entry[1]
+    return (total / count) if count > 0 else None
+
+
 def asymmetry_window_avg(
     df_health: pd.DataFrame,
     end_date: Optional[date] = None,

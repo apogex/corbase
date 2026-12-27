@@ -96,6 +96,7 @@ class InboxWatcher:
         prefixes: Optional[tuple[str, ...] | list[str]] = None,
         collect_stubs: bool = False,
         force_immediate: bool = False,
+        seen_keys: Optional[set[str]] = None,
     ) -> tuple[list[tuple[Path, str]], list[str], list[dict[str, str]]]:
         stubs: list[str] = []
         ready: list[tuple[Path, str]] = []
@@ -123,6 +124,8 @@ class InboxWatcher:
                 continue
 
             cache_key = str(entry)
+            if seen_keys is not None:
+                seen_keys.add(cache_key)
             size = entry.stat().st_size
             prev_size = self._size_cache.get(cache_key)
             self._size_cache[cache_key] = size
@@ -154,6 +157,7 @@ class InboxWatcher:
         stubs: list[str] = []
         ignored: list[dict[str, str]] = []
         scanned_dirs: list[Path] = []
+        seen_keys: set[str] = set()
 
         def _is_same_dir(a: Path, b: Path) -> bool:
             try:
@@ -170,6 +174,7 @@ class InboxWatcher:
                 source_kind="healthsave",
                 collect_stubs=True,
                 force_immediate=force_immediate,
+                seen_keys=seen_keys,
             )
             ready_items.extend(inbox_ready)
             stubs.extend(inbox_stubs)
@@ -184,6 +189,7 @@ class InboxWatcher:
                 prefixes=(CORBASE_DOWNLOADS_PREFIX,),
                 collect_stubs=True,
                 force_immediate=force_immediate,
+                seen_keys=seen_keys,
             )
             ready_items.extend(cb_ready)
             stubs.extend(cb_stubs)
@@ -197,6 +203,7 @@ class InboxWatcher:
                 source_kind="custom_folder",
                 collect_stubs=True,
                 force_immediate=force_immediate,
+                seen_keys=seen_keys,
             )
             ready_items.extend(cf_ready)
             stubs.extend(cf_stubs)
@@ -212,10 +219,14 @@ class InboxWatcher:
                 prefixes=tuple(dict.fromkeys((prefix, CORBASE_DOWNLOADS_PREFIX, LEGACY_HEALTHSAVE_PREFIX))),
                 collect_stubs=False,
                 force_immediate=force_immediate,
+                seen_keys=seen_keys,
             )
             ready_items.extend(dl_ready)
             ignored.extend(dl_ignored)
             scanned_dirs.append(downloads)
+
+        for stale_key in [k for k in self._size_cache if k not in seen_keys]:
+            self._size_cache.pop(stale_key, None)
 
         self.icloud_stubs = list(dict.fromkeys(stubs))
         self.ignored_files = ignored[:10]

@@ -6,10 +6,20 @@ import os
 import platform
 import shutil
 import subprocess
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 
+@lru_cache(maxsize=1)
+def _cached_platform_info() -> tuple[str, str, bool]:
+    sys_name = platform.system().lower()
+    arch = platform.machine().lower()
+    is_apple_silicon = sys_name == "darwin" and arch in ("arm64", "aarch64")
+    return sys_name, arch, is_apple_silicon
+
+
+@lru_cache(maxsize=1)
 def _read_total_ram_gb() -> float:
     sys_name = platform.system().lower()
     if sys_name == "darwin":
@@ -37,6 +47,7 @@ def _read_total_ram_gb() -> float:
     return 0.0
 
 
+@lru_cache(maxsize=1)
 def _read_cpu_brand() -> str:
     sys_name = platform.system().lower()
     if sys_name == "darwin":
@@ -131,9 +142,7 @@ def detect_ollama_installed() -> bool:
 
 def detect_local_llm_hardware() -> dict[str, Any]:
     """Detect OS, CPU, RAM, and free disk space to recommend an optimal local LLM."""
-    sys_name = platform.system().lower()
-    arch = platform.machine().lower()
-    is_apple_silicon = sys_name == "darwin" and arch in ("arm64", "aarch64")
+    sys_name, arch, is_apple_silicon = _cached_platform_info()
     ram_gb = _read_total_ram_gb()
     free_disk_gb = _read_free_disk_gb()
     cpu_brand = _read_cpu_brand()

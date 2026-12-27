@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type {
+  CustomSeriesRenderItemAPI,
+  CustomSeriesRenderItemParams,
+  TooltipComponentFormatterCallbackParams,
+} from 'echarts'
 import { echarts, type EChartsCoreOption } from '../utils/echarts'
 import {
   Check,
@@ -276,9 +281,13 @@ export function SleepRhythmPage({
         backgroundColor: isLight ? '#ffffff' : '#0e0e13',
         borderColor: isLight ? '#c5cddb' : '#2a2a32',
         textStyle: { color: isLight ? '#10141c' : '#f5f5f5', fontSize: 12 },
-        formatter: (p: any) => {
-          const [, st, en, dur] = p.value
-          return `<b>${p.name}</b><br/>${formatClockH(st)} – ${formatClockH(en)} (${formatSignedDurationMin(dur, lang)})`
+        formatter: (p: TooltipComponentFormatterCallbackParams) => {
+          const item = Array.isArray(p) ? p[0] : p
+          const vals = Array.isArray(item?.value) ? item.value : []
+          const st = Number(vals[1])
+          const en = Number(vals[2])
+          const dur = Number(vals[3])
+          return `<b>${item?.name ?? ''}</b><br/>${formatClockH(st)} – ${formatClockH(en)} (${formatSignedDurationMin(dur, lang)})`
         },
       },
       grid: { top: 10, right: 12, bottom: 22, left: 6, containLabel: true },
@@ -307,11 +316,13 @@ export function SleepRhythmPage({
       series: [
         {
           type: 'custom',
-          renderItem: (params: any, apiObj: any) => {
-            const catIdx = apiObj.value(0)
+          renderItem: (params: CustomSeriesRenderItemParams, apiObj: CustomSeriesRenderItemAPI) => {
+            const catIdx = Number(apiObj.value(0))
             const start = apiObj.coord([apiObj.value(1), catIdx])
             const end = apiObj.coord([apiObj.value(2), catIdx])
-            const h = apiObj.size([0, 1])[1] * 0.62
+            const size = apiObj.size?.([0, 1])
+            const h = (Array.isArray(size) ? size[1] : Number(size ?? 0)) * 0.62
+            const coordSys = params.coordSys as unknown as { x: number; y: number; width: number; height: number }
             return {
               type: 'rect',
               shape: echarts.graphic.clipRectByRect(
@@ -321,7 +332,7 @@ export function SleepRhythmPage({
                   width: Math.max(end[0] - start[0], 2),
                   height: h,
                 },
-                params.coordSys,
+                coordSys,
               ),
               style: apiObj.style(),
             }
@@ -355,7 +366,7 @@ export function SleepRhythmPage({
         backgroundColor: isLight ? '#ffffff' : '#0e0e13',
         borderColor: isLight ? '#c5cddb' : '#2a2a32',
         textStyle: { color: isLight ? '#10141c' : '#f5f5f5', fontSize: 12 },
-        formatter: (params: any) => {
+        formatter: (params: TooltipComponentFormatterCallbackParams) => {
           const p = Array.isArray(params) ? params[0] : params
           const idx = Number(p?.dataIndex ?? 0)
           const pt = stats.debtSeries[idx]
@@ -435,7 +446,7 @@ export function SleepRhythmPage({
   const renderHeader = (right?: ReactNode) => (
     <header className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-subtle/90 bg-surface-card p-4">
       <div className="flex min-w-0 items-center gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-panel bg-indigo-500/15 text-indigo-400">
           <Moon className="h-4 w-4" />
         </div>
         <div className="min-w-0">

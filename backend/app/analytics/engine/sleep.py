@@ -26,25 +26,30 @@ Sleep score (0–100) - goal-referenced, configurable in config.yaml:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from datetime import datetime
+from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
     import pandas as pd
 
 # Phases to include in analysis (raw value strings from CSV)
-_STAGE_PHASES = frozenset({"Deep", "Core", "REM", "Awake", "Sleep"})
-_ASLEEP_PHASES = frozenset({"Deep", "Core", "REM", "Sleep"})
-_VALID_PHASES = _STAGE_PHASES | {"InBed"}
+STAGE_PHASES = frozenset({"Deep", "Core", "REM", "Awake", "Sleep"})
+ASLEEP_PHASES = frozenset({"Deep", "Core", "REM", "Sleep"})
+_STAGE_PHASES = STAGE_PHASES
+_ASLEEP_PHASES = ASLEEP_PHASES
+_VALID_PHASES = STAGE_PHASES | {"InBed"}
 
 # Legacy (no endDate): cap for the last record in a session / any record
 _MAX_LAST_PHASE_MIN = 60
 _MAX_PHASE_MIN      = 240
 
 # Session boundary: gap > N hours between consecutive records → new session
-_SESSION_GAP_HOURS = 3
+SESSION_GAP_HOURS = 3
+_SESSION_GAP_HOURS = SESSION_GAP_HOURS
 
 # A session starting at or after this hour belongs to the *next* calendar date (wake-up day)
-_MORNING_CUTOFF_HOUR = 12
+MORNING_CUTOFF_HOUR = 12
+_MORNING_CUTOFF_HOUR = MORNING_CUTOFF_HOUR
 
 # Daytime nap classification window (09:00–19:00 local time)
 NAP_START_HOUR = 9
@@ -96,6 +101,27 @@ def _durations(sleep: pd.DataFrame) -> pd.Series:
     est = est.fillna(_MAX_LAST_PHASE_MIN).clip(lower=0, upper=_MAX_PHASE_MIN)
 
     return exact.where(sleep["end"].notna(), est).clip(lower=0)
+
+
+def dedupe_overlaps(
+    segments: list[tuple[datetime, datetime, str]],
+) -> list[tuple[datetime, datetime, str, float]]:
+    """Clip overlapping (start, end, stage) intervals so each minute is counted once."""
+    ordered = sorted(segments, key=lambda item: (item[0], item[1]))
+    out: list[tuple[datetime, datetime, str, float]] = []
+    running_end: Optional[datetime] = None
+    for s_start, s_end, stage in ordered:
+        if s_end <= s_start:
+            continue
+        eff_start = s_start if running_end is None or s_start >= running_end else running_end
+        if s_end <= eff_start:
+            continue
+        dur_min = (s_end - eff_start).total_seconds() / 60.0
+        if dur_min < 0.05:
+            continue
+        out.append((eff_start, s_end, stage, dur_min))
+        running_end = s_end
+    return out
 
 
 def _dedupe_overlaps(stages: pd.DataFrame) -> pd.DataFrame:

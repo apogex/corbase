@@ -74,17 +74,31 @@ fn save_prefs_to_path(path: &Path, prefs: &DesktopPrefs) -> Result<(), String> {
     };
     let payload = serde_json::to_string_pretty(&normalized)
         .map_err(|err| format!("Failed to serialize desktop prefs: {err}"))?;
-    let tmp_path = path.with_extension(format!("json.tmp.{}", std::process::id()));
-    let mut file = File::create(&tmp_path)
-        .map_err(|err| format!("Failed to create {}: {err}", tmp_path.display()))?;
-    file.write_all(format!("{payload}\n").as_bytes())
-        .map_err(|err| format!("Failed to write {}: {err}", tmp_path.display()))?;
-    file.sync_all()
-        .map_err(|err| format!("Failed to sync {}: {err}", tmp_path.display()))?;
-    drop(file);
-    fs::rename(&tmp_path, path)
-        .map_err(|err| format!("Failed to save {}: {err}", path.display()))?;
-    Ok(())
+    let mut rand_bytes = [0u8; 8];
+    getrandom::getrandom(&mut rand_bytes)
+        .map_err(|err| format!("Failed to generate temp filename entropy: {err}"))?;
+    let mut suffix = String::with_capacity(rand_bytes.len() * 2);
+    for b in rand_bytes {
+        use std::fmt::Write;
+        let _ = write!(&mut suffix, "{b:02x}");
+    }
+    let tmp_path = path.with_extension(format!("json.tmp.{suffix}"));
+    let write_res = (|| -> Result<(), String> {
+        let mut file = File::create(&tmp_path)
+            .map_err(|err| format!("Failed to create {}: {err}", tmp_path.display()))?;
+        file.write_all(format!("{payload}\n").as_bytes())
+            .map_err(|err| format!("Failed to write {}: {err}", tmp_path.display()))?;
+        file.sync_all()
+            .map_err(|err| format!("Failed to sync {}: {err}", tmp_path.display()))?;
+        drop(file);
+        fs::rename(&tmp_path, path)
+            .map_err(|err| format!("Failed to save {}: {err}", path.display()))?;
+        Ok(())
+    })();
+    if write_res.is_err() {
+        let _ = fs::remove_file(&tmp_path);
+    }
+    write_res
 }
 
 pub struct ZoomState {

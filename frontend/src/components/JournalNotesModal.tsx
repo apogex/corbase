@@ -116,7 +116,7 @@ export function JournalNotesModal({
             <NotebookPen className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-primary">
+            <h2 className="text-sm font-semibold text-primary">
               {t('journalNotes')}
             </h2>
             <p className="truncate text-[11px] text-secondary">{dayLabel}</p>
@@ -142,14 +142,15 @@ export function JournalNotesModal({
               },
             ]}
           />
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
             onClick={handleClose}
             aria-label={t('aboutClose')}
-            className={`rounded-control p-1 text-secondary transition hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
           >
             <X className="h-4 w-4" />
-          </button>
+          </Button>
         </div>
       </div>
 

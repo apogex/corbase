@@ -11,7 +11,7 @@ from typing import Any, Literal, Optional
 from zoneinfo import ZoneInfo
 
 from app.config import get_settings
-from app.storage import get_training_plan_path, safe_chmod
+from app.storage import get_training_plan_path
 
 _LOCK = threading.RLock()
 

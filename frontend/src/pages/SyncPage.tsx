@@ -73,7 +73,7 @@ function ToggleSwitch({ checked, disabled = false, ariaLabel, onToggle }: Toggle
     >
       <span
         className={`pointer-events-none absolute top-[2px] left-[2px] h-3.5 w-3.5 rounded-full transition-transform ${
-          checked ? 'translate-x-[14px] bg-[#060608]' : 'translate-x-0 bg-ink-secondary'
+          checked ? 'translate-x-[14px] bg-[var(--color-on-accent)]' : 'translate-x-0 bg-ink-secondary'
         }`}
       />
     </button>
@@ -915,7 +915,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
       {/* A. Unified Framed Header Card */}
       <header className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-subtle/90 bg-surface-card p-4">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-400">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-panel bg-cyan-500/15 text-cyan-400">
             <Download className="h-4 w-4" />
           </div>
           <div className="min-w-0">
@@ -1326,7 +1326,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
             }`}
           >
             <div
-              className={`mb-2.5 flex h-9 w-9 items-center justify-center rounded-[10px] border border-subtle bg-surface-card ${
+              className={`mb-2.5 flex h-9 w-9 items-center justify-center rounded-panel border border-subtle bg-surface-card ${
                 dragging ? 'text-orange-400' : 'text-body-muted'
               }`}
             >
@@ -1587,29 +1587,25 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
 
         {/* High-Visibility Conflict Resolution Panel */}
         {storageConflict && (
-          <div
-            role="alert"
-            className="mt-3.5 rounded-panel border-[1.5px] border-amber-400 border-l-4 border-l-amber-400 bg-amber-500/15 p-4 shadow-lg"
+          <Alert
+            tone="caution"
+            icon={<AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />}
+            title={
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="text-[13px] font-bold text-primary">
+                  {t('syncV2ConflictTitle')}
+                </span>
+                <Badge tone="caution">{t('syncV2ConflictBadge')}</Badge>
+              </span>
+            }
+            className="mt-3.5 p-4"
           >
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[13px] font-bold text-primary">
-                    {t('syncV2ConflictTitle')}
-                  </span>
-                  <span className="inline-flex items-center rounded-pill bg-amber-400 px-2 py-0.5 text-[11px] font-semibold text-black">
-                    {t('syncV2ConflictBadge')}
-                  </span>
-                </div>
-                <p className="mt-1 text-xs leading-relaxed text-body">
-                  {t('syncV2ConflictDesc')}
-                </p>
-              </div>
-            </div>
+            <p className="mt-1 text-xs leading-relaxed text-body">
+              {t('syncV2ConflictDesc')}
+            </p>
 
             {storageConflict.target_files.length > 0 && (
-              <div className="mt-2.5 ml-6 flex flex-wrap gap-1.5">
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
                 {storageConflict.target_files.map((f) => (
                   <span
                     key={f.name}
@@ -1623,7 +1619,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
               </div>
             )}
 
-            <div className="mt-3.5 ml-6 flex flex-wrap items-center gap-2">
+            <div className="mt-3.5 flex flex-wrap items-center gap-2">
               <Button
                 variant="secondary"
                 size="md"
@@ -1651,7 +1647,7 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                 {t('storageCancelBtn')}
               </Button>
             </div>
-          </div>
+          </Alert>
         )}
 
         {icloudStubsKey && dismissedStubsKey !== icloudStubsKey && (

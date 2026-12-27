@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, PanelLeftOpen, Pencil, Save, Sparkles } from 'lucide-react'
 import {
   api,
@@ -11,7 +11,7 @@ import {
 import type { AppSettingsTab } from './components/AppSettingsModal'
 import { MarathonCelebrationOverlay } from './components/MarathonCelebrationOverlay'
 import { Sidebar, RAIL_WIDTH } from './components/Sidebar'
-import { Button, Modal } from './components/ui'
+import { Badge, Button, Modal } from './components/ui'
 import { SUPPORTED_LANGUAGES, useI18n } from './i18n/context'
 import { useTheme, isThemePreference } from './theme/context'
 import { useUnits } from './units/context'
@@ -654,6 +654,39 @@ export default function App() {
     setAiOpen(true)
   }, [])
 
+  const handleCloseAi = useCallback(() => setAiOpen(false), [])
+  const handleClearPendingPrompt = useCallback(() => setPendingPrompt(null), [])
+  const handleOpenSleepRhythm = useCallback(() => {
+    setSleepFocusDay(null)
+    setActiveView({ type: 'sleep' })
+  }, [])
+  const handleOpenJournal = useCallback(() => setActiveView({ type: 'journal' }), [])
+  const handleOpenUpload = useCallback(() => setActiveView({ type: 'sync' }), [])
+  const handleToggleSummaryEditing = useCallback(() => setSummaryEditing((v) => !v), [])
+  const handleSaveLayoutCb = useCallback(
+    (next: Parameters<typeof handleSaveSummaryLayout>[0]) => {
+      void handleSaveSummaryLayout(next)
+    },
+    [handleSaveSummaryLayout],
+  )
+  const handlePlanApplied = useCallback((weekStart?: string | null) => {
+    setPlanRefreshKey((prev) => prev + 1)
+    if (weekStart) setPlanFocusWeek(weekStart)
+  }, [])
+  const handleAiResizeStart = useCallback((e: React.MouseEvent) => {
+    e.preventDefault()
+    setResizingAi(true)
+  }, [])
+  const aiContext = useMemo(
+    () => ({
+      view: activeView.type,
+      metric: activeView.type === 'metric' ? activeView.shortKey : null,
+      range,
+      as_of: summary?.as_of ?? null,
+    }),
+    [activeView, range, summary?.as_of],
+  )
+
   const navigateWithGuard = useCallback(
     (action: () => void) => {
       if (activeView.type === 'settings' && settingsDirty) {
@@ -675,6 +708,10 @@ export default function App() {
     },
     [navigateWithGuard],
   )
+
+  const handleOpenPlan = useCallback(() => {
+    navigateWithGuard(() => setActiveView({ type: 'plan' }))
+  }, [navigateWithGuard])
 
   const handleSelectMetrics = useCallback(() => {
     if (activeView.type === 'metric') {
@@ -1076,7 +1113,7 @@ export default function App() {
 
           <div className="flex items-center gap-2.5">
             {(isImportingData || isRecomputingStats) && (
-              <div
+              <span
                 role="status"
                 title={
                   isImportingData
@@ -1085,32 +1122,30 @@ export default function App() {
                       : t('bgImportActive')
                     : t('bgRecomputeActive')
                 }
-                className="inline-flex h-7 items-center gap-1.5 rounded-pill border border-sky-500/40 bg-sky-500/10 px-2.5 text-[11px] font-medium text-sky-300"
               >
-                <Loader2 className="h-3 w-3 animate-spin" />
-                <span>{isImportingData ? t('importingDataBadge') : t('updatingStatsBadge')}</span>
-              </div>
+                <Badge tone="info" className="h-7 gap-1.5 px-2.5">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  <span>{isImportingData ? t('importingDataBadge') : t('updatingStatsBadge')}</span>
+                </Badge>
+              </span>
             )}
 
             {activeView.type === 'summary' && summary?.has_data && (
-              <button
-                type="button"
-                onClick={() => setSummaryEditing((v) => !v)}
+              <Button
+                variant={summaryEditing ? 'primary' : 'secondary'}
+                size="md"
+                iconOnly
+                onClick={handleToggleSummaryEditing}
                 title={`${summaryEditing ? t('sumDoneBtn') : t('sumCustomizeBtn')} (${MOD_KEY}E)`}
                 aria-label={summaryEditing ? t('sumDoneBtn') : t('sumCustomizeBtn')}
                 aria-pressed={summaryEditing}
-                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${
-                  summaryEditing
-                    ? 'border-orange-500 bg-orange-500 text-black'
-                    : 'border-subtle bg-surface-panel text-body hover:border-strong hover:text-primary'
-                }`}
               >
                 {summaryEditing ? (
                   <Save className="h-3.5 w-3.5" />
                 ) : (
                   <Pencil className="h-3.5 w-3.5" />
                 )}
-              </button>
+              </Button>
             )}
 
             <button
@@ -1143,7 +1178,7 @@ export default function App() {
               activeDashboardId={activeDashboardId}
               layout={activeSummaryLayout}
               isCustomized={Boolean(dashboardCfg?.customized)}
-              onSaveLayout={(next) => void handleSaveSummaryLayout(next)}
+              onSaveLayout={handleSaveLayoutCb}
               onSelectTab={handleSelectDashboardTab}
               onAddNewTab={handleAddNewTab}
               onRenameTab={handleRenameTab}
@@ -1151,10 +1186,10 @@ export default function App() {
               onApplyPresetAddTab={handleApplyPresetAddTab}
               onApplyPresetRemoveTab={handleApplyPresetRemoveTab}
               onSelectMetric={handleSelectMetric}
-              onOpenSleepRhythm={() => { setSleepFocusDay(null); setActiveView({ type: 'sleep' }) }}
-              onOpenJournal={() => setActiveView({ type: 'journal' })}
-              onOpenPlan={() => navigateWithGuard(() => setActiveView({ type: 'plan' }))}
-              onOpenUpload={() => setActiveView({ type: 'sync' })}
+              onOpenSleepRhythm={handleOpenSleepRhythm}
+              onOpenJournal={handleOpenJournal}
+              onOpenPlan={handleOpenPlan}
+              onOpenUpload={handleOpenUpload}
               onAskAi={openAiWithPrompt}
             />
           ) : (
@@ -1217,27 +1252,16 @@ export default function App() {
         <Suspense fallback={null}>
           <AiDrawer
             open={aiOpen}
-            onClose={() => setAiOpen(false)}
+            onClose={handleCloseAi}
             summary={summary}
-            context={{
-              view: activeView.type,
-              metric: activeView.type === 'metric' ? activeView.shortKey : null,
-              range,
-              as_of: summary?.as_of ?? null,
-            }}
+            context={aiContext}
             pendingPrompt={pendingPrompt}
-            onClearPendingPrompt={() => setPendingPrompt(null)}
-            onPlanApplied={(weekStart) => {
-              setPlanRefreshKey((prev) => prev + 1)
-              if (weekStart) setPlanFocusWeek(weekStart)
-            }}
-            onOpenPlan={() => navigateWithGuard(() => setActiveView({ type: 'plan' }))}
+            onClearPendingPrompt={handleClearPendingPrompt}
+            onPlanApplied={handlePlanApplied}
+            onOpenPlan={handleOpenPlan}
             width={aiWidth}
             resizing={resizingAi}
-            onResizeStart={(e) => {
-              e.preventDefault()
-              setResizingAi(true)
-            }}
+            onResizeStart={handleAiResizeStart}
             onResizeReset={() => {
               setAiWidth(DEFAULT_AI_WIDTH)
               try {

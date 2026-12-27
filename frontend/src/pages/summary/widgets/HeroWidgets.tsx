@@ -420,9 +420,9 @@ export function renderHeroWidget(
                 </span>
               ) : (
                 goalStr && (
-                  <span className="whitespace-nowrap rounded-full border border-orange-500/50 bg-surface-canvas px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-orange-400">
+                  <SummaryBadge tone="caution">
                     {t('goalPrefix')} {normalizeHMS(goalStr)}
-                  </span>
+                  </SummaryBadge>
                 )
               )}
             </div>

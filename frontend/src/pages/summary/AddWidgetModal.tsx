@@ -1,5 +1,5 @@
-import { X } from 'lucide-react'
-import { Modal } from '../../components/ui'
+import { Plus, X } from 'lucide-react'
+import { Badge, Button, Modal } from '../../components/ui'
 import { useI18n } from '../../i18n/context'
 import {
   PRO_WIDGET_IDS,
@@ -49,13 +49,15 @@ export function AddWidgetModal({
           <h3 className="text-sm font-semibold text-primary">{t('sumAddModalTitle')}</h3>
           <p className="mt-0.5 text-xs text-secondary">{t('sumAddModalSub')}</p>
         </div>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
+          iconOnly
           onClick={onClose}
-          className="rounded-control p-1 text-secondary hover:bg-surface-subtle hover:text-primary"
+          aria-label={t('aboutClose')}
         >
           <X className="h-4 w-4" />
-        </button>
+        </Button>
       </div>
 
       <div className="max-h-[62vh] space-y-4 overflow-y-auto pr-1">
@@ -79,23 +81,18 @@ export function AddWidgetModal({
                         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                           <span className="text-xs font-semibold text-primary">{meta.title}</span>
                           {isPro && (
-                            <span className="shrink-0 rounded border border-orange-500/50 bg-orange-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-orange-400">
-                              {t('sumProBadge')}
-                            </span>
+                            <Badge tone="caution">{t('sumProBadge')}</Badge>
                           )}
                         </div>
-                        <button
-                          type="button"
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           disabled={isVisible}
                           onClick={() => onSaveLayout(addWidget(layout, wid, WIDGET_DEFAULT_GROUP[wid]))}
-                          className={`shrink-0 rounded-control px-2.5 py-1 text-[11px] font-semibold transition ${
-                            isVisible
-                              ? 'border border-subtle bg-surface-panel text-muted'
-                              : 'bg-orange-500 text-black hover:bg-orange-400'
-                          }`}
                         >
-                          {isVisible ? t('sumAddedBadge') : t('sumAddBtn')}
-                        </button>
+                          {!isVisible && <Plus className="h-3 w-3 text-orange-400" />}
+                          <span>{isVisible ? t('sumAddedBadge') : t('sumAddBtn')}</span>
+                        </Button>
                       </div>
                       <p className="mt-1.5 text-[11px] leading-relaxed text-secondary">{meta.desc}</p>
                     </div>
@@ -110,18 +107,15 @@ export function AddWidgetModal({
                       <span className="text-xs font-semibold text-primary">
                         {t('wTitleWorkoutsTbl')}
                       </span>
-                      <button
-                        type="button"
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         disabled={layout.show_workouts}
                         onClick={() => onSaveLayout({ ...layout, show_workouts: true })}
-                        className={`shrink-0 rounded-control px-2.5 py-1 text-[11px] font-semibold transition ${
-                          layout.show_workouts
-                            ? 'border border-subtle bg-surface-panel text-muted'
-                            : 'bg-orange-500 text-black hover:bg-orange-400'
-                        }`}
                       >
-                        {layout.show_workouts ? t('sumAddedBadge') : t('sumAddBtn')}
-                      </button>
+                        {!layout.show_workouts && <Plus className="h-3 w-3 text-orange-400" />}
+                        <span>{layout.show_workouts ? t('sumAddedBadge') : t('sumAddBtn')}</span>
+                      </Button>
                     </div>
                     <p className="mt-1.5 text-[11px] leading-relaxed text-secondary">
                       {t('wDescWorkoutsTbl')}

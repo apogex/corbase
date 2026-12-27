@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 from datetime import date
@@ -17,11 +18,52 @@ _STEP_BUCKET_S = 10
 _MAX_STEP_RECORD_S = 24 * 3600
 _ACWR_THRESHOLD_KEYS = ("sweet_spot_low", "sweet_spot_high", "danger_threshold", "detraining_below")
 _MISSING_CONFIG_WARNED: set[str] = set()
+_CONFIG_CACHE: dict[str, tuple[tuple[str, int, int], dict]] = {}
+
+
+def invalidate_config_cache(path: Optional[str] = None) -> None:
+    """Invalidate cached athlete config (all entries if path is None)."""
+    if path is None:
+        _CONFIG_CACHE.clear()
+    else:
+        _CONFIG_CACHE.pop(str(Path(path)), None)
 
 
 def load_config(path: str) -> dict:
-    """Load athlete configuration from JSON, falling back silently to legacy YAML."""
+    """Load athlete configuration from JSON, falling back silently to legacy YAML.
+
+    Results are cached in-process keyed by (resolved_path, mtime_ns, size) so
+    every save/write automatically busts the cache.
+    """
     target = Path(path)
+    cache_key = str(target)
+
+    # Determine the effective existing file for stat-based caching.
+    stat_target: Optional[Path] = None
+    if target.suffix.lower() in (".yaml", ".yml"):
+        if target.is_file():
+            stat_target = target
+    else:
+        if target.is_file():
+            stat_target = target
+        else:
+            sibling_yaml = target.with_suffix(".yaml")
+            if sibling_yaml.is_file():
+                stat_target = sibling_yaml
+
+    if stat_target is not None:
+        try:
+            st = stat_target.stat()
+            sig = (str(stat_target), st.st_mtime_ns, st.st_size)
+            cached = _CONFIG_CACHE.get(cache_key)
+            if cached is not None and cached[0] == sig:
+                return copy.deepcopy(cached[1])
+        except OSError:
+            sig = None
+    else:
+        _CONFIG_CACHE.pop(cache_key, None)
+        sig = None
+
     # 1. Explicit YAML path (legacy callers/tests)
     if target.suffix.lower() in (".yaml", ".yml"):
         try:
@@ -30,7 +72,10 @@ def load_config(path: str) -> dict:
             with target.open(encoding="utf-8") as f:
                 data = yaml.safe_load(f) or {}
             _MISSING_CONFIG_WARNED.discard(path)
-            return data if isinstance(data, dict) else {}
+            result = data if isinstance(data, dict) else {}
+            if sig is not None:
+                _CONFIG_CACHE[cache_key] = (sig, copy.deepcopy(result))
+            return result
         except FileNotFoundError:
             pass
     else:
@@ -39,7 +84,10 @@ def load_config(path: str) -> dict:
             with target.open(encoding="utf-8") as f:
                 data = json.load(f)
             _MISSING_CONFIG_WARNED.discard(path)
-            return data if isinstance(data, dict) else {}
+            result = data if isinstance(data, dict) else {}
+            if sig is not None:
+                _CONFIG_CACHE[cache_key] = (sig, copy.deepcopy(result))
+            return result
         except FileNotFoundError:
             # 3. Silent Stage 1 fallback to sibling athlete.yaml
             sibling_yaml = target.with_suffix(".yaml")
@@ -50,13 +98,17 @@ def load_config(path: str) -> dict:
                     with sibling_yaml.open(encoding="utf-8") as f:
                         data = yaml.safe_load(f) or {}
                     _MISSING_CONFIG_WARNED.discard(path)
-                    return data if isinstance(data, dict) else {}
+                    result = data if isinstance(data, dict) else {}
+                    if sig is not None:
+                        _CONFIG_CACHE[cache_key] = (sig, copy.deepcopy(result))
+                    return result
                 except Exception as exc:
                     logger.warning("Failed to read fallback YAML config '%s': %s", sibling_yaml, exc)
         except json.JSONDecodeError as exc:
             logger.warning("Failed to parse JSON athlete config '%s': %s", target, exc)
             return {}
 
+    _CONFIG_CACHE.pop(cache_key, None)
     if path not in _MISSING_CONFIG_WARNED:
         _MISSING_CONFIG_WARNED.add(path)
         logger.warning("Athlete config '%s' not found - using defaults.", path)

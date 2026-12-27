@@ -1,23 +1,30 @@
 import { api, type AiSettingsResponse } from '../api/client'
 
+export type OllamaPullStatusCode = 'downloading' | 'failed' | null
+
 export interface OllamaPullSnapshot {
   model: string | null
   pct: number | null
   statusText: string
+  statusCode: OllamaPullStatusCode
   error: string | null
   completedModel: string | null
+  completedSeq: number
 }
 
 const INITIAL_SNAPSHOT: OllamaPullSnapshot = {
   model: null,
   pct: null,
   statusText: '',
+  statusCode: null,
   error: null,
   completedModel: null,
+  completedSeq: 0,
 }
 
 let snapshot: OllamaPullSnapshot = { ...INITIAL_SNAPSHOT }
 let abortController: AbortController | null = null
+let activeReader: ReadableStreamDefaultReader<Uint8Array> | null = null
 const listeners = new Set<(next: OllamaPullSnapshot) => void>()
 
 function emit(patch: Partial<OllamaPullSnapshot>) {
@@ -39,15 +46,27 @@ export function subscribeOllamaPull(listener: (next: OllamaPullSnapshot) => void
 }
 
 export function clearOllamaPullFeedback(): void {
-  if (snapshot.error !== null || snapshot.completedModel !== null) {
-    emit({ error: null, completedModel: null })
+  if (snapshot.error !== null || snapshot.completedModel !== null || snapshot.statusCode === 'failed') {
+    emit({
+      error: null,
+      completedModel: null,
+      ...(snapshot.statusCode === 'failed' ? { statusCode: null } : {}),
+    })
   }
 }
 
 export function cancelOllamaPull(): void {
-  abortController?.abort()
+  const prev = abortController
+  const prevReader = activeReader
   abortController = null
-  emit({ model: null, pct: null, statusText: '', error: null })
+  activeReader = null
+  prev?.abort()
+  if (prevReader) {
+    void prevReader.cancel().catch(() => {
+      // ignore reader cancel errors on abort
+    })
+  }
+  emit({ model: null, pct: null, statusText: '', statusCode: null, error: null })
 }
 
 export function startOllamaPull(opts: {
@@ -55,21 +74,28 @@ export function startOllamaPull(opts: {
   baseUrl?: string
   allowLan?: boolean
   initialStatusText?: string
+  failedStatusText?: string
   pinnedIds?: string[]
   onSettingsUpdated?: (saved: AiSettingsResponse) => void
 }): void {
   if (snapshot.model) return
   const controller = new AbortController()
   abortController = controller
+  const isStale = () => abortController !== controller || controller.signal.aborted
+  const failedFallback = opts.failedStatusText ?? 'Download failed'
+
   emit({
     model: opts.model,
     pct: 0,
-    statusText: opts.initialStatusText ?? 'Downloading…',
+    statusText: opts.initialStatusText ?? 'Downloading...',
+    statusCode: 'downloading',
     error: null,
     completedModel: null,
   })
 
   void (async () => {
+    let reader: ReadableStreamDefaultReader<Uint8Array> | null = null
+    let streamDone = false
     try {
       const res = await api.pullOllamaModelStream(
         {
@@ -79,16 +105,23 @@ export function startOllamaPull(opts: {
         },
         controller.signal,
       )
+      if (isStale()) return
       if (!res.ok || !res.body) {
         throw new Error(`HTTP ${res.status}`)
       }
-      const reader = res.body.getReader()
+      reader = res.body.getReader()
+      activeReader = reader
       const decoder = new TextDecoder()
       let buf = ''
       let pullErr: string | null = null
       while (true) {
+        if (isStale()) return
         const { value, done } = await reader.read()
-        if (done) break
+        if (done) {
+          streamDone = true
+          break
+        }
+        if (isStale()) return
         buf += decoder.decode(value, { stream: true })
         const events = buf.split('\n\n')
         buf = events.pop() ?? ''
@@ -100,22 +133,32 @@ export function startOllamaPull(opts: {
             else if (ln.startsWith('data: ')) dataStr += ln.slice(6)
           }
           if (!dataStr) continue
-          const payload = JSON.parse(dataStr)
+          let payload: Record<string, unknown>
+          try {
+            const parsed: unknown = JSON.parse(dataStr)
+            if (!parsed || typeof parsed !== 'object') continue
+            payload = parsed as Record<string, unknown>
+          } catch {
+            continue
+          }
+          if (isStale()) return
           if (evType === 'progress') {
-            const patch: Partial<OllamaPullSnapshot> = {}
+            const patch: Partial<OllamaPullSnapshot> = { statusCode: 'downloading' }
             if (typeof payload.pct === 'number') patch.pct = payload.pct
             if (payload.status) patch.statusText = String(payload.status)
-            if (Object.keys(patch).length > 0) emit(patch)
+            emit(patch)
           } else if (evType === 'error') {
-            pullErr = String(payload.message ?? 'Download failed')
+            pullErr = String(payload.message ?? failedFallback)
           } else if (evType === 'done') {
             emit({ pct: 100 })
           }
         }
       }
       if (pullErr) throw new Error(pullErr)
+      if (isStale()) return
 
       const live = await api.listAiModels(true, 'ollama')
+      if (isStale()) return
       const installedSet = new Set(live.models.map((m) => m.id))
       const basePins = (opts.pinnedIds ?? []).filter((id) => installedSet.has(id))
       const nextPinned = Array.from(new Set([...basePins, opts.model]))
@@ -125,21 +168,46 @@ export function startOllamaPull(opts: {
         model: opts.model,
         enabled_models: nextPinned,
       })
+      if (isStale()) return
       opts.onSettingsUpdated?.(saved)
       abortController = null
-      emit({ model: null, pct: 100, statusText: '', error: null, completedModel: opts.model })
+      emit({
+        model: null,
+        pct: 100,
+        statusText: '',
+        statusCode: null,
+        error: null,
+        completedModel: opts.model,
+        completedSeq: snapshot.completedSeq + 1,
+      })
     } catch (err) {
+      if (isStale()) return
       const aborted = err instanceof DOMException && err.name === 'AbortError'
       abortController = null
       if (aborted) {
-        emit({ model: null, pct: null, statusText: '', error: null })
+        emit({ model: null, pct: null, statusText: '', statusCode: null, error: null })
       } else {
         emit({
           model: null,
           pct: null,
           statusText: '',
-          error: err instanceof Error ? err.message : 'Download failed',
+          statusCode: 'failed',
+          error: err instanceof Error ? err.message : failedFallback,
         })
+      }
+    } finally {
+      if (activeReader === reader) activeReader = null
+      if (reader) {
+        if (!streamDone) {
+          await reader.cancel().catch(() => {
+            // ignore reader cancel errors during cleanup
+          })
+        }
+        try {
+          reader.releaseLock()
+        } catch {
+          // ignore release errors if lock already released
+        }
       }
     }
   })()

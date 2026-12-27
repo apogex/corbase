@@ -60,20 +60,57 @@ function extractCssTokens(block: string): Record<string, string> {
   return out
 }
 
-// Existing ratchet ceiling for legacy text-[10.5px] usages; new files/occurrences must not increase this.
-const LEGACY_10_5PX_CEILING: Record<string, number> = {
-  'pages/SummaryPage.tsx': 1,
+// Existing ratchet ceiling for legacy text-[10.5px] usages; must remain 0.
+const LEGACY_10_5PX_CEILING: Record<string, number> = {}
+
+// Quiet Precision allows text-[10px] ONLY for <kbd> shortcuts and chart axis ticks.
+const ALLOWED_10PX_FILES = new Set([
+  'components/settings/ShortcutsTab.tsx',
+  'components/Sidebar.tsx',
+  'pages/SleepRhythmPage.tsx',
+])
+
+// Verified non-wash translucent orange usages (resize handles, chart bars, settings icon tile).
+const ALLOWED_ORANGE_TRANSLUCENT: Record<string, RegExp[]> = {
+  'components/AiDrawer.tsx': [/bg-orange-500\/80\b/],
+  'components/Sidebar.tsx': [/bg-orange-500\/80\b/],
+  'pages/summary/widgets/HeroWidgets.tsx': [/bg-orange-500\/85\b/],
+  'components/settings/InterfaceTab.tsx': [/bg-orange-500\/15\b/],
 }
 
-test('Quiet Precision static invariants: no orange accents, colored focus rings, or sub-11px 9.5px text', () => {
+// Allowed TSX files with hardcoded hex colors (charts, SVG/canvas series, QR quiet-zone, theme meta, status palette).
+const ALLOWED_HEX_TSX_FILES = new Set([
+  'components/CorbaseSyncQr.tsx',
+  'components/MarathonCelebrationOverlay.tsx',
+  'components/MetricChart.tsx',
+  'components/RecoveryGauge.tsx',
+  'components/Sparkline.tsx',
+  'pages/SleepRhythmPage.tsx',
+  'pages/TrainingPlanPage.tsx',
+  'pages/summary/widgets/ExtraWidgets.tsx',
+  'pages/summary/widgets/KpiWidgets.tsx',
+  'theme/context.tsx',
+])
+
+const COLORED_FOCUS_BORDER_RE =
+  /focus(?:-within)?:border-(sky|emerald|orange|cyan|amber|rose|indigo|violet|blue|green|red|purple|pink|teal)-/
+const COLORED_FOCUS_RING_RE =
+  /focus-visible:ring-(sky|emerald|orange|cyan|amber|rose|indigo|violet|blue|green|red|purple|pink|teal)-/
+const SANCTIONED_ERROR_BORDER_RE =
+  /border-rose-500\/70 focus(?:-within)?:border-rose-400/
+
+test('Quiet Precision static invariants: no orange accents, colored focus rings, orange washes, or sub-11px text', () => {
   const files = walkSourceFiles(SRC_DIR)
   assert.ok(files.length > 0, 'Expected frontend/src files')
 
   const orangeAccentHits: string[] = []
   const coloredFocusHits: string[] = []
-  const orangeFocusRingHits: string[] = []
+  const coloredFocusRingHits: string[] = []
+  const orangeWashHits: string[] = []
   const text95Hits: string[] = []
+  const text10Hits: string[] = []
   const text105Counts: Record<string, number> = {}
+  const hexTsxHits: string[] = []
 
   for (const file of files) {
     const content = fs.readFileSync(file, 'utf8')
@@ -83,20 +120,38 @@ test('Quiet Precision static invariants: no orange accents, colored focus rings,
     lines.forEach((line, idx) => {
       const loc = `${rel}:${idx + 1}`
       if (line.includes('accent="orange"')) orangeAccentHits.push(loc)
-      if (/focus(?:-within)?:border-(sky|emerald|orange|cyan)/.test(line)) coloredFocusHits.push(loc)
-      if (line.includes('focus-visible:ring-orange-')) orangeFocusRingHits.push(loc)
+      if (COLORED_FOCUS_BORDER_RE.test(line) && !SANCTIONED_ERROR_BORDER_RE.test(line)) {
+        coloredFocusHits.push(loc)
+      }
+      if (COLORED_FOCUS_RING_RE.test(line)) coloredFocusRingHits.push(loc)
+      if (/bg-orange-500\/\d+/.test(line)) {
+        const allowers = ALLOWED_ORANGE_TRANSLUCENT[rel] ?? []
+        if (!allowers.some((re) => re.test(line))) {
+          orangeWashHits.push(loc)
+        }
+      }
       if (line.includes('text-[9.5px]')) text95Hits.push(loc)
+      if (line.includes('text-[10px]')) {
+        const isAllowedKbd = ALLOWED_10PX_FILES.has(rel) && (/<kbd\b/.test(line) || rel === 'pages/SleepRhythmPage.tsx')
+        if (!isAllowedKbd) text10Hits.push(loc)
+      }
       const m105 = line.match(/text-\[10\.5px\]/g)
       if (m105) {
         text105Counts[rel] = (text105Counts[rel] ?? 0) + m105.length
+      }
+      if (rel.endsWith('.tsx') && !ALLOWED_HEX_TSX_FILES.has(rel) && /#[0-9a-fA-F]{3,8}\b/.test(line)) {
+        hexTsxHits.push(loc)
       }
     })
   }
 
   assert.deepEqual(orangeAccentHits, [], `Forbidden accent="orange": ${orangeAccentHits.join(', ')}`)
   assert.deepEqual(coloredFocusHits, [], `Forbidden colored focus border: ${coloredFocusHits.join(', ')}`)
-  assert.deepEqual(orangeFocusRingHits, [], `Forbidden orange focus ring: ${orangeFocusRingHits.join(', ')}`)
+  assert.deepEqual(coloredFocusRingHits, [], `Forbidden colored focus ring: ${coloredFocusRingHits.join(', ')}`)
+  assert.deepEqual(orangeWashHits, [], `Forbidden translucent bg-orange-500/* wash: ${orangeWashHits.join(', ')}`)
   assert.deepEqual(text95Hits, [], `Forbidden text-[9.5px]: ${text95Hits.join(', ')}`)
+  assert.deepEqual(text10Hits, [], `Forbidden text-[10px] outside <kbd>/chart ticks: ${text10Hits.join(', ')}`)
+  assert.deepEqual(hexTsxHits, [], `Forbidden hardcoded hex in TSX (use CSS tokens): ${hexTsxHits.join(', ')}`)
 
   for (const [rel, count] of Object.entries(text105Counts)) {
     const allowed = LEGACY_10_5PX_CEILING[rel] ?? 0
@@ -129,17 +184,22 @@ test('Quiet Precision WCAG contrast invariants hold in Dark and Light themes', (
     `Light --text-color-muted contrast too low: ${contrastRatio(light['--text-color-muted'], light['--color-surface-card']).toFixed(2)}`,
   )
 
-  // Light accent link text on white card >= 4.5:1
-  assert.ok(
-    contrastRatio(light['--color-accent-text'], light['--color-surface-card']) >= 4.5,
-    `Light --color-accent-text contrast too low: ${contrastRatio(light['--color-accent-text'], light['--color-surface-card']).toFixed(2)}`,
-  )
-
-  // Light amber-300 caution badge text on white card >= 4.5:1
-  assert.ok(
-    contrastRatio(light['--color-amber-300'], light['--color-surface-card']) >= 4.5,
-    `Light --color-amber-300 contrast too low: ${contrastRatio(light['--color-amber-300'], light['--color-surface-card']).toFixed(2)}`,
-  )
+  // Light accent/semantic text tokens on both surface-card (#fff) and surface-canvas (#f3f5f8) >= 4.5:1
+  for (const token of [
+    '--color-orange-400',
+    '--color-teal-400',
+    '--color-emerald-400',
+    '--color-amber-300',
+    '--color-accent-text',
+  ]) {
+    for (const surface of ['--color-surface-card', '--color-surface-canvas']) {
+      const ratio = contrastRatio(light[token], light[surface])
+      assert.ok(
+        ratio >= 4.5,
+        `Light ${token} (${light[token]}) on ${surface} (${light[surface]}) contrast too low: ${ratio.toFixed(2)}`,
+      )
+    }
+  }
 
   // danger-solid white text on Tailwind rose-600 (#e11d48) >= 4.5:1
   assert.ok(

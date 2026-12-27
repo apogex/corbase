@@ -20,7 +20,7 @@ import {
   type RaceGoalKind,
 } from '../utils/raceGoal'
 import type { ProfilePresetId } from '../utils/summaryLayout'
-import { DateInput, FOCUS_RING_CLS, NumericStepper, SegmentedControl, TimeHMSInput } from './ui'
+import { Badge, DateInput, FOCUS_RING_CLS, NumericStepper, SegmentedControl, TimeHMSInput } from './ui'
 
 interface RaceGoalEditorProps {
   value: RaceGoalDraft
@@ -433,9 +433,7 @@ export function RaceGoalEditor({
                     </span>
                   )}
                 </div>
-                <span className="rounded-full border border-orange-500/60 bg-surface-card px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-orange-400">
-                  {countdownBadge}
-                </span>
+                <Badge tone="caution">{countdownBadge}</Badge>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="text-secondary">{t('goalAvg4wLabel')}</span>

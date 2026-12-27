@@ -324,7 +324,7 @@ export function SettingsPage({
       {/* Unified full-width framed Header Card matching Summary / Plan / Journal / Sync */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-subtle/90 bg-surface-card p-4">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-panel bg-amber-500/15 text-amber-400">
             <SlidersHorizontal className="h-4 w-4" />
           </div>
           <div className="min-w-0">

@@ -1,6 +1,6 @@
 import { AlertTriangle, Loader2, Trash2, X } from 'lucide-react'
 import { useI18n } from '../../i18n/context'
-import { Alert, Button, FOCUS_RING_CLS, Modal } from '../ui'
+import { Alert, Button, Modal } from '../ui'
 
 interface ResetDataModalProps {
   open: boolean
@@ -54,15 +54,16 @@ export function ResetDataModal({
           </div>
           <h3 className="text-sm font-semibold text-primary">{t('resetModalTitle')}</h3>
         </div>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
+          iconOnly
           disabled={resettingData}
           onClick={onClose}
           aria-label={t('aboutClose')}
-          className={`rounded-control p-1 text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING_CLS}`}
         >
           <X className="h-4 w-4" />
-        </button>
+        </Button>
       </div>
 
       <p className="mt-3 text-xs leading-relaxed text-body-muted">{t('resetModalIntro')}</p>

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { Badge, FOCUS_RING_CLS } from '../../components/ui'
+import { useI18n } from '../../i18n/context'
 
 interface SettingsSectionCardProps {
   icon: ReactNode
@@ -36,6 +37,7 @@ export function SettingsSectionCard({
   headerRight,
   children,
 }: SettingsSectionCardProps) {
+  const { t } = useI18n()
   return (
     <section className="overflow-hidden rounded-card border border-subtle/90 bg-surface-card">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
@@ -55,7 +57,7 @@ export function SettingsSectionCard({
               </h2>
               {!open && dirty && errorCount === 0 && (
                 <span
-                  aria-label="Unsaved changes"
+                  aria-label={t('settingsUnsavedChanges')}
                   className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400"
                 />
               )}

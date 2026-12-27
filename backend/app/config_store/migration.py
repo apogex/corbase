@@ -78,7 +78,8 @@ def _verify_v2_json(path: Path) -> bool:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         return isinstance(data, dict) and data.get("version") == CONFIG_VERSION
-    except Exception:
+    except Exception as exc:
+        logger.warning("Migration failed to verify %s: %s", path, exc)
         return False
 
 
@@ -130,6 +131,7 @@ def migrate_configs_v1_to_v2(
         return {"migrated": False, "written": [], "archived": []}
 
     written: list[str] = []
+    skipped: list[str] = []
     to_verify: list[Path] = []
     to_archive: list[Path] = []
 
@@ -184,8 +186,13 @@ def migrate_configs_v1_to_v2(
                     if legacy_dir.is_dir():
                         device_payload["sync"]["watch_custom_folder"] = True
                         device_payload["sync"]["custom_sync_path"] = str(legacy_dir.resolve())
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning(
+                        "Migration skipped legacy sync.json icloud_subfolder %r: %s",
+                        sync_v1["icloud_subfolder"],
+                        exc,
+                    )
+                    skipped.append("sync.icloud_subfolder")
         if "onboarding_completed" in dash_v1:
             device_payload["onboarding_completed"] = bool(dash_v1.get("onboarding_completed", False))
         device_payload["version"] = CONFIG_VERSION
@@ -331,4 +338,11 @@ def migrate_configs_v1_to_v2(
 
     if written or archived:
         logger.info("Migrated configs v1 -> v2 (written=%s, archived=%s)", written, archived)
-    return {"migrated": bool(written or archived), "written": written, "archived": archived}
+    summary: dict[str, Any] = {
+        "migrated": bool(written or archived),
+        "written": written,
+        "archived": archived,
+    }
+    if skipped:
+        summary["skipped"] = skipped
+    return summary

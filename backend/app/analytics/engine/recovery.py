@@ -477,25 +477,36 @@ def compute_recovery_score(
     n_components = []
     spike_set = spike_dates or set()
 
-    for _, row in res.iterrows():
+    w_hrv = w.get("hrv", 0.0)
+    w_rhr = w.get("rhr", 0.0)
+    w_sleep = w.get("sleep", 0.0)
+    w_stress = w.get("stress", 0.0)
+
+    for day_val, hrv_c, rhr_c, sleep_c, tsb_c in zip(
+        res["day"].tolist(),
+        res["hrv_comp"].to_numpy(dtype=float),
+        res["rhr_comp"].to_numpy(dtype=float),
+        res["sleep_comp"].to_numpy(dtype=float),
+        res["tsb_comp"].to_numpy(dtype=float),
+    ):
         components = []
         comp_weights = []
 
-        if w.get("hrv", 0.0) > 0 and not pd.isna(row["hrv_comp"]):
-            components.append(row["hrv_comp"])
-            comp_weights.append(w["hrv"])
+        if w_hrv > 0 and not np.isnan(hrv_c):
+            components.append(hrv_c)
+            comp_weights.append(w_hrv)
 
-        if w.get("rhr", 0.0) > 0 and not pd.isna(row["rhr_comp"]):
-            components.append(row["rhr_comp"])
-            comp_weights.append(w["rhr"])
+        if w_rhr > 0 and not np.isnan(rhr_c):
+            components.append(rhr_c)
+            comp_weights.append(w_rhr)
 
-        if w.get("sleep", 0.0) > 0 and not pd.isna(row["sleep_comp"]):
-            components.append(row["sleep_comp"])
-            comp_weights.append(w["sleep"])
+        if w_sleep > 0 and not np.isnan(sleep_c):
+            components.append(sleep_c)
+            comp_weights.append(w_sleep)
 
-        if w.get("stress", 0.0) > 0 and not pd.isna(row["tsb_comp"]):
-            components.append(row["tsb_comp"])
-            comp_weights.append(w["stress"])
+        if w_stress > 0 and not np.isnan(tsb_c):
+            components.append(tsb_c)
+            comp_weights.append(w_stress)
 
         if not components:
             recovery_scores.append(50.0)
@@ -506,7 +517,7 @@ def compute_recovery_score(
         score = sum(c * (cw / tot_w) for c, cw in zip(components, comp_weights))
 
         # Apply respiratory rate spike penalty if present on this specific day
-        if row["day"] in spike_set:
+        if day_val in spike_set:
             score *= 0.8
 
         recovery_scores.append(round(float(np.clip(score, 0, 100)), 1))

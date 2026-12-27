@@ -15,7 +15,6 @@ from app.storage import (
     get_display_config_path,
     get_journal_entries_path,
     get_journal_tags_path,
-    safe_chmod,
 )
 
 _LOCK = threading.RLock()
@@ -787,6 +786,61 @@ def import_journal_bundle(bundle: dict[str, Any], mode: str = "merge") -> dict[s
             raise ValueError("Invalid import mode; expected 'merge' or 'replace'.")
 
         return get_journal_state()
+
+
+def get_latest_shareable_entry(lang: str = "en") -> Optional[dict[str, Any]]:
+    """Return the most recent shareable journal entry without sorting/copying all entries."""
+    eff_lang = str(lang or "en").strip().lower()
+    label_key = "label_ru" if eff_lang == "ru" else "label_en"
+    path = get_journal_entries_path()
+    with _LOCK:
+        if not path.exists():
+            return None
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            return None
+        raw_entries = data.get("entries") if isinstance(data, dict) else None
+        if not isinstance(raw_entries, dict) or not raw_entries:
+            return None
+        tags = load_tags()
+
+    tag_map = {t["id"]: t for t in tags}
+    private_ids = {t["id"] for t in tags if t.get("private")}
+
+    best_day: Optional[str] = None
+    best_result: Optional[dict[str, Any]] = None
+    for day_key, raw_entry in raw_entries.items():
+        raw_day = str(day_key).strip()
+        if best_day is not None and raw_day <= best_day:
+            continue
+        try:
+            norm_day = _validate_day(raw_day)
+        except ValueError:
+            continue
+        if best_day is not None and norm_day <= best_day:
+            continue
+        entry = _clean_entry_dict(raw_entry)
+        if entry is None or entry.get("share_with_ai") is False:
+            continue
+        labels: list[str] = []
+        for tid in entry.get("tags") or []:
+            if tid in private_ids:
+                continue
+            tag_obj = tag_map.get(tid)
+            if tag_obj is None:
+                continue
+            labels.append(str(tag_obj.get(label_key) or tag_obj.get("label_en") or tid))
+        note_txt = str(entry.get("note") or "").strip()
+        if not labels and not note_txt:
+            continue
+        best_day = norm_day
+        best_result = {
+            "day": norm_day,
+            "tags": labels[:6],
+            "note_preview": (note_txt[:260] + "...") if len(note_txt) > 260 else note_txt,
+        }
+    return best_result
 
 
 def get_ai_safe_entries(

@@ -121,10 +121,14 @@ export async function openThirdPartyLicenses(): Promise<void> {
   await openExternalUrl(DEFAULT_LICENSE_URL)
 }
 
-/** Open an external http(s) URL using Tauri's opener plugin in desktop mode or window.open in web mode. */
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
+
+/** Open an external https URL (or loopback http URL) using Tauri's opener plugin in desktop mode or window.open in web mode. */
 export async function openExternalUrl(url: string): Promise<void> {
   const parsed = new URL(url)
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+  const isHttps = parsed.protocol === 'https:'
+  const isLoopbackHttp = parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname)
+  if (!isHttps && !isLoopbackHttp) {
     throw new Error(`Blocked unsupported URL scheme: ${parsed.protocol}`)
   }
   const safeUrl = parsed.toString()

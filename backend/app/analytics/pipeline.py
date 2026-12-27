@@ -25,7 +25,11 @@ from app.analytics.engine.marathon import (
     resolve_active_race_goal,
     tanaka_max_hr,
 )
-from app.analytics.engine.models import asymmetry_window_avg, compute_readiness_gate
+from app.analytics.engine.models import (
+    asymmetry_window_avg_from_daily,
+    compute_readiness_gate,
+    precompute_daily_asymmetry,
+)
 from app.analytics.engine.recovery import (
     DEFAULT_HRV_NIGHT_HOURS,
     compute_daily_hrv_features,
@@ -469,6 +473,7 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
         if (not df_health.empty and "type" in df_health.columns)
         else df_health.iloc[0:0]
     )
+    daily_asym = precompute_daily_asymmetry(asym_df)
 
     for idx, d in enumerate(sorted_days):
         rec = rec_map.get(d, {})
@@ -488,7 +493,7 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
         asym_7d = None
 
         if idx >= cutoff_gate_idx and rec_score is not None:
-            asym_7d = _clean_float(asymmetry_window_avg(asym_df, end_date=d, window_days=7))
+            asym_7d = _clean_float(asymmetry_window_avg_from_daily(daily_asym, end_date=d, window_days=7))
             hrv_z_recent = None
             for back in range(4):
                 cand_d = (pd.Timestamp(d) - pd.Timedelta(days=back)).date()
@@ -629,23 +634,31 @@ def recompute_analytics(as_of: Optional[date] = None) -> dict[str, Any]:
 
     workout_records: list[dict[str, Any]] = []
     if not df_workouts.empty:
-        for _, w in df_workouts.iterrows():
+        w_cols = list(df_workouts.columns)
+        col_idx = {name: i for i, name in enumerate(w_cols)}
+
+        def _val(tup: tuple[Any, ...], name: str) -> Any:
+            ci = col_idx.get(name)
+            return tup[ci] if ci is not None else None
+
+        for tup in df_workouts.itertuples(index=False, name=None):
+            lm_raw = _val(tup, "load_method")
             workout_records.append(
                 {
-                    "workout_id": int(w["workout_id"]),
-                    "trimp": _clean_float(w.get("trimp")),
-                    "load_method": str(w.get("load_method")) if pd.notna(w.get("load_method")) else None,
-                    "z1_min": _clean_float(w.get("z1_min")),
-                    "z2_min": _clean_float(w.get("z2_min")),
-                    "z3_min": _clean_float(w.get("z3_min")),
-                    "z4_min": _clean_float(w.get("z4_min")),
-                    "z5_min": _clean_float(w.get("z5_min")),
-                    "ef": _clean_float(w.get("ef")),
-                    "decoupling_pct": _clean_float(w.get("decoupling_pct")),
-                    "hrr1_bpm": _clean_float(w.get("hrr1_bpm")),
-                    "effort": _clean_float(w.get("effort")),
-                    "srpe": _clean_float(w.get("srpe")),
-                    "srpe_per_trimp": _clean_float(w.get("srpe_per_trimp")),
+                    "workout_id": int(_val(tup, "workout_id")),
+                    "trimp": _clean_float(_val(tup, "trimp")),
+                    "load_method": str(lm_raw) if pd.notna(lm_raw) else None,
+                    "z1_min": _clean_float(_val(tup, "z1_min")),
+                    "z2_min": _clean_float(_val(tup, "z2_min")),
+                    "z3_min": _clean_float(_val(tup, "z3_min")),
+                    "z4_min": _clean_float(_val(tup, "z4_min")),
+                    "z5_min": _clean_float(_val(tup, "z5_min")),
+                    "ef": _clean_float(_val(tup, "ef")),
+                    "decoupling_pct": _clean_float(_val(tup, "decoupling_pct")),
+                    "hrr1_bpm": _clean_float(_val(tup, "hrr1_bpm")),
+                    "effort": _clean_float(_val(tup, "effort")),
+                    "srpe": _clean_float(_val(tup, "srpe")),
+                    "srpe_per_trimp": _clean_float(_val(tup, "srpe_per_trimp")),
                 }
             )
 

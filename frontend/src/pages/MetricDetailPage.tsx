@@ -151,22 +151,25 @@ export function MetricDetailPage({
   }, [keyboardDisabled, onChangeRange, range])
 
   useEffect(() => {
-    let cancelled = false
+    const controller = new AbortController()
     setLoading(true)
     setError(null)
     api
-      .getMetricSeries(shortKey, range, lang, endDate)
+      .getMetricSeries(shortKey, range, lang, endDate, controller.signal)
       .then((res) => {
-        if (!cancelled) setData(res)
+        if (!controller.signal.aborted) setData(res)
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : t('errorLoadingMetric'))
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        if (!controller.signal.aborted) {
+          setError(err instanceof Error ? err.message : t('errorLoadingMetric'))
+        }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false)
+        if (!controller.signal.aborted) setLoading(false)
       })
     return () => {
-      cancelled = true
+      controller.abort()
     }
   }, [shortKey, range, lang, endDate])
 

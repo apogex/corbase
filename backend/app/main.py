@@ -6,6 +6,7 @@ import hmac
 import json
 import logging
 import mimetypes
+import os
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -57,6 +58,20 @@ for _ext, _mime in (
     mimetypes.add_type(_mime, _ext)
 
 
+_CSP_HEADER = (
+    b"default-src 'self'; "
+    b"script-src 'self'; "
+    b"style-src 'self' 'unsafe-inline'; "
+    b"img-src 'self' data: blob:; "
+    b"font-src 'self' data:; "
+    b"connect-src 'self' http://127.0.0.1:* http://localhost:*; "
+    b"object-src 'none'; "
+    b"base-uri 'self'; "
+    b"form-action 'none'; "
+    b"frame-ancestors 'none'"
+)
+
+
 class SecurityHeadersMiddleware:
     """Zero-buffering pure ASGI middleware attaching defensive HTTP security headers."""
 
@@ -77,6 +92,7 @@ class SecurityHeadersMiddleware:
                     (b"x-content-type-options", b"nosniff"),
                     (b"referrer-policy", b"no-referrer"),
                     (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
+                    (b"content-security-policy", _CSP_HEADER),
                 ]
                 # Skip X-Frame-Options when running with a desktop sidecar token so WebViews are never blocked.
                 if not (get_settings().corbase_token or "").strip():
@@ -122,7 +138,12 @@ class TokenAuthMiddleware:
                 host_only = host_header.split("]", 1)[0].lstrip("[").lower()
             else:
                 host_only = host_header.split(":", 1)[0].lower()
-            if host_only not in ("127.0.0.1", "localhost", "::1", "testserver"):
+            allowed_hosts = (
+                ("127.0.0.1", "localhost", "::1", "testserver")
+                if os.environ.get("PYTEST_CURRENT_TEST")
+                else ("127.0.0.1", "localhost", "::1")
+            )
+            if host_only not in allowed_hosts:
                 body = json.dumps({"detail": "Invalid Host header."}).encode("utf-8")
                 await send(
                     {
@@ -232,6 +253,10 @@ async def lifespan(_: FastAPI):
     finally:
         await watcher.stop()
         await analytics_scheduler.stop()
+        if "app.ai.url_guard" in sys.modules:
+            from app.ai.url_guard import close_shared_async_clients
+
+            await close_shared_async_clients()
         close_pools()
 
 

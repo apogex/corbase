@@ -11,7 +11,7 @@ import asyncio
 import json
 import logging
 import time
-from typing import Any, AsyncGenerator, Awaitable, Callable, Optional
+from typing import Any, AsyncGenerator, Optional
 
 from app.ai.config import load_ai_settings, sanitize_model_name
 from app.ai.hardware import detect_local_llm_hardware
@@ -26,17 +26,23 @@ from app.ai.prompt import (
     is_diagnosis_request,
     is_plan_intent,
 )
+from app.ai.providers.common import (
+    DisconnectFn,
+    borrow_safe_async_client,
+    normalize_history,
+    resolve_model_override,
+    timeout_kwargs,
+)
 from app.ai.tools import TOOL_REGISTRY, build_compact_snapshot
 from app.ai.url_guard import (
     classify_endpoint_privacy,
     create_safe_async_client,
     normalize_ollama_base_url,
     validate_provider_url,
+    validate_provider_url_async,
 )
 
 logger = logging.getLogger(__name__)
-
-DisconnectFn = Optional[Callable[[], Awaitable[bool]]]
 
 
 def _resolve_ollama_url_and_ctx(
@@ -56,18 +62,57 @@ def _resolve_ollama_url_and_ctx(
     return validated, eff_ctx
 
 
-async def _fetch_ollama_model_is_cloud(client: Any, base_url: str, model_id: str) -> bool:
+async def _resolve_ollama_url_and_ctx_async(
+    ai_cfg: dict[str, Any],
+    base_url_override: Optional[str] = None,
+    allow_lan_override: Optional[bool] = None,
+) -> tuple[str, int, bool]:
+    raw_url = (base_url_override or "").strip() or ai_cfg.get("base_url") or "http://127.0.0.1:11434"
+    allow_lan = bool(allow_lan_override) if allow_lan_override is not None else bool(ai_cfg.get("allow_lan", False))
+    norm_url = normalize_ollama_base_url(raw_url)
+    validated = await validate_provider_url_async(
+        norm_url, provider_id="ollama", allow_lan=allow_lan, resolve_dns=True
+    )
+    num_ctx = ai_cfg.get("num_ctx")
+    if isinstance(num_ctx, int) and num_ctx >= 2048:
+        eff_ctx = num_ctx
+    else:
+        hw = await asyncio.to_thread(detect_local_llm_hardware)
+        eff_ctx = int(hw["recommended_num_ctx"])
+    return validated, eff_ctx, allow_lan
+
+
+async def _fetch_ollama_model_is_cloud(
+    client: Any,
+    base_url: str,
+    model_id: str,
+    *,
+    fail_closed: bool = False,
+) -> bool:
     if (model_id or "").strip().lower().endswith(":cloud"):
         return True
     try:
-        r = await client.post(f"{base_url}/api/show", json={"name": model_id}, timeout=4.0)
+        r = await client.post(f"{base_url}/api/show", json={"name": model_id}, **timeout_kwargs(client, 4.0))
         if r.status_code == 200:
             data = r.json()
             if data.get("remote_host") or data.get("remote_model"):
                 return True
-    except Exception:
-        pass
-    return False
+            return False
+        logger.warning(
+            "Ollama /api/show returned HTTP %s for model=%s (fail_closed=%s)",
+            r.status_code,
+            model_id,
+            fail_closed,
+        )
+        return fail_closed
+    except Exception as exc:
+        logger.warning(
+            "Ollama /api/show probe failed for model=%s (fail_closed=%s): %s",
+            model_id,
+            fail_closed,
+            exc,
+        )
+        return fail_closed
 
 
 async def stream_ollama_reply(
@@ -80,23 +125,21 @@ async def stream_ollama_reply(
 ) -> AsyncGenerator[str, None]:
     ai_cfg = load_ai_settings("ollama")
     response_style = ai_cfg.get("response_style", "concise")
-    model_name = ai_cfg["model"] or "qwen2.5:7b"
-
-    if model_override is not None and model_override.strip():
-        try:
-            model_name = sanitize_model_name(model_override)
-        except ValueError as exc:
-            yield _sse("error", {"message": str(exc)})
-            return
-
     try:
-        base_url, num_ctx = _resolve_ollama_url_and_ctx(ai_cfg)
+        model_name = resolve_model_override(ai_cfg["model"] or "qwen2.5:7b", model_override)
     except ValueError as exc:
         yield _sse("error", {"message": str(exc)})
         return
 
+    try:
+        base_url, num_ctx, allow_lan = await _resolve_ollama_url_and_ctx_async(ai_cfg)
+    except ValueError as exc:
+        yield _sse("error", {"message": str(exc)})
+        return
+
+    local_only_lock = bool(ai_cfg.get("local_only_lock"))
     # Fail-closed check for local_only_lock against :cloud models or non-loopback Ollama endpoints
-    if ai_cfg.get("local_only_lock"):
+    if local_only_lock:
         p_mode = classify_endpoint_privacy("ollama", base_url, model_id=model_name)
         if p_mode != "local":
             yield _sse(
@@ -133,12 +176,7 @@ async def stream_ollama_reply(
     )
 
     messages: list[dict[str, Any]] = [{"role": "system", "content": sys_prompt}]
-    for item in history[-4:]:
-        role = "user" if item.get("role") == "user" else "assistant"
-        txt = str(item.get("content") or "")
-        if len(txt) > 900:
-            txt = txt[:900] + "…"
-        messages.append({"role": role, "content": txt})
+    messages.extend(normalize_history(history, max_items=4, max_chars=900, assistant_role="assistant"))
     messages.append({"role": "user", "content": user_message + snapshot_block})
 
     tools_payload: Optional[list[dict[str, Any]]] = build_openai_tool_schemas(local_compact=True)
@@ -151,12 +189,33 @@ async def stream_ollama_reply(
     total_out_tokens = 0
     tool_fallback = False
     ctx_warning = False
+    aborted = False
 
     try:
-        async with create_safe_async_client(timeout=180.0) as client:
+        async with borrow_safe_async_client(
+            create_safe_async_client, timeout=180.0, allow_lan=allow_lan
+        ) as client:
+            if local_only_lock:
+                is_cloud = await _fetch_ollama_model_is_cloud(
+                    client, base_url, model_name, fail_closed=True
+                )
+                if is_cloud:
+                    yield _sse(
+                        "error",
+                        {
+                            "message": (
+                                "Режим «Только локально» заблокировал запрос: модель использует облачный хост или её локальный статус не удалось подтвердить."
+                                if lang == "ru"
+                                else "Local-only lock blocked this request: the model uses a remote host or its local-only status could not be verified."
+                            )
+                        },
+                    )
+                    return
+
             # Cap local models at 3 rounds (2 tool rounds + 1 final synthesis). Never send keep_alive=0 on abort.
             for round_idx in range(3):
                 if is_disconnected and await is_disconnected():
+                    aborted = True
                     break
                 active_tools = None if round_idx == 2 else tools_payload
                 body: dict[str, Any] = {
@@ -178,7 +237,7 @@ async def stream_ollama_reply(
                 retry_without_tools = False
                 emitted_generating = False
 
-                async with client.stream("POST", endpoint, json=body) as resp:
+                async with client.stream("POST", endpoint, json=body, **timeout_kwargs(client, 180.0)) as resp:
                     if 300 <= resp.status_code < 400:
                         yield _sse("error", {"message": f"Redirect blocked for security (HTTP {resp.status_code})."})
                         return
@@ -201,6 +260,7 @@ async def stream_ollama_reply(
                     else:
                         async for line in resp.aiter_lines():
                             if is_disconnected and await is_disconnected():
+                                aborted = True
                                 break
                             if not line.strip():
                                 continue
@@ -234,6 +294,9 @@ async def stream_ollama_reply(
                                     ctx_warning = True
                                 break
 
+                if aborted:
+                    return
+
                 flushed = think_filter.flush()
                 if flushed:
                     full_text_parts.append(flushed)
@@ -256,6 +319,8 @@ async def stream_ollama_reply(
                     }
                 )
                 for tc in round_tool_calls:
+                    if is_disconnected and await is_disconnected():
+                        return
                     fn_info = tc.get("function") or {}
                     name = str(fn_info.get("name") or "")
                     raw_args = fn_info.get("arguments") or {}
@@ -273,13 +338,22 @@ async def stream_ollama_reply(
                     if fn is None or name == "run_readonly_sql":
                         result: Any = {"error": f"Tool '{name}' is not available in local mode."}
                     else:
+                        call_kwargs = dict(args)
+                        if name == "get_journal_entries":
+                            call_kwargs["compact_for_local"] = True
+                            call_kwargs["lang"] = effective_lang
+                        elif name == "get_period_report":
+                            call_kwargs["lang"] = effective_lang
                         try:
-                            result = await asyncio.to_thread(fn, **args)
+                            result = await asyncio.to_thread(fn, **call_kwargs)
                         except Exception as exc:
                             result = {"error": str(exc)}
                     recorded_tools.append({"name": name, "args": args})
                     yield _sse("tool", {"name": name, "args": args, "status": "done"})
                     messages.append({"role": "tool", "content": json.dumps(result, default=str)[:3500]})
+
+        if aborted:
+            return
 
         raw_final = "".join(full_text_parts).strip()
         final_content = append_medical_disclaimer_if_needed(
@@ -332,23 +406,34 @@ async def list_ollama_models(
 ) -> dict[str, Any]:
     ai_cfg = load_ai_settings("ollama")
     try:
-        eff_url, _ = _resolve_ollama_url_and_ctx(ai_cfg, base_url, allow_lan)
+        eff_url, _, eff_allow_lan = await _resolve_ollama_url_and_ctx_async(ai_cfg, base_url, allow_lan)
     except ValueError as exc:
         return {"source": "fallback", "reachable": False, "models": [], "default_enabled": [], "error": str(exc)}
 
     try:
-        async with create_safe_async_client(timeout=6.0) as client:
-            resp = await client.get(f"{eff_url}/api/tags")
+        async with borrow_safe_async_client(
+            create_safe_async_client, timeout=6.0, allow_lan=eff_allow_lan
+        ) as client:
+            resp = await client.get(f"{eff_url}/api/tags", **timeout_kwargs(client, 6.0))
             if resp.status_code != 200:
                 return {"source": "fallback", "reachable": False, "models": [], "default_enabled": [], "error": f"HTTP {resp.status_code}"}
             raw_models = resp.json().get("models") or []
-            models: list[dict[str, Any]] = []
+            parsed_items: list[tuple[str, int]] = []
             for item in raw_models:
                 mid = str(item.get("name") or "").strip()
                 if not mid:
                     continue
-                size_bytes = int(item.get("size") or 0)
-                is_cloud = await _fetch_ollama_model_is_cloud(client, eff_url, mid)
+                parsed_items.append((mid, int(item.get("size") or 0)))
+
+            sem = asyncio.Semaphore(4)
+
+            async def _probe(mid: str) -> bool:
+                async with sem:
+                    return await _fetch_ollama_model_is_cloud(client, eff_url, mid)
+
+            cloud_flags = await asyncio.gather(*(_probe(mid) for mid, _ in parsed_items))
+            models: list[dict[str, Any]] = []
+            for (mid, size_bytes), is_cloud in zip(parsed_items, cloud_flags):
                 tier = "cloud" if is_cloud else ("fast" if size_bytes and size_bytes < 3_000_000_000 else "balanced")
                 models.append(
                     {
@@ -441,14 +526,21 @@ async def stream_ollama_pull(
 
     ai_cfg = load_ai_settings("ollama")
     try:
-        eff_url, _ = _resolve_ollama_url_and_ctx(ai_cfg, base_url, allow_lan)
+        eff_url, _, eff_allow_lan = await _resolve_ollama_url_and_ctx_async(ai_cfg, base_url, allow_lan)
     except ValueError as exc:
         yield _sse("error", {"message": str(exc)})
         return
 
     try:
-        async with create_safe_async_client(timeout=1800.0) as client:
-            async with client.stream("POST", f"{eff_url}/api/pull", json={"name": clean_model, "stream": True}) as resp:
+        async with borrow_safe_async_client(
+            create_safe_async_client, timeout=1800.0, allow_lan=eff_allow_lan
+        ) as client:
+            async with client.stream(
+                "POST",
+                f"{eff_url}/api/pull",
+                json={"name": clean_model, "stream": True},
+                **timeout_kwargs(client, 1800.0),
+            ) as resp:
                 if resp.status_code >= 400:
                     raw = (await resp.aread()).decode("utf-8", errors="replace")
                     yield _sse("error", {"message": f"Ollama pull failed (HTTP {resp.status_code}): {raw[:240]}"})
@@ -507,17 +599,20 @@ async def delete_ollama_models(
             clean_models.append(norm)
 
     ai_cfg = load_ai_settings("ollama")
-    eff_url, _ = _resolve_ollama_url_and_ctx(ai_cfg, base_url, allow_lan)
+    eff_url, _, eff_allow_lan = await _resolve_ollama_url_and_ctx_async(ai_cfg, base_url, allow_lan)
 
     deleted: list[str] = []
     failed: list[dict[str, str]] = []
-    async with create_safe_async_client(timeout=30.0) as client:
+    async with borrow_safe_async_client(
+        create_safe_async_client, timeout=30.0, allow_lan=eff_allow_lan
+    ) as client:
         for mid in clean_models:
             try:
                 resp = await client.request(
                     "DELETE",
                     f"{eff_url}/api/delete",
                     json={"name": mid, "model": mid},
+                    **timeout_kwargs(client, 30.0),
                 )
                 if resp.status_code in (200, 204, 404):
                     deleted.append(mid)

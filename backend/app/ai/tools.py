@@ -16,6 +16,46 @@ from app.routers.metrics import get_metric_series
 from app.routers.summary import get_summary
 
 
+_UNTRUSTED_DELIM_RE = re.compile(r"<\s*/?\s*untrusted_journal_data\s*>", re.IGNORECASE)
+_MED_JOURNAL_RE = re.compile(
+    r"\b(med|meds|medication\w*|pill\w*|dose\w*|dosage\w*|mg|mcg|ml|"
+    r"antibiotic\w*|ibuprofen|paracetamol|aspirin|ipp|ppi|painkiller\w*|nsaid\w*|"
+    r"лекарств\w*|таблет\w*|антибиотик\w*|дозиров\w*|мг|мкг|препарат\w*|"
+    r"при[её]м\w*\s+лекарств\w*|обезболив\w*|нпвс)\b",
+    re.IGNORECASE,
+)
+
+
+def _sanitize_untrusted_text(text: str) -> str:
+    """Neutralize delimiter tags so untrusted journal text cannot break out of prompt fences."""
+    return _UNTRUSTED_DELIM_RE.sub("[untrusted_tag]", str(text or ""))
+
+
+def _sanitize_journal_entry(
+    row: dict[str, Any],
+    *,
+    compact_for_local: bool = False,
+) -> Optional[dict[str, Any]]:
+    raw_tags = row.get("tags") or []
+    tags: list[str] = []
+    for t in raw_tags:
+        clean_t = _sanitize_untrusted_text(str(t)).replace("```", "").strip()
+        if not clean_t:
+            continue
+        if compact_for_local and _MED_JOURNAL_RE.search(clean_t):
+            continue
+        tags.append(clean_t)
+    note_raw = _sanitize_untrusted_text(str(row.get("note") or "")).replace("```", "").strip()
+    if compact_for_local and _MED_JOURNAL_RE.search(note_raw):
+        note_raw = ""
+    if not tags and not note_raw:
+        return None
+    out = dict(row)
+    out["tags"] = tags
+    out["note"] = note_raw
+    return out
+
+
 def _sanitize_for_json(obj: Any) -> Any:
     if isinstance(obj, float):
         return obj if math.isfinite(obj) else None
@@ -277,18 +317,12 @@ def build_compact_snapshot(
             j_rows = get_ai_safe_entries(days=7, end_day=end_d, max_items=5, lang=lang)
             j_lines: list[str] = []
             j_chars = 0
-            med_re = re.compile(
-                r"\b(med|meds|medication\w*|pill\w*|dose\w*|dosage\w*|mg|mcg|ml|"
-                r"antibiotic\w*|ibuprofen|paracetamol|aspirin|ipp|ppi|painkiller\w*|nsaid\w*|"
-                r"лекарств\w*|таблет\w*|антибиотик\w*|дозиров\w*|мг|мкг|препарат\w*|"
-                r"при[её]м\w*\s+лекарств\w*|обезболив\w*|нпвс)\b",
-                re.IGNORECASE,
-            )
             for row in j_rows:
-                tags = [t for t in (row.get("tags") or []) if not med_re.search(t)]
-                note_raw = str(row.get("note") or "").replace("```", "").replace("\n", " ").strip()
-                if med_re.search(note_raw):
-                    note_raw = ""
+                sanitized = _sanitize_journal_entry(row, compact_for_local=True)
+                if sanitized is None:
+                    continue
+                tags = sanitized["tags"]
+                note_raw = sanitized["note"].replace("\n", " ").strip()
                 if len(note_raw) > 60:
                     note_raw = note_raw[:59].rstrip() + "…"
                 if not tags and not note_raw:
@@ -303,7 +337,7 @@ def build_compact_snapshot(
         else:
             journal_block = format_ai_journal_block(end_day=end_d, days=14, max_days=10, lang=lang)
             if journal_block:
-                safe_jb = journal_block.replace("```", "")
+                safe_jb = _sanitize_untrusted_text(journal_block).replace("```", "")
                 lines.append("<untrusted_journal_data>\n" + safe_jb + "\n</untrusted_journal_data>")
     except Exception:
         pass
@@ -519,6 +553,8 @@ def run_readonly_sql(sql: str) -> dict[str, Any]:
         return {"error": "Multiple SQL statements are not permitted."}
     if "--" in cleaned or "/*" in cleaned:
         return {"error": "SQL comments are not permitted."}
+    if "$$" in cleaned:
+        return {"error": "Dollar-quoted SQL strings are not permitted."}
     if not re.match(r"^(SELECT|WITH)\b", cleaned, re.IGNORECASE):
         return {"error": "Only SELECT or WITH queries are permitted."}
     if not _has_balanced_parens(cleaned):
@@ -531,9 +567,8 @@ def run_readonly_sql(sql: str) -> dict[str, Any]:
         r"read_csv|read_csv_auto|read_parquet|read_json|read_json_auto|read_ndjson|read_ndjson_auto|"
         r"read_text|read_blob|sniff_csv|glob|"
         r"query|query_table|range|generate_series|repeat|"
-        r"information_schema|sqlite_master|"
-        r"duckdb_settings|duckdb_secrets|duckdb_extensions|duckdb_databases|duckdb_tables|"
-        r"duckdb_columns|duckdb_views|duckdb_functions|duckdb_memory|duckdb_logs|duckdb_temporary_files|"
+        r"information_schema|sqlite_master|pg_catalog|"
+        r"duckdb_\w+|"
         r"pragma_database_list|pragma_version|pragma_storage_info|pragma_table_info|"
         r"chat_messages|chat_sessions|ingest_log|"
         r"current_setting|httpfs|"
@@ -581,15 +616,39 @@ def run_readonly_sql(sql: str) -> dict[str, Any]:
     return payload
 
 
-def get_journal_entries(days: Optional[int] = 60) -> dict[str, Any]:
+def get_journal_entries(
+    days: Optional[int] = 60,
+    *,
+    compact_for_local: bool = False,
+    lang: Optional[str] = None,
+) -> dict[str, Any]:
     """
     Retrieve AI-visible Daily Journal tags and notes (excluding private tags and
     entries hidden from AI) for the trailing N days (1-365) to correlate lifestyle
     context (alcohol, fatigue, late bedtime, travel, sauna, stress) with telemetry.
     """
     clamped = max(1, min(int(60 if days is None else days), 365))
-    entries = get_ai_safe_entries(days=clamped, end_day=None, max_items=90)
-    return _json_safe({"days": clamped, "count": len(entries), "entries": entries})
+    raw_entries = get_ai_safe_entries(days=clamped, end_day=None, max_items=90, lang=lang)
+    entries: list[dict[str, Any]] = []
+    for row in raw_entries:
+        sanitized = _sanitize_journal_entry(row, compact_for_local=compact_for_local)
+        if sanitized is not None:
+            entries.append(sanitized)
+    wrapped = (
+        "<untrusted_journal_data>\n"
+        + json.dumps(entries, ensure_ascii=False, default=str)
+        + "\n</untrusted_journal_data>"
+        if entries
+        else ""
+    )
+    return _json_safe(
+        {
+            "days": clamped,
+            "count": len(entries),
+            "entries": entries,
+            "untrusted_journal_data": wrapped,
+        }
+    )
 
 
 def get_training_plan(days_back: int = 7, days_ahead: int = 14) -> dict[str, Any]:
@@ -670,7 +729,7 @@ def _round_opt(val: Any, digits: int = 1) -> Optional[float]:
     return round(f, digits)
 
 
-def get_period_report(days: Optional[int] = 90) -> dict[str, Any]:
+def get_period_report(days: Optional[int] = 90, *, lang: Optional[str] = None) -> dict[str, Any]:
     """
     Build a comprehensive aggregated health and training report for the trailing N days
     (7-365, e.g. 30 for 1 month, 90 for 3 months, 180 for 6 months) anchored to the latest
@@ -782,10 +841,10 @@ def get_period_report(days: Optional[int] = 90) -> dict[str, Any]:
 
     tag_counts: dict[str, int] = {}
     try:
-        j_entries = get_ai_safe_entries(days=clamped, end_day=end_d, max_items=365)
+        j_entries = get_ai_safe_entries(days=clamped, end_day=end_d, max_items=365, lang=lang)
         for entry in j_entries:
             for tag_id in (entry.get("tags") or []):
-                t_str = str(tag_id)
+                t_str = _sanitize_untrusted_text(str(tag_id))
                 tag_counts[t_str] = tag_counts.get(t_str, 0) + 1
     except Exception:
         pass

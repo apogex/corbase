@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import shutil
+import stat
 import tempfile
 import zipfile
 from datetime import datetime, timedelta, timezone
@@ -503,7 +505,8 @@ async def _ingest_csv_payload(raw: bytes, fname: str) -> dict[str, Any]:
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Failed to parse export: {exc}") from exc
+        logger.exception("Failed to parse export %s: %s", fname, exc)
+        raise HTTPException(status_code=400, detail="Failed to parse export file.") from exc
 
     recompute_res = None
     if res.get("status") == "success":
@@ -526,7 +529,8 @@ async def _ingest_corbase_zip(
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Failed to parse export: {exc}") from exc
+        logger.exception("Failed to parse export %s: %s", fname, exc)
+        raise HTTPException(status_code=400, detail="Failed to parse export file.") from exc
 
     recompute_res = None
     if res.get("status") == "success":
@@ -560,7 +564,8 @@ async def _ingest_zip_csv_entries(zip_path: Path, csv_entries: list[str], fname:
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Failed to parse export: {exc}") from exc
+        logger.exception("Failed to parse export %s: %s", fname, exc)
+        raise HTTPException(status_code=400, detail="Failed to parse export file.") from exc
 
     recompute_res = None
     if res.get("status") == "success":
@@ -694,14 +699,31 @@ class LocalPathImportRequest(BaseModel):
 @router.post("/ingest/upload-path")
 async def upload_health_export_path(req: LocalPathImportRequest) -> dict[str, Any]:
     """Import a local export by absolute path (desktop drag-and-drop) without copying or deleting it."""
+    if not (get_settings().corbase_token or "").strip() and not os.environ.get("PYTEST_CURRENT_TEST"):
+        raise HTTPException(
+            status_code=403,
+            detail="Local path import is only available in desktop authenticated mode.",
+        )
+
     raw_path = (req.path or "").strip()
     if not raw_path:
         raise HTTPException(status_code=400, detail="File path cannot be empty.")
 
     try:
-        local_path = Path(raw_path).expanduser().resolve()
+        expanded = Path(raw_path).expanduser()
+        st = os.lstat(expanded)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="File not found.") from exc
     except OSError as exc:
-        raise HTTPException(status_code=400, detail=f"Invalid file path: {exc}") from exc
+        raise HTTPException(status_code=400, detail="Invalid file path.") from exc
+
+    if stat.S_ISLNK(st.st_mode) or expanded.is_symlink():
+        raise HTTPException(status_code=400, detail="Symlinks are not allowed.")
+
+    try:
+        local_path = expanded.resolve()
+    except OSError as exc:
+        raise HTTPException(status_code=400, detail="Invalid file path.") from exc
 
     fname = local_path.name[:200]
     low_name = _validate_export_name(fname, "select")

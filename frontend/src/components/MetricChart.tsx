@@ -1,4 +1,10 @@
 import { memo, useEffect, useMemo, useRef } from 'react'
+import type {
+  CustomSeriesRenderItemAPI,
+  CustomSeriesRenderItemParams,
+  SeriesOption,
+  TooltipComponentFormatterCallbackParams,
+} from 'echarts'
 import { echarts, escapeHtml, type ECharts, type EChartsCoreOption } from '../utils/echarts'
 import { Badge } from './ui'
 import type { MetricSeriesResponse, MetricYScale, ThemeMode } from '../api/client'
@@ -342,10 +348,14 @@ export const MetricChart = memo(function MetricChart({
       const option: echarts.EChartsCoreOption = {
         tooltip: {
           ...tooltipBase,
-          formatter: (p: any) => {
-            const [, st, en, dur] = p.value
+          formatter: (p: TooltipComponentFormatterCallbackParams) => {
+            const item = Array.isArray(p) ? p[0] : p
+            const vals = Array.isArray(item?.value) ? item.value : []
+            const st = Number(vals[1])
+            const en = Number(vals[2])
+            const dur = Number(vals[3])
             const fmt = (ms: number) => new Date(ms).toTimeString().slice(0, 5)
-            return `<b>${p.name}</b><br/>${fmt(st)} – ${fmt(en)} (${formatDurationHM(dur, lang)})`
+            return `<b>${item?.name ?? ''}</b><br/>${fmt(st)} – ${fmt(en)} (${formatDurationHM(dur, lang)})`
           },
         },
         grid: { top: 16, right: 12, bottom: 8, left: 8, containLabel: true },
@@ -364,16 +374,18 @@ export const MetricChart = memo(function MetricChart({
         series: [
           {
             type: 'custom',
-            renderItem: (_params: any, api: any) => {
-              const catIdx = api.value(0)
+            renderItem: (params: CustomSeriesRenderItemParams, api: CustomSeriesRenderItemAPI) => {
+              const catIdx = Number(api.value(0))
               const start = api.coord([api.value(1), catIdx])
               const end = api.coord([api.value(2), catIdx])
-              const h = api.size([0, 1])[1] * 0.58
+              const size = api.size?.([0, 1])
+              const h = (Array.isArray(size) ? size[1] : Number(size ?? 0)) * 0.58
+              const coordSys = params.coordSys as unknown as { x: number; y: number; width: number; height: number }
               return {
                 type: 'rect',
                 shape: echarts.graphic.clipRectByRect(
                   { x: start[0], y: start[1] - h / 2, width: Math.max(end[0] - start[0], 2), height: h },
-                  _params.coordSys,
+                  coordSys,
                 ),
                 style: api.style(),
               }
@@ -417,7 +429,7 @@ export const MetricChart = memo(function MetricChart({
         tooltip: {
           trigger: 'axis',
           ...tooltipBase,
-          formatter: (params: any) => {
+          formatter: (params: TooltipComponentFormatterCallbackParams) => {
             const arr = Array.isArray(params) ? params : [params]
             const idx = arr[0]?.dataIndex ?? 0
             const row = series[idx]
@@ -428,7 +440,7 @@ export const MetricChart = memo(function MetricChart({
             ]
             for (const item of arr) {
               if (item.seriesName === '_sleep_shadow') continue
-              lines.push(`${item.marker}${item.seriesName}: ${formatDurationHM(item.value, lang)}`)
+              lines.push(`${item.marker}${item.seriesName}: ${formatDurationHM(Number(item.value), lang)}`)
             }
             return lines.join('<br/>')
           },
@@ -541,7 +553,7 @@ export const MetricChart = memo(function MetricChart({
           trigger: 'axis',
           axisPointer: { type: 'line', lineStyle: { color: pal.axisPointer } },
           ...tooltipBase,
-          formatter: (params: any) => {
+          formatter: (params: TooltipComponentFormatterCallbackParams) => {
             const first = Array.isArray(params) ? params[0] : params
             const idx = Number(first?.dataIndex ?? 0)
             const d = series[idx]
@@ -595,15 +607,18 @@ export const MetricChart = memo(function MetricChart({
             type: 'custom',
             silent: true,
             tooltip: { show: false },
-            renderItem: (params: any, api: any) => {
+            renderItem: (params: CustomSeriesRenderItemParams, api: CustomSeriesRenderItemAPI) => {
               const x = api.coord([api.value(0), 0])[0]
               const yMin = api.coord([0, api.value(1)])[1]
               const yMax = api.coord([0, api.value(2)])[1]
               const isSys = api.value(3) === 1
-              const w = Math.min(8, Math.max(4, api.size([1, 0])[0] * 0.22))
+              const size = api.size?.([1, 0])
+              const bandW = Array.isArray(size) ? size[0] : Number(size ?? 0)
+              const w = Math.min(8, Math.max(4, bandW * 0.22))
+              const coordSys = params.coordSys as unknown as { x: number; y: number; width: number; height: number }
               const clipped = echarts.graphic.clipRectByRect(
                 { x: x - w / 2, y: yMax, width: w, height: Math.max(yMin - yMax, 4) },
-                params.coordSys,
+                coordSys,
               )
               return {
                 type: 'rect',
@@ -679,11 +694,15 @@ export const MetricChart = memo(function MetricChart({
         tooltip: {
           trigger: 'axis',
           ...tooltipBase,
-          formatter: (params: any) => {
+          formatter: (params: TooltipComponentFormatterCallbackParams) => {
             const p = Array.isArray(params) ? params[0] : params
-            const [, mn, mx, av] = p.value
+            const vals = Array.isArray(p?.value) ? p.value : []
+            const mn = vals[1]
+            const mx = vals[2]
+            const av = vals[3]
+            const axisValue = (p as { axisValue?: string } | undefined)?.axisValue ?? p?.name ?? ''
             const unitLabel = formatUnit(metric.unit, lang)
-            return `<b>${escapeHtml(p.axisValue)}</b><br/>${escapeHtml(t('chartRange'))}: ${escapeHtml(mn)} – ${escapeHtml(mx)} ${escapeHtml(unitLabel)}<br/>${escapeHtml(t('chartAverage'))}: ${escapeHtml(av)} ${escapeHtml(unitLabel)}`
+            return `<b>${escapeHtml(axisValue)}</b><br/>${escapeHtml(t('chartRange'))}: ${escapeHtml(mn)} – ${escapeHtml(mx)} ${escapeHtml(unitLabel)}<br/>${escapeHtml(t('chartAverage'))}: ${escapeHtml(av)} ${escapeHtml(unitLabel)}`
           },
         },
         grid: baseGrid,
@@ -694,14 +713,17 @@ export const MetricChart = memo(function MetricChart({
           {
             name: t('chartRange'),
             type: 'custom',
-            renderItem: (params: any, api: any) => {
+            renderItem: (params: CustomSeriesRenderItemParams, api: CustomSeriesRenderItemAPI) => {
               const x = api.coord([api.value(0), 0])[0]
               const yMin = api.coord([0, api.value(1)])[1]
               const yMax = api.coord([0, api.value(2)])[1]
-              const w = Math.min(10, Math.max(3, api.size([1, 0])[0] * 0.45))
+              const size = api.size?.([1, 0])
+              const bandW = Array.isArray(size) ? size[0] : Number(size ?? 0)
+              const w = Math.min(10, Math.max(3, bandW * 0.45))
+              const coordSys = params.coordSys as unknown as { x: number; y: number; width: number; height: number }
               const clipped = echarts.graphic.clipRectByRect(
                 { x: x - w / 2, y: yMax, width: w, height: Math.max(yMin - yMax, 3) },
-                params.coordSys,
+                coordSys,
               )
               return {
                 type: 'rect',
@@ -1050,12 +1072,12 @@ export const MetricChart = memo(function MetricChart({
         ? {
             silent: true,
             symbol: 'none',
-            lineStyle: { color: '#f59e0b', type: 'dashed' },
+            lineStyle: { color: '#f59e0b', type: 'dashed' as const },
             data: [
               {
                 yAxis: marathonGoalMin,
                 label: {
-                  position: 'insideEndTop',
+                  position: 'insideEndTop' as const,
                   distance: 4,
                   formatter: `${t('chartGoal')} ${formatDurationHMS(marathonGoalMin)}`,
                   color: pal.cautionLabel,
@@ -1070,7 +1092,7 @@ export const MetricChart = memo(function MetricChart({
       primarySeriesObj.markLine = marathonGoalMarkLine
     }
 
-    const lineSeries: any[] = [primarySeriesObj]
+    const lineSeries: SeriesOption[] = [primarySeriesObj as SeriesOption]
 
     if (hasBaseline) {
       lineSeries.push({
