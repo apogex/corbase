@@ -9,7 +9,7 @@
     <a href="https://github.com/apogex/corbase/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/apogex/corbase/ci.yml?branch=main&label=CI" alt="CI" height="20" /></a>&nbsp;<a href="https://github.com/apogex/corbase/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-AGPLv3-orange.svg" alt="GNU AGPLv3 License" height="20" /></a>&nbsp;<a href="https://github.com/apogex/corbase/releases"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-52525b.svg" alt="macOS and Linux" height="20" /></a>
   </p>
   <p>
-    <a href="https://corbase.app"><strong>corbase.app</strong></a> · <a href="https://corbase.app/docs/"><strong>Docs</strong></a> · <a href="https://corbase.app/privacy/"><strong>Privacy</strong></a> · <strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="#installation">Install</a> · <a href="#screenshots">Screenshots</a> · <a href="CHANGELOG.md">Changelog</a>
+    <a href="https://corbase.app"><strong>corbase.app</strong></a> · <a href="https://corbase.app/docs/"><strong>Docs</strong></a> · <a href="https://corbase.app/privacy/"><strong>Privacy</strong></a> · <a href="https://apps.apple.com/app/id6850810423"><strong>iOS App</strong></a> · <strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="#installation">Install</a> · <a href="#screenshots">Screenshots</a> · <a href="CHANGELOG.md">Changelog</a>
   </p>
 </div>
 
@@ -32,12 +32,12 @@ If you wear an Apple Watch to track sleep, recovery, running, or endurance train
 
 - **Smart Dashboards, Quiet Precision UI & Refreshed Icon**: 4 built-in presets (`Health & Sleep`, `Active Fitness`, `Running & Endurance`, `Pro Lab`), up to 5 customizable Summary tabs (`[` / `]` switching, drag-and-drop cards, reset to default), redesigned 16-card 4-zone anatomy with unified status badges, and a calm 90/8/2 Quiet Precision visual system (`docs/DESIGN_SYSTEM.md`).
 - **Recovery Score, Readiness Gate & Cycle-Aware Baselines**: Transparent physiological weighting (`HRV 45%`, `Resting HR 30%`, `Sleep 25%`, `baseline 50%`) paired with a daily `GO` / `CAUTION` / `NO-GO` gate watching HRV z-score, elevated RHR, wrist temperature spikes (with Cycle Tracking luteal-phase awareness), respiratory rate, and walking asymmetry.
-- **Sleep Rhythm & Sleep Debt**: Dedicated Gantt timeline for sleep stages (`Deep`, `Core`, `REM`, `Awake`) or sleep windows, live sleep goal slider (`6h-10h`), cumulative sleep debt curve, bedtime consistency (`SD`), weekday vs weekend social jetlag, and side-by-side night inspector.
+- **Sleep Rhythm & Sleep Debt**: Dedicated Gantt timeline for sleep stages (`Deep`, `Core`, `REM`, `Awake`) or sleep windows, daytime naps factored into cumulative sleep debt (without skewing morning readiness or overnight sleep architecture scores), live sleep goal slider (`6h-10h`), bedtime consistency (`SD`), weekday vs weekend social jetlag, and side-by-side night inspector.
 - **Training Load & Expandable Running Race Goals (`5K`..`Marathon` & Custom)**: Banister TRIMP, `CTL` / `ATL` / `TSB`, EWMA `ACWR`, Monotony & Strain, weekly Mon-Sun safe TRIMP budget, Run-VDOT predictions for `5K`, `10K`, `Half Marathon`, `Marathon`, and custom distances up to 42.2 km, plus Event Readiness & Countdown for ultra (`> 42.2 km`) and custom endurance targets.
 - **Display Units (`Metric` / `Imperial` / `Custom`) & Smart Y-Axis Scales**: Instant client-side unit conversion across 25 convertible metrics, Summary KPIs, workouts, training plan, settings, AI context, and Obsidian exports (with inverted running pace Y-axis), plus physiological Y-axis bounds across all 77 catalog metrics with non-destructive outlier badges.
 - **Deep Telemetry Explorer & Multi-Sport Training Plan**: Full Apple Health catalog across `1D`..`1Y` + `ALL` with rolling personal baselines, deduplicated steps/sleep, unified Blood Pressure charts, keyboard tree navigation (`↑` `↓` `←` `→` `Enter`), and a drag-and-drop weekly workout calendar matched against real workouts (`Done`, `Partial / Over`, `Missed`, `Bonus`).
 - **Daily Journal, `corbase-*.zip` Ingest & Encrypted Backups**: Plain JSON logs outside DuckDB with per-tag privacy locks (`private`), Markdown notes (`⌘N` / `Ctrl+N`), native `corbase-*.zip` sync archive ingestion (plus `export.zip`), and unified full **AES-256-GCM** encrypted `.corbase` snapshots (DuckDB + all configs, password required; backward-compatible restore for legacy `.zip`, `.duckdb`, and `.corbase-journal` journal archives).
-- **Optional Multi-Provider AI Analyst (`⌘K` / `Ctrl+K`) & Signed Notarized Builds**: Cloud BYOK (`Google Gemini`, `OpenAI`, `Anthropic`, `OpenRouter`, `Custom OpenAI-compatible`) or offline local **Ollama** with **Local-Only Lock**, API keys stored in OS Keychain / `libsecret` (`secrets.json` `0o600` fallback, excluded from backups), compact physiological snapshot + read-only DuckDB query tools (`BEGIN TRANSACTION READ ONLY ... ROLLBACK`), streaming answers, Obsidian `.md` export, guided first-run onboarding, manual signed in-app updates in **App Settings → About**, and Developer ID signed + Apple notarized macOS releases.
+- **Optional Multi-Provider AI Analyst (`⌘K` / `Ctrl+K`) & Signed Notarized Builds**: Cloud BYOK (`Google Gemini`, `OpenAI`, `Anthropic`, `OpenRouter`, `Custom OpenAI-compatible`) or offline local **Ollama** with **Local-Only Lock**, hardware advisor, and one-click recommended model download/deletion; API keys stored in OS Keychain / `libsecret` (`secrets.json` `0o600` fallback, excluded from backups); compact physiological snapshot + read-only DuckDB query tools (`BEGIN TRANSACTION READ ONLY ... ROLLBACK`), streaming answers, Obsidian `.md` export, guided first-run onboarding, manual signed in-app updates and **Third-Party Licenses** viewer in **App Settings → About**, and Developer ID signed + Apple notarized macOS releases.
 
 > Full setup guides, sports-science formulas, and privacy details live at [**corbase.app/docs**](https://corbase.app/docs/) ([Methodology](https://corbase.app/docs/methodology/), [Import & Sync](https://corbase.app/docs/import-and-sync/), [AI & Privacy](https://corbase.app/docs/ai-and-privacy/)).
 
@@ -134,7 +134,7 @@ brew install --cask apogex/tap/corbase
 ## Getting Started & Importing Apple Health Data
 
 1. On first launch, the **Onboarding Wizard** walks you through language, athlete basics (including runner / non-runner mode), AI reply style, config storage, and importing your first Apple Health export. You can adjust preferences later in **App Settings** (`⌘,` / `Ctrl+,` or the gear icon) and **Athlete Settings** (`6`, split into Basic and Advanced sections).
-2. Open **Import & Sync** (`7`) to load your history from iPhone:
+2. Open **Import & Sync** (`7`) to load your history from iPhone (includes a built-in App Store QR code for **Corbase Sync**):
 
 ### iPhone Export Options
 
@@ -170,6 +170,8 @@ brew install --cask apogex/tap/corbase
 | `⌘⇧L` / `Ctrl+Shift+L` | Switch theme (**Dark ↔ Light**) *(or `System | Light | Dark` in **App Settings → Interface**)* |
 | `⌘+` / `⌘-` / `⌘0` *(or `Ctrl+` on Linux)* | Zoom UI in / out / reset to 100% |
 | `1`-`7` | Switch between Summary, Metrics, Training Plan, Journal, Sleep Rhythm, Athlete Settings, Sync |
+| `⌘E` / `Ctrl+E` *(in Summary)* | Toggle dashboard edit layout mode |
+| `[` `]` *(in Summary)* | Switch between Summary dashboard tabs |
 | `↑` `↓` `←` `→` `Enter` *(in Metrics)* | Navigate categories and metrics from the keyboard |
 | `/` *(in Metrics)* | Focus the Metrics search box |
 | `D` `W` `M` `Y` `A` / `[` `]` *(in Metrics)* | Switch chart timeframe (`1D`, `1W`, `1M -> 3M -> 6M` on `M`, `1Y`, `ALL`) or step shorter / longer |
