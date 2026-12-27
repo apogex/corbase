@@ -12,12 +12,12 @@
     "tauri": "cd .. && ./frontend/node_modules/.bin/tauri"
   },
   "dependencies": {
-    "@tabler/icons-react": "^3.59.0",
+    "@tabler/icons-react": "^3.61.0",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
     "echarts": "^5.6.0",
-    "lucide-react": "^0.468.0",
+    "lucide-react": "^0.577.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-markdown": "^9.0.1",
