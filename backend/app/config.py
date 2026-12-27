@@ -241,7 +241,7 @@ class Settings(BaseSettings):
     analytics_debounce_seconds: int = 15
 
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.8-flash"
     cors_origins: str = (
         "http://localhost:8080,http://127.0.0.1:8080,"
         "http://localhost:8000,http://127.0.0.1:8000,"

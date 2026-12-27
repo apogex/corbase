@@ -53,11 +53,10 @@ interface AiDrawerProps {
 }
 
 const FALLBACK_MODELS: AiModelOption[] = [
-  { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro Preview', tier: 'pro' },
-  { id: 'gemini-3-flash-preview', label: 'Gemini 3 Flash Preview', tier: 'flash' },
-  { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', tier: 'pro' },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', tier: 'flash' },
+  { id: 'gemini-3.7-flash', label: 'Gemini 3.7 Flash', tier: 'flash' },
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', tier: 'lite' },
   { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', tier: 'flash' },
-  { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', tier: 'lite' },
 ]
 
 const StreamElapsedTimer = memo(function StreamElapsedTimer() {
@@ -109,7 +108,7 @@ export function AiDrawer({
   const [ollamaInstalledModels, setOllamaInstalledModels] = useState<AiModelOption[] | null>(null)
   const [ollamaReachable, setOllamaReachable] = useState<boolean | null>(null)
   const [activeProvider, setActiveProvider] = useState<AiProviderId>('gemini')
-  const [selectedModel, setSelectedModel] = useState('gemini-2.5-pro')
+  const [selectedModel, setSelectedModel] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [pullSnap, setPullSnap] = useState<OllamaPullSnapshot>(() => getOllamaPullSnapshot())
   const [modelMenuOpen, setModelMenuOpen] = useState(false)
@@ -180,6 +179,11 @@ export function AiDrawer({
         const reachable = Boolean(res.reachable)
         setOllamaReachable(reachable)
         setOllamaInstalledModels(reachable ? res.models : [])
+      } else if (provider === 'gemini' && res.source === 'live' && res.models.length > 0) {
+        const preferred = res.default_enabled?.[0] ?? res.models[0].id
+        setSelectedModel((prev) =>
+          !prev || !res.models.some((m) => m.id === prev) ? preferred : prev,
+        )
       }
     } catch {
       if (provider === 'ollama') {
@@ -276,12 +280,12 @@ export function AiDrawer({
   }, [messages, streaming, activeTool])
 
   useEffect(() => {
-    if (open && pendingPrompt) {
+    if (open && pendingPrompt && aiSettings) {
       const p = pendingPrompt
       onClearPendingPrompt()
       void sendMessage(p)
     }
-  }, [open, pendingPrompt])
+  }, [open, pendingPrompt, aiSettings])
 
   const loadSession = async (id: string) => {
     const res = await api.getSession(id)
@@ -456,8 +460,8 @@ export function AiDrawer({
           message: text,
           context,
           lang,
-          provider: activeProvider,
-          model: selectedModel,
+          provider: aiSettings ? activeProvider : undefined,
+          model: selectedModel || undefined,
         },
         controller.signal,
       )

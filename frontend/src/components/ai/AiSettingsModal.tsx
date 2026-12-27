@@ -241,13 +241,32 @@ export function AiSettingsModal({
             en: 'Ollama is not running or unreachable',
           })
         }
-      } else if (showFeedback) {
-        setStatusMsg({
-          kind: 'ok',
-          ru: `Список моделей обновлён (${res.models.length})`,
-          en: `Model list refreshed (${res.models.length})`,
-        })
+      } else {
+        if (res.source === 'live' && res.models.length > 0) {
+          const validIds = new Set(res.models.map((m) => m.id))
+          const preferred = res.default_enabled?.[0] ?? res.models[0].id
+          const nextPinned =
+            pinnedIds.some((id) => validIds.has(id))
+              ? pinnedIds.filter((id) => validIds.has(id))
+              : res.default_enabled?.length
+                ? res.default_enabled
+                : res.models.slice(0, 3).map((m) => m.id)
+          if (!customModelInput.trim() || !validIds.has(customModelInput.trim())) {
+            setCustomModelInput(preferred)
+          }
+          if (!pinnedIds.some((id) => validIds.has(id))) {
+            setPinnedIds(nextPinned)
+          }
+        }
+        if (showFeedback) {
+          setStatusMsg({
+            kind: 'ok',
+            ru: `Список моделей обновлён (${res.models.length})`,
+            en: `Model list refreshed (${res.models.length})`,
+          })
+        }
       }
+      return res
     } catch {
       if (pid === 'ollama') setOllamaReachable(false)
       if (showFeedback) {
@@ -310,7 +329,26 @@ export function AiSettingsModal({
         en: 'Settings saved',
       })
       if (selectedPid === 'ollama' || saved.providers?.[selectedPid]?.configured) {
-        void refreshModels(selectedPid, true)
+        const res = await refreshModels(selectedPid, true)
+        if (selectedPid !== 'ollama' && res && res.source === 'live' && res.models.length > 0) {
+          const validIds = new Set(res.models.map((m) => m.id))
+          const savedModel = (saved.providers?.[selectedPid]?.model ?? saved.model ?? '').trim()
+          if (!savedModel || !validIds.has(savedModel)) {
+            const preferred = res.default_enabled?.[0] ?? res.models[0].id
+            const nextEnabled = res.default_enabled?.length
+              ? res.default_enabled
+              : res.models.slice(0, 3).map((m) => m.id)
+            const reconciled = await api.updateAiSettings({
+              provider: selectedPid,
+              set_active: setActive,
+              model: preferred,
+              enabled_models: nextEnabled,
+            })
+            onSettingsUpdated(reconciled)
+            setCustomModelInput(preferred)
+            setPinnedIds(nextEnabled)
+          }
+        }
       }
     } catch (err) {
       const m = err instanceof Error ? err.message : 'Save failed'

@@ -1142,7 +1142,7 @@ export const api = {
       context: Record<string, unknown>
       lang: Lang
       provider?: AiProviderId
-      model: string
+      model?: string
     },
     signal?: AbortSignal,
   ) =>

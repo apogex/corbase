@@ -17,11 +17,10 @@ VALID_RESPONSE_STYLES = ("concise", "detailed")
 PROVIDER_IDS: tuple[str, ...] = VALID_AI_PROVIDERS
 
 AVAILABLE_MODELS: list[dict[str, str]] = [
-    {"id": "gemini-3.1-pro-preview", "label": "Gemini 3.1 Pro Preview", "tier": "pro"},
-    {"id": "gemini-3-flash-preview", "label": "Gemini 3 Flash Preview", "tier": "flash"},
-    {"id": "gemini-2.5-pro", "label": "Gemini 2.5 Pro", "tier": "pro"},
+    {"id": "gemini-3.8-flash", "label": "Gemini 3.8 Flash", "tier": "flash"},
+    {"id": "gemini-3.7-flash", "label": "Gemini 3.7 Flash", "tier": "flash"},
+    {"id": "gemini-3.5-flash-lite", "label": "Gemini 3.5 Flash-Lite", "tier": "lite"},
     {"id": "gemini-2.5-flash", "label": "Gemini 2.5 Flash", "tier": "flash"},
-    {"id": "gemini-2.5-flash-lite", "label": "Gemini 2.5 Flash-Lite", "tier": "lite"},
 ]
 
 PROVIDER_DEFAULT_MODELS: dict[str, list[dict[str, str]]] = {
@@ -110,7 +109,7 @@ def mask_api_key(key: str) -> Optional[str]:
 def _default_model_for(provider_id: str) -> str:
     if provider_id == "gemini":
         cfg = get_settings()
-        return (cfg.gemini_model or "gemini-2.5-pro").strip() or "gemini-2.5-pro"
+        return (cfg.gemini_model or "gemini-3.8-flash").strip() or "gemini-3.8-flash"
     defaults = PROVIDER_DEFAULT_MODELS.get(provider_id) or []
     return defaults[0]["id"] if defaults else ""
 

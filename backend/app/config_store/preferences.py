@@ -180,8 +180,6 @@ def _read_preferences_raw(path: Optional[Path] = None) -> tuple[dict[str, Any], 
         return {}, False
 
 
-def _default_ai_section() -> dict[str, Any]:
-    default_model = (get_settings().gemini_model or "gemini-2.5-flash").strip() or "gemini-2.5-flash"
 _ALLOWED_AI_PREF_KEYS = frozenset(
     {"model", "enabled_models", "response_style", "share_journal_with_ai", "provider_models"}
 )
@@ -189,7 +187,7 @@ _ALLOWED_AI_PREF_KEYS = frozenset(
 
 def _default_ai_section() -> dict[str, Any]:
     cfg = get_settings()
-    default_model = (cfg.gemini_model or "gemini-2.5-pro").strip() or "gemini-2.5-pro"
+    default_model = (cfg.gemini_model or "gemini-3.8-flash").strip() or "gemini-3.8-flash"
     return {
         "model": default_model,
         "enabled_models": [],
