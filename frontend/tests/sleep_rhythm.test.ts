@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import type { SleepRhythmNight } from '../src/api/client'
+import { formatDateRange } from '../src/utils/format'
 import {
   computeAlignedMarkerPositions,
   computeGanttAxisBounds,
@@ -225,4 +226,51 @@ test('computeSleepRhythmStats credits daytime naps to sleep debt while preservin
 
   const stats510 = computeSleepRhythmStats(nights, 510)
   assert.equal(stats510.cumulativeDebtMin, -5.3)
+})
+
+test('formatDateRange alwaysShowBothMonths keeps consistent range format', () => {
+  const curY = new Date().getFullYear()
+  const prevY = curY - 1
+
+  // Same month in current year
+  assert.equal(formatDateRange(`${curY}-04-06`, `${curY}-04-19`, 'ru'), '6–19 Апр')
+  assert.equal(
+    formatDateRange(`${curY}-04-06`, `${curY}-04-19`, 'ru', { alwaysShowBothMonths: true }),
+    '6 Апр – 19 Апр',
+  )
+  assert.equal(formatDateRange(`${curY}-04-06`, `${curY}-04-19`, 'en'), 'Apr 6–19')
+  assert.equal(
+    formatDateRange(`${curY}-04-06`, `${curY}-04-19`, 'en', { alwaysShowBothMonths: true }),
+    'Apr 6 – Apr 19',
+  )
+
+  // Cross-month in current year
+  assert.equal(
+    formatDateRange(`${curY}-03-23`, `${curY}-04-05`, 'ru', { alwaysShowBothMonths: true }),
+    '23 Мар – 5 Апр',
+  )
+  assert.equal(
+    formatDateRange(`${curY}-03-23`, `${curY}-04-05`, 'en', { alwaysShowBothMonths: true }),
+    'Mar 23 – Apr 5',
+  )
+
+  // Same month in past year
+  assert.equal(
+    formatDateRange(`${prevY}-04-06`, `${prevY}-04-19`, 'ru', { alwaysShowBothMonths: true }),
+    `6 Апр – 19 Апр ${prevY}`,
+  )
+  assert.equal(
+    formatDateRange(`${prevY}-04-06`, `${prevY}-04-19`, 'en', { alwaysShowBothMonths: true }),
+    `Apr 6 – Apr 19, ${prevY}`,
+  )
+
+  // Cross-year
+  assert.equal(
+    formatDateRange(`${prevY}-12-29`, `${curY}-01-11`, 'ru', { alwaysShowBothMonths: true }),
+    `29 Дек ${prevY} – 11 Янв ${curY}`,
+  )
+  assert.equal(
+    formatDateRange(`${prevY}-12-29`, `${curY}-01-11`, 'en', { alwaysShowBothMonths: true }),
+    `Dec 29, ${prevY} – Jan 11, ${curY}`,
+  )
 })

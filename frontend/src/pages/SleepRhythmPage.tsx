@@ -626,41 +626,43 @@ export function SleepRhythmPage({
   )
 
   const dateSteppingControls = (
-    <div className="flex items-center gap-1.5 text-xs">
+    <div className="flex items-center gap-2 text-xs">
       {endDate !== undefined && canGoNext && (
         <Button variant="secondary" size="sm" onClick={() => setEndDate(undefined)}>
           {t('latestBtn')}
         </Button>
       )}
-      <Button
-        variant="secondary"
-        size="sm"
-        iconOnly
-        onClick={() => endStr && setEndDate(shiftIsoDate(endStr, -days))}
-        disabled={!endStr}
-        title={t('prevPeriod')}
-        aria-label={t('prevPeriod')}
-      >
-        <ChevronLeft className="h-4 w-4" />
-      </Button>
-      <span className="w-36 whitespace-nowrap text-center font-medium tabular-nums text-body">
-        {formatDateRange(startStr, endStr, lang)}
-      </span>
-      <Button
-        variant="secondary"
-        size="sm"
-        iconOnly
-        onClick={() => {
-          if (!canGoNext || !endStr) return
-          const nextEnd = shiftIsoDate(endStr, days)
-          setEndDate(nextEnd >= maxEndStr ? undefined : nextEnd)
-        }}
-        disabled={!canGoNext}
-        title={t('nextPeriod')}
-        aria-label={t('nextPeriod')}
-      >
-        <ChevronRight className="h-4 w-4" />
-      </Button>
+      <div className="flex w-[248px] shrink-0 items-center justify-between gap-1">
+        <Button
+          variant="secondary"
+          size="sm"
+          iconOnly
+          onClick={() => endStr && setEndDate(shiftIsoDate(endStr, -days))}
+          disabled={!endStr}
+          title={t('prevPeriod')}
+          aria-label={t('prevPeriod')}
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </Button>
+        <span className="min-w-0 flex-1 whitespace-nowrap text-center font-medium tabular-nums text-body">
+          {formatDateRange(startStr, endStr, lang, { alwaysShowBothMonths: true })}
+        </span>
+        <Button
+          variant="secondary"
+          size="sm"
+          iconOnly
+          onClick={() => {
+            if (!canGoNext || !endStr) return
+            const nextEnd = shiftIsoDate(endStr, days)
+            setEndDate(nextEnd >= maxEndStr ? undefined : nextEnd)
+          }}
+          disabled={!canGoNext}
+          title={t('nextPeriod')}
+          aria-label={t('nextPeriod')}
+        >
+          <ChevronRight className="h-4 w-4" />
+        </Button>
+      </div>
     </div>
   )
 
@@ -669,7 +671,7 @@ export function SleepRhythmPage({
       {renderHeader(dateSteppingControls)}
 
       {/* Interactive Controls Bar aligned to the 4-column KPI grid */}
-      <div className="grid grid-cols-1 items-center gap-3 rounded-card border border-subtle/90 bg-surface-card p-3 @[560px]/page:grid-cols-2 @[980px]/page:grid-cols-4">
+      <div className="grid grid-cols-1 items-center gap-3 rounded-card border border-subtle/90 bg-surface-card px-4 py-3 @[560px]/page:grid-cols-2 @[980px]/page:grid-cols-4">
         {/* Live Sleep Goal Slider — locked to Column 1 so dragging never resizes it */}
         <div className="flex h-9 w-full flex-nowrap items-center gap-2.5 rounded-control border border-subtle bg-surface-canvas px-3 text-xs @[980px]/page:col-span-1">
           <label htmlFor="sleep-goal-slider" className="shrink-0 whitespace-nowrap text-secondary">
@@ -729,13 +731,13 @@ export function SleepRhythmPage({
           )}
         </div>
 
-        <div className="flex w-full items-center gap-2 @[980px]/page:col-start-3 @[980px]/page:col-span-2 @[980px]/page:justify-end @[1160px]/page:col-start-4 @[1160px]/page:col-span-1">
+        <div className="flex w-full items-center gap-2 @[980px]/page:col-start-3 @[980px]/page:col-span-2 @[980px]/page:justify-end">
           {/* Stages vs Window Toggle */}
           <SegmentedControl<TimelineMode>
             ariaLabel={`${t('sleepModeStages')} / ${t('sleepModeWindow')}`}
             size="md"
             fullWidth
-            className="flex-1 @[980px]/page:max-w-[200px] @[1160px]/page:max-w-none"
+            className="flex-1 @[980px]/page:w-[176px] @[980px]/page:flex-none"
             value={mode}
             onChange={setMode}
             options={[
@@ -749,7 +751,7 @@ export function SleepRhythmPage({
             ariaLabel={`${t('sleepWindow14d')} / ${t('sleepWindow30d')}`}
             size="md"
             fullWidth
-            className="flex-1 @[980px]/page:max-w-[200px] @[1160px]/page:max-w-none"
+            className="flex-1 @[980px]/page:w-[248px] @[980px]/page:flex-none"
             value={String(days) as '14' | '30'}
             onChange={(v) => setDays(Number(v) as WindowDays)}
             options={[
