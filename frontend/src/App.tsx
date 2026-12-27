@@ -754,6 +754,9 @@ export default function App() {
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey) {
         if (e.code === 'KeyL' || e.key.toLowerCase() === 'l') {
           e.preventDefault()
+          if (!isEditableTarget(document.activeElement) && document.activeElement instanceof HTMLElement) {
+            document.activeElement.blur()
+          }
           toggleTheme()
         }
         return
@@ -784,6 +787,9 @@ export default function App() {
           }
         } else if (e.code === 'KeyT' || key === 't') {
           e.preventDefault()
+          if (!isEditableTarget(document.activeElement) && document.activeElement instanceof HTMLElement) {
+            document.activeElement.blur()
+          }
           const idx = SUPPORTED_LANGUAGES.findIndex((item) => item.code === lang)
           const next = SUPPORTED_LANGUAGES[(idx + 1) % SUPPORTED_LANGUAGES.length]
           setLang(next.code)

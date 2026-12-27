@@ -182,11 +182,20 @@ def _read_preferences_raw(path: Optional[Path] = None) -> tuple[dict[str, Any], 
 
 def _default_ai_section() -> dict[str, Any]:
     default_model = (get_settings().gemini_model or "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+_ALLOWED_AI_PREF_KEYS = frozenset(
+    {"model", "enabled_models", "response_style", "share_journal_with_ai", "provider_models"}
+)
+
+
+def _default_ai_section() -> dict[str, Any]:
+    cfg = get_settings()
+    default_model = (cfg.gemini_model or "gemini-2.5-pro").strip() or "gemini-2.5-pro"
     return {
         "model": default_model,
         "enabled_models": [],
         "response_style": "concise",
         "share_journal_with_ai": True,
+        "provider_models": {},
     }
 
 
@@ -207,8 +216,26 @@ def _build_preferences_payload(
     dashboard: dict[str, Any],
     ai: dict[str, Any],
 ) -> dict[str, Any]:
-    # Strictly omit any secret key from synced preferences.json
-    clean_ai = {k: v for k, v in ai.items() if k != "api_key" and k != "gemini_api_key"}
+    # Strict allowlist: never allow any API key, token, or local endpoint URL in synced preferences.json
+    clean_ai: dict[str, Any] = {}
+    for k, v in ai.items():
+        if k not in _ALLOWED_AI_PREF_KEYS:
+            continue
+        if k == "provider_models" and isinstance(v, dict):
+            clean_pm: dict[str, dict[str, Any]] = {}
+            for pid, pval in v.items():
+                if not isinstance(pid, str) or not isinstance(pval, dict):
+                    continue
+                entry: dict[str, Any] = {}
+                if isinstance(pval.get("model"), str):
+                    entry["model"] = pval["model"]
+                if isinstance(pval.get("enabled_models"), list):
+                    entry["enabled_models"] = [x for x in pval["enabled_models"] if isinstance(x, str)]
+                if entry:
+                    clean_pm[pid] = entry
+            clean_ai["provider_models"] = clean_pm
+        else:
+            clean_ai[k] = v
     payload: dict[str, Any] = {
         "version": CONFIG_VERSION,
         "lang": lang if lang in VALID_UI_LANGS else DEFAULT_UI_LANG,
@@ -336,6 +363,18 @@ def load_ai_preferences() -> dict[str, Any]:
     raw, _ = _read_preferences_raw()
     sec = raw.get("ai") if isinstance(raw.get("ai"), dict) else {}
     defaults = _default_ai_section()
+    raw_pm = sec.get("provider_models")
+    provider_models: dict[str, dict[str, Any]] = {}
+    if isinstance(raw_pm, dict):
+        for pid, pval in raw_pm.items():
+            if not isinstance(pid, str) or not isinstance(pval, dict):
+                continue
+            entry: dict[str, Any] = {}
+            if isinstance(pval.get("model"), str):
+                entry["model"] = pval["model"]
+            if isinstance(pval.get("enabled_models"), list):
+                entry["enabled_models"] = [x for x in pval["enabled_models"] if isinstance(x, str)]
+            provider_models[pid] = entry
     return {
         "model": sec.get("model") if isinstance(sec.get("model"), str) else defaults["model"],
         "enabled_models": sec.get("enabled_models") if isinstance(sec.get("enabled_models"), list) else [],
@@ -343,6 +382,7 @@ def load_ai_preferences() -> dict[str, Any]:
         "share_journal_with_ai": sec.get("share_journal_with_ai")
         if isinstance(sec.get("share_journal_with_ai"), bool)
         else True,
+        "provider_models": provider_models,
     }
 
 
@@ -352,11 +392,15 @@ def save_ai_preferences(
     enabled_models: Optional[list[str]] = None,
     response_style: Optional[str] = None,
     share_journal_with_ai: Optional[bool] = None,
+    provider_id: Optional[str] = None,
+    provider_model: Optional[str] = None,
+    provider_enabled_models: Optional[list[str]] = None,
 ) -> dict[str, Any]:
     """Persist non-secret AI preferences atomically in preferences.json['ai']."""
     raw, _ = _read_preferences_raw()
     ui_current = load_ui_preferences()
     ai_sec = dict(load_ai_preferences())
+    pm = {k: dict(v) for k, v in (ai_sec.get("provider_models") or {}).items()}
 
     if enabled_models is not None:
         ai_sec["enabled_models"] = list(enabled_models)
@@ -366,6 +410,19 @@ def save_ai_preferences(
         ai_sec["response_style"] = response_style
     if share_journal_with_ai is not None:
         ai_sec["share_journal_with_ai"] = bool(share_journal_with_ai)
+    if provider_id is not None:
+        entry = dict(pm.get(provider_id) or {})
+        if provider_model is not None:
+            entry["model"] = provider_model
+        if provider_enabled_models is not None:
+            entry["enabled_models"] = list(provider_enabled_models)
+        pm[provider_id] = entry
+        ai_sec["provider_models"] = pm
+        if provider_id == "gemini":
+            if provider_model is not None:
+                ai_sec["model"] = provider_model
+            if provider_enabled_models is not None:
+                ai_sec["enabled_models"] = list(provider_enabled_models)
 
     dashboard_sec = raw.get("dashboard") if isinstance(raw.get("dashboard"), dict) else _default_dashboard_section()
     payload = _build_preferences_payload(

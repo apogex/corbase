@@ -26,7 +26,7 @@ CONFIG_REGISTRY: tuple[ConfigSpec, ...] = (
     ConfigSpec("journal_tags.json", "synced"),
     ConfigSpec("device.json", "local"),
     ConfigSpec("desktop.json", "local", owner="tauri", chmod=None),
-    ConfigSpec("secrets.json", "secret"),
+    ConfigSpec("secrets.json", "secret", in_backup=False),
 )
 
 CONFIG_SPECS_BY_NAME: dict[str, ConfigSpec] = {spec.filename: spec for spec in CONFIG_REGISTRY}

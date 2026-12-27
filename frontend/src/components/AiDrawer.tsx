@@ -3,6 +3,7 @@ import {
   Check,
   FileDown,
   History,
+  Loader2,
   Plus,
   Settings,
   Sparkles,
@@ -11,6 +12,8 @@ import {
 import {
   api,
   type AiModelOption,
+  type AiPrivacyMode,
+  type AiProviderId,
   type AiSettingsResponse,
   type ChatMessage,
   type ChatSession,
@@ -19,12 +22,20 @@ import {
 import { useI18n } from '../i18n/context'
 import { useUnits } from '../units/context'
 import { translations } from '../i18n/translations'
+import { buildGroupedModelOptions, shouldWarnLocalToCloudSwitch } from '../utils/aiProviders'
+import {
+  clearOllamaPullFeedback,
+  getOllamaPullSnapshot,
+  subscribeOllamaPull,
+  type OllamaPullSnapshot,
+} from '../utils/ollamaPullStore'
 import { buildObsidianNote, downloadMarkdownFile } from '../utils/obsidianExport'
 import type { ParsedTrainingPlan } from '../utils/trainingPlanParser'
 import { AiComposer } from './ai/AiComposer'
 import { AiHistoryPopover } from './ai/AiHistoryPopover'
 import { AiMessageList } from './ai/AiMessageList'
-import { AiSettingsPanel } from './ai/AiSettingsPanel'
+import { AiSettingsModal } from './ai/AiSettingsModal'
+import { Alert, Badge, Button, FOCUS_RING_CLS } from './ui'
 
 interface AiDrawerProps {
   open: boolean
@@ -41,7 +52,7 @@ interface AiDrawerProps {
   onResizeReset: () => void
 }
 
-const FALLBACK_MODELS = [
+const FALLBACK_MODELS: AiModelOption[] = [
   { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro Preview', tier: 'pro' },
   { id: 'gemini-3-flash-preview', label: 'Gemini 3 Flash Preview', tier: 'flash' },
   { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', tier: 'pro' },
@@ -70,6 +81,8 @@ export function AiDrawer({
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
   const [streaming, setStreaming] = useState(false)
+  const [streamPhase, setStreamPhase] = useState<string | null>(null)
+  const [streamElapsedSec, setStreamElapsedSec] = useState(0)
   const [activeTool, setActiveTool] = useState<string | null>(null)
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
   const [exportedIdx, setExportedIdx] = useState<number | null>(null)
@@ -80,18 +93,15 @@ export function AiDrawer({
 
   const [aiSettings, setAiSettings] = useState<AiSettingsResponse | null>(null)
   const [liveModels, setLiveModels] = useState<AiModelOption[] | null>(null)
-  const [defaultEnabledIds, setDefaultEnabledIds] = useState<string[] | null>(null)
-  const [modelsSource, setModelsSource] = useState<'live' | 'fallback'>('fallback')
-  const [loadingModels, setLoadingModels] = useState(false)
+  const [ollamaInstalledModels, setOllamaInstalledModels] = useState<AiModelOption[] | null>(null)
+  const [ollamaReachable, setOllamaReachable] = useState<boolean | null>(null)
+  const [activeProvider, setActiveProvider] = useState<AiProviderId>('gemini')
   const [selectedModel, setSelectedModel] = useState('gemini-2.5-pro')
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [apiKeyInput, setApiKeyInput] = useState('')
-  const [customModelInput, setCustomModelInput] = useState('gemini-2.5-pro')
-  const [savingSettings, setSavingSettings] = useState(false)
-  const [testingConn, setTestingConn] = useState(false)
-  const [settingsMsg, setSettingsMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const [pullSnap, setPullSnap] = useState<OllamaPullSnapshot>(() => getOllamaPullSnapshot())
   const [modelMenuOpen, setModelMenuOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [sessionHadLocalAssistant, setSessionHadLocalAssistant] = useState(false)
 
   const endRef = useRef<HTMLDivElement | null>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
@@ -109,37 +119,78 @@ export function AiDrawer({
     }
   }
 
-  const refreshModels = async (force = false) => {
-    setLoadingModels(true)
+  const refreshOllamaInstalled = async (currentActiveProvider?: AiProviderId, currentModel?: string) => {
     try {
-      const res = await api.listAiModels(force)
-      setLiveModels(res.models)
-      setDefaultEnabledIds(res.default_enabled ?? null)
-      setModelsSource(res.source)
+      const res = await api.listAiModels(false, 'ollama')
+      const reachable = Boolean(res.reachable)
+      const installed = reachable ? res.models : []
+      setOllamaReachable(reachable)
+      setOllamaInstalledModels(installed)
+      if (
+        currentActiveProvider === 'ollama' &&
+        installed.length > 0 &&
+        currentModel &&
+        !installed.some((m) => m.id === currentModel)
+      ) {
+        setSelectedModel(installed[0].id)
+      }
     } catch {
-      // keep existing preset list on transient error
-    } finally {
-      setLoadingModels(false)
+      setOllamaReachable(false)
+      setOllamaInstalledModels([])
+    }
+  }
+
+  const refreshModels = async (provider?: AiProviderId, force = false) => {
+    try {
+      const res = await api.listAiModels(force, provider)
+      setLiveModels(res.models)
+      if (provider === 'ollama') {
+        const reachable = Boolean(res.reachable)
+        setOllamaReachable(reachable)
+        setOllamaInstalledModels(reachable ? res.models : [])
+      }
+    } catch {
+      if (provider === 'ollama') {
+        setOllamaReachable(false)
+        setOllamaInstalledModels([])
+      }
+    }
+  }
+
+  const applySettingsState = (res: AiSettingsResponse) => {
+    setAiSettings(res)
+    const pid = res.active_provider ?? 'gemini'
+    setActiveProvider(pid)
+    setSelectedModel(res.model)
+    if (res.configured) {
+      void refreshModels(pid, false)
+    } else {
+      setLiveModels(null)
+    }
+    if (pid !== 'ollama') {
+      void refreshOllamaInstalled(pid, res.model)
     }
   }
 
   const refreshAiSettings = async () => {
     try {
       const res = await api.getAiSettings()
-      setAiSettings(res)
-      setSelectedModel(res.model)
-      setCustomModelInput(res.model)
-      if (res.configured) {
-        void refreshModels()
-      } else {
-        setLiveModels(null)
-        setDefaultEnabledIds(null)
-        setModelsSource('fallback')
-      }
+      applySettingsState(res)
     } catch {
       // ignore transient error
     }
   }
+
+  useEffect(() => {
+    setPullSnap(getOllamaPullSnapshot())
+    return subscribeOllamaPull((next) => setPullSnap(next))
+  }, [])
+
+  useEffect(() => {
+    if (!pullSnap.completedModel || settingsOpen) return
+    clearOllamaPullFeedback()
+    void refreshAiSettings()
+  }, [pullSnap.completedModel, settingsOpen])
 
   useEffect(() => {
     if (open) {
@@ -149,18 +200,29 @@ export function AiDrawer({
   }, [open])
 
   useEffect(() => {
-    if (!open || (!settingsOpen && !modelMenuOpen && !historyOpen)) return
+    if (!streaming) {
+      setStreamElapsedSec(0)
+      return
+    }
+    const startedAt = Date.now()
+    const id = window.setInterval(() => {
+      setStreamElapsedSec(Math.floor((Date.now() - startedAt) / 1000))
+    }, 500)
+    return () => window.clearInterval(id)
+  }, [streaming])
+
+  useEffect(() => {
+    if (!open || (!modelMenuOpen && !historyOpen)) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
         if (modelMenuOpen) setModelMenuOpen(false)
         else if (historyOpen) setHistoryOpen(false)
-        else setSettingsOpen(false)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, settingsOpen, modelMenuOpen, historyOpen])
+  }, [open, modelMenuOpen, historyOpen])
 
   useEffect(() => {
     if (!modelMenuOpen) return
@@ -205,15 +267,16 @@ export function AiDrawer({
     const res = await api.getSession(id)
     setActiveSessionId(id)
     setMessages(res.messages)
+    setSessionHadLocalAssistant(false)
     setHistoryOpen(false)
   }
 
   const startNewChat = () => {
     if (streaming) stopStreaming()
-    setSettingsOpen(false)
     setHistoryOpen(false)
     setActiveSessionId(null)
     setMessages([])
+    setSessionHadLocalAssistant(false)
     window.setTimeout(() => inputRef.current?.focus(), 0)
   }
 
@@ -298,123 +361,18 @@ export function AiDrawer({
     }
   }
 
-  const handleSelectResponseStyle = async (nextStyle: 'concise' | 'detailed') => {
-    setAiSettings((prev) => (prev ? { ...prev, response_style: nextStyle } : prev))
-    try {
-      const saved = await api.updateAiSettings({ response_style: nextStyle })
-      setAiSettings(saved)
-    } catch (err) {
-      setSettingsMsg({
-        kind: 'err',
-        text: err instanceof Error ? err.message : 'Failed to save response style',
-      })
-    }
-  }
-
-  const handleSelectShareJournal = async (val: 'on' | 'off') => {
-    const enabled = val === 'on'
-    setAiSettings((prev) => (prev ? { ...prev, share_journal_with_ai: enabled } : prev))
-    try {
-      const saved = await api.updateAiSettings({ share_journal_with_ai: enabled })
-      setAiSettings(saved)
-    } catch (err) {
-      setSettingsMsg({
-        kind: 'err',
-        text: err instanceof Error ? err.message : 'Failed to save journal sharing setting',
-      })
-    }
-  }
-
-  const handleSelectModel = async (nextModel: string) => {
+  const handleSelectProviderModel = async (provider: AiProviderId, nextModel: string) => {
+    setActiveProvider(provider)
     setSelectedModel(nextModel)
-    setCustomModelInput(nextModel)
     try {
-      const saved = await api.updateAiSettings({ model: nextModel })
-      setAiSettings(saved)
-      setSelectedModel(saved.model)
-      setCustomModelInput(saved.model)
-    } catch (err) {
-      setSettingsMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Failed to save model' })
-    }
-  }
-
-  const handleSaveSettings = async () => {
-    setSavingSettings(true)
-    setSettingsMsg(null)
-    try {
-      const trimmedKey = apiKeyInput.trim()
-      const trimmedModel = customModelInput.trim() || selectedModel
       const saved = await api.updateAiSettings({
-        api_key: trimmedKey || undefined,
-        model: trimmedModel,
+        provider,
+        set_active: true,
+        model: nextModel,
       })
-      setAiSettings(saved)
-      setSelectedModel(saved.model)
-      setCustomModelInput(saved.model)
-      setApiKeyInput('')
-      setSettingsMsg({
-        kind: 'ok',
-        text: saved.configured
-          ? `${t('aiConfiguredBadge')} (${saved.model})`
-          : saved.model,
-      })
-      if (saved.configured) {
-        void refreshModels()
-      }
-    } catch (err) {
-      setSettingsMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Failed to save settings' })
-    } finally {
-      setSavingSettings(false)
-    }
-  }
-
-  const handleClearUiKey = async () => {
-    setSavingSettings(true)
-    setSettingsMsg(null)
-    try {
-      const saved = await api.updateAiSettings({ clear_api_key: true })
-      setAiSettings(saved)
-      setApiKeyInput('')
-      setSettingsMsg({
-        kind: 'ok',
-        text: saved.configured ? t('aiEnvKeyHint') : t('aiNotConfiguredBadge'),
-      })
-      if (saved.configured) {
-        void refreshModels()
-      } else {
-        setLiveModels(null)
-        setDefaultEnabledIds(null)
-        setModelsSource('fallback')
-      }
-    } catch (err) {
-      setSettingsMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Failed to clear key' })
-    } finally {
-      setSavingSettings(false)
-    }
-  }
-
-  const handleTestConnection = async () => {
-    setTestingConn(true)
-    setSettingsMsg(null)
-    try {
-      const trimmedKey = apiKeyInput.trim()
-      const trimmedModel = customModelInput.trim() || selectedModel
-      const res = await api.testAiConnection({
-        api_key: trimmedKey || undefined,
-        model: trimmedModel,
-      })
-      if (res.ok) {
-        setSettingsMsg({
-          kind: 'ok',
-          text: `${t('aiConfiguredBadge')}: ${res.model} (${res.latency_ms ?? 0} ms)`,
-        })
-      } else {
-        setSettingsMsg({ kind: 'err', text: res.error || 'Connection test failed' })
-      }
-    } catch (err) {
-      setSettingsMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Connection test failed' })
-    } finally {
-      setTestingConn(false)
+      applySettingsState(saved)
+    } catch {
+      // ignore transient error
     }
   }
 
@@ -426,7 +384,13 @@ export function AiDrawer({
     const controller = new AbortController()
     abortControllerRef.current = controller
 
+    const activePrivacy: AiPrivacyMode =
+      aiSettings?.providers?.[activeProvider]?.privacy_mode ??
+      aiSettings?.privacy_mode ??
+      (activeProvider === 'ollama' ? 'local' : 'cloud')
+
     setStreaming(true)
+    setStreamPhase(activeProvider === 'ollama' ? 'loading_model' : null)
     setActiveTool(null)
     setMessages((prev) => [
       ...prev,
@@ -441,6 +405,7 @@ export function AiDrawer({
           message: text,
           context,
           lang,
+          provider: activeProvider,
           model: selectedModel,
         },
         controller.signal,
@@ -474,6 +439,8 @@ export function AiDrawer({
 
           if (evType === 'session' && payload.session_id) {
             setActiveSessionId(payload.session_id)
+          } else if (evType === 'status' && payload.phase) {
+            setStreamPhase(String(payload.phase))
           } else if (evType === 'tool') {
             if (payload.status === 'running') {
               setActiveTool(payload.name)
@@ -495,6 +462,7 @@ export function AiDrawer({
               }
             }
           } else if (evType === 'delta') {
+            setStreamPhase('generating')
             setMessages((prev) => {
               const next = [...prev]
               const last = next[next.length - 1]
@@ -504,6 +472,9 @@ export function AiDrawer({
               return next
             })
           } else if (evType === 'done') {
+            if (activePrivacy === 'local') {
+              setSessionHadLocalAssistant(true)
+            }
             setMessages((prev) => {
               const next = [...prev]
               const last = next[next.length - 1]
@@ -559,6 +530,7 @@ export function AiDrawer({
     } finally {
       abortControllerRef.current = null
       setStreaming(false)
+      setStreamPhase(null)
       setActiveTool(null)
     }
   }
@@ -571,43 +543,37 @@ export function AiDrawer({
       : translations[lang].quickPromptList
   const allModels =
     liveModels ??
-    (aiSettings?.available_models?.length ? aiSettings.available_models : FALLBACK_MODELS)
-  const pinnedIds = aiSettings?.enabled_models?.length
-    ? aiSettings.enabled_models
-    : defaultEnabledIds?.length
-      ? defaultEnabledIds
-      : allModels.map((m) => m.id)
-  const modelById = new Map(allModels.map((m) => [m.id, m]))
-  const dropdownModels: AiModelOption[] = pinnedIds.map(
-    (id) => modelById.get(id) ?? { id, label: id, tier: 'custom' },
-  )
-  const hasCustomSelected = !dropdownModels.some((m) => m.id === selectedModel)
+    (aiSettings?.available_models?.length
+      ? aiSettings.available_models
+      : activeProvider === 'gemini'
+        ? FALLBACK_MODELS
+        : [])
+  const groupedSections = buildGroupedModelOptions(aiSettings, activeProvider, allModels, lang, {
+    ollamaInstalled: ollamaInstalledModels,
+    ollamaReachable,
+  })
+  const modelById = new Map<string, AiModelOption>()
+  for (const m of allModels) modelById.set(m.id, m)
+  for (const sec of groupedSections) {
+    for (const m of sec.models) modelById.set(m.id, m)
+  }
+
+  const activePrivacy: AiPrivacyMode =
+    aiSettings?.providers?.[activeProvider]?.privacy_mode ??
+    aiSettings?.privacy_mode ??
+    (activeProvider === 'ollama' ? 'local' : 'cloud')
   const isConfigured = aiSettings?.configured ?? false
   const hasExportableReply = messages.some((m) => m.role === 'assistant' && Boolean(m.content.trim()))
-
-  const handleTogglePinnedModel = async (modelId: string) => {
-    const isPinned = pinnedIds.includes(modelId)
-    if (isPinned && pinnedIds.length <= 1) return
-    const nextPinned = isPinned
-      ? pinnedIds.filter((id) => id !== modelId)
-      : [...pinnedIds, modelId]
-    setAiSettings((prev) => (prev ? { ...prev, enabled_models: nextPinned } : prev))
-    try {
-      const saved = await api.updateAiSettings({ enabled_models: nextPinned })
-      setAiSettings(saved)
-      setSelectedModel(saved.model)
-      setCustomModelInput(saved.model)
-    } catch (err) {
-      setSettingsMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Failed to update models' })
-    }
-  }
+  const warnLocalToCloud =
+    messages.length > 0 && shouldWarnLocalToCloudSwitch(sessionHadLocalAssistant, activePrivacy)
+  const lastMsgEmpty = messages.length > 0 && !messages[messages.length - 1]?.content
 
   return (
     <aside
       style={{ width }}
       className="relative flex h-full shrink-0 flex-col border-l border-subtle/80 bg-surface-rail"
     >
-      {/* Left-edge separator: single border at rest, double line on hover/resize */}
+      {/* Left-edge separator */}
       <div
         role="separator"
         aria-orientation="vertical"
@@ -631,45 +597,37 @@ export function AiDrawer({
 
       {/* Header */}
       <div className="flex h-14 shrink-0 items-center justify-between border-b border-subtle/80 px-4">
-        <div className="flex items-center gap-2">
-          <div className="relative flex h-7 w-7 items-center justify-center rounded-lg bg-orange-500/20 text-orange-300">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-surface-subtle/80 text-orange-400">
             <Sparkles className="h-4 w-4" />
-            <span
-              title={
-                aiSettings
-                  ? isConfigured
-                    ? t('aiConfiguredBadge')
-                    : t('aiNotConfiguredBadge')
-                  : undefined
-              }
-              className={`absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full ring-2 ring-surface-rail ${
-                aiSettings === null
-                  ? 'bg-ink-muted'
-                  : isConfigured
-                    ? 'bg-emerald-400'
-                    : 'bg-amber-400'
-              }`}
-            />
           </div>
-          <div>
-            <div className="text-xs font-semibold text-primary">
-              Gemini {context.view === 'plan' ? t('aiCoach') : t('aiAnalyst')}
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="truncate text-xs font-semibold text-primary">
+                {context.view === 'plan' ? t('aiCoach') : t('aiAnalyst')}
+              </span>
+              {aiSettings && (
+                <Badge tone={activePrivacy === 'local' ? 'info' : activePrivacy === 'loopback_unverified' ? 'caution' : 'neutral'}>
+                  {activePrivacy === 'local'
+                    ? t('aiPrivacyLocalBadge')
+                    : activePrivacy === 'loopback_unverified'
+                      ? 'Loopback'
+                      : t('aiPrivacyCloudBadge')}
+                </Badge>
+              )}
             </div>
-            <div className="text-[11px] text-secondary">{t('aiSubtitle')}</div>
+            <div className="truncate text-[11px] text-secondary">{t('aiSubtitle')}</div>
           </div>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-0.5">
           <button
             ref={historyBtnRef}
             type="button"
-            onClick={() => {
-              setSettingsOpen(false)
-              setHistoryOpen((prev) => !prev)
-            }}
+            onClick={() => setHistoryOpen((prev) => !prev)}
             title={t('aiHistory')}
-            className={`rounded-lg p-1.5 transition ${
+            className={`rounded-control p-1.5 transition ${FOCUS_RING_CLS} ${
               historyOpen
-                ? 'bg-orange-500/20 text-orange-200'
+                ? 'bg-surface-subtle text-primary'
                 : 'text-secondary hover:bg-surface-subtle hover:text-primary'
             }`}
           >
@@ -679,18 +637,13 @@ export function AiDrawer({
             type="button"
             onClick={() => {
               setHistoryOpen(false)
-              setSettingsMsg(null)
-              setSettingsOpen((prev) => !prev)
+              setSettingsOpen(true)
             }}
             title={t('aiSettingsTitle')}
-            className={`relative rounded-lg p-1.5 transition ${
-              settingsOpen
-                ? 'bg-orange-500/20 text-orange-200'
-                : 'text-secondary hover:bg-surface-subtle hover:text-primary'
-            }`}
+            className={`relative rounded-control p-1.5 text-secondary transition hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
           >
             <Settings className="h-4 w-4" />
-            {aiSettings && !isConfigured && !settingsOpen && (
+            {aiSettings && !isConfigured && (
               <span className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-amber-400" />
             )}
           </button>
@@ -699,20 +652,16 @@ export function AiDrawer({
             onClick={exportChatToObsidian}
             disabled={!hasExportableReply || streaming}
             title={t('aiExportChatObsidian')}
-            className="rounded-lg p-1.5 text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-secondary"
+            className={`rounded-control p-1.5 text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:cursor-default disabled:opacity-35 ${FOCUS_RING_CLS}`}
           >
-            {exportedChat ? (
-              <Check className="h-4 w-4 text-emerald-400" />
-            ) : (
-              <FileDown className="h-4 w-4" />
-            )}
+            {exportedChat ? <Check className="h-4 w-4 text-emerald-400" /> : <FileDown className="h-4 w-4" />}
           </button>
           <button
             type="button"
             onClick={startNewChat}
-            disabled={messages.length === 0 && activeSessionId === null && !settingsOpen && !historyOpen}
+            disabled={messages.length === 0 && activeSessionId === null && !historyOpen}
             title={t('newChat')}
-            className="rounded-lg p-1.5 text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-secondary"
+            className={`rounded-control p-1.5 text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:cursor-default disabled:opacity-35 ${FOCUS_RING_CLS}`}
           >
             <Plus className="h-4 w-4" />
           </button>
@@ -720,12 +669,30 @@ export function AiDrawer({
             type="button"
             onClick={onClose}
             title={t('closePanel')}
-            className="rounded-lg p-1.5 text-secondary hover:bg-surface-subtle hover:text-primary"
+            className={`rounded-control p-1.5 text-secondary hover:bg-surface-subtle hover:text-primary ${FOCUS_RING_CLS}`}
           >
             <X className="h-4 w-4" />
           </button>
         </div>
       </div>
+
+      {!settingsOpen && pullSnap.model && (
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          className={`flex w-full shrink-0 items-center justify-between gap-2 border-b border-subtle/80 bg-surface-canvas/70 px-4 py-2 text-left text-[11px] text-body-muted transition hover:bg-surface-subtle/60 hover:text-primary ${FOCUS_RING_CLS}`}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-sky-400" />
+            <span className="truncate font-mono">
+              {lang === 'ru' ? `Загрузка ${pullSnap.model}` : `Downloading ${pullSnap.model}`}
+            </span>
+          </span>
+          <span className="shrink-0 tabular-nums text-secondary">
+            {pullSnap.pct !== null ? `${Math.round(pullSnap.pct)}%` : ''}
+          </span>
+        </button>
+      )}
 
       {historyOpen && (
         <AiHistoryPopover
@@ -735,31 +702,6 @@ export function AiDrawer({
           onSelectSession={(id) => void loadSession(id)}
           onRemoveSession={(id) => void removeSession(id)}
           onClearAll={() => void clearAllSessions()}
-        />
-      )}
-
-      {settingsOpen && (
-        <AiSettingsPanel
-          aiSettings={aiSettings}
-          isConfigured={isConfigured}
-          apiKeyInput={apiKeyInput}
-          onApiKeyInputChange={setApiKeyInput}
-          allModels={allModels}
-          pinnedIds={pinnedIds}
-          modelsSource={modelsSource}
-          loadingModels={loadingModels}
-          onRefreshModels={() => void refreshModels(true)}
-          onTogglePinnedModel={(modelId) => void handleTogglePinnedModel(modelId)}
-          customModelInput={customModelInput}
-          onCustomModelInputChange={setCustomModelInput}
-          onSelectResponseStyle={(style) => void handleSelectResponseStyle(style)}
-          onSelectShareJournal={(val) => void handleSelectShareJournal(val)}
-          savingSettings={savingSettings}
-          testingConn={testingConn}
-          onSaveSettings={() => void handleSaveSettings()}
-          onTestConnection={() => void handleTestConnection()}
-          onClearUiKey={() => void handleClearUiKey()}
-          settingsMsg={settingsMsg}
         />
       )}
 
@@ -787,6 +729,27 @@ export function AiDrawer({
         onOpenPlan={onOpenPlan}
       />
 
+      {streaming && lastMsgEmpty && (streamPhase === 'loading_model' || streamPhase === 'tool_fallback') && (
+        <div className="mx-3 mb-2 flex items-center gap-2 rounded-panel border border-subtle/80 bg-surface-canvas/70 px-3 py-2 text-[11px] text-secondary">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-sky-400" />
+          <span className="min-w-0 flex-1 truncate">
+            {streamPhase === 'tool_fallback' ? t('aiPhaseToolFallback') : t('aiPhaseLoadingModel')}
+          </span>
+          <span className="shrink-0 font-mono tabular-nums text-muted">{streamElapsedSec}s</span>
+        </div>
+      )}
+
+      {warnLocalToCloud && (
+        <div className="mx-3 mb-2">
+          <Alert tone="caution" title={t('aiLocalToCloudWarnTitle')}>
+            <p className="text-[11px] leading-relaxed">{t('aiLocalToCloudWarnBody')}</p>
+            <Button variant="secondary" size="sm" onClick={startNewChat} className="mt-2">
+              {t('aiStartNewCloudChat')}
+            </Button>
+          </Alert>
+        </div>
+      )}
+
       <AiComposer
         input={input}
         onInputChange={setInput}
@@ -798,11 +761,20 @@ export function AiDrawer({
         modelMenuOpen={modelMenuOpen}
         onToggleModelMenu={() => setModelMenuOpen((prev) => !prev)}
         onCloseModelMenu={() => setModelMenuOpen(false)}
+        activeProvider={activeProvider}
         selectedModel={selectedModel}
         modelById={modelById}
-        dropdownModels={dropdownModels}
-        hasCustomSelected={hasCustomSelected}
-        onSelectModel={(modelId) => void handleSelectModel(modelId)}
+        groupedSections={groupedSections}
+        onSelectProviderModel={(pid, modelId) => void handleSelectProviderModel(pid, modelId)}
+        onOpenManageProviders={() => setSettingsOpen(true)}
+      />
+
+      <AiSettingsModal
+        open={settingsOpen}
+        initialProvider={activeProvider}
+        settings={aiSettings}
+        onClose={() => setSettingsOpen(false)}
+        onSettingsUpdated={(next) => applySettingsState(next)}
       />
     </aside>
   )

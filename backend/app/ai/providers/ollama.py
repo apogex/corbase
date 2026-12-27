@@ -1,0 +1,562 @@
+"""Native Ollama streaming adapter (/api/chat, /api/tags, /api/show, /api/pull).
+
+Uses the native Ollama API instead of /v1/chat/completions because Ollama's OpenAI
+compatibility endpoint ignores `options.num_ctx` and stays locked at 4096 tokens,
+causing silent truncation of Corbase prompts/tools and severe numeric hallucinations.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+from typing import Any, AsyncGenerator, Awaitable, Callable, Optional
+
+from app.ai.config import load_ai_settings, sanitize_model_name
+from app.ai.hardware import detect_local_llm_hardware
+from app.ai.prompt import (
+    ThinkStreamFilter,
+    _build_system_prompt,
+    _resolve_reply_language,
+    _sse,
+    append_medical_disclaimer_if_needed,
+    build_diagnosis_refusal,
+    build_openai_tool_schemas,
+    is_diagnosis_request,
+    is_plan_intent,
+)
+from app.ai.tools import TOOL_REGISTRY, build_compact_snapshot
+from app.ai.url_guard import (
+    classify_endpoint_privacy,
+    create_safe_async_client,
+    normalize_ollama_base_url,
+    validate_provider_url,
+)
+
+logger = logging.getLogger(__name__)
+
+DisconnectFn = Optional[Callable[[], Awaitable[bool]]]
+
+
+def _resolve_ollama_url_and_ctx(
+    ai_cfg: dict[str, Any],
+    base_url_override: Optional[str] = None,
+    allow_lan_override: Optional[bool] = None,
+) -> tuple[str, int]:
+    raw_url = (base_url_override or "").strip() or ai_cfg.get("base_url") or "http://127.0.0.1:11434"
+    allow_lan = bool(allow_lan_override) if allow_lan_override is not None else bool(ai_cfg.get("allow_lan", False))
+    norm_url = normalize_ollama_base_url(raw_url)
+    validated = validate_provider_url(norm_url, provider_id="ollama", allow_lan=allow_lan, resolve_dns=True)
+    num_ctx = ai_cfg.get("num_ctx")
+    if isinstance(num_ctx, int) and num_ctx >= 2048:
+        eff_ctx = num_ctx
+    else:
+        eff_ctx = int(detect_local_llm_hardware()["recommended_num_ctx"])
+    return validated, eff_ctx
+
+
+async def _fetch_ollama_model_is_cloud(client: Any, base_url: str, model_id: str) -> bool:
+    if (model_id or "").strip().lower().endswith(":cloud"):
+        return True
+    try:
+        r = await client.post(f"{base_url}/api/show", json={"name": model_id}, timeout=4.0)
+        if r.status_code == 200:
+            data = r.json()
+            if data.get("remote_host") or data.get("remote_model"):
+                return True
+    except Exception:
+        pass
+    return False
+
+
+async def stream_ollama_reply(
+    user_message: str,
+    history: list[dict[str, str]],
+    context: Optional[dict[str, Any]] = None,
+    lang: str = "en",
+    model_override: Optional[str] = None,
+    is_disconnected: DisconnectFn = None,
+) -> AsyncGenerator[str, None]:
+    ai_cfg = load_ai_settings("ollama")
+    response_style = ai_cfg.get("response_style", "concise")
+    model_name = ai_cfg["model"] or "qwen2.5:7b"
+
+    if model_override is not None and model_override.strip():
+        try:
+            model_name = sanitize_model_name(model_override)
+        except ValueError as exc:
+            yield _sse("error", {"message": str(exc)})
+            return
+
+    try:
+        base_url, num_ctx = _resolve_ollama_url_and_ctx(ai_cfg)
+    except ValueError as exc:
+        yield _sse("error", {"message": str(exc)})
+        return
+
+    # Fail-closed check for local_only_lock against :cloud models or non-loopback Ollama endpoints
+    if ai_cfg.get("local_only_lock"):
+        p_mode = classify_endpoint_privacy("ollama", base_url, model_id=model_name)
+        if p_mode != "local":
+            yield _sse(
+                "error",
+                {
+                    "message": (
+                        "Режим «Только локально» заблокировал этот запрос, так как модель или адрес могут отправлять данные в облако."
+                        if lang == "ru"
+                        else "Local-only lock blocked this request because the model or server may send data to the cloud."
+                    )
+                },
+            )
+            return
+
+    effective_lang = _resolve_reply_language(user_message, history, lang)
+    if is_diagnosis_request(user_message):
+        refusal = build_diagnosis_refusal(effective_lang)
+        yield _sse("delta", {"text": refusal})
+        yield _sse("done", {"content": refusal, "tool_calls": []})
+        return
+
+    yield _sse("status", {"phase": "loading_model", "model": model_name, "num_ctx": num_ctx})
+
+    snapshot_text = await asyncio.to_thread(build_compact_snapshot, context, compact_for_local=True)
+    snapshot_block = f"\n\n[Live Telemetry Snapshot]\n{snapshot_text}" if snapshot_text else ""
+
+    sys_prompt = _build_system_prompt(
+        effective_lang,
+        response_style=response_style,
+        include_plan_schema=is_plan_intent(user_message),
+        compact_for_local=True,
+    )
+
+    messages: list[dict[str, Any]] = [{"role": "system", "content": sys_prompt}]
+    for item in history[-4:]:
+        role = "user" if item.get("role") == "user" else "assistant"
+        txt = str(item.get("content") or "")
+        if len(txt) > 900:
+            txt = txt[:900] + "…"
+        messages.append({"role": role, "content": txt})
+    messages.append({"role": "user", "content": user_message + snapshot_block})
+
+    tools_payload: Optional[list[dict[str, Any]]] = build_openai_tool_schemas(local_compact=True)
+    endpoint = f"{base_url}/api/chat"
+
+    recorded_tools: list[dict[str, Any]] = []
+    full_text_parts: list[str] = []
+    api_calls = 0
+    total_in_tokens = 0
+    total_out_tokens = 0
+    tool_fallback = False
+    ctx_warning = False
+
+    try:
+        async with create_safe_async_client(timeout=180.0) as client:
+            # Cap local models at 3 rounds (2 tool rounds + 1 final synthesis). Never send keep_alive=0 on abort.
+            for round_idx in range(3):
+                if is_disconnected and await is_disconnected():
+                    break
+                active_tools = None if round_idx == 2 else tools_payload
+                body: dict[str, Any] = {
+                    "model": model_name,
+                    "messages": messages,
+                    "stream": True,
+                    "options": {
+                        "num_ctx": num_ctx,
+                        "temperature": 0.2,
+                    },
+                }
+                if active_tools is not None:
+                    body["tools"] = active_tools
+
+                api_calls += 1
+                think_filter = ThinkStreamFilter()
+                round_text_parts: list[str] = []
+                round_tool_calls: list[dict[str, Any]] = []
+                retry_without_tools = False
+                emitted_generating = False
+
+                async with client.stream("POST", endpoint, json=body) as resp:
+                    if 300 <= resp.status_code < 400:
+                        yield _sse("error", {"message": f"Redirect blocked for security (HTTP {resp.status_code})."})
+                        return
+                    if resp.status_code >= 400:
+                        raw_err = (await resp.aread()).decode("utf-8", errors="replace")
+                        low = raw_err.lower()
+                        if active_tools is not None and ("does not support tools" in low or "tool" in low and resp.status_code == 400):
+                            retry_without_tools = True
+                        elif resp.status_code == 404:
+                            msg = (
+                                f"Модель `{model_name}` не установлена в Ollama. Нажмите «Установить модель» в настройках ИИ."
+                                if lang == "ru"
+                                else f"Model `{model_name}` is not installed in Ollama. Install it in AI settings."
+                            )
+                            yield _sse("error", {"message": msg})
+                            return
+                        else:
+                            yield _sse("error", {"message": f"Ollama HTTP {resp.status_code}: {raw_err[:300]}"})
+                            return
+                    else:
+                        async for line in resp.aiter_lines():
+                            if is_disconnected and await is_disconnected():
+                                break
+                            if not line.strip():
+                                continue
+                            try:
+                                chunk = json.loads(line)
+                            except json.JSONDecodeError:
+                                continue
+                            if chunk.get("error"):
+                                yield _sse("error", {"message": f"Ollama error: {chunk['error']}"})
+                                return
+                            msg_obj = chunk.get("message") or {}
+                            txt = msg_obj.get("content") or ""
+                            if txt:
+                                if not emitted_generating:
+                                    emitted_generating = True
+                                    yield _sse("status", {"phase": "generating"})
+                                round_text_parts.append(txt)
+                                vis = think_filter.feed(txt)
+                                if vis:
+                                    full_text_parts.append(vis)
+                                    yield _sse("delta", {"text": vis})
+                            tcs = msg_obj.get("tool_calls") or []
+                            if tcs:
+                                round_tool_calls.extend(tcs)
+                            if chunk.get("done"):
+                                p_cnt = int(chunk.get("prompt_eval_count") or 0)
+                                e_cnt = int(chunk.get("eval_count") or 0)
+                                total_in_tokens += p_cnt
+                                total_out_tokens += e_cnt
+                                if p_cnt >= int(num_ctx * 0.85):
+                                    ctx_warning = True
+                                break
+
+                flushed = think_filter.flush()
+                if flushed:
+                    full_text_parts.append(flushed)
+                    yield _sse("delta", {"text": flushed})
+
+                if retry_without_tools:
+                    tools_payload = None
+                    tool_fallback = True
+                    yield _sse("status", {"phase": "tool_fallback"})
+                    continue
+
+                if not round_tool_calls or round_idx == 2:
+                    break
+
+                messages.append(
+                    {
+                        "role": "assistant",
+                        "content": "".join(round_text_parts),
+                        "tool_calls": round_tool_calls,
+                    }
+                )
+                for tc in round_tool_calls:
+                    fn_info = tc.get("function") or {}
+                    name = str(fn_info.get("name") or "")
+                    raw_args = fn_info.get("arguments") or {}
+                    if isinstance(raw_args, str):
+                        try:
+                            args = json.loads(raw_args)
+                        except json.JSONDecodeError:
+                            args = {}
+                    elif isinstance(raw_args, dict):
+                        args = raw_args
+                    else:
+                        args = {}
+                    yield _sse("tool", {"name": name, "args": args, "status": "running"})
+                    fn = TOOL_REGISTRY.get(name)
+                    if fn is None or name == "run_readonly_sql":
+                        result: Any = {"error": f"Tool '{name}' is not available in local mode."}
+                    else:
+                        try:
+                            result = await asyncio.to_thread(fn, **args)
+                        except Exception as exc:
+                            result = {"error": str(exc)}
+                    recorded_tools.append({"name": name, "args": args})
+                    yield _sse("tool", {"name": name, "args": args, "status": "done"})
+                    messages.append({"role": "tool", "content": json.dumps(result, default=str)[:3500]})
+
+        raw_final = "".join(full_text_parts).strip()
+        final_content = append_medical_disclaimer_if_needed(
+            raw_final, effective_lang, user_message=user_message
+        )
+        if final_content != raw_final and final_content.startswith(raw_final):
+            extra = final_content[len(raw_final) :]
+            if extra:
+                yield _sse("delta", {"text": extra})
+
+        if not final_content:
+            final_content = "Анализ не сформирован." if effective_lang == "ru" else "No analysis generated."
+
+        yield _sse(
+            "done",
+            {
+                "content": final_content,
+                "tool_calls": recorded_tools,
+                "tool_fallback": tool_fallback,
+                "context_warning": ctx_warning,
+                "usage": {
+                    "api_calls": api_calls,
+                    "input_tokens": total_in_tokens,
+                    "output_tokens": total_out_tokens,
+                },
+            },
+        )
+    except Exception as exc:
+        err_name = type(exc).__name__
+        if "ConnectError" in err_name or "ConnectionRefused" in str(exc):
+            yield _sse(
+                "error",
+                {
+                    "message": (
+                        "Не удалось подключиться к локальному серверу Ollama. Убедитесь, что приложение Ollama запущено."
+                        if lang == "ru"
+                        else "Could not reach the local Ollama server. Make sure Ollama is running."
+                    )
+                },
+            )
+            return
+        logger.exception("Ollama streaming error: %s", exc)
+        yield _sse("error", {"message": f"Ollama error: {exc}"})
+
+
+async def list_ollama_models(
+    *,
+    base_url: Optional[str] = None,
+    allow_lan: Optional[bool] = None,
+) -> dict[str, Any]:
+    ai_cfg = load_ai_settings("ollama")
+    try:
+        eff_url, _ = _resolve_ollama_url_and_ctx(ai_cfg, base_url, allow_lan)
+    except ValueError as exc:
+        return {"source": "fallback", "reachable": False, "models": [], "default_enabled": [], "error": str(exc)}
+
+    try:
+        async with create_safe_async_client(timeout=6.0) as client:
+            resp = await client.get(f"{eff_url}/api/tags")
+            if resp.status_code != 200:
+                return {"source": "fallback", "reachable": False, "models": [], "default_enabled": [], "error": f"HTTP {resp.status_code}"}
+            raw_models = resp.json().get("models") or []
+            models: list[dict[str, Any]] = []
+            for item in raw_models:
+                mid = str(item.get("name") or "").strip()
+                if not mid:
+                    continue
+                size_bytes = int(item.get("size") or 0)
+                is_cloud = await _fetch_ollama_model_is_cloud(client, eff_url, mid)
+                tier = "cloud" if is_cloud else ("fast" if size_bytes and size_bytes < 3_000_000_000 else "balanced")
+                models.append(
+                    {
+                        "id": mid,
+                        "label": mid,
+                        "tier": tier,
+                        "size_mb": round(size_bytes / (1024 * 1024)) if size_bytes else None,
+                        "is_cloud": is_cloud,
+                    }
+                )
+            return {
+                "source": "live",
+                "reachable": True,
+                "models": models,
+                "default_enabled": [m["id"] for m in models[:4]],
+            }
+    except Exception as exc:
+        return {"source": "fallback", "reachable": False, "models": [], "default_enabled": [], "error": str(exc)}
+
+
+async def test_ollama_connection(
+    *,
+    base_url: Optional[str] = None,
+    model: Optional[str] = None,
+    allow_lan: Optional[bool] = None,
+) -> dict[str, Any]:
+    ai_cfg = load_ai_settings("ollama")
+    eff_model = (model or "").strip() or ai_cfg["model"]
+    t0 = time.monotonic()
+    listing = await list_ollama_models(base_url=base_url, allow_lan=allow_lan)
+    latency_ms = int((time.monotonic() - t0) * 1000)
+
+    if not listing.get("reachable"):
+        return {
+            "ok": False,
+            "reachable": False,
+            "error_kind": "unreachable",
+            "model": eff_model,
+            "models_count": 0,
+            "error": listing.get("error") or "Ollama server is not reachable.",
+        }
+
+    models = listing.get("models") or []
+    if not models:
+        return {
+            "ok": False,
+            "reachable": True,
+            "error_kind": "no_models",
+            "model": eff_model,
+            "models_count": 0,
+            "latency_ms": latency_ms,
+            "error": "Ollama is running, but no models are installed yet.",
+        }
+
+    installed_ids = {m["id"] for m in models}
+    if eff_model and eff_model not in installed_ids:
+        return {
+            "ok": False,
+            "reachable": True,
+            "error_kind": "model_missing",
+            "model": eff_model,
+            "models_count": len(models),
+            "latency_ms": latency_ms,
+            "error": f"Model '{eff_model}' is not installed yet.",
+        }
+
+    return {
+        "ok": True,
+        "reachable": True,
+        "model": eff_model or models[0]["id"],
+        "models_count": len(models),
+        "latency_ms": latency_ms,
+        "reply": f"{len(models)} {'model' if len(models) == 1 else 'models'} detected",
+    }
+
+
+async def stream_ollama_pull(
+    model: str,
+    *,
+    base_url: Optional[str] = None,
+    allow_lan: Optional[bool] = None,
+    is_disconnected: DisconnectFn = None,
+) -> AsyncGenerator[str, None]:
+    """Stream Ollama POST /api/pull NDJSON progress into Corbase SSE events."""
+    try:
+        clean_model = sanitize_model_name(model)
+    except ValueError as exc:
+        yield _sse("error", {"message": str(exc)})
+        return
+
+    ai_cfg = load_ai_settings("ollama")
+    try:
+        eff_url, _ = _resolve_ollama_url_and_ctx(ai_cfg, base_url, allow_lan)
+    except ValueError as exc:
+        yield _sse("error", {"message": str(exc)})
+        return
+
+    try:
+        async with create_safe_async_client(timeout=1800.0) as client:
+            async with client.stream("POST", f"{eff_url}/api/pull", json={"name": clean_model, "stream": True}) as resp:
+                if resp.status_code >= 400:
+                    raw = (await resp.aread()).decode("utf-8", errors="replace")
+                    yield _sse("error", {"message": f"Ollama pull failed (HTTP {resp.status_code}): {raw[:240]}"})
+                    return
+                async for line in resp.aiter_lines():
+                    if is_disconnected and await is_disconnected():
+                        return
+                    if not line.strip():
+                        continue
+                    try:
+                        chunk = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if chunk.get("error"):
+                        yield _sse("error", {"message": str(chunk["error"])})
+                        return
+                    completed = int(chunk.get("completed") or 0)
+                    total = int(chunk.get("total") or 0)
+                    pct = round((completed / total) * 100.0, 1) if total > 0 else None
+                    yield _sse(
+                        "progress",
+                        {
+                            "status": str(chunk.get("status") or ""),
+                            "completed": completed,
+                            "total": total,
+                            "pct": pct,
+                        },
+                    )
+                    if chunk.get("status") == "success":
+                        break
+        yield _sse("done", {"model": clean_model})
+    except Exception as exc:
+        yield _sse("error", {"message": f"Ollama pull error: {exc}"})
+
+
+async def delete_ollama_models(
+    models: list[str],
+    *,
+    base_url: Optional[str] = None,
+    allow_lan: Optional[bool] = None,
+) -> dict[str, Any]:
+    """Delete selected models from Ollama via DELETE /api/delete and clean up Corbase prefs."""
+    from app.ai.config import get_public_ai_settings
+    from app.config_store.device import load_device_ai_config, save_device_ai_config
+    from app.config_store.preferences import load_ai_preferences, save_ai_preferences
+
+    if not models:
+        raise ValueError("Select at least one model to delete.")
+
+    clean_models: list[str] = []
+    seen: set[str] = set()
+    for raw in models:
+        norm = sanitize_model_name(raw)
+        if norm not in seen:
+            seen.add(norm)
+            clean_models.append(norm)
+
+    ai_cfg = load_ai_settings("ollama")
+    eff_url, _ = _resolve_ollama_url_and_ctx(ai_cfg, base_url, allow_lan)
+
+    deleted: list[str] = []
+    failed: list[dict[str, str]] = []
+    async with create_safe_async_client(timeout=30.0) as client:
+        for mid in clean_models:
+            try:
+                resp = await client.request(
+                    "DELETE",
+                    f"{eff_url}/api/delete",
+                    json={"name": mid, "model": mid},
+                )
+                if resp.status_code in (200, 204, 404):
+                    deleted.append(mid)
+                else:
+                    body_txt = resp.text.strip()[:200] if getattr(resp, "text", None) else f"HTTP {resp.status_code}"
+                    failed.append({"model": mid, "error": body_txt or f"HTTP {resp.status_code}"})
+            except Exception as exc:
+                failed.append({"model": mid, "error": str(exc)})
+
+    listing = await list_ollama_models(base_url=base_url, allow_lan=allow_lan)
+    remaining: list[dict[str, Any]] = listing.get("models") or []
+    remaining_ids = [str(m["id"]) for m in remaining if m.get("id")]
+    remaining_set = set(remaining_ids)
+
+    prefs = load_ai_preferences()
+    pm_ollama = (prefs.get("provider_models") or {}).get("ollama") or {}
+    cur_enabled = pm_ollama.get("enabled_models") if isinstance(pm_ollama.get("enabled_models"), list) else []
+    next_enabled = [m for m in cur_enabled if m in remaining_set]
+    cur_model = pm_ollama.get("model") if isinstance(pm_ollama.get("model"), str) else ""
+    next_model = cur_model if cur_model in remaining_set else (remaining_ids[0] if remaining_ids else "")
+
+    save_ai_preferences(
+        provider_id="ollama",
+        provider_model=next_model,
+        provider_enabled_models=next_enabled,
+    )
+
+    dev_ai = load_device_ai_config()
+    if (
+        len(remaining_ids) == 0
+        and dev_ai.get("active_provider") == "ollama"
+        and not dev_ai.get("local_only_lock")
+    ):
+        for fallback_pid in ("gemini", "openai", "anthropic", "openrouter", "custom"):
+            if load_ai_settings(fallback_pid).get("configured"):
+                save_device_ai_config(active_provider=fallback_pid)
+                break
+
+    return {
+        "deleted": deleted,
+        "failed": failed,
+        "remaining_models": remaining,
+        "settings": get_public_ai_settings(),
+    }

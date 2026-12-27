@@ -8,8 +8,10 @@ from app.config_store.device import (
     get_device_config_path,
     get_local_config_dir,
     get_onboarding_completed,
+    load_device_ai_config,
     load_device_config,
     load_device_sync_section,
+    save_device_ai_config,
     save_device_config,
     save_device_storage_section,
     save_device_sync_section,
@@ -62,8 +64,10 @@ from app.config_store.registry import (
 from app.config_store.secrets import (
     get_secrets_config_path,
     load_gemini_key_info,
+    load_provider_key_info,
     load_secrets,
     save_gemini_api_key,
+    save_provider_api_key,
 )
 from app.config_store.storage import (
     StorageConflictError,

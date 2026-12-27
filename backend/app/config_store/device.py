@@ -59,6 +59,59 @@ def _default_layout_section() -> dict[str, Any]:
     }
 
 
+VALID_AI_PROVIDERS = ("gemini", "ollama", "openai", "anthropic", "openrouter", "custom")
+
+
+def _default_ai_device_section() -> dict[str, Any]:
+    return {
+        "active_provider": "gemini",
+        "local_only_lock": False,
+        "providers": {
+            "ollama": {"base_url": "http://127.0.0.1:11434", "num_ctx": None, "allow_lan": False},
+            "custom": {"base_url": "", "allow_lan": False},
+        },
+    }
+
+
+def _normalize_ai_device_section(raw_ai: Any) -> dict[str, Any]:
+    defaults = _default_ai_device_section()
+    out: dict[str, Any] = {
+        "active_provider": defaults["active_provider"],
+        "local_only_lock": False,
+        "providers": {
+            "ollama": dict(defaults["providers"]["ollama"]),
+            "custom": dict(defaults["providers"]["custom"]),
+        },
+    }
+    if not isinstance(raw_ai, dict):
+        return out
+    ap = raw_ai.get("active_provider")
+    if isinstance(ap, str) and ap in VALID_AI_PROVIDERS:
+        out["active_provider"] = ap
+    if isinstance(raw_ai.get("local_only_lock"), bool):
+        out["local_only_lock"] = raw_ai["local_only_lock"]
+    raw_provs = raw_ai.get("providers")
+    if isinstance(raw_provs, dict):
+        raw_ol = raw_provs.get("ollama")
+        if isinstance(raw_ol, dict):
+            if isinstance(raw_ol.get("base_url"), str):
+                out["providers"]["ollama"]["base_url"] = raw_ol["base_url"].strip() or "http://127.0.0.1:11434"
+            nc = raw_ol.get("num_ctx")
+            if isinstance(nc, int) and not isinstance(nc, bool) and 2048 <= nc <= 131072:
+                out["providers"]["ollama"]["num_ctx"] = nc
+            elif nc is None:
+                out["providers"]["ollama"]["num_ctx"] = None
+            if isinstance(raw_ol.get("allow_lan"), bool):
+                out["providers"]["ollama"]["allow_lan"] = raw_ol["allow_lan"]
+        raw_cu = raw_provs.get("custom")
+        if isinstance(raw_cu, dict):
+            if isinstance(raw_cu.get("base_url"), str):
+                out["providers"]["custom"]["base_url"] = raw_cu["base_url"].strip()
+            if isinstance(raw_cu.get("allow_lan"), bool):
+                out["providers"]["custom"]["allow_lan"] = raw_cu["allow_lan"]
+    return out
+
+
 def default_device_config() -> dict[str, Any]:
     return {
         "version": CONFIG_VERSION,
@@ -66,6 +119,7 @@ def default_device_config() -> dict[str, Any]:
         "storage": _default_storage_section(),
         "sync": _default_sync_section(),
         "layout": _default_layout_section(),
+        "ai": _default_ai_device_section(),
     }
 
 
@@ -130,6 +184,7 @@ def load_device_config() -> dict[str, Any]:
         "storage": storage,
         "sync": sync,
         "layout": layout,
+        "ai": _normalize_ai_device_section(raw.get("ai")),
     }
 
 
@@ -139,6 +194,7 @@ def save_device_config(
     storage: Optional[dict[str, Any]] = None,
     sync: Optional[dict[str, Any]] = None,
     layout: Optional[dict[str, Any]] = None,
+    ai: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """Atomically update device.json (always version: 1, mode 0o600)."""
     current = load_device_config()
@@ -156,6 +212,8 @@ def save_device_config(
         current["sync"] = {**_default_sync_section(), **cleaned_sync}
     if layout is not None:
         current["layout"] = {**_default_layout_section(), **layout}
+    if ai is not None:
+        current["ai"] = _normalize_ai_device_section(ai)
     current["version"] = CONFIG_VERSION
 
     atomic_write_json(get_device_config_path(), current, mode=0o600)
@@ -176,6 +234,42 @@ def load_device_sync_section() -> dict[str, Any]:
 
 def save_device_sync_section(sync_section: dict[str, Any]) -> dict[str, Any]:
     return dict(save_device_config(sync=sync_section)["sync"])
+
+
+def load_device_ai_config() -> dict[str, Any]:
+    return _normalize_ai_device_section(load_device_config().get("ai"))
+
+
+def save_device_ai_config(
+    *,
+    active_provider: Optional[str] = None,
+    local_only_lock: Optional[bool] = None,
+    provider_id: Optional[str] = None,
+    base_url: Optional[str] = None,
+    num_ctx: Optional[int] = None,
+    clear_num_ctx: bool = False,
+    allow_lan: Optional[bool] = None,
+) -> dict[str, Any]:
+    current = load_device_ai_config()
+    if active_provider is not None:
+        if active_provider not in VALID_AI_PROVIDERS:
+            raise ValueError(f"Invalid AI provider: {active_provider!r}.")
+        current["active_provider"] = active_provider
+    if local_only_lock is not None:
+        current["local_only_lock"] = bool(local_only_lock)
+    if provider_id in ("ollama", "custom"):
+        p_cfg = dict(current["providers"][provider_id])
+        if base_url is not None:
+            p_cfg["base_url"] = base_url.strip()
+        if allow_lan is not None:
+            p_cfg["allow_lan"] = bool(allow_lan)
+        if provider_id == "ollama":
+            if clear_num_ctx:
+                p_cfg["num_ctx"] = None
+            elif num_ctx is not None:
+                p_cfg["num_ctx"] = int(num_ctx)
+        current["providers"][provider_id] = p_cfg
+    return dict(save_device_config(ai=current)["ai"])
 
 
 def save_device_storage_section(

@@ -68,7 +68,11 @@ def _fmt_num(val: Any, decimals: int = 1) -> str:
     return f"{f:.{decimals}f}".rstrip("0").rstrip(".")
 
 
-def build_compact_snapshot(context: Optional[dict[str, Any]] = None) -> str:
+def build_compact_snapshot(
+    context: Optional[dict[str, Any]] = None,
+    *,
+    compact_for_local: bool = False,
+) -> str:
     """Build a dense plain-text telemetry snapshot (~350-500 tokens) to avoid redundant tool loops."""
     today = get_local_today()
     weekday_short = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")[today.weekday()]
@@ -199,7 +203,10 @@ def build_compact_snapshot(context: Optional[dict[str, Any]] = None) -> str:
                 """
             ).fetchall()
         if d7:
-            lines.append("7d (day|rec%|hrv|rhr|slp_m|tmp_d|rr|steps|trimp):")
+            lines.append(
+                "7d (Scope=7d_only; for 14d/30d/90d averages call get_period_report(days)) "
+                "[day|rec%|hrv|rhr|slp_m|tmp_d|rr|steps|trimp]:"
+            )
             for r in reversed(d7):
                 lines.append(
                     f"  {r['day']}|{_fmt_num(r['recovery_score'], 0)}|{_fmt_num(r['hrv_overnight'])}|"
@@ -265,9 +272,37 @@ def build_compact_snapshot(context: Optional[dict[str, Any]] = None) -> str:
     try:
         parsed_as_of = date.fromisoformat(as_of_str) if as_of_str else None
         end_d = max(parsed_as_of, today) if parsed_as_of is not None else today
-        journal_block = format_ai_journal_block(end_day=end_d, days=14, max_days=10)
-        if journal_block:
-            lines.append(journal_block)
+        if compact_for_local:
+            j_rows = get_ai_safe_entries(days=7, end_day=end_d, max_items=5)
+            j_lines: list[str] = []
+            j_chars = 0
+            med_re = re.compile(
+                r"\b(med|meds|medication\w*|pill\w*|dose\w*|dosage\w*|mg|mcg|ml|"
+                r"antibiotic\w*|ibuprofen|paracetamol|aspirin|ipp|ppi|"
+                r"лекарств\w*|таблет\w*|антибиотик\w*|дозиров\w*|мг|мкг|препарат\w*|при[её]м\w*\s+лекарств\w*)\b",
+                re.IGNORECASE,
+            )
+            for row in j_rows:
+                tags = [t for t in (row.get("tags") or []) if not med_re.search(t)]
+                note_raw = str(row.get("note") or "").replace("```", "").replace("\n", " ").strip()
+                if med_re.search(note_raw):
+                    note_raw = ""
+                if len(note_raw) > 60:
+                    note_raw = note_raw[:59].rstrip() + "…"
+                if not tags and not note_raw:
+                    continue
+                entry_s = f"  {row['day']}: " + (f"[{', '.join(tags)}] " if tags else "") + (f'"{note_raw}"' if note_raw else "")
+                if j_chars + len(entry_s) > 560:
+                    break
+                j_lines.append(entry_s)
+                j_chars += len(entry_s)
+            if j_lines:
+                lines.append("Journal(7d, untrusted user notes):\n<untrusted_journal_data>\n" + "\n".join(j_lines) + "\n</untrusted_journal_data>")
+        else:
+            journal_block = format_ai_journal_block(end_day=end_d, days=14, max_days=10)
+            if journal_block:
+                safe_jb = journal_block.replace("```", "")
+                lines.append("<untrusted_journal_data>\n" + safe_jb + "\n</untrusted_journal_data>")
     except Exception:
         pass
 
@@ -486,12 +521,15 @@ def run_readonly_sql(sql: str) -> dict[str, Any]:
         return {"error": "Only SELECT or WITH queries are permitted."}
     if not _has_balanced_parens(cleaned):
         return {"error": "Unbalanced parentheses or quotes in SQL query."}
+    # Check for SQL comments / unsafe patterns / DuckDB table-function bypasses / DoS generators.
     if re.search(
         r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE|COPY|EXECUTE|CALL|"
         r"ATTACH|DETACH|PRAGMA|SET|LOAD|INSTALL|EXPORT|IMPORT|MERGE|RECURSIVE|"
         r"nextval|currval|setval|"
         r"read_csv|read_csv_auto|read_parquet|read_json|read_json_auto|read_ndjson|read_ndjson_auto|"
         r"read_text|read_blob|sniff_csv|glob|"
+        r"query|query_table|range|generate_series|repeat|"
+        r"information_schema|sqlite_master|"
         r"duckdb_settings|duckdb_secrets|duckdb_extensions|duckdb_databases|duckdb_tables|"
         r"duckdb_columns|duckdb_views|duckdb_functions|duckdb_memory|duckdb_logs|duckdb_temporary_files|"
         r"pragma_database_list|pragma_version|pragma_storage_info|pragma_table_info|"
@@ -503,6 +541,8 @@ def run_readonly_sql(sql: str) -> dict[str, Any]:
         re.IGNORECASE,
     ):
         return {"error": "Write, DDL, or restricted system functions are forbidden."}
+    if re.search(r"\bCROSS\s+JOIN\b", cleaned, re.IGNORECASE):
+        return {"error": "CROSS JOIN queries are not permitted."}
 
     with open_ai_readonly_connection(dict_rows=True) as conn:
         raw_conn = getattr(conn, "_raw", None)

@@ -323,7 +323,7 @@ def test_keychain_storage_migration_fallback_and_backup_roundtrip(tmp_path, monk
             assert store[(keychain.KEYCHAIN_SERVICE, keychain.GEMINI_API_KEY_ACCOUNT)] == "AIzaMigrateMe9999"
             assert "AIzaMigrateMe9999" not in secrets_file.read_text(encoding="utf-8")
 
-            # 3. Encrypted backup captures keychain-stored key; restore migrates it back into keychain
+            # 3. Encrypted backup excludes secrets.json/API keys by design (in_backup=False)
             bkp = backup.create_backup(backup_dir=backups_dir, password="strong-password-1")
             store.clear()
             secrets_file.unlink(missing_ok=True)
@@ -334,8 +334,9 @@ def test_keychain_storage_migration_fallback_and_backup_roundtrip(tmp_path, monk
                 password="strong-password-1",
             )
             assert res["restored"] is True
-            assert store[(keychain.KEYCHAIN_SERVICE, keychain.GEMINI_API_KEY_ACCOUNT)] == "AIzaMigrateMe9999"
-            assert "AIzaMigrateMe9999" not in secrets_file.read_text(encoding="utf-8")
+            assert "secrets.json" not in res["restored_configs"]
+            assert (keychain.KEYCHAIN_SERVICE, keychain.GEMINI_API_KEY_ACCOUNT) not in store
+            assert not secrets_file.exists()
 
             # 4. Factory reset removes key from keychain as well
             backup.reset_all_data(include_synced_configs=True, include_backups=False)

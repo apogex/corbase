@@ -58,7 +58,8 @@ _BACKUP_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,112}\.(?:corbase|zip
 _REQUIRED_TABLES = frozenset({"metric_catalog", "health_samples", "workouts", "schema_migrations"})
 
 _V1_ONLY_LOCAL_FILES: frozenset[str] = frozenset({"storage.json", "sync.json", "ui.json", "dashboard.json", "ai.json"})
-_ALLOWED_LOCAL_SET = frozenset(LOCAL_BACKUP_CONFIG_FILES) | _V1_ONLY_LOCAL_FILES
+# Allow restoring legacy backups that contained secrets.json; new backups never export it (in_backup=False).
+_ALLOWED_LOCAL_SET = frozenset(LOCAL_BACKUP_CONFIG_FILES) | _V1_ONLY_LOCAL_FILES | frozenset({"secrets.json"})
 _ALLOWED_MANAGED_SET = frozenset(MANAGED_CONFIG_FILES) | frozenset(LEGACY_V1_MANAGED_FILES)
 _V2_CONFIG_NAMES = frozenset({"athlete.json", "preferences.json", "device.json", "secrets.json"})
 
@@ -481,20 +482,6 @@ def create_backup(
                         managed_included.append(name)
 
                 for name in LOCAL_BACKUP_CONFIG_FILES:
-                    if name == "secrets.json":
-                        live_secrets = load_secrets()
-                        live_key = live_secrets.get("gemini_api_key", "")
-                        if live_key:
-                            zf.writestr(
-                                "configs/local/secrets.json",
-                                json.dumps(
-                                    {"version": CONFIG_VERSION, "gemini_api_key": live_key},
-                                    indent=2,
-                                )
-                                + "\n",
-                            )
-                            local_included.append(name)
-                            continue
                     src = local_cfg_dir / name
                     if src.is_file():
                         zf.write(src, arcname=f"configs/local/{name}")

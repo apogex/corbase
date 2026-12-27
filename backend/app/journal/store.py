@@ -799,9 +799,9 @@ def get_ai_safe_entries(
     Strictly respects the global share_journal_with_ai toggle, excludes days
     marked share_with_ai=False, and omits private or unknown tags.
     """
-    from app.ai.config import load_ai_settings
+    from app.config_store.preferences import load_ai_preferences
 
-    if load_ai_settings().get("share_journal_with_ai", True) is False:
+    if load_ai_preferences().get("share_journal_with_ai", True) is False:
         return []
 
     with _LOCK:

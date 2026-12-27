@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import stat
-from datetime import date
+from datetime import date, timedelta
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -83,6 +83,10 @@ def test_journal_entries_and_ai_privacy_filtering(tmp_path):
     cfg = get_settings()
     tags_file = tmp_path / "journal_tags.json"
     entries_file = tmp_path / "journal.json"
+    day1 = date.today()
+    day2 = day1 - timedelta(days=1)
+    day1_s = day1.isoformat()
+    day2_s = day2.isoformat()
 
     with (
         patch.object(cfg, "config_dir", tmp_path),
@@ -90,7 +94,7 @@ def test_journal_entries_and_ai_privacy_filtering(tmp_path):
     ):
         # Day shared with AI: contains public tags + private 'sex' tag
         r1 = client.put(
-            "/api/journal/entries/2026-12-13",
+            f"/api/journal/entries/{day1_s}",
             json={
                 "tags": ["illness", "sex", "sauna"],
                 "note": "Fever gone today, took a light sauna",
@@ -103,7 +107,7 @@ def test_journal_entries_and_ai_privacy_filtering(tmp_path):
 
         # Day hidden from AI completely
         r2 = client.put(
-            "/api/journal/entries/2026-12-12",
+            f"/api/journal/entries/{day2_s}",
             json={
                 "tags": ["alcohol", "late_bedtime"],
                 "note": "Secret private party",
@@ -116,22 +120,22 @@ def test_journal_entries_and_ai_privacy_filtering(tmp_path):
         r_state = client.get("/api/journal")
         assert set(r_state.json()["frequent_tag_ids"]) >= {"illness", "sex", "sauna", "alcohol", "late_bedtime"}
 
-        # AI-safe extraction must NEVER include 'Sex' or day 2026-12-12
-        block = format_ai_journal_block(end_day=date(2026, 12, 13), days=14)
-        assert "2026-12-13" in block
+        # AI-safe extraction must NEVER include 'Sex' or day2
+        block = format_ai_journal_block(end_day=day1, days=14)
+        assert day1_s in block
         assert "Illness" in block
         assert "Sauna" in block
         assert "Sex" not in block
-        assert "2026-12-12" not in block
+        assert day2_s not in block
         assert "Secret private party" not in block
 
         tool_res = get_journal_entries(days=30)
         assert tool_res["count"] == 1
-        assert tool_res["entries"][0]["day"] == "2026-12-13"
+        assert tool_res["entries"][0]["day"] == day1_s
         assert tool_res["entries"][0]["tags"] == ["Illness", "Sauna"]
 
         # Compact snapshot also includes Journal(14d) safely (mocking summary DB so test is isolated)
-        with patch("app.ai.tools.get_summary", return_value={"has_data": True, "as_of": "2026-12-13"}):
+        with patch("app.ai.tools.get_summary", return_value={"has_data": True, "as_of": day1_s}):
             snap = build_compact_snapshot()
         assert "Journal(14d):" in snap
         assert "Sex" not in snap

@@ -1,4 +1,4 @@
-"""AI Analyst chat & session management endpoints."""
+"""Multi-provider AI Analyst chat, settings, hardware advisor, and session management endpoints."""
 
 from __future__ import annotations
 
@@ -6,12 +6,14 @@ import json
 from typing import Any, Literal, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from app.ai.config import get_public_ai_settings, save_ai_settings
-from app.ai.gemini import list_live_gemini_models, stream_gemini_reply, test_gemini_connection
+from app.ai.dispatcher import list_ai_provider_models, stream_ai_reply, test_ai_connection
+from app.ai.hardware import detect_local_llm_hardware
+from app.ai.providers.ollama import delete_ollama_models, stream_ollama_pull
 from app.db import get_ro_pool, get_writer_pool
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
@@ -22,12 +24,21 @@ class ChatRequest(BaseModel):
     message: str
     context: Optional[dict[str, Any]] = None
     lang: Literal["en", "ru"] = "en"
+    provider: Optional[str] = None
     model: Optional[str] = None
 
 
 class AiSettingsUpdate(BaseModel):
+    provider: Optional[str] = None
+    active_provider: Optional[str] = None
+    set_active: bool = False
     api_key: Optional[str] = None
     clear_api_key: bool = False
+    base_url: Optional[str] = None
+    num_ctx: Optional[int] = None
+    clear_num_ctx: bool = False
+    allow_lan: Optional[bool] = None
+    local_only_lock: Optional[bool] = None
     model: Optional[str] = None
     enabled_models: Optional[list[str]] = None
     response_style: Optional[Literal["concise", "detailed"]] = None
@@ -35,8 +46,23 @@ class AiSettingsUpdate(BaseModel):
 
 
 class AiTestRequest(BaseModel):
+    provider: Optional[str] = None
     api_key: Optional[str] = None
+    base_url: Optional[str] = None
     model: Optional[str] = None
+    allow_lan: Optional[bool] = None
+
+
+class OllamaPullRequest(BaseModel):
+    model: str
+    base_url: Optional[str] = None
+    allow_lan: Optional[bool] = None
+
+
+class OllamaDeleteRequest(BaseModel):
+    models: list[str]
+    base_url: Optional[str] = None
+    allow_lan: Optional[bool] = None
 
 
 @router.get("/settings")
@@ -54,22 +80,73 @@ def update_ai_settings(req: AiSettingsUpdate) -> dict[str, Any]:
             enabled_models=req.enabled_models,
             response_style=req.response_style,
             share_journal_with_ai=req.share_journal_with_ai,
+            provider=req.provider,
+            active_provider=req.active_provider,
+            set_active=req.set_active,
+            base_url=req.base_url,
+            num_ctx=req.num_ctx,
+            clear_num_ctx=req.clear_num_ctx,
+            allow_lan=req.allow_lan,
+            local_only_lock=req.local_only_lock,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@router.get("/hardware")
+def get_ai_hardware() -> dict[str, Any]:
+    return detect_local_llm_hardware()
+
+
 @router.post("/test")
 async def test_ai_settings(req: Optional[AiTestRequest] = None) -> dict[str, Any]:
-    return await test_gemini_connection(
-        api_key=req.api_key if req is not None else None,
-        model=req.model if req is not None else None,
-    )
+    try:
+        return await test_ai_connection(
+            provider=req.provider if req is not None else None,
+            api_key=req.api_key if req is not None else None,
+            base_url=req.base_url if req is not None else None,
+            model=req.model if req is not None else None,
+            allow_lan=req.allow_lan if req is not None else None,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/models")
-async def list_ai_models(refresh: bool = False) -> dict[str, Any]:
-    return await list_live_gemini_models(force_refresh=refresh)
+async def list_ai_models(refresh: bool = False, provider: Optional[str] = None) -> dict[str, Any]:
+    try:
+        return await list_ai_provider_models(provider=provider, force_refresh=refresh)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/ollama/pull")
+async def pull_ollama_model(req: OllamaPullRequest, request: Request) -> StreamingResponse:
+    return StreamingResponse(
+        stream_ollama_pull(
+            req.model,
+            base_url=req.base_url,
+            allow_lan=req.allow_lan,
+            is_disconnected=request.is_disconnected,
+        ),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post("/ollama/delete")
+async def remove_ollama_models(req: OllamaDeleteRequest) -> dict[str, Any]:
+    try:
+        return await delete_ollama_models(
+            req.models,
+            base_url=req.base_url,
+            allow_lan=req.allow_lan,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/sessions")
@@ -131,7 +208,7 @@ def delete_session(session_id: UUID) -> dict[str, Any]:
 
 
 @router.post("/chat")
-async def chat_stream(req: ChatRequest) -> StreamingResponse:
+async def chat_stream(req: ChatRequest, request: Request) -> StreamingResponse:
     pool = get_writer_pool()
     msg_text = req.message.strip()
     if not msg_text:
@@ -174,12 +251,14 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
         final_content = ""
         final_tools: list[dict[str, Any]] = []
 
-        async for chunk in stream_gemini_reply(
+        async for chunk in stream_ai_reply(
             msg_text,
             history,
             req.context,
             lang=req.lang,
+            provider_override=req.provider,
             model_override=req.model,
+            is_disconnected=request.is_disconnected,
         ):
             if chunk.startswith("event: done\n"):
                 try:

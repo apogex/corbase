@@ -486,13 +486,45 @@ export interface ChatMessage {
   }
 }
 
+export type AiProviderId = 'gemini' | 'ollama' | 'openai' | 'anthropic' | 'openrouter' | 'custom'
+export type AiPrivacyMode = 'local' | 'loopback_unverified' | 'cloud'
+
 export interface AiModelOption {
   id: string
   label: string
   tier: string
+  size_mb?: number | null
+  is_cloud?: boolean
+}
+
+export interface AiOllamaDeleteResponse {
+  deleted: string[]
+  failed: Array<{ model: string; error: string }>
+  remaining_models: AiModelOption[]
+  settings: AiSettingsResponse
+}
+
+export interface AiProviderPublicState {
+  id: AiProviderId
+  configured: boolean
+  privacy_mode: AiPrivacyMode
+  key_source: 'ui' | 'env' | 'none'
+  key_storage?: 'keychain' | 'file' | 'env' | 'none'
+  key_masked: string | null
+  has_ui_key: boolean
+  has_env_key: boolean
+  base_url: string
+  num_ctx: number | null
+  allow_lan: boolean
+  model: string
+  enabled_models: string[]
+  available_models: AiModelOption[]
 }
 
 export interface AiSettingsResponse {
+  active_provider?: AiProviderId
+  privacy_mode?: AiPrivacyMode
+  local_only_lock?: boolean
   configured: boolean
   key_source: 'ui' | 'env' | 'none'
   key_storage?: 'keychain' | 'file' | 'env' | 'none'
@@ -504,10 +536,39 @@ export interface AiSettingsResponse {
   share_journal_with_ai?: boolean
   enabled_models: string[]
   available_models: AiModelOption[]
+  providers?: Record<AiProviderId, AiProviderPublicState>
+}
+
+export interface AiHardwareModelSpec {
+  id: string
+  label: string
+  size_gb: number
+  tier: string
+  tools: boolean
+}
+
+export interface AiHardwareInfo {
+  platform: string
+  arch: string
+  cpu_brand: string
+  is_apple_silicon: boolean
+  ram_gb: number
+  free_disk_gb: number
+  ollama_installed?: boolean
+  tier: 'high' | 'recommended' | 'compact' | 'cpu_only'
+  gpu_accelerated: boolean
+  recommended_model: string
+  fast_model: string
+  recommended_num_ctx: number
+  models_catalog: AiHardwareModelSpec[]
 }
 
 export interface AiTestResponse {
+  provider?: AiProviderId
   ok: boolean
+  reachable?: boolean
+  error_kind?: 'unreachable' | 'no_models' | 'model_missing' | null
+  models_count?: number
   model: string
   latency_ms?: number
   reply?: string
@@ -1072,6 +1133,7 @@ export const api = {
       message: string
       context: Record<string, unknown>
       lang: Lang
+      provider?: AiProviderId
       model: string
     },
     signal?: AbortSignal,
@@ -1080,6 +1142,22 @@ export const api = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal,
+      body: JSON.stringify(body),
+    }),
+  pullOllamaModelStream: (
+    body: { model: string; base_url?: string; allow_lan?: boolean },
+    signal?: AbortSignal,
+  ) =>
+    backendFetch('/api/ai/ollama/pull', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal,
+      body: JSON.stringify(body),
+    }),
+  deleteOllamaModels: (body: { models: string[]; base_url?: string; allow_lan?: boolean }) =>
+    fetchJson<AiOllamaDeleteResponse>('/api/ai/ollama/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     }),
   listSessions: () => fetchJson<{ sessions: ChatSession[] }>('/api/ai/sessions'),
@@ -1093,16 +1171,32 @@ export const api = {
     }),
   deleteAllSessions: () => fetchJson<{ deleted: number }>('/api/ai/sessions', { method: 'DELETE' }),
   getAiSettings: () => fetchJson<AiSettingsResponse>('/api/ai/settings'),
-  listAiModels: (refresh = false) =>
-    fetchJson<{
+  getAiHardware: () => fetchJson<AiHardwareInfo>('/api/ai/hardware'),
+  listAiModels: (refresh = false, provider?: AiProviderId) => {
+    const qs = new URLSearchParams()
+    if (refresh) qs.set('refresh', 'true')
+    if (provider) qs.set('provider', provider)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return fetchJson<{
+      provider?: AiProviderId
       source: 'live' | 'fallback'
+      reachable?: boolean
       models: AiModelOption[]
       default_enabled?: string[]
       error?: string
-    }>(refresh ? '/api/ai/models?refresh=true' : '/api/ai/models'),
+    }>(`/api/ai/models${suffix}`)
+  },
   updateAiSettings: (patch: {
+    provider?: AiProviderId
+    active_provider?: AiProviderId
+    set_active?: boolean
     api_key?: string
     clear_api_key?: boolean
+    base_url?: string
+    num_ctx?: number
+    clear_num_ctx?: boolean
+    allow_lan?: boolean
+    local_only_lock?: boolean
     model?: string
     enabled_models?: string[]
     response_style?: 'concise' | 'detailed'
@@ -1113,7 +1207,13 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
     }),
-  testAiConnection: (opts?: { api_key?: string; model?: string }) =>
+  testAiConnection: (opts?: {
+    provider?: AiProviderId
+    api_key?: string
+    base_url?: string
+    model?: string
+    allow_lan?: boolean
+  }) =>
     fetchJson<AiTestResponse>('/api/ai/test', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

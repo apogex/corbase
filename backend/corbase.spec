@@ -105,8 +105,6 @@ excludes = [
     "matplotlib",
     "scipy",
 ]
-if importlib.util.find_spec("httpx2") is not None:
-    excludes.extend(["httpx", "httpcore"])
 
 _STRIP_BINARIES = sys.platform.startswith("linux")
 

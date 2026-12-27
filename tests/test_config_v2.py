@@ -36,7 +36,7 @@ def test_config_registry_sets_and_version_contract():
         "journal_tags.json",
     }
     assert set(LOCAL_ONLY_CONFIG_FILES) == {"device.json", "desktop.json", "secrets.json"}
-    assert set(LOCAL_BACKUP_CONFIG_FILES) == {"device.json", "desktop.json", "secrets.json"}
+    assert set(LOCAL_BACKUP_CONFIG_FILES) == {"device.json", "desktop.json"}
     assert "athlete.yaml" in RESET_LOCAL_CONFIG_FILES
     assert "preferences.json" in RESET_LOCAL_CONFIG_FILES
     assert "secrets.json" in RESET_LOCAL_CONFIG_FILES

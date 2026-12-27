@@ -592,7 +592,9 @@ def test_full_backup_and_encrypted_backup_restore_with_configs(tmp_path: Path):
             )
             assert r_restore_enc.status_code == 200
             assert r_restore_enc.json()["encrypted"] is True
-            assert json.loads((local_cfg_dir / "secrets.json").read_text())["gemini_api_key"] == secret_key
+            # FEAT-15 security policy: new encrypted backups never export API keys / secrets.json
+            assert "secrets.json" not in r_restore_enc.json()["restored_configs"]
+            assert json.loads((local_cfg_dir / "secrets.json").read_text())["gemini_api_key"] == "WIPED"
             assert "great" in (local_cfg_dir / "journal.json").read_text()
 
             # 8. Oversized config member inside archive is rejected before anything is replaced
@@ -610,7 +612,7 @@ def test_full_backup_and_encrypted_backup_restore_with_configs(tmp_path: Path):
                     json={"filename": bomb_zip.name, "create_safety_backup": False},
                 )
             assert r_bomb.status_code == 400
-            assert json.loads((local_cfg_dir / "secrets.json").read_text())["gemini_api_key"] == secret_key
+            assert json.loads((local_cfg_dir / "secrets.json").read_text())["gemini_api_key"] == "WIPED"
 
 
 def test_server_accepts_token_via_stdin_without_env(tmp_path: Path):
