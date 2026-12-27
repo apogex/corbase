@@ -90,6 +90,21 @@ export function normalizeHMS(hms: string | null | undefined): string {
 const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const MONTHS_RU = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек']
 
+export function spansMultipleYears(dates: ReadonlyArray<string | null | undefined>): boolean {
+  let firstYear: string | null = null
+  for (const raw of dates) {
+    if (!raw || raw.length < 4) continue
+    const y = raw.slice(0, 4)
+    if (!/^\d{4}$/.test(y)) continue
+    if (firstYear === null) {
+      firstYear = y
+    } else if (y !== firstYear) {
+      return true
+    }
+  }
+  return false
+}
+
 export function formatDate(
   iso: string | null | undefined,
   lang: Lang = 'en',

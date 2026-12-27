@@ -13,7 +13,14 @@ import type { Lang } from '../i18n/translations'
 import { useTheme } from '../theme/context'
 import { useUnits } from '../units/context'
 import { computeYAxisBounds, formatAxisValue, isWithinStrictScale } from '../utils/chartScale'
-import { formatDate, formatDateRange, formatDurationHM, formatDurationHMS, formatUnit } from '../utils/format'
+import {
+  formatDate,
+  formatDateRange,
+  formatDurationHM,
+  formatDurationHMS,
+  formatUnit,
+  spansMultipleYears,
+} from '../utils/format'
 import {
   convertDelta,
   convertValue,
@@ -170,11 +177,11 @@ export const EChartBox = memo(function EChartBox({ option, height = 340 }: EChar
   return <div ref={containerRef} style={{ width: '100%', height }} />
 })
 
-function formatXLabel(raw: string, range: string, lang: Lang): string {
+function formatXLabel(raw: string, range: string, lang: Lang, alwaysShowYear = false): string {
   if (range === '1D' && raw.includes('T')) {
     return raw.slice(11, 16)
   }
-  return formatDate(raw, lang)
+  return formatDate(raw, lang, { alwaysShowYear })
 }
 
 export const MetricChart = memo(function MetricChart({
@@ -270,6 +277,15 @@ export const MetricChart = memo(function MetricChart({
 
     if (!series || series.length === 0) {
       return null
+    }
+
+    const multiYear = spansMultipleYears(series.map((d) => d.t))
+    const dateXAxisLabel = {
+      color: pal.axisLabel,
+      fontSize: 11,
+      hideOverlap: true,
+      padding: [0, 6] as [number, number],
+      margin: 10,
     }
 
     const tooltipBase = {
@@ -400,7 +416,7 @@ export const MetricChart = memo(function MetricChart({
 
     // 2. Sleep Stages Stacked (1W..1Y)
     if (chart_type === 'sleep_stages') {
-      const labels = series.map((d) => formatXLabel(d.t, range, lang))
+      const labels = series.map((d) => formatXLabel(d.t, range, lang, multiYear))
       const goalMin = thresholds?.goal_min ?? 480
       const hrUnit = lang === 'ru' ? 'ч' : 'h'
       const sleepScale: MetricYScale = yScale ?? {
@@ -435,7 +451,7 @@ export const MetricChart = memo(function MetricChart({
             const row = series[idx]
             if (!row) return ''
             const lines = [
-              `<b>${formatDate(row.t, lang)}</b>`,
+              `<b>${formatDate(row.t, lang, { alwaysShowYear: multiYear })}</b>`,
               `${t('chartAsleep')}: <b>${formatDurationHM(row.value, lang)}</b>${row.sleep_score != null ? ` (${t('scoreLabel')} ${Math.round(row.sleep_score)}%)` : ''}`,
             ]
             for (const item of arr) {
@@ -452,7 +468,7 @@ export const MetricChart = memo(function MetricChart({
         },
         grid: { ...baseGrid, top: 42, bottom: hasZoom ? 68 : 8 },
         dataZoom,
-        xAxis: { type: 'category', data: labels, axisLabel: { color: pal.axisLabel, fontSize: 11 } },
+        xAxis: { type: 'category', data: labels, axisLabel: dateXAxisLabel },
         yAxis: {
           type: 'value',
           min: 0,
@@ -597,7 +613,7 @@ export const MetricChart = memo(function MetricChart({
         xAxis: {
           type: 'category',
           data: labels,
-          axisLabel: { color: pal.axisLabel, fontSize: 11 },
+          axisLabel: dateXAxisLabel,
         },
         yAxis: buildScaledYAxis(yScale, {
           extraValues: [sysNormal, diaNormal],
@@ -688,7 +704,7 @@ export const MetricChart = memo(function MetricChart({
 
     // 3. Heart Rate Range Bars (Min–Max + Avg)
     if (chart_type === 'range_bar') {
-      const labels = series.map((d) => formatXLabel(d.t, range, lang))
+      const labels = series.map((d) => formatXLabel(d.t, range, lang, multiYear))
       const rangeData = series.map((d, i) => [i, d.min ?? d.value, d.max ?? d.value, d.value])
       const option: echarts.EChartsCoreOption = {
         tooltip: {
@@ -707,7 +723,7 @@ export const MetricChart = memo(function MetricChart({
         },
         grid: baseGrid,
         dataZoom,
-        xAxis: { type: 'category', data: labels, axisLabel: { color: pal.axisLabel, fontSize: 11 } },
+        xAxis: { type: 'category', data: labels, axisLabel: dateXAxisLabel },
         yAxis: buildScaledYAxis(yScale, { fallbackScale: true }),
         series: [
           {
@@ -768,7 +784,7 @@ export const MetricChart = memo(function MetricChart({
             type: 'category',
             boundaryGap: series.length <= 1,
             data: labels,
-            axisLabel: { color: pal.axisLabel, fontSize: 11, alignMinLabel: 'left', alignMaxLabel: 'right' },
+            axisLabel: dateXAxisLabel,
           },
           yAxis: buildScaledYAxis(yScale),
           series: [
@@ -789,7 +805,7 @@ export const MetricChart = memo(function MetricChart({
             type: 'category',
             boundaryGap: series.length <= 1,
             data: labels,
-            axisLabel: { color: pal.axisLabel, fontSize: 11, alignMinLabel: 'left', alignMaxLabel: 'right' },
+            axisLabel: dateXAxisLabel,
           },
           yAxis: buildScaledYAxis(yScale, {
             extraValues: [
@@ -847,7 +863,7 @@ export const MetricChart = memo(function MetricChart({
           },
           grid: { ...baseGrid, right: 10, top: 38 },
           dataZoom,
-          xAxis: { type: 'category', data: labels, axisLabel: { color: pal.axisLabel, fontSize: 11 } },
+          xAxis: { type: 'category', data: labels, axisLabel: dateXAxisLabel },
           yAxis: [
             buildScaledYAxis(yScale, { name: t('chartMonotony') }),
             buildScaledYAxis(yScaleSecondary, {
@@ -866,7 +882,7 @@ export const MetricChart = memo(function MetricChart({
 
     // 5. Bar / Bar with Goal
     if (chart_type === 'bar' || chart_type === 'bar_goal') {
-      const labels = series.map((d) => formatXLabel(d.t, range, lang))
+      const labels = series.map((d) => formatXLabel(d.t, range, lang, multiYear))
       const rawGoal = thresholds?.goal
       const goal = rawGoal != null ? convertValue(Number(rawGoal), unitSpec) : null
       const option: echarts.EChartsCoreOption = {
@@ -877,7 +893,7 @@ export const MetricChart = memo(function MetricChart({
         },
         grid: baseGrid,
         dataZoom,
-        xAxis: { type: 'category', data: labels, axisLabel: { color: pal.axisLabel, fontSize: 11 } },
+        xAxis: { type: 'category', data: labels, axisLabel: dateXAxisLabel },
         yAxis: buildScaledYAxis(yScale, {
           extraValues: goal != null ? [goal] : [],
           labelFormatter: unitSpec && unitSpec.kind !== 'identity' ? fmtTick : undefined,
@@ -1171,7 +1187,7 @@ export const MetricChart = memo(function MetricChart({
         type: 'category',
         boundaryGap: series.length <= 1,
         data: labels,
-        axisLabel: { color: pal.axisLabel, fontSize: 11, alignMinLabel: 'left', alignMaxLabel: 'right' },
+        axisLabel: dateXAxisLabel,
       },
       yAxis: buildScaledYAxis(yScale, {
         fallbackScale: true,

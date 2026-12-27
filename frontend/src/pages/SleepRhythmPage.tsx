@@ -21,7 +21,7 @@ import { Alert, Badge, Button, FOCUS_RING_CLS, SegmentedControl, type BadgeTone 
 import { useI18n } from '../i18n/context'
 import { useTheme } from '../theme/context'
 import { SLEEP_DEBT_Y_SCALE, computeYAxisBounds, formatAxisValue } from '../utils/chartScale'
-import { formatDate, formatDateRange, formatUnit } from '../utils/format'
+import { formatDate, formatDateRange, formatUnit, spansMultipleYears } from '../utils/format'
 import {
   computeAlignedMarkerPositions,
   computeGanttAxisBounds,
@@ -142,6 +142,9 @@ export function SleepRhythmPage({
   }, [days, endDate])
 
   const nights = data?.nights ?? EMPTY_NIGHTS
+  const nightsMultiYear = useMemo(() => spansMultipleYears(nights.map((n) => n.day)), [nights])
+  const ganttLeftColCls = nightsMultiYear ? 'w-[112px]' : 'w-[82px]'
+  const ganttLeftOverlayCls = nightsMultiYear ? 'left-[112px]' : 'left-[82px]'
   const goalSavedTimerRef = useRef<number | null>(null)
   useEffect(() => {
     return () => {
@@ -350,7 +353,10 @@ export function SleepRhythmPage({
     const lineColor = finalBal >= 0 ? '#10b981' : '#f43f5e'
     const fillTop = finalBal >= 0 ? 'rgba(16, 185, 129, 0.24)' : 'rgba(244, 63, 94, 0.22)'
     const fillBot = finalBal >= 0 ? 'rgba(16, 185, 129, 0.0)' : 'rgba(244, 63, 94, 0.0)'
-    const labels = stats.debtSeries.map((pt) => formatDate(pt.day, lang))
+    const multiYear = spansMultipleYears(stats.debtSeries.map((pt) => pt.day))
+    const labels = stats.debtSeries.map((pt) =>
+      formatDate(pt.day, lang, { alwaysShowYear: multiYear }),
+    )
     const hrSuffix = lang === 'ru' ? 'ч' : 'h'
     const debtVals = stats.debtSeries.map((pt) => pt.cumulative_min)
     const debtBounds = computeYAxisBounds(
@@ -377,7 +383,7 @@ export function SleepRhythmPage({
           if (napMin > 0) {
             const totalMin = pt.total_asleep_min ?? pt.asleep_min + napMin
             return [
-              `<b>${formatDate(pt.day, lang)}</b>`,
+              `<b>${formatDate(pt.day, lang, { alwaysShowYear: multiYear })}</b>`,
               `${t('chartNightSleep')}: ${formatSignedDurationMin(pt.asleep_min, lang, { alwaysShowHours: true })}`,
               `${t('sleepNapLabel')}: +${formatSignedDurationMin(napMin, lang)}`,
               `${t('chartTotalVsGoal')}: ${formatSignedDurationMin(totalMin, lang, { alwaysShowHours: true })} (${deltaStr})`,
@@ -385,7 +391,7 @@ export function SleepRhythmPage({
             ].join('<br/>')
           }
           return [
-            `<b>${formatDate(pt.day, lang)}</b>`,
+            `<b>${formatDate(pt.day, lang, { alwaysShowYear: multiYear })}</b>`,
             `${t('chartAsleep')}: ${formatSignedDurationMin(pt.asleep_min, lang, { alwaysShowHours: true })} (${deltaStr})`,
             `${t('kpiSleepDebt')}: <b>${balStr}</b>`,
           ].join('<br/>')
@@ -396,7 +402,13 @@ export function SleepRhythmPage({
         type: 'category',
         boundaryGap: false,
         data: labels,
-        axisLabel: { color: isLight ? '#495264' : '#a4a4b0', fontSize: 11 },
+        axisLabel: {
+          color: isLight ? '#495264' : '#a4a4b0',
+          fontSize: 11,
+          hideOverlap: true,
+          padding: [0, 6],
+          margin: 10,
+        },
         axisLine: { lineStyle: { color: isLight ? '#c5cddb' : '#2a2a32' } },
       },
       yAxis: {
@@ -866,7 +878,7 @@ export function SleepRhythmPage({
             <div className="min-w-[440px] select-none">
               {/* Aligned Avg Bedtime / Midpoint / Wake band directly over dashed lines */}
               <div className="mb-1.5 flex items-center rounded-panel border border-subtle/80 bg-surface-canvas py-1.5">
-                <div className="w-[82px] shrink-0" />
+                <div className={`${ganttLeftColCls} shrink-0`} />
                 <div className="relative h-7 flex-1">
                   {[
                     {
@@ -909,7 +921,7 @@ export function SleepRhythmPage({
 
               {/* Hour axis header */}
               <div className="flex items-center pb-1">
-                <div className="w-[82px] shrink-0" />
+                <div className={`${ganttLeftColCls} shrink-0`} />
                 <div className="relative h-4 flex-1">
                   {axisBounds.labelHours.map((h) => (
                     <span
@@ -927,7 +939,7 @@ export function SleepRhythmPage({
               {/* Timeline body with continuous vertical gridlines and translucent selection */}
               <div className="relative">
                 {/* Vertical hour gridlines behind rows */}
-                <div className="pointer-events-none absolute inset-y-0 right-[132px] left-[82px] z-0">
+                <div className={`pointer-events-none absolute inset-y-0 right-[132px] ${ganttLeftOverlayCls} z-0`}>
                   {axisBounds.gridHours.map((h) => (
                     <div
                       key={h}
@@ -938,7 +950,7 @@ export function SleepRhythmPage({
                 </div>
 
                 {/* Avg Bed / Midpoint / Avg Wake dashed vertical lines overlaid cleanly */}
-                <div className="pointer-events-none absolute inset-y-0 right-[132px] left-[82px] z-20">
+                <div className={`pointer-events-none absolute inset-y-0 right-[132px] ${ganttLeftOverlayCls} z-20`}>
                   {avgOverlayMarkers.map((marker) =>
                     marker.h !== null ? (
                       <div
@@ -956,7 +968,7 @@ export function SleepRhythmPage({
                     const hasAnyNaps = nights.some((x) => (x.nap_min ?? 0) > 0)
                     const rightColCls = hasAnyNaps ? 'w-[184px]' : 'w-[132px]'
                     return nights.map((n) => {
-                      const labelText = `${formatDate(n.day, lang)} ${getWeekdayLabel(n.weekday, lang)}`
+                      const labelText = `${formatDate(n.day, lang, { alwaysShowYear: nightsMultiYear })} ${getWeekdayLabel(n.weekday, lang)}`
                       const rowPy = days <= 14 ? 'py-1' : 'py-[2px]'
                       const barHeightClass = days <= 14 ? 'h-[14px]' : 'h-[11px]'
                       const napMin = n.nap_min ?? 0
@@ -977,7 +989,7 @@ export function SleepRhythmPage({
                               }`}
                             >
                               <span
-                                className={`w-[82px] shrink-0 truncate pl-2.5 pr-1 text-[11px] tabular-nums ${
+                                className={`${ganttLeftColCls} shrink-0 truncate pl-2.5 pr-1 text-[11px] tabular-nums ${
                                   n.is_weekend ? 'text-sky-400' : 'text-body-muted'
                                 }`}
                               >
@@ -996,7 +1008,7 @@ export function SleepRhythmPage({
                         }
                         return (
                           <div key={n.day} className={`flex w-full items-center ${rowPy}`}>
-                            <span className="w-[82px] shrink-0 truncate pl-2.5 pr-1 text-[11px] tabular-nums text-faint">
+                            <span className={`${ganttLeftColCls} shrink-0 truncate pl-2.5 pr-1 text-[11px] tabular-nums text-faint`}>
                               {labelText}
                             </span>
                             <div className="flex flex-1 items-center">
@@ -1030,7 +1042,7 @@ export function SleepRhythmPage({
                           }`}
                         >
                           <span
-                            className={`w-[82px] shrink-0 truncate pl-2.5 pr-1 text-[11px] tabular-nums ${
+                            className={`${ganttLeftColCls} shrink-0 truncate pl-2.5 pr-1 text-[11px] tabular-nums ${
                               n.is_weekend
                                 ? isSel
                                   ? 'font-semibold text-sky-300'

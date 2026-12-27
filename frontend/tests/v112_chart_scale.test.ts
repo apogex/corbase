@@ -9,6 +9,7 @@ import {
   formatAxisValue,
   roundToStepPrecision,
 } from '../src/utils/chartScale'
+import { formatDate, spansMultipleYears } from '../src/utils/format'
 
 function makeScale(overrides: Partial<MetricYScale> = {}): MetricYScale {
   return {
@@ -201,4 +202,19 @@ test('EN and RU translations remain symmetric including outside-scale badge keys
   assert.deepEqual(enKeys, ruKeys)
   assert.ok('chartOutsideScale' in translations.en)
   assert.ok('chartOutsideScaleTip' in translations.en)
+})
+
+test('spansMultipleYears detects year boundaries and formatDate keeps years consistent', () => {
+  assert.equal(spansMultipleYears([]), false)
+  assert.equal(spansMultipleYears([null, '', 'bad']), false)
+  assert.equal(spansMultipleYears(['2026-01-01', '2026-06-15', '2026-12-31']), false)
+  assert.equal(spansMultipleYears(['2025-08-09', '2026-08-08']), true)
+  assert.equal(spansMultipleYears([null, '2025-12-31', '2026-01-01']), true)
+
+  const curYear = new Date().getFullYear()
+  const prevYear = curYear - 1
+  assert.equal(formatDate(`${prevYear}-08-09`, 'ru', { alwaysShowYear: true }), `9\u00A0Авг\u00A0${prevYear}`)
+  assert.equal(formatDate(`${curYear}-01-01`, 'ru', { alwaysShowYear: true }), `1\u00A0Янв\u00A0${curYear}`)
+  assert.equal(formatDate(`${prevYear}-08-09`, 'en', { alwaysShowYear: true }), `Aug\u00A09,\u00A0${prevYear}`)
+  assert.equal(formatDate(`${curYear}-01-01`, 'en', { alwaysShowYear: true }), `Jan\u00A01,\u00A0${curYear}`)
 })
