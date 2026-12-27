@@ -34,7 +34,7 @@ def update_packaging_files(
     if not clean_version:
         raise ValueError("Version must not be empty")
 
-    dmg_name = f"Corbase_{clean_version}_aarch64.dmg"
+    dmg_name = f"Corbase_{clean_version}.dmg"
     tar_name = f"corbase_{clean_version}_linux_x86_64.tar.gz"
     if dmg_name not in sums:
         raise KeyError(f"Missing {dmg_name} in SHA256SUMS.txt")

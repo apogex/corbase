@@ -238,7 +238,7 @@ jobs:
           fi
 
           echo "==> Creating, signing, notarizing, stapling, and Gatekeeper-checking DMG..."
-          DMG_OUT="src-tauri/target/release/bundle/dmg/Corbase_${VER}_aarch64.dmg"
+          DMG_OUT="src-tauri/target/release/bundle/dmg/Corbase_${VER}.dmg"
           DMG_VENV="$RUNNER_TEMP/dmg-venv"
           rm -rf "$DMG_VENV" "$DMG_OUT"
           python3 -m venv "$DMG_VENV"
@@ -262,7 +262,7 @@ jobs:
           mkdir -p release-assets
           DMG_SRC="$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)"
           test -n "$DMG_SRC"
-          cp "$DMG_SRC" "release-assets/Corbase_${VER}_aarch64.dmg"
+          cp "$DMG_SRC" "release-assets/Corbase_${VER}.dmg"
           UPDATER_TAR="$(find src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app.tar.gz' | head -n 1 || true)"
           if [[ -n "$UPDATER_TAR" && -f "${UPDATER_TAR}.sig" ]]; then
             cp "$UPDATER_TAR" "release-assets/Corbase_${VER}_aarch64.app.tar.gz"

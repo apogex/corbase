@@ -92,12 +92,12 @@ Apple Watch отлично собирают физиологию - ночной 
 
 Готовые сборки лежат в разделе [**GitHub Releases**](https://github.com/apogex/corbase/releases) (список изменений - в [CHANGELOG.md](CHANGELOG.md)).
 
-### macOS (Apple Silicon `aarch64`)
+### macOS (Apple Silicon)
 
 Официальные сборки для macOS **подписаны сертификатом Developer ID и нотаризированы Apple** - обходить Gatekeeper вручную больше не нужно.
 
 **Способ 1 - Образ `.dmg`**
-1. Скачайте `Corbase_<версия>_aarch64.dmg` из [GitHub Releases](https://github.com/apogex/corbase/releases).
+1. Скачайте `Corbase_<версия>.dmg` из [GitHub Releases](https://github.com/apogex/corbase/releases).
 2. Откройте `.dmg`, перетащите **Corbase** в папку **Программы** (*Applications*) и запустите как обычное приложение.
 
 **Способ 2 - Homebrew Cask** *(через [`apogex/homebrew-tap`](https://github.com/apogex/homebrew-tap))*

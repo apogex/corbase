@@ -94,12 +94,12 @@ If you wear an Apple Watch to track sleep, recovery, running, or endurance train
 
 Download pre-built desktop installers from [**GitHub Releases**](https://github.com/apogex/corbase/releases) (see [**CHANGELOG.md**](CHANGELOG.md) for release notes).
 
-### macOS (Apple Silicon `aarch64`)
+### macOS (Apple Silicon)
 
 Official macOS builds are **code-signed with Developer ID and notarized by Apple** - no Gatekeeper workarounds required.
 
 **Option A - DMG Installer**
-1. Download `Corbase_<version>_aarch64.dmg` from [GitHub Releases](https://github.com/apogex/corbase/releases).
+1. Download `Corbase_<version>.dmg` from [GitHub Releases](https://github.com/apogex/corbase/releases).
 2. Open the `.dmg`, drag **Corbase** into **Applications**, and launch it normally.
 
 **Option B - Homebrew Cask** *(via [`apogex/homebrew-tap`](https://github.com/apogex/homebrew-tap))*
