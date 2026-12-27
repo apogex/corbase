@@ -643,6 +643,7 @@ export function SleepRhythmPage({
       latestLabel={t('latestBtn')}
       onLatest={() => setEndDate(undefined)}
       trackClassName="w-[248px] shrink-0"
+      latestButtonClassName="w-[94px] px-2"
     />
   )
 
@@ -717,7 +718,7 @@ export function SleepRhythmPage({
             ariaLabel={`${t('sleepModeStages')} / ${t('sleepModeWindow')}`}
             size="md"
             fullWidth
-            className="flex-1 @[980px]/page:w-[176px] @[980px]/page:flex-none"
+            className="flex-1 @[980px]/page:w-[188px] @[980px]/page:flex-none"
             value={mode}
             onChange={setMode}
             options={[

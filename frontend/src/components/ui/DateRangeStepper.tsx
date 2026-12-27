@@ -14,6 +14,7 @@ export interface DateRangeStepperProps {
   onLatest?: () => void
   className?: string
   trackClassName?: string
+  latestButtonClassName?: string
 }
 
 /** Unified Quiet Precision period stepper matching SegmentedControl (size="md", 36px) height & track. */
@@ -30,12 +31,13 @@ export function DateRangeStepper({
   onLatest,
   className = '',
   trackClassName = '',
+  latestButtonClassName = '',
 }: DateRangeStepperProps) {
   const navBtnCls = `flex h-7 w-7 shrink-0 items-center justify-center rounded-control-sm text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-secondary ${FOCUS_RING_CLS}`
   return (
     <div className={`flex items-center gap-2 text-xs ${className}`.trim()}>
       {showLatest && onLatest && latestLabel && (
-        <Button variant="secondary" size="lg" onClick={onLatest}>
+        <Button variant="secondary" size="lg" onClick={onLatest} className={latestButtonClassName}>
           {latestLabel}
         </Button>
       )}

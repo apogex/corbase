@@ -387,7 +387,10 @@ export function MetricDetailPage({
         />
 
         <DateRangeStepper
-          label={formatDateRange(start_date, end_date, lang)}
+          label={formatDateRange(start_date, end_date, lang, {
+            alwaysShowBothMonths: true,
+            alwaysShowYear: true,
+          })}
           onPrev={() => setEndDate(shiftDate(end_date, -step))}
           onNext={() => {
             if (!canGoNext) return
@@ -401,6 +404,7 @@ export function MetricDetailPage({
           showLatest={!isAll && endDate !== undefined && canGoNext}
           latestLabel={t('latestBtn')}
           onLatest={() => setEndDate(undefined)}
+          trackClassName="w-[248px] shrink-0"
         />
       </div>
 
