@@ -5,33 +5,62 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
     commit-message:
       prefix: "chore(ci)"
-
-  - package-ecosystem: "pip"
-    directory: "/backend"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 5
-    commit-message:
-      prefix: "chore(deps)"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
 
   - package-ecosystem: "npm"
     directory: "/frontend"
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
     commit-message:
       prefix: "chore(deps)"
+    groups:
+      frontend-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    ignore:
+      # Major frontend upgrades (e.g. Vite, ECharts, Lucide, React Markdown) are tested manually with visual QA
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
 
   - package-ecosystem: "cargo"
     directory: "/src-tauri"
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
     commit-message:
       prefix: "chore(deps)"
+    groups:
+      rust-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
+      # Cargo treats 0.x minor bumps as breaking API changes (e.g. getrandom 0.2 -> 0.4, signal-hook 0.3 -> 0.4)
+      - dependency-name: "getrandom"
+        update-types:
+          - "version-update:semver-minor"
+      - dependency-name: "signal-hook"
+        update-types:
+          - "version-update:semver-minor"
+
+  # Note: pip version-update PRs for /backend are intentionally paused until INFRA-10
+  # introduces a pinned cross-platform Python lockfile (requirements.txt uses >= lower bounds).
+  # GitHub Dependabot Security Alerts & Security Updates remain active for /backend.
