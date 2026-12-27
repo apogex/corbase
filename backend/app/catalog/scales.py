@@ -370,6 +370,8 @@ def get_metric_y_scale(metric: Any, range_name: str = "1W") -> Optional[MetricYS
         return base
 
     # Fallback resolver for auto-registered HealthKit metrics (Section 6)
+    if code.startswith("HKCategoryTypeIdentifier"):
+        return _strict_nonneg(min_span=2.0, start_at_zero=True, integer_ticks=True)
     if unit == "%":
         return MetricYScale(
             hard_min=0.0,

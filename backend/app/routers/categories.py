@@ -17,6 +17,19 @@ router = APIRouter(prefix="/api", tags=["categories"])
 
 _BP_SYS_CODE = "HKQuantityTypeIdentifierBloodPressureSystolic"
 _BP_DIA_CODE = "HKQuantityTypeIdentifierBloodPressureDiastolic"
+_SPECIAL_CATEGORY_CODES = frozenset(
+    {
+        "HKCategoryTypeIdentifierSleepAnalysis",
+        "HKCategoryTypeIdentifierMindfulSession",
+        "HKCategoryTypeIdentifierAppleStandHour",
+    }
+)
+
+
+def _is_generic_category_metric(code: str) -> bool:
+    return code.startswith("HKCategoryTypeIdentifier") and code not in _SPECIAL_CATEGORY_CODES
+
+
 _CAT_VALUE_PREFIXES = (
     "HKCategoryValueOvulationTestResult",
     "HKCategoryValueVaginalBleeding",
@@ -105,7 +118,7 @@ def list_categories(lang: Literal["en", "ru"] = Query(default="en")) -> dict[str
         stats_map = {r["metric_code"]: r for r in sample_stats}
         latest_map = stats_map
 
-        # Non-sleep categorical samples (single scan via arg_max)
+        # Non-sleep categorical samples (include generic HKCategory rows even if legacy value_num was 0.0)
         cat_stats = conn.execute(
             """
             SELECT
@@ -115,8 +128,12 @@ def list_categories(lang: Literal["en", "ru"] = Query(default="en")) -> dict[str
                 MAX(start_at) AS start_at,
                 arg_max(value_text, start_at) AS value_text
             FROM health_samples
-            WHERE value_num IS NULL
-              AND metric_code <> 'HKCategoryTypeIdentifierSleepAnalysis'
+            WHERE (value_num IS NULL OR metric_code LIKE 'HKCategoryTypeIdentifier%')
+              AND metric_code NOT IN (
+                  'HKCategoryTypeIdentifierSleepAnalysis',
+                  'HKCategoryTypeIdentifierMindfulSession',
+                  'HKCategoryTypeIdentifierAppleStandHour'
+              )
               AND start_at <= NOW() + INTERVAL '1 day'
             GROUP BY metric_code
             """
@@ -255,6 +272,18 @@ def list_categories(lang: Literal["en", "ru"] = Query(default="en")) -> dict[str
                 else:
                     latest_val = min(24.0, float(stand_hs_st["stood_hours"]))
                     latest_at = hs_day.isoformat()
+        elif _is_generic_category_metric(code):
+            cst = cat_stats_map.get(code)
+            if cst and cst["total_count"] > 0:
+                has_data = True
+                sample_count = int(cst["total_count"])
+                clt = cat_latest_map.get(code)
+                hum = _humanize_category_value(clt["value_text"], lang) if clt else None
+                if not hum or hum.strip().lower() in ("0", "0.0", "not applicable", "не применимо"):
+                    latest_display = str(sample_count)
+                else:
+                    latest_display = hum
+                latest_at = cst["last_at"].date().isoformat() if cst["last_at"] else None
         else:
             st = stats_map.get(code)
             if st and st["total_count"] > 0:

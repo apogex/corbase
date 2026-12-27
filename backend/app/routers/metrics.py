@@ -25,6 +25,17 @@ router = APIRouter(prefix="/api", tags=["metrics"])
 _BP_SYS_CODE = "HKQuantityTypeIdentifierBloodPressureSystolic"
 _BP_DIA_CODE = "HKQuantityTypeIdentifierBloodPressureDiastolic"
 _STAND_HOUR_CODE = "HKCategoryTypeIdentifierAppleStandHour"
+_SPECIAL_CATEGORY_CODES = frozenset(
+    {
+        "HKCategoryTypeIdentifierSleepAnalysis",
+        "HKCategoryTypeIdentifierMindfulSession",
+        _STAND_HOUR_CODE,
+    }
+)
+
+
+def _is_generic_category_metric(code: str) -> bool:
+    return code.startswith("HKCategoryTypeIdentifier") and code not in _SPECIAL_CATEGORY_CODES
 
 
 def _is_stood_stand_hour(value_text: Any) -> bool:
@@ -366,16 +377,17 @@ def get_metric_detail(
                     "sample_count": int(val),
                 }
         elif not m["is_derived"] and m["code"] != "HKCategoryTypeIdentifierSleepAnalysis":
-            latest_sample = conn.execute(
-                """
-                SELECT bucket::date AS day, avg_val, sum_val, sample_count
-                FROM samples_daily
-                WHERE metric_code = ?
-                ORDER BY bucket DESC
-                LIMIT 1
-                """,
-                (m["code"],),
-            ).fetchone()
+            if not _is_generic_category_metric(m["code"]):
+                latest_sample = conn.execute(
+                    """
+                    SELECT bucket::date AS day, avg_val, sum_val, sample_count
+                    FROM samples_daily
+                    WHERE metric_code = ?
+                    ORDER BY bucket DESC
+                    LIMIT 1
+                    """,
+                    (m["code"],),
+                ).fetchone()
             if latest_sample is None:
                 cat_latest = conn.execute(
                     """
@@ -1159,7 +1171,10 @@ def get_metric_series(
             thresholds = {"caution": round(th.max_asym, 2), "danger": round(th.hard_asym, 2)}
 
         if range == "1D":
-            if is_range or is_sum:
+            if _is_generic_category_metric(code):
+                series = []
+                vals = []
+            elif is_range or is_sum:
                 # Hourly buckets in local timezone
                 rows = conn.execute(
                     """
@@ -1257,7 +1272,9 @@ def get_metric_series(
                     vals.append(v)
                     series.append({"t": t_key, "value": v})
                 out_thresholds = dict(thresholds)
-                out_chart_type = "bar" if is_stand_hour else m["chart_type"]
+                out_chart_type = (
+                    "bar" if (is_stand_hour or _is_generic_category_metric(code)) else m["chart_type"]
+                )
                 if is_stand_hour:
                     goal_row = conn.execute(
                         """
@@ -1309,29 +1326,33 @@ def get_metric_series(
             )
 
         # Multi-day (1W .. ALL) from samples_daily precomputed aggregate
-        rows = conn.execute(
-            """
-            SELECT (bucket AT TIME ZONE ?)::date AS day, avg_val, min_val, max_val, sum_val
-            FROM samples_daily
-            WHERE metric_code = ?
-              AND (bucket AT TIME ZONE ?)::date BETWEEN ? AND ?
-            ORDER BY day ASC
-            """,
-            (cfg.user_tz, code, cfg.user_tz, start_d, end_d),
-        ).fetchall()
-        prev_rows = (
-            conn.execute(
+        if _is_generic_category_metric(code):
+            rows = []
+            prev_rows = []
+        else:
+            rows = conn.execute(
                 """
-                SELECT avg_val, sum_val
+                SELECT (bucket AT TIME ZONE ?)::date AS day, avg_val, min_val, max_val, sum_val
                 FROM samples_daily
                 WHERE metric_code = ?
                   AND (bucket AT TIME ZONE ?)::date BETWEEN ? AND ?
+                ORDER BY day ASC
                 """,
-                (code, cfg.user_tz, prev_start, prev_end),
+                (cfg.user_tz, code, cfg.user_tz, start_d, end_d),
             ).fetchall()
-            if prev_start is not None and prev_end is not None
-            else []
-        )
+            prev_rows = (
+                conn.execute(
+                    """
+                    SELECT avg_val, sum_val
+                    FROM samples_daily
+                    WHERE metric_code = ?
+                      AND (bucket AT TIME ZONE ?)::date BETWEEN ? AND ?
+                    """,
+                    (code, cfg.user_tz, prev_start, prev_end),
+                ).fetchall()
+                if prev_start is not None and prev_end is not None
+                else []
+            )
 
         # Fallback for categorical metrics (value_num IS NULL, not present in samples_daily)
         if not rows and (m["aggregation"] == "count" or code.startswith("HKCategoryTypeIdentifier")):
@@ -1434,7 +1455,7 @@ def get_metric_series(
                     "start_date": resp_start,
                     "end_date": resp_end,
                     "max_end_date": max_end_d.isoformat(),
-                    "chart_type": m["chart_type"],
+                    "chart_type": "bar" if _is_generic_category_metric(code) else m["chart_type"],
                     "series": series,
                     "thresholds": out_thresholds,
                     "stats": _stats_from_values(vals, prev_vals, is_cumulative=not is_menstrual, baseline=latest_baseline),

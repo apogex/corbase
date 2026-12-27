@@ -156,10 +156,15 @@ def normalize_unit_and_value(
     """
     unit = (raw_unit or "").strip()
 
-    # Sleep & categorical records
+    # Sleep & categorical records (never parse numeric HealthKit enum codes like "0" as float)
     if metric_code == "HKCategoryTypeIdentifierSleepAnalysis":
         text = SLEEP_PHASES.get(str(raw_value or "").strip(), str(raw_value or "").strip())
         return None, text, unit or "stage"
+    if (
+        metric_code.startswith("HKCategoryTypeIdentifier")
+        and metric_code != "HKCategoryTypeIdentifierMindfulSession"
+    ):
+        return None, str(raw_value or "").strip(), unit
 
     num = parse_float(raw_value)
     if num is None:

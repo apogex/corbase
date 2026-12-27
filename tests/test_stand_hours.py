@@ -138,3 +138,96 @@ def test_stand_hour_counts_only_stood_dedupes_hours_and_merges_activity_summary(
             assert found["latest_at"] == "2026-12-18"
     finally:
         close_pools()
+
+
+def test_generic_hk_category_intermenstrual_bleeding_counts_events_and_translates(tmp_path: Path, monkeypatch):
+    from app.ingest.normalize import normalize_unit_and_value
+
+    val_num, val_text, unit = normalize_unit_and_value("HKCategoryTypeIdentifierIntermenstrualBleeding", "0", "")
+    assert val_num is None
+    assert val_text == "0"
+    assert unit == ""
+
+    _setup_temp_db(tmp_path, monkeypatch)
+    try:
+        with open_writer_connection() as conn:
+            # Simulate legacy auto-registered row with mean/line and value_num=0.0 in samples_daily
+            conn.execute(
+                """
+                INSERT INTO metric_catalog (
+                    code, short_key, category, display_name, unit,
+                    aggregation, chart_type, description, is_derived, sort_order
+                ) VALUES (
+                    'HKCategoryTypeIdentifierIntermenstrualBleeding',
+                    'intermenstrual-bleeding',
+                    'Cycle Tracking',
+                    'Intermenstrual Bleeding',
+                    '',
+                    'mean',
+                    'line',
+                    'Legacy auto-registered',
+                    FALSE,
+                    500
+                )
+                ON CONFLICT (code) DO UPDATE SET aggregation = 'mean', chart_type = 'line'
+                """
+            )
+            conn.execute(
+                """
+                INSERT INTO health_samples (
+                    metric_code, start_at, end_at, value_num, value_text, value_key,
+                    unit, source_name, device, tz_offset_min, ingest_id
+                ) VALUES
+                    ('HKCategoryTypeIdentifierIntermenstrualBleeding', ?, ?, 0.0, '', 'n:0', '', 'iPhone', 'Phone', 0, 10),
+                    ('HKCategoryTypeIdentifierIntermenstrualBleeding', ?, ?, 0.0, '', 'n:0', '', 'iPhone', 'Phone', 0, 10)
+                """,
+                (
+                    datetime(2020, 7, 12, 9, 0, 0),
+                    datetime(2020, 7, 12, 9, 0, 0),
+                    datetime(2020, 7, 13, 9, 0, 0),
+                    datetime(2020, 7, 13, 9, 0, 0),
+                ),
+            )
+            conn.execute(
+                """
+                INSERT INTO samples_daily (
+                    metric_code, bucket, avg_val, min_val, max_val, sum_val, sample_count
+                ) VALUES
+                    ('HKCategoryTypeIdentifierIntermenstrualBleeding', ?, 0.0, 0.0, 0.0, 0.0, 1),
+                    ('HKCategoryTypeIdentifierIntermenstrualBleeding', ?, 0.0, 0.0, 0.0, 0.0, 1)
+                """,
+                (
+                    datetime(2020, 7, 12, 0, 0, 0),
+                    datetime(2020, 7, 13, 0, 0, 0),
+                ),
+            )
+
+        with TestClient(app) as client:
+            res = client.get("/api/metrics/intermenstrual-bleeding/series?range=1W&end=2020-07-13&lang=ru")
+            assert res.status_code == 200, res.text
+            body = res.json()
+            assert body["metric"]["display_name"] == "Межменструальные выделения (Intermenstrual)"
+            assert body["chart_type"] == "bar"
+            assert body["y_scale"]["integer_ticks"] is True
+            assert body["series"] == [
+                {"t": "2020-07-12", "value": 1.0},
+                {"t": "2020-07-13", "value": 1.0},
+            ]
+            assert body["stats"]["total"] == 2.0
+
+            det = client.get("/api/metrics/intermenstrual-bleeding?lang=ru")
+            assert det.status_code == 200, det.text
+            assert det.json()["latest_sample"]["sum_val"] == 1
+
+            cats = client.get("/api/categories?lang=ru")
+            assert cats.status_code == 200, cats.text
+            item = next(
+                m
+                for c in cats.json()["categories"]
+                for m in c["metrics"]
+                if m["short_key"] == "intermenstrual-bleeding"
+            )
+            assert item["display_name"] == "Межменструальные выделения (Intermenstrual)"
+            assert item["latest_display"] == "2"
+    finally:
+        close_pools()

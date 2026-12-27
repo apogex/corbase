@@ -1259,8 +1259,15 @@ def ensure_metrics_registered(
             existing_slugs.add(slug)
 
             category = infer_category(code)
-            agg = "sum" if is_cumulative else "mean"
-            chart_type = "bar" if is_cumulative else "line"
+            if (
+                code.startswith("HKCategoryTypeIdentifier")
+                and code not in ("HKCategoryTypeIdentifierMindfulSession", "HKCategoryTypeIdentifierSleepAnalysis")
+            ):
+                agg = "count"
+                chart_type = "bar"
+            else:
+                agg = "sum" if is_cumulative else "mean"
+                chart_type = "bar" if is_cumulative else "line"
             cur.execute(
                 """
                 INSERT INTO metric_catalog (
