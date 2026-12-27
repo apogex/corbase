@@ -273,4 +273,27 @@ test('formatDateRange alwaysShowBothMonths keeps consistent range format', () =>
     formatDateRange(`${prevY}-12-29`, `${curY}-01-11`, 'en', { alwaysShowBothMonths: true }),
     `Dec 29, ${prevY} – Jan 11, ${curY}`,
   )
+
+  // Always show year (even in current year)
+  assert.equal(
+    formatDateRange(`${curY}-01-12`, `${curY}-01-25`, 'ru', {
+      alwaysShowBothMonths: true,
+      alwaysShowYear: true,
+    }),
+    `12 Янв – 25 Янв ${curY}`,
+  )
+  assert.equal(
+    formatDateRange(`${curY}-01-12`, `${curY}-01-25`, 'en', {
+      alwaysShowBothMonths: true,
+      alwaysShowYear: true,
+    }),
+    `Jan 12 – Jan 25, ${curY}`,
+  )
+  assert.equal(
+    formatDateRange(`${curY}-03-23`, `${curY}-04-05`, 'ru', {
+      alwaysShowBothMonths: true,
+      alwaysShowYear: true,
+    }),
+    `23 Мар – 5 Апр ${curY}`,
+  )
 })

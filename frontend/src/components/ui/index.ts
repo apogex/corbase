@@ -50,4 +50,5 @@ export {
 export { Card, Toolbar } from './Card'
 export { TimeHMSInput } from './TimeHMSInput'
 export { DateInput } from './DateInput'
+export { DateRangeStepper, type DateRangeStepperProps } from './DateRangeStepper'
 export { NumericStepper } from './NumericStepper'

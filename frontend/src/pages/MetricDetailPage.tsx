@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Info, Moon, Sparkles, X } from 'lucide-react'
+import { Info, Moon, Sparkles, X } from 'lucide-react'
 import { api, type MetricSeriesResponse, type TimeRange } from '../api/client'
 import { MetricChart } from '../components/MetricChart'
-import { Alert, Badge, Button, FOCUS_RING_CLS, SegmentedControl, Select } from '../components/ui'
+import { Alert, Badge, Button, DateRangeStepper, FOCUS_RING_CLS, SegmentedControl, Select } from '../components/ui'
 import { useI18n } from '../i18n/context'
 import { translations, type Lang } from '../i18n/translations'
 import { useUnits } from '../units/context'
@@ -386,40 +386,22 @@ export function MetricDetailPage({
           options={ranges}
         />
 
-        <div className="flex items-center gap-2 text-xs">
-          {!isAll && endDate !== undefined && canGoNext && (
-            <Button variant="secondary" size="lg" onClick={() => setEndDate(undefined)}>
-              {t('latestBtn')}
-            </Button>
-          )}
-          <div className="inline-flex items-center gap-0.5 rounded-control border border-subtle/70 bg-[var(--color-segment-track)] p-[3px] text-xs">
-            <button
-              type="button"
-              onClick={() => setEndDate(shiftDate(end_date, -step))}
-              disabled={!canGoPrev}
-              className={`flex h-7 w-7 items-center justify-center rounded-control-sm text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-secondary ${FOCUS_RING_CLS}`}
-              title={t('prevPeriod')}
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </button>
-            <span className="whitespace-nowrap px-2 font-medium tabular-nums text-body">
-              {formatDateRange(start_date, end_date, lang)}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                if (!canGoNext) return
-                const nextEnd = shiftDate(end_date, step)
-                setEndDate(nextEnd >= latestBound ? undefined : nextEnd)
-              }}
-              disabled={!canGoNext}
-              className={`flex h-7 w-7 items-center justify-center rounded-control-sm text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-secondary ${FOCUS_RING_CLS}`}
-              title={t('nextPeriod')}
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
+        <DateRangeStepper
+          label={formatDateRange(start_date, end_date, lang)}
+          onPrev={() => setEndDate(shiftDate(end_date, -step))}
+          onNext={() => {
+            if (!canGoNext) return
+            const nextEnd = shiftDate(end_date, step)
+            setEndDate(nextEnd >= latestBound ? undefined : nextEnd)
+          }}
+          canPrev={canGoPrev}
+          canNext={canGoNext}
+          prevLabel={t('prevPeriod')}
+          nextLabel={t('nextPeriod')}
+          showLatest={!isAll && endDate !== undefined && canGoNext}
+          latestLabel={t('latestBtn')}
+          onLatest={() => setEndDate(undefined)}
+        />
       </div>
 
       {/* Main Chart Card or Workouts Table */}

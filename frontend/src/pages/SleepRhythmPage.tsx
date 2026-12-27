@@ -7,8 +7,6 @@ import type {
 import { echarts, type EChartsCoreOption } from '../utils/echarts'
 import {
   Check,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   Moon,
   RotateCcw,
@@ -17,7 +15,7 @@ import {
 } from 'lucide-react'
 import { api, type SleepRhythmNight, type SleepRhythmResponse } from '../api/client'
 import { EChartBox } from '../components/MetricChart'
-import { Alert, Badge, Button, FOCUS_RING_CLS, SegmentedControl, type BadgeTone } from '../components/ui'
+import { Alert, Badge, Button, DateRangeStepper, FOCUS_RING_CLS, SegmentedControl, type BadgeTone } from '../components/ui'
 import { useI18n } from '../i18n/context'
 import { useTheme } from '../theme/context'
 import { SLEEP_DEBT_Y_SCALE, computeYAxisBounds, formatAxisValue } from '../utils/chartScale'
@@ -626,44 +624,26 @@ export function SleepRhythmPage({
   )
 
   const dateSteppingControls = (
-    <div className="flex items-center gap-2 text-xs">
-      {endDate !== undefined && canGoNext && (
-        <Button variant="secondary" size="sm" onClick={() => setEndDate(undefined)}>
-          {t('latestBtn')}
-        </Button>
-      )}
-      <div className="flex w-[248px] shrink-0 items-center justify-between gap-1">
-        <Button
-          variant="secondary"
-          size="sm"
-          iconOnly
-          onClick={() => endStr && setEndDate(shiftIsoDate(endStr, -days))}
-          disabled={!endStr}
-          title={t('prevPeriod')}
-          aria-label={t('prevPeriod')}
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-        <span className="min-w-0 flex-1 whitespace-nowrap text-center font-medium tabular-nums text-body">
-          {formatDateRange(startStr, endStr, lang, { alwaysShowBothMonths: true })}
-        </span>
-        <Button
-          variant="secondary"
-          size="sm"
-          iconOnly
-          onClick={() => {
-            if (!canGoNext || !endStr) return
-            const nextEnd = shiftIsoDate(endStr, days)
-            setEndDate(nextEnd >= maxEndStr ? undefined : nextEnd)
-          }}
-          disabled={!canGoNext}
-          title={t('nextPeriod')}
-          aria-label={t('nextPeriod')}
-        >
-          <ChevronRight className="h-4 w-4" />
-        </Button>
-      </div>
-    </div>
+    <DateRangeStepper
+      label={formatDateRange(startStr, endStr, lang, {
+        alwaysShowBothMonths: true,
+        alwaysShowYear: true,
+      })}
+      onPrev={() => endStr && setEndDate(shiftIsoDate(endStr, -days))}
+      onNext={() => {
+        if (!canGoNext || !endStr) return
+        const nextEnd = shiftIsoDate(endStr, days)
+        setEndDate(nextEnd >= maxEndStr ? undefined : nextEnd)
+      }}
+      canPrev={Boolean(endStr)}
+      canNext={canGoNext}
+      prevLabel={t('prevPeriod')}
+      nextLabel={t('nextPeriod')}
+      showLatest={endDate !== undefined && canGoNext}
+      latestLabel={t('latestBtn')}
+      onLatest={() => setEndDate(undefined)}
+      trackClassName="w-[248px] shrink-0"
+    />
   )
 
   return (

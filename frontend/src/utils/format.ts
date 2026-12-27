@@ -152,7 +152,7 @@ export function formatDateRange(
   startIso: string | undefined,
   endIso: string | undefined,
   lang: Lang = 'en',
-  opts?: { alwaysShowBothMonths?: boolean },
+  opts?: { alwaysShowBothMonths?: boolean; alwaysShowYear?: boolean },
 ): string {
   if (!startIso || !endIso) {
     return startIso === endIso ? (endIso ?? '') : `${startIso ?? ''} – ${endIso ?? ''}`
@@ -169,12 +169,14 @@ export function formatDateRange(
   const currentYear = new Date().getFullYear()
 
   if (sy === ey && sm === em && sd === ed) {
-    const yearSuffix = sy === currentYear ? '' : lang === 'ru' ? ` ${sy}` : `, ${sy}`
+    const showYear = Boolean(opts?.alwaysShowYear) || sy !== currentYear
+    const yearSuffix = showYear ? (lang === 'ru' ? ` ${sy}` : `, ${sy}`) : ''
     return lang === 'ru' ? `${sd} ${sMon}${yearSuffix}` : `${sMon} ${sd}${yearSuffix}`
   }
 
   if (sy === ey) {
-    const yearSuffix = sy === currentYear ? '' : lang === 'ru' ? ` ${sy}` : `, ${sy}`
+    const showYear = Boolean(opts?.alwaysShowYear) || sy !== currentYear
+    const yearSuffix = showYear ? (lang === 'ru' ? ` ${sy}` : `, ${sy}`) : ''
     if (sm === em && !opts?.alwaysShowBothMonths) {
       return lang === 'ru'
         ? `${sd}–${ed} ${sMon}${yearSuffix}`
