@@ -79,6 +79,24 @@ Apple Watch отлично собирают физиологию - ночной 
     </td>
   </tr>
   <tr>
+    <td width="50%">
+      <strong>Импорт, синхронизация и QR Corbase Sync</strong><br />
+      Автоимпорт <code>corbase-*.zip</code> через iCloud Drive, свою папку или «Загрузки», локальный QR-код для Corbase Sync на iPhone и ручной импорт <code>export.zip</code>.
+      <br /><br />
+      <p align="center">
+        <img src="docs/screenshots/ru/sync.png" alt="Импорт и синхронизация с QR Corbase Sync" width="420" />
+      </p>
+    </td>
+    <td width="50%">
+      <strong>Настройки атлета (Основные и Экспертные)</strong><br />
+      Профиль и пульс, дневные цели сна и шагов, цель старта и тонкие пороги аналитики в <code>config/athlete.json</code>.
+      <br /><br />
+      <p align="center">
+        <img src="docs/screenshots/ru/settings.png" alt="Настройки атлета в Corbase" width="420" />
+      </p>
+    </td>
+  </tr>
+  <tr>
     <td colspan="2" align="center">
       <strong>Панель ИИ-аналитика (облачный BYOK и локальная Ollama)</strong> - разборы тренировок и готовности на базе реальных метрик, сна и открытых заметок дневника:<br /><br />
       <img src="docs/screenshots/ru/ai-analyst.png" alt="Панель ИИ-аналитика в Corbase" width="680" />

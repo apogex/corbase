@@ -81,6 +81,24 @@ If you wear an Apple Watch to track sleep, recovery, running, or endurance train
     </td>
   </tr>
   <tr>
+    <td width="50%">
+      <strong>Import & Sync & Corbase Sync QR</strong><br />
+      Auto-import <code>corbase-*.zip</code> via iCloud Drive, custom folder, or Downloads, scan the local QR code for Corbase Sync on iPhone, or drop Apple Health <code>export.zip</code> manually.
+      <br /><br />
+      <p align="center">
+        <img src="docs/screenshots/sync.png" alt="Corbase Import and Sync with Corbase Sync QR" width="420" />
+      </p>
+    </td>
+    <td width="50%">
+      <strong>Athlete Settings (Basic & Expert)</strong><br />
+      Configure heart rate, daily sleep and step goals, race targets, and advanced analytics thresholds in <code>config/athlete.json</code>.
+      <br /><br />
+      <p align="center">
+        <img src="docs/screenshots/settings.png" alt="Corbase Athlete Settings" width="420" />
+      </p>
+    </td>
+  </tr>
+  <tr>
     <td colspan="2" align="center">
       <strong>AI Analyst Side Panel (Cloud BYOK & Local Ollama)</strong> - Ask questions grounded in your live readiness, HRV trends, sleep architecture, and non-private journal context:<br /><br />
       <img src="docs/screenshots/ai-analyst.png" alt="Corbase AI Analyst Drawer" width="680" />
