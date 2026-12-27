@@ -4,6 +4,26 @@ All notable changes to **Corbase** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-12-27
+
+### Added
+
+- **Multi-Provider AI Analyst & Offline Local LLM (Ollama):** BYOK support for Google Gemini, OpenAI, Anthropic, OpenRouter, and Custom OpenAI-compatible endpoints alongside 100% offline local Ollama models with a hardware advisor, one-click recommended model download/deletion, and **Local-Only Lock** to block all external AI requests.
+- **Daytime Naps in Sleep Debt:** tracks daytime naps in Sleep Rhythm cumulative sleep debt without skewing morning readiness or overnight sleep architecture scores.
+- **Athlete Settings v2, Import & Sync v2, and Onboarding Wizard v2:** redesigned Basic/Advanced Athlete Settings with full threshold propagation to Readiness, Summary, and Metrics; refreshed Import & Sync with local Corbase Sync App Store QR code (now live on the App Store); Config Architecture v2 (`preferences.json`, `device.json`, `desktop.json`, `athlete.json`); and a standalone Onboarding Wizard v2.
+- **Gender-Aware RU Localization & Full Dynamic HealthKit Translation:** gender-aware Russian copy driven by `personal.gender`, full localized labels without abbreviations, Cycle Tracking and Symptom translations, event-count formatting (`1 событие` / `2 события` / `5 событий`, `1 event` / `2 events`), and curated `Apple Stand Hour` (`77` catalog metrics).
+- **Styled macOS DMG & Third-Party Licenses:** custom Retina macOS DMG installer layout and an in-app Third-Party Licenses viewer in **App Settings → About**.
+
+### Changed
+
+- **Quiet Precision UI & Semantic Color Tokens:** migrated the entire frontend to semantic Tailwind `@theme` tokens (removing `zinc-*` inversion), aligned Daily Journal, Training Plan, Sleep Rhythm, Metrics, and App Settings modals with Quiet Precision, extracted a shared `DateRangeStepper` unifying period pills across Metrics and Sleep Rhythm, and improved Dark/Light WCAG AA contrast.
+- **Security & Privacy Hardening:** OS Keychain (macOS) / `libsecret` (Linux) API key storage with `0o600` `secrets.json` fallback explicitly excluded from `.corbase` backups and legacy `.zip` auto-restores; DuckDB `BEGIN TRANSACTION READ ONLY ... ROLLBACK` AI SQL sandbox with hardened blocklist; SSRF and DNS-pinning (`url_guard.py`) with strict `Local-Only Lock` enforcement on model listing; and expanded privacy, Free Tier, and trademark disclosures across the app, `README`, and `SECURITY.md`.
+- **Backend & Frontend Performance:** deferred heavy sidecar imports for faster cold start, consolidated Summary/Metrics/Categories DuckDB queries (pushing Stand Hour and category aggregation to SQL), non-blocking batched ingest, inline SVG sparklines, streaming ZIP/backup I/O, and memoized AI streaming with proper SSE reader cleanup.
+
+### Fixed
+
+- **Apple Stand Hour, Cycle/Category Metrics, Charts & AI Races:** fixed Apple Stand Hour counting only `Stood` hours merged with `ActivitySummary`, fixed generic `HKCategory` event-count parsing, unified multi-year X-axis labels and Y-axis scaling across Blood Pressure, composite, and metric charts, fixed Sleep Rhythm Gantt right-column alignment with naps, localized Daily Journal tags for AI context, and resolved model-refresh/first-prompt races and Gemini default model (`gemini-3.8-flash`).
+
 ## [2.0.1] - 2026-12-25
 
 ### Added
@@ -180,6 +200,7 @@ First public standalone desktop release of **Corbase** — local-first recovery,
 - **macOS (unsigned / non-notarized build):** drag `Corbase.app` to `/Applications`, then clear the Gatekeeper quarantine flag with `xattr -cr "/Applications/Corbase.app"` (or allow via **System Settings → Privacy & Security → Open Anyway**). Homebrew users can run `brew install --cask --no-quarantine apogex/tap/corbase`.
 - **Linux (`x86_64`):** install via AUR (`corbase-bin`), `.deb`, `.AppImage`, or `.tar.gz`.
 
+[2.1.0]: https://github.com/apogex/corbase/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/apogex/corbase/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/apogex/corbase/compare/v1.1.1...v2.0.0
 [1.1.1]: https://github.com/apogex/corbase/compare/v1.1.0...v1.1.1

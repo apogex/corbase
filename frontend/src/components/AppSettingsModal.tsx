@@ -216,7 +216,7 @@ export function AppSettingsModal({
     }
   }
 
-  const version = info?.version ?? '2.1.0-RC'
+  const version = info?.version ?? '2.1.0'
   const githubUrl = info?.githubUrl ?? DEFAULT_GITHUB_URL
 
   return (
