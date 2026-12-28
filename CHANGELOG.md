@@ -4,6 +4,16 @@ All notable changes to **Corbase** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.1] - 2026-12-28
+
+### Fixed
+
+- **Linux GPU/VRAM Detection & Cross-Platform Ollama Hardware Advisor:** added stdlib-only Linux GPU and dedicated VRAM detection for local Ollama (NVIDIA CUDA via `nvidia-smi`, AMD ROCm/Vulkan via DRM `mem_info_vram_total` excluding GTT aperture, and discrete Intel Arc via `lmem_total_bytes` / `mem_info_vram_total`, keeping low-VRAM integrated GPUs `< 3.5 GB` in `cpu_only` mode), added standard Linux Ollama binary paths, exposed additive `gpu_name`, `gpu_vram_gb`, and `gpu_backend` fields on `/api/ai/hardware`, replaced the macOS-specific CPU-only warning with cross-platform EN/RU wording, and displayed detected discrete GPU and VRAM in the AI Settings hardware banner.
+
+### Changed
+
+- **Dependencies & Documentation:** updated minor/patch frontend and Rust dependencies and added **Import & Sync** and **Athlete Settings** EN/RU `2x` Retina screenshots to the README gallery.
+
 ## [2.1.0] - 2026-12-27
 
 ### Added
@@ -200,6 +210,7 @@ First public standalone desktop release of **Corbase** — local-first recovery,
 - **macOS (unsigned / non-notarized build):** drag `Corbase.app` to `/Applications`, then clear the Gatekeeper quarantine flag with `xattr -cr "/Applications/Corbase.app"` (or allow via **System Settings → Privacy & Security → Open Anyway**). Homebrew users can run `brew install --cask --no-quarantine apogex/tap/corbase`.
 - **Linux (`x86_64`):** install via AUR (`corbase-bin`), `.deb`, `.AppImage`, or `.tar.gz`.
 
+[2.1.1]: https://github.com/apogex/corbase/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/apogex/corbase/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/apogex/corbase/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/apogex/corbase/compare/v1.1.1...v2.0.0

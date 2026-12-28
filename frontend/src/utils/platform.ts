@@ -93,7 +93,7 @@ export async function selectDirectory(
 export async function getDesktopAppInfo(): Promise<DesktopAppInfo> {
   if (!isTauri()) {
     return {
-      version: '2.1.0',
+      version: '2.1.1',
       platform: 'web',
       dataDir: '',
       configDir: '',
