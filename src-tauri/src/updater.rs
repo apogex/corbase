@@ -139,10 +139,22 @@ pub(crate) fn resolve_macos_app_bundle(exe_path: &Path) -> Option<PathBuf> {
 }
 
 #[cfg(any(target_os = "macos", test))]
+pub(crate) fn validate_macos_app_bundle(bundle: &Path) -> Option<PathBuf> {
+    let meta = fs::symlink_metadata(bundle).ok()?;
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return None;
+    }
+    if !bundle.join("Contents/MacOS").is_dir() {
+        return None;
+    }
+    fs::canonicalize(bundle).ok()
+}
+
+#[cfg(any(target_os = "macos", test))]
 pub(crate) fn build_macos_relaunch_args(bundle_path: &Path, pid: u32) -> (Vec<OsString>, &'static str) {
-    // Wait briefly for current PID to exit (capped at 5s), then open via LaunchServices.
+    // Wait briefly for current PID to exit (capped at 10s), then open via LaunchServices.
     // Paths and PID are passed strictly as positional arguments ($1, $2) — zero string interpolation.
-    let script = r#"i=0; while kill -0 "$2" 2>/dev/null && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i + 1)); done; sleep 0.2; exec /usr/bin/open "$1""#;
+    let script = r#"i=0; while kill -0 "$2" 2>/dev/null && [ "$i" -lt 100 ]; do /bin/sleep 0.1; i=$((i + 1)); done; /bin/sleep 0.2; exec /usr/bin/open -- "$1""#;
     (
         vec![
             OsStr::new("-c").to_os_string(),
@@ -383,6 +395,12 @@ pub async fn install_update(app: AppHandle, state: State<'_, AppState>) -> Resul
         },
     );
 
+    #[cfg(target_os = "macos")]
+    let macos_relaunch_bundle = std::env::current_exe()
+        .ok()
+        .and_then(|p| resolve_macos_app_bundle(&p))
+        .and_then(|b| validate_macos_app_bundle(&b));
+
     update
         .install(bytes)
         .map_err(|err| friendly_updater_error(&err.to_string()))?;
@@ -401,25 +419,27 @@ pub async fn install_update(app: AppHandle, state: State<'_, AppState>) -> Resul
 
     #[cfg(target_os = "macos")]
     {
-        if let Ok(exe_path) = std::env::current_exe() {
-            if let Some(bundle_path) = resolve_macos_app_bundle(&exe_path) {
-                let (args, shell) = build_macos_relaunch_args(&bundle_path, std::process::id());
-                match std::process::Command::new(shell)
-                    .args(args)
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .spawn()
-                {
-                    Ok(_child) => {
-                        app.exit(0);
-                        return Ok(());
-                    }
-                    Err(err) => {
-                        eprintln!(
-                            "[updater] warning: failed to spawn macOS LaunchServices relaunch helper ({shell}): {err}; falling back to app.restart()"
-                        );
-                    }
+        use std::os::unix::process::CommandExt;
+
+        if let Some(bundle_path) = macos_relaunch_bundle {
+            let (args, shell) = build_macos_relaunch_args(&bundle_path, std::process::id());
+            match std::process::Command::new(shell)
+                .args(args)
+                .env("PATH", "/usr/bin:/bin")
+                .process_group(0)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+            {
+                Ok(_child) => {
+                    app.exit(0);
+                    return Ok(());
+                }
+                Err(err) => {
+                    eprintln!(
+                        "[updater] warning: failed to spawn macOS LaunchServices relaunch helper ({shell}): {err}; falling back to app.restart()"
+                    );
                 }
             }
         }
@@ -564,10 +584,49 @@ mod tests {
         assert_eq!(args[4], OsStr::new("42424"));
 
         let script = args[1].to_str().expect("script must be valid UTF-8");
-        assert!(script.contains(r#"exec /usr/bin/open "$1""#));
+        assert!(script.contains("/bin/sleep 0.1"));
+        assert!(script.contains("/bin/sleep 0.2"));
+        assert!(!script.contains(" sleep "));
+        assert!(script.contains(r#"[ "$i" -lt 100 ]"#));
+        assert!(script.contains(r#"exec /usr/bin/open -- "$1""#));
         assert!(!script.contains(" -n "));
         assert!(!script.contains("$HOME"));
         assert!(!script.contains(r#"My "Apps""#));
         assert!(!script.contains("42424"));
+    }
+
+    #[test]
+    fn validates_macos_app_bundle_structure_and_rejects_symlinks() {
+        let temp_base = std::env::temp_dir().join(format!(
+            "corbase_validate_bundle_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&temp_base);
+
+        let valid_bundle = temp_base.join("Corbase.app");
+        fs::create_dir_all(valid_bundle.join("Contents/MacOS")).unwrap();
+        let expected_canonical = fs::canonicalize(&valid_bundle).unwrap();
+        assert_eq!(
+            validate_macos_app_bundle(&valid_bundle),
+            Some(expected_canonical)
+        );
+
+        let incomplete_bundle = temp_base.join("Incomplete.app");
+        fs::create_dir_all(&incomplete_bundle).unwrap();
+        assert_eq!(validate_macos_app_bundle(&incomplete_bundle), None);
+
+        #[cfg(unix)]
+        {
+            let symlink_bundle = temp_base.join("Symlink.app");
+            std::os::unix::fs::symlink(&valid_bundle, &symlink_bundle).unwrap();
+            assert_eq!(validate_macos_app_bundle(&symlink_bundle), None);
+        }
+
+        assert_eq!(
+            validate_macos_app_bundle(&temp_base.join("Missing.app")),
+            None
+        );
+
+        let _ = fs::remove_dir_all(&temp_base);
     }
 }
