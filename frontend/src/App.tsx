@@ -46,11 +46,13 @@ import type { MarathonCelebrationKind } from './utils/marathonCelebration'
 import {
   IS_APPLE_OS,
   MOD_KEY,
+  isMacDesktop,
   isTauri,
   setWindowMode,
   subscribeAboutMenu,
   subscribeCheckUpdatesMenu,
   subscribeSettingsMenu,
+  subscribeWindowFullscreen,
   subscribeZoomChanged,
   zoomIn,
   zoomOut,
@@ -136,6 +138,25 @@ export default function App() {
   const [onboardingStandalone, setOnboardingStandalone] = useState(false)
   const [wizardWindowReady, setWizardWindowReady] = useState(false)
   const [initialBootResolved, setInitialBootResolved] = useState(false)
+  const [isMacFullscreen, setIsMacFullscreen] = useState(false)
+  const showMacTitlebar = isMacDesktop() && !isMacFullscreen
+  useEffect(() => {
+    if (!isMacDesktop()) return
+    let active = true
+    let unlisten: (() => void) | null = null
+    void subscribeWindowFullscreen((fs) => {
+      if (active) setIsMacFullscreen(fs)
+    })
+      .then((fn) => {
+        if (active) unlisten = fn
+        else fn()
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+      unlisten?.()
+    }
+  }, [])
   const [marathonCelebration, setMarathonCelebration] = useState<{
     id: number
     kind: MarathonCelebrationKind
@@ -1027,6 +1048,7 @@ export default function App() {
           open
           standalone
           windowReady={wizardWindowReady}
+          showMacTitlebar={showMacTitlebar}
           preserveExistingDashboards={Boolean(
             dashboardCfg?.onboarding_completed || (dashboardCfg?.dashboards?.length ?? 0) > 0,
           )}
@@ -1040,10 +1062,103 @@ export default function App() {
 
   return (
     <div
-      className={`flex h-screen w-screen overflow-hidden bg-surface-canvas text-primary ${
+      className={`flex h-screen w-screen flex-col overflow-hidden bg-surface-canvas text-primary ${
         resizing || resizingAi ? 'select-none' : ''
       }`}
     >
+      {/* Unified Top Bar (full width, integrates macOS traffic lights) */}
+      <header
+        data-tauri-drag-region
+        className={`flex h-12 shrink-0 items-center justify-between gap-4 border-b border-subtle/80 bg-surface-rail pr-[30px] backdrop-blur ${
+          showMacTitlebar ? 'pl-[92px]' : 'pl-6'
+        }`}
+      >
+        <div className="flex min-w-0 items-center gap-2.5">
+          {activeView.type === 'metric' && sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={toggleSidebarCollapsed}
+              title={`${t('expandMetricsPanel')} (${MOD_KEY}B)`}
+              aria-label={t('expandMetricsPanel')}
+              className="shrink-0 rounded-control border border-subtle bg-surface-panel/70 p-1.5 text-secondary transition hover:border-strong hover:text-primary"
+            >
+              <PanelLeftOpen className="h-3.5 w-3.5" />
+            </button>
+          )}
+          <div className="min-w-0 truncate text-xs tracking-wider">
+            {breadcrumbPrefix && (
+              <>
+                <span className="font-medium uppercase text-secondary">{breadcrumbPrefix}</span>
+                <span className="mx-1.5 text-faint">/</span>
+              </>
+            )}
+            <span className="font-semibold uppercase text-primary">{breadcrumbTitle}</span>
+            {breadcrumbKey && (
+              <span
+                title={breadcrumbCode ?? undefined}
+                className="ml-1.5 font-mono text-xs font-normal tracking-normal text-muted"
+              >
+                ({breadcrumbKey})
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          {(isImportingData || isRecomputingStats) && (
+            <span
+              role="status"
+              title={
+                isImportingData
+                  ? ingestStatus?.xml_reimport?.running && ingestStatus.xml_reimport.filename
+                    ? `${t('bgImportActive')} (${ingestStatus.xml_reimport.filename})`
+                    : t('bgImportActive')
+                  : t('bgRecomputeActive')
+              }
+            >
+              <Badge tone="info" className="h-7 gap-1.5 px-2.5">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                <span>{isImportingData ? t('importingDataBadge') : t('updatingStatsBadge')}</span>
+              </Badge>
+            </span>
+          )}
+
+          {activeView.type === 'summary' && summary?.has_data && (
+            <Button
+              variant={summaryEditing ? 'primary' : 'secondary'}
+              size="md"
+              iconOnly
+              onClick={handleToggleSummaryEditing}
+              title={`${summaryEditing ? t('sumDoneBtn') : t('sumCustomizeBtn')} (${MOD_KEY}E)`}
+              aria-label={summaryEditing ? t('sumDoneBtn') : t('sumCustomizeBtn')}
+              aria-pressed={summaryEditing}
+            >
+              {summaryEditing ? (
+                <Save className="h-3.5 w-3.5" />
+              ) : (
+                <Pencil className="h-3.5 w-3.5" />
+              )}
+            </Button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setAiOpen((prev) => !prev)}
+            title={`${activeView.type === 'plan' ? t('aiCoach') : t('aiAnalyst')} (${MOD_KEY}K)`}
+            aria-pressed={aiOpen}
+            className={`flex h-8 min-w-[124px] items-center justify-center gap-1.5 whitespace-nowrap rounded-control border px-3 text-xs font-medium transition ${FOCUS_RING_CLS} ${
+              aiOpen
+                ? 'border-orange-500/80 bg-surface-elevated text-orange-400'
+                : 'border-subtle bg-surface-panel text-body hover:border-strong hover:text-primary'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5 text-orange-400" />
+            <span>{activeView.type === 'plan' ? t('aiCoach') : t('aiAnalyst')}</span>
+          </button>
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1 overflow-hidden">
       <Sidebar
         categories={categories}
         activeView={activeView}
@@ -1062,7 +1177,6 @@ export default function App() {
         keyboardNavDisabled={aiOpen || appSettingsOpen}
         appSettingsOpen={appSettingsOpen}
         onOpenAppSettings={() => openAppSettings('interface')}
-        onOpenAbout={() => openAppSettings('about')}
         resizing={resizing}
         onResizeStart={(e) => {
           e.preventDefault()
@@ -1079,93 +1193,6 @@ export default function App() {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Utility Bar (exact h-14 match with Sidebar header) */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-subtle/80 bg-surface-rail/80 pl-6 pr-[30px] backdrop-blur">
-          <div className="flex min-w-0 items-center gap-2.5">
-            {activeView.type === 'metric' && sidebarCollapsed && (
-              <button
-                type="button"
-                onClick={toggleSidebarCollapsed}
-                title={`${t('expandMetricsPanel')} (${MOD_KEY}B)`}
-                aria-label={t('expandMetricsPanel')}
-                className="shrink-0 rounded-control border border-subtle bg-surface-panel/70 p-1.5 text-secondary transition hover:border-strong hover:text-primary"
-              >
-                <PanelLeftOpen className="h-3.5 w-3.5" />
-              </button>
-            )}
-            <div className="min-w-0 truncate text-xs tracking-wider">
-              {breadcrumbPrefix && (
-                <>
-                  <span className="font-medium uppercase text-secondary">{breadcrumbPrefix}</span>
-                  <span className="mx-1.5 text-faint">/</span>
-                </>
-              )}
-              <span className="font-semibold uppercase text-primary">{breadcrumbTitle}</span>
-              {breadcrumbKey && (
-                <span
-                  title={breadcrumbCode ?? undefined}
-                  className="ml-1.5 font-mono text-xs font-normal tracking-normal text-muted"
-                >
-                  ({breadcrumbKey})
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            {(isImportingData || isRecomputingStats) && (
-              <span
-                role="status"
-                title={
-                  isImportingData
-                    ? ingestStatus?.xml_reimport?.running && ingestStatus.xml_reimport.filename
-                      ? `${t('bgImportActive')} (${ingestStatus.xml_reimport.filename})`
-                      : t('bgImportActive')
-                    : t('bgRecomputeActive')
-                }
-              >
-                <Badge tone="info" className="h-7 gap-1.5 px-2.5">
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  <span>{isImportingData ? t('importingDataBadge') : t('updatingStatsBadge')}</span>
-                </Badge>
-              </span>
-            )}
-
-            {activeView.type === 'summary' && summary?.has_data && (
-              <Button
-                variant={summaryEditing ? 'primary' : 'secondary'}
-                size="md"
-                iconOnly
-                onClick={handleToggleSummaryEditing}
-                title={`${summaryEditing ? t('sumDoneBtn') : t('sumCustomizeBtn')} (${MOD_KEY}E)`}
-                aria-label={summaryEditing ? t('sumDoneBtn') : t('sumCustomizeBtn')}
-                aria-pressed={summaryEditing}
-              >
-                {summaryEditing ? (
-                  <Save className="h-3.5 w-3.5" />
-                ) : (
-                  <Pencil className="h-3.5 w-3.5" />
-                )}
-              </Button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setAiOpen((prev) => !prev)}
-              title={`${activeView.type === 'plan' ? t('aiCoach') : t('aiAnalyst')} (${MOD_KEY}K)`}
-              aria-pressed={aiOpen}
-              className={`flex h-8 min-w-[124px] items-center justify-center gap-1.5 whitespace-nowrap rounded-control border px-3 text-xs font-medium transition ${FOCUS_RING_CLS} ${
-                aiOpen
-                  ? 'border-orange-500/80 bg-surface-elevated text-orange-400'
-                  : 'border-subtle bg-surface-panel text-body hover:border-strong hover:text-primary'
-              }`}
-            >
-              <Sparkles className="h-3.5 w-3.5 text-orange-400" />
-              <span>{activeView.type === 'plan' ? t('aiCoach') : t('aiAnalyst')}</span>
-            </button>
-          </div>
-        </header>
-
         {/* Main Content */}
         <main className="flex-1 overflow-y-scroll">
           {activeView.type === 'summary' ? (
@@ -1281,6 +1308,7 @@ export default function App() {
           />
         </Suspense>
       )}
+      </div>
 
       {appSettingsOpen && (
         <Suspense fallback={null}>

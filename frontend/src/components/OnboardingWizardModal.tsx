@@ -64,6 +64,7 @@ interface OnboardingWizardModalProps {
   onCompleted: () => void
   standalone?: boolean
   windowReady?: boolean
+  showMacTitlebar?: boolean
   preserveExistingDashboards?: boolean
   onCelebrateMarathonGoal?: (kind: MarathonCelebrationKind) => void
 }
@@ -80,6 +81,7 @@ export function OnboardingWizardModal({
   onCompleted,
   standalone = false,
   windowReady = true,
+  showMacTitlebar = false,
   preserveExistingDashboards = false,
   onCelebrateMarathonGoal,
 }: OnboardingWizardModalProps) {
@@ -337,10 +339,10 @@ export function OnboardingWizardModal({
 
   useEffect(() => {
     if (!open || !isFullBleed || !windowReady) return
-    void fitWizardHeight(WIZARD_FIXED_HEIGHT, true, true).catch(() => {
+    void fitWizardHeight(WIZARD_FIXED_HEIGHT + (showMacTitlebar ? 48 : 0), true, true).catch(() => {
       void setWindowMode('wizard')
     })
-  }, [open, isFullBleed, windowReady])
+  }, [open, isFullBleed, windowReady, showMacTitlebar])
 
   const stepMeta: Array<{ title: string; lead: ReactNode }> = [
     { title: t('onbTitle'), lead: t('onbV2ProfileLead') },
@@ -1033,6 +1035,12 @@ export function OnboardingWizardModal({
           aria-label={t('onbTitle')}
           className="flex h-screen w-screen flex-col overflow-hidden bg-surface-card text-primary"
         >
+          {showMacTitlebar && (
+            <div
+              data-tauri-drag-region
+              className="h-12 w-full shrink-0 bg-surface-card select-none"
+            />
+          )}
           {wizardContent}
         </div>
       )

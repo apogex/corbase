@@ -30,7 +30,6 @@ import {
   X,
 } from 'lucide-react'
 import type { CategoryGroup, IngestStatusResponse } from '../api/client'
-import brandIcon from '../assets/brand-icon.png'
 import { useI18n } from '../i18n/context'
 import { formatDate } from '../utils/format'
 import { hasOpenModal, isEditableTarget } from '../utils/hotkeys'
@@ -73,7 +72,6 @@ interface SidebarProps {
   keyboardNavDisabled?: boolean
   appSettingsOpen: boolean
   onOpenAppSettings: () => void
-  onOpenAbout: () => void
   resizing: boolean
   onResizeStart: (e: MouseEvent<HTMLDivElement>) => void
   onResizeAutoFit: (nextWidth: number) => void
@@ -136,7 +134,6 @@ export function Sidebar({
   keyboardNavDisabled = false,
   appSettingsOpen,
   onOpenAppSettings,
-  onOpenAbout,
   resizing,
   onResizeStart,
   onResizeAutoFit,
@@ -396,31 +393,8 @@ export function Sidebar({
         style={{ width: RAIL_WIDTH }}
         className="relative z-30 flex h-full shrink-0 flex-col items-center border-r border-subtle/80 bg-surface-rail"
       >
-        {/* Brand Squircle (exact h-14 match with main utility header) */}
-        <div className="flex h-14 w-full shrink-0 items-center justify-center border-b border-subtle/80">
-          <div className="group relative flex h-9 w-9 items-center justify-center">
-            <button
-              type="button"
-              onClick={onOpenAbout}
-              aria-label={t('aboutApp')}
-              className="hm-brand-heartbeat flex h-9 w-9 items-center justify-center rounded-panel"
-            >
-              <img
-                src={brandIcon}
-                alt=""
-                aria-hidden="true"
-                draggable={false}
-                className="h-8 w-8 shrink-0 select-none corbase-brand-glow"
-              />
-            </button>
-            <span className={RAIL_TOOLTIP_CLASS}>
-              <span>{t('aboutApp')}</span>
-            </span>
-          </div>
-        </div>
-
         {/* Primary Sections */}
-        <nav className="flex flex-1 flex-col items-center gap-1.5 pt-6 pb-3">
+        <nav className="flex flex-1 flex-col items-center gap-1.5 pt-3 pb-3">
           {primaryItems.map((item) => {
             const Icon = item.icon
             return (
@@ -516,8 +490,8 @@ export function Sidebar({
           style={{ width }}
           className="relative flex h-full shrink-0 flex-col border-r border-subtle/80 bg-surface-panel"
         >
-          {/* Metrics Panel Header (exact h-14 match) */}
-          <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-subtle/80 px-3.5">
+          {/* Metrics Panel Header (exact h-12 match with unified top bar) */}
+          <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-subtle/80 px-3.5">
             <div className="min-w-0">
               <div className="truncate text-xs font-semibold uppercase tracking-wider text-primary">
                 {t('metrics')}

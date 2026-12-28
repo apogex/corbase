@@ -14,7 +14,9 @@ import {
   fitWizardHeight,
   getDesktopAppInfo,
   getUiZoom,
+  getWindowIsFullscreen,
   installUpdate,
+  isMacDesktop,
   isTauri,
   openDataFolder,
   openExternalUrl,
@@ -24,6 +26,7 @@ import {
   setUiZoom,
   setWindowMode,
   setWindowTheme,
+  subscribeWindowFullscreen,
   zoomIn,
   zoomOut,
   zoomReset,
@@ -506,6 +509,23 @@ test('backendFetch omits X-Corbase-Token for cross-origin URLs and encodes AI se
     assert.equal(env.fetchCalls[3].url, 'http://127.0.0.1:43210/api/ai/sessions/a%2Fb%3Fc%3D1')
     assert.equal(env.fetchCalls[4].url, 'http://127.0.0.1:43210/api/ai/sessions/id%20with%20space')
     await assert.rejects(() => backendFetch('//evil.example/x'))
+  } finally {
+    env.restore()
+  }
+})
+
+test('macOS titlebar fullscreen helpers no-op cleanly in browser mode', async () => {
+  const env = setupMockEnv()
+  try {
+    env.enableBrowserMode()
+    assert.equal(isMacDesktop(), false)
+    assert.equal(await getWindowIsFullscreen(), false)
+    const unlisten = await subscribeWindowFullscreen(() => {
+      throw new Error('should not fire in browser mode')
+    })
+    assert.equal(typeof unlisten, 'function')
+    unlisten()
+    assert.deepEqual(env.ipcCalls, [])
   } finally {
     env.restore()
   }

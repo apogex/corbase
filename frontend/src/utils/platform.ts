@@ -1,6 +1,7 @@
 import { invoke, isTauri as tauriCoreIsTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { open as openNativeDialog } from '@tauri-apps/plugin-dialog'
 import { openUrl } from '@tauri-apps/plugin-opener'
 
@@ -48,6 +49,52 @@ export function isTauri(): boolean {
     // Ignore global access issues outside browser/webview contexts
   }
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+}
+
+/** Return true when running inside the macOS Tauri desktop shell. */
+export function isMacDesktop(): boolean {
+  return IS_APPLE_OS && isTauri()
+}
+
+/** Query whether the native desktop window is currently in fullscreen mode (false on web). */
+export async function getWindowIsFullscreen(): Promise<boolean> {
+  if (!isTauri()) return false
+  try {
+    return await getCurrentWindow().isFullscreen()
+  } catch {
+    return false
+  }
+}
+
+/** Subscribe to native desktop window fullscreen transitions (no-op in web mode). */
+export async function subscribeWindowFullscreen(
+  onChange: (fullscreen: boolean) => void,
+): Promise<() => void> {
+  if (!isTauri()) {
+    return () => {}
+  }
+  const win = getCurrentWindow()
+  let active = true
+  let lastState: boolean | null = null
+  const sync = async () => {
+    try {
+      const fs = await win.isFullscreen()
+      if (active && fs !== lastState) {
+        lastState = fs
+        onChange(fs)
+      }
+    } catch {
+      // ignore transient window query errors
+    }
+  }
+  void sync()
+  const unlisten = await win.onResized(() => {
+    void sync()
+  })
+  return () => {
+    active = false
+    unlisten()
+  }
 }
 
 /** Open the native OS directory picker dialog when running inside Tauri. */
