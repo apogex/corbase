@@ -27,7 +27,7 @@ export function AiHistoryPopover({
   return (
     <div
       ref={historyRef}
-      className="absolute top-14 right-3 left-3 z-30 rounded-panel border border-strong/80 bg-surface-elevated p-2.5 shadow-2xl"
+      className="absolute top-[52px] right-3 left-3 z-30 rounded-panel border border-strong/80 bg-surface-elevated p-2.5 shadow-2xl"
     >
       <div className="mb-2 flex items-center justify-between gap-2 px-1">
         <span className="text-[11px] font-semibold text-body">
@@ -47,7 +47,7 @@ export function AiHistoryPopover({
       {sessions.length === 0 ? (
         <div className="py-4 text-center text-[11px] text-muted">{t('aiNoHistory')}</div>
       ) : (
-        <div className="max-h-72 space-y-1 overflow-y-auto pr-1">
+        <div className="max-h-[min(60vh,520px)] space-y-1 overflow-y-auto pr-1">
           {sessions.map((s) => (
             <div
               key={s.id}

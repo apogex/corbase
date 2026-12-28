@@ -185,19 +185,65 @@ async def remove_ollama_models(req: OllamaDeleteRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+_SESSION_TITLE_MAX_LEN = 180
+
+
+def _format_session_title(raw: str, max_len: int = _SESSION_TITLE_MAX_LEN) -> str:
+    clean = " ".join(raw.split())
+    if len(clean) <= max_len:
+        return clean
+    cut = clean[:max_len]
+    last_space = cut.rfind(" ")
+    if last_space >= max_len // 2:
+        cut = cut[:last_space]
+    cut = cut.rstrip(" ,;:-")
+    return f"{cut}…"
+
+
 @router.get("/sessions")
 def list_sessions() -> dict[str, Any]:
     pool = get_ro_pool()
     with pool.connection() as conn:
         rows = conn.execute(
             """
-            SELECT id, title, created_at, updated_at
-            FROM chat_sessions
-            ORDER BY updated_at DESC
+            SELECT
+                s.id,
+                s.title,
+                (
+                    SELECT m.content
+                    FROM chat_messages m
+                    WHERE m.session_id = s.id AND m.role = 'user'
+                    ORDER BY m.created_at ASC, m.id ASC
+                    LIMIT 1
+                ) AS first_user_message,
+                s.created_at,
+                s.updated_at
+            FROM chat_sessions s
+            ORDER BY s.updated_at DESC
             LIMIT 30
             """
         ).fetchall()
-    return {"sessions": rows}
+    sessions: list[dict[str, Any]] = []
+    for row in rows:
+        title = row["title"]
+        first_user_msg = row.get("first_user_message")
+        if (
+            isinstance(title, str)
+            and len(title) == 63
+            and title.endswith("...")
+            and isinstance(first_user_msg, str)
+            and first_user_msg.strip()
+        ):
+            title = _format_session_title(first_user_msg)
+        sessions.append(
+            {
+                "id": row["id"],
+                "title": title,
+                "created_at": row["created_at"],
+                "updated_at": row["updated_at"],
+            }
+        )
+    return {"sessions": sessions}
 
 
 @router.get("/sessions/{session_id}")
@@ -261,7 +307,7 @@ async def chat_stream(req: ChatRequest, request: Request) -> StreamingResponse:
     with pool.connection() as conn:
         session_id = req.session_id
         if session_id is None:
-            title = (msg_text[:60] + "...") if len(msg_text) > 60 else msg_text
+            title = _format_session_title(msg_text)
             row = conn.execute(
                 "INSERT INTO chat_sessions (title) VALUES (?) RETURNING id",
                 (title,),

@@ -620,3 +620,65 @@ def test_compact_snapshot_includes_today_journal_when_as_of_is_yesterday():
     assert mock_j.call_args.kwargs["end_day"] == today
     assert "Journal(14d):" in snap
     assert "2026-12-26: rested" in snap
+
+
+def test_format_session_title_preserves_full_sentences_and_trims_on_word_boundary():
+    from app.routers.ai import _format_session_title
+
+    short = "  Проанализируй всю мою историю сна,\n дай рекомендации по настройке режима  "
+    assert (
+        _format_session_title(short)
+        == "Проанализируй всю мою историю сна, дай рекомендации по настройке режима"
+    )
+
+    very_long = " ".join(["слово"] * 50)
+    trimmed = _format_session_title(very_long, max_len=40)
+    assert trimmed.endswith("…")
+    assert len(trimmed) <= 41
+    # Must trim on a whole word boundary (not mid-word like "сл…")
+    assert trimmed[:-1].split(" ")[-1] == "слово"
+
+
+def test_list_sessions_expands_legacy_60_char_truncated_titles():
+    from app.db import get_writer_pool
+
+    full_prompt = (
+        "Утренний брифинг: оцени мой сон, ночной HRV, пульс покоя, "
+        "учитывай нагрузку за последние 7 дней и дай короткий план на сегодня."
+    )
+    legacy_title = full_prompt[:60] + "..."
+    assert len(legacy_title) == 63
+
+    with TestClient(app) as client:
+        pool = get_writer_pool()
+        with pool.connection() as conn:
+            legacy_id = conn.execute(
+                "INSERT INTO chat_sessions (title) VALUES (?) RETURNING id",
+                (legacy_title,),
+            ).fetchone()["id"]
+            conn.execute(
+                "INSERT INTO chat_messages (session_id, role, content) VALUES (?, 'user', ?)",
+                (legacy_id, full_prompt),
+            )
+            custom_id = conn.execute(
+                "INSERT INTO chat_sessions (title) VALUES (?) RETURNING id",
+                ("Custom short title",),
+            ).fetchone()["id"]
+            conn.execute(
+                "INSERT INTO chat_messages (session_id, role, content) VALUES (?, 'user', ?)",
+                (custom_id, "Ignored longer message body"),
+            )
+            conn.commit()
+
+        try:
+            resp = client.get("/api/ai/sessions")
+            assert resp.status_code == 200
+            by_id = {s["id"]: s for s in resp.json()["sessions"]}
+            assert by_id[str(legacy_id)]["title"] == full_prompt
+            assert "first_user_message" not in by_id[str(legacy_id)]
+            assert by_id[str(custom_id)]["title"] == "Custom short title"
+        finally:
+            with pool.connection() as conn:
+                conn.execute("DELETE FROM chat_messages WHERE session_id IN (?, ?)", (legacy_id, custom_id))
+                conn.execute("DELETE FROM chat_sessions WHERE id IN (?, ?)", (legacy_id, custom_id))
+                conn.commit()
