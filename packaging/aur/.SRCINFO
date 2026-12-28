@@ -1,6 +1,6 @@
 pkgbase = corbase-bin
 	pkgdesc = Local-first Apple Health recovery, sleep, and endurance analytics
-	pkgver = 2.1.1
+	pkgver = 2.1.2
 	pkgrel = 1
 	url = https://corbase.app
 	arch = x86_64
@@ -13,7 +13,7 @@ pkgbase = corbase-bin
 	conflicts = corbase
 	options = !strip
 	options = !debug
-	source = corbase-bin-2.1.1.tar.gz::https://github.com/apogex/corbase/releases/download/v2.1.1/corbase_2.1.1_linux_x86_64.tar.gz
-	sha256sums = fe30ba2a6e618103f497c8a0f492d1b57ff5db5f74bbab544bf8ab701b83cce3
+	source = corbase-bin-2.1.2.tar.gz::https://github.com/apogex/corbase/releases/download/v2.1.2/corbase_2.1.2_linux_x86_64.tar.gz
+	sha256sums = 89858e75a5b9e666965fae18fcb69053335ef8767b1d1f720b35b74603bcfa0f
 
 pkgname = corbase-bin
