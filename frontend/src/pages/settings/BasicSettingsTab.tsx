@@ -32,11 +32,9 @@ import {
   getEffectiveDistanceKm,
   getRaceGoalKindLabel,
 } from '../../utils/raceGoal'
+import { SLEEP_GOAL_UI_MAX, SLEEP_GOAL_UI_MIN } from '../../utils/sleepGoalZones'
 import { Field } from './SettingsPrimitives'
 import { SettingsSectionCard } from './SettingsSectionCard'
-
-const SLEEP_GOAL_UI_MIN = 300
-const SLEEP_GOAL_UI_MAX = 660
 
 interface BasicSettingsTabProps {
   original: AthleteFormDraft | null
@@ -74,7 +72,9 @@ export function BasicSettingsTab({
   const effectiveMaxHr = Number.isFinite(maxHrNum) && maxHrNum >= 120 && maxHrNum <= 230 ? Math.round(maxHrNum) : 185
   const zones = computeHeartRateZones(effectiveMaxHr)
 
-  const totalSleepNum = Number(draft.personal.total_sleep_goal_min) || 480
+  const rawTotalSleep = draft.personal.total_sleep_goal_min.trim()
+  const parsedTotalSleep = rawTotalSleep === '' ? NaN : Number(rawTotalSleep)
+  const totalSleepNum = Number.isFinite(parsedTotalSleep) ? parsedTotalSleep : 480
   const deepSleepNum = Number(draft.personal.deep_sleep_goal_min) || 60
   const remSleepNum = Number(draft.personal.rem_sleep_goal_min) || 90
   const deepPct = totalSleepNum > 0 ? Math.round((deepSleepNum / totalSleepNum) * 100) : 0
@@ -285,9 +285,9 @@ export function BasicSettingsTab({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <Moon className="h-4 w-4 text-indigo-400" />
-                <span className="text-xs font-medium text-body">
+                <label htmlFor="basic-sleep-goal-slider" className="text-xs font-medium text-body">
                   {t('settingsV2SleepGoalLabel')}
-                </span>
+                </label>
               </div>
               <div className="flex items-center gap-2">
                 <Button
@@ -317,6 +317,7 @@ export function BasicSettingsTab({
             </div>
 
             <SleepGoalSlider
+              id="basic-sleep-goal-slider"
               variant="detailed"
               min={SLEEP_GOAL_UI_MIN}
               max={SLEEP_GOAL_UI_MAX}
@@ -333,7 +334,7 @@ export function BasicSettingsTab({
               recommendedLegend={t('sleepGoalRecommendedLegend')}
             />
             {errors['personal.total_sleep_goal_min'] && (
-              <p role="alert" className="text-[11px] text-rose-400">
+              <p role="alert" className="text-left text-[11px] leading-snug text-rose-400">
                 {errors['personal.total_sleep_goal_min']}
               </p>
             )}

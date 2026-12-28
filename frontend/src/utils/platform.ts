@@ -80,10 +80,15 @@ export async function subscribeWindowFullscreen(
   const win = getCurrentWindow()
   let active = true
   let lastState: boolean | null = null
+  let seq = 0
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null
+
   const sync = async () => {
+    const reqId = ++seq
     try {
       const fs = await win.isFullscreen()
-      if (active && fs !== lastState) {
+      if (!active || reqId !== seq) return
+      if (fs !== lastState) {
         lastState = fs
         onChange(fs)
       }
@@ -91,12 +96,41 @@ export async function subscribeWindowFullscreen(
       // ignore transient window query errors
     }
   }
+
+  const scheduleSync = () => {
+    if (!active) return
+    if (debounceTimer !== null) {
+      clearTimeout(debounceTimer)
+    }
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null
+      void sync()
+    }, 60)
+  }
+
+  let unlisten: () => void
+  try {
+    unlisten = await win.onResized(() => {
+      scheduleSync()
+    })
+  } catch (err) {
+    active = false
+    if (debounceTimer !== null) {
+      clearTimeout(debounceTimer)
+      debounceTimer = null
+    }
+    throw err
+  }
+
   void sync()
-  const unlisten = await win.onResized(() => {
-    void sync()
-  })
+
   return () => {
     active = false
+    seq += 1
+    if (debounceTimer !== null) {
+      clearTimeout(debounceTimer)
+      debounceTimer = null
+    }
     unlisten()
   }
 }

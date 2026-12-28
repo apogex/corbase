@@ -774,7 +774,7 @@ export function AiDrawer({
       </div>
 
       {/* Header */}
-      <div className="flex h-14 shrink-0 items-center justify-between border-b border-subtle/80 px-4">
+      <div className="flex h-12 shrink-0 items-center justify-between border-b border-subtle/80 px-4">
         <div className="flex min-w-0 items-center gap-2">
           <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-surface-subtle/80 text-orange-400">
             <Sparkles className="h-4 w-4" />

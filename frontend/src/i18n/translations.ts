@@ -223,7 +223,6 @@ export const translations = {
     bgRecomputeActive: 'Background analytics recompute queued / running...',
     bgImportActive: 'Importing health data in the background...',
     unsupportedDropFormat: 'Unsupported file format. Drop a .csv, .zip, or .xml export file.',
-    recomputeAnalytics: 'Recompute Analytics',
     recomputeDone: 'Analytics recomputation completed.',
     recentImports: 'Recent Imports',
     rowsSuffix: 'rows',
@@ -417,7 +416,6 @@ export const translations = {
     female: 'Female',
     maxHr: 'Maximum Heart Rate',
     maxHrShort: 'Maximum HR',
-    marathonGoal: 'Marathon Goal',
     asymCaution: 'Asymmetry CAUTION',
     asymNogo: 'Asymmetry NO-GO',
     secRefRace: 'Reference Race & Marathon Calibration',
@@ -925,7 +923,6 @@ export const translations = {
     ],
 
     // About Modal
-    aboutApp: 'About Corbase',
     aboutDesc:
       'Local-first recovery, readiness & endurance analytics for Apple Health.\nFrom Latin cor (heart) + base (your local database and rolling baselines).',
     aboutDataFolder: 'Data Folder',
@@ -1425,7 +1422,6 @@ export const translations = {
     bgRecomputeActive: 'Фоновый пересчёт аналитики в очереди / выполняется...',
     bgImportActive: 'Фоновый импорт данных здоровья...',
     unsupportedDropFormat: 'Неподдерживаемый формат файла. Перетащите экспорт .csv, .zip или .xml.',
-    recomputeAnalytics: 'Пересчитать аналитику',
     recomputeDone: 'Пересчёт аналитики завершён.',
     recentImports: 'Последние импорты',
     rowsSuffix: 'строк',
@@ -1619,7 +1615,6 @@ export const translations = {
     female: 'Женский',
     maxHr: 'Максимальный пульс (HRmax)',
     maxHrShort: 'Максимальный пульс',
-    marathonGoal: 'Цель на марафон',
     asymCaution: 'Асимметрия (ОСТОРОЖНО)',
     asymNogo: 'Асимметрия (СТОП)',
     secRefRace: 'Эталонный забег и калибровка',
@@ -2127,7 +2122,6 @@ export const translations = {
     ],
 
     // About Modal
-    aboutApp: 'О Corbase',
     aboutDesc:
       'Локальная аналитика восстановления, готовности и тренировок на выносливость для Apple Health.\nОт лат. cor (сердце) + base (локальная база данных и скользящие базовые показатели).',
     aboutDataFolder: 'Папка данных',

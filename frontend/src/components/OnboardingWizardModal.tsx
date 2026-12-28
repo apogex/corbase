@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Activity,
   AlertTriangle,
@@ -337,9 +337,17 @@ export function OnboardingWizardModal({
   const inTauri = isTauri()
   const isFullBleed = standalone && inTauri
 
+  const wizardRevealedRef = useRef(false)
+
   useEffect(() => {
     if (!open || !isFullBleed || !windowReady) return
-    void fitWizardHeight(WIZARD_FIXED_HEIGHT + (showMacTitlebar ? 48 : 0), true, true).catch(() => {
+    const shouldReveal = !wizardRevealedRef.current
+    wizardRevealedRef.current = true
+    void fitWizardHeight(
+      WIZARD_FIXED_HEIGHT + (showMacTitlebar ? 48 : 0),
+      shouldReveal,
+      shouldReveal,
+    ).catch(() => {
       void setWindowMode('wizard')
     })
   }, [open, isFullBleed, windowReady, showMacTitlebar])

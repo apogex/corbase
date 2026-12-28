@@ -403,7 +403,7 @@ export function Sidebar({
                 type="button"
                 onClick={item.onClick}
                 aria-label={item.label}
-                className={`group relative flex h-10 w-10 items-center justify-center rounded-panel transition ${
+                className={`group relative flex h-10 w-10 items-center justify-center rounded-panel transition ${FOCUS_RING_CLS} ${
                   item.active
                     ? item.activeBox
                     : 'text-secondary hover:bg-surface-subtle/70 hover:text-primary'
@@ -429,7 +429,7 @@ export function Sidebar({
             type="button"
             onClick={onSelectSync}
             aria-label={t('importSync')}
-            className={`group relative flex h-10 w-10 items-center justify-center rounded-panel transition ${
+            className={`group relative flex h-10 w-10 items-center justify-center rounded-panel transition ${FOCUS_RING_CLS} ${
               activeView.type === 'sync'
                 ? 'bg-surface-active text-cyan-400 ring-1 ring-inset ring-cyan-500/70 shadow-sm shadow-cyan-500/15'
                 : 'text-secondary hover:bg-surface-subtle/70 hover:text-primary'
@@ -467,7 +467,7 @@ export function Sidebar({
             type="button"
             onClick={onOpenAppSettings}
             aria-label={t('appSettings')}
-            className={`group relative flex h-10 w-10 items-center justify-center rounded-panel transition ${
+            className={`group relative flex h-10 w-10 items-center justify-center rounded-panel transition ${FOCUS_RING_CLS} ${
               appSettingsOpen
                 ? 'bg-surface-active text-primary ring-1 ring-inset ring-strong/80 shadow-sm'
                 : 'text-secondary hover:bg-surface-subtle/70 hover:text-primary'

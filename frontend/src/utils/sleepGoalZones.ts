@@ -24,6 +24,8 @@ export interface SleepBoundaryTick {
   kind: 'optimal' | 'zone'
 }
 
+export const SLEEP_GOAL_UI_MIN = 300
+export const SLEEP_GOAL_UI_MAX = 660
 export const SLEEP_OPTIMAL_MIN = 420
 export const SLEEP_OPTIMAL_MAX = 540
 export const SLEEP_ZONE_BOUNDARIES = [360, SLEEP_OPTIMAL_MIN, 480, SLEEP_OPTIMAL_MAX, 600] as const
@@ -88,10 +90,6 @@ export function computeZoneBoundaryTicks(minMin: number, maxMin: number): SleepB
   return ticks
 }
 
-export function computeOptimalBoundaryTicks(minMin: number, maxMin: number): SleepBoundaryTick[] {
-  return computeZoneBoundaryTicks(minMin, maxMin).filter((tick) => tick.kind === 'optimal')
-}
-
 export function computeNextSleepSliderValue(
   current: number,
   key: string,
@@ -99,17 +97,22 @@ export function computeNextSleepSliderValue(
   max: number,
   step: number,
 ): number | null {
+  if (!Number.isFinite(step) || step <= 0) {
+    return null
+  }
+  const offset = (current - min) / step
+  const eps = 1e-9
   switch (key) {
     case 'ArrowLeft':
     case 'ArrowDown':
-      return Math.max(min, current - step)
+      return Math.max(min, min + (Math.ceil(offset - eps) - 1) * step)
     case 'ArrowRight':
     case 'ArrowUp':
-      return Math.min(max, current + step)
+      return Math.min(max, min + (Math.floor(offset + eps) + 1) * step)
     case 'PageDown':
-      return Math.max(min, current - step * 4)
+      return Math.max(min, min + (Math.ceil(offset - eps) - 4) * step)
     case 'PageUp':
-      return Math.min(max, current + step * 4)
+      return Math.min(max, min + (Math.floor(offset + eps) + 4) * step)
     case 'Home':
       return min
     case 'End':

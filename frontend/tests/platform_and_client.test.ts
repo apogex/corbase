@@ -530,3 +530,150 @@ test('macOS titlebar fullscreen helpers no-op cleanly in browser mode', async ()
     env.restore()
   }
 })
+
+test('subscribeWindowFullscreen debounces resize IPC bursts, ignores stale responses, and cleans up', async () => {
+  const globalObj = globalThis as Record<string, unknown>
+  const origWindow = globalObj.window
+  const origIsTauri = globalObj.isTauri
+  const origEventInternals = globalObj.__TAURI_EVENT_PLUGIN_INTERNALS__
+
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+  let nextCbId = 1
+  const callbacks = new Map<number, (payload: unknown) => void>()
+  const eventListeners = new Map<string, number>()
+  const unlistenEvents: string[] = []
+  let isFullscreenCalls = 0
+  let resolveMode: (callIdx: number) => Promise<boolean> = async () => false
+
+  globalObj.isTauri = true
+  globalObj.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+    unregisterListener: (event: string, id: number) => {
+      if (eventListeners.get(event) === id) eventListeners.delete(event)
+      callbacks.delete(id)
+    },
+  }
+  globalObj.window = {
+    __TAURI_EVENT_PLUGIN_INTERNALS__: globalObj.__TAURI_EVENT_PLUGIN_INTERNALS__,
+    __TAURI_INTERNALS__: {
+      metadata: {
+        currentWindow: { label: 'main' },
+        currentWebview: { label: 'main', windowLabel: 'main' },
+      },
+      transformCallback: (fn: (payload: unknown) => void) => {
+        const id = nextCbId++
+        callbacks.set(id, fn)
+        return id
+      },
+      unregisterCallback: (id: number) => {
+        callbacks.delete(id)
+      },
+      invoke: async (cmd: string, args: Record<string, unknown> = {}) => {
+        if (cmd === 'plugin:event|listen') {
+          eventListeners.set(String(args.event), Number(args.handler))
+          return Number(args.handler)
+        }
+        if (cmd === 'plugin:event|unlisten') {
+          unlistenEvents.push(String(args.event))
+          return undefined
+        }
+        if (cmd === 'plugin:window|is_fullscreen') {
+          isFullscreenCalls += 1
+          return resolveMode(isFullscreenCalls)
+        }
+        throw new Error(`Unexpected command: ${cmd}`)
+      },
+    },
+  }
+
+  const emitResize = () => {
+    const id = eventListeners.get('tauri://resize')
+    if (id !== undefined) {
+      callbacks.get(id)?.({ payload: { width: 1000, height: 700 } })
+    }
+  }
+
+  try {
+    // 1. Debounce rapid resize burst and ignore stale out-of-order response
+    const observed: boolean[] = []
+    let releaseFirst!: (v: boolean) => void
+    let releaseSecond!: (v: boolean) => void
+    resolveMode = (callIdx) => {
+      if (callIdx === 1) return new Promise<boolean>((r) => { releaseFirst = r })
+      if (callIdx === 2) return new Promise<boolean>((r) => { releaseSecond = r })
+      return Promise.resolve(true)
+    }
+
+    const unlisten = await subscribeWindowFullscreen((fs) => observed.push(fs))
+    assert.equal(isFullscreenCalls, 1)
+
+    // Rapid burst of 5 resize events should coalesce into 1 call after ~60ms
+    emitResize()
+    emitResize()
+    emitResize()
+    emitResize()
+    emitResize()
+    assert.equal(isFullscreenCalls, 1)
+
+    await sleep(90)
+    assert.equal(isFullscreenCalls, 2)
+
+    // Resolve call #2 (true) before stale call #1 (false): #1 must be ignored
+    releaseSecond(true)
+    await sleep(10)
+    releaseFirst(false)
+    await sleep(10)
+    assert.deepEqual(observed, [true])
+
+    // Cleanup cancels pending debounced resize event
+    emitResize()
+    unlisten()
+    await sleep(90)
+    assert.equal(isFullscreenCalls, 2)
+    assert.deepEqual(unlistenEvents, ['tauri://resize'])
+  } finally {
+    if (origWindow === undefined) delete globalObj.window
+    else globalObj.window = origWindow
+    if (origIsTauri === undefined) delete globalObj.isTauri
+    else globalObj.isTauri = origIsTauri
+    if (origEventInternals === undefined) delete globalObj.__TAURI_EVENT_PLUGIN_INTERNALS__
+    else globalObj.__TAURI_EVENT_PLUGIN_INTERNALS__ = origEventInternals
+  }
+})
+
+test('subscribeWindowFullscreen rejects cleanly when listener registration fails', async () => {
+  const globalObj = globalThis as Record<string, unknown>
+  const origWindow = globalObj.window
+  const origIsTauri = globalObj.isTauri
+  let isFullscreenCalls = 0
+
+  globalObj.isTauri = true
+  globalObj.window = {
+    __TAURI_INTERNALS__: {
+      metadata: {
+        currentWindow: { label: 'main' },
+        currentWebview: { label: 'main', windowLabel: 'main' },
+      },
+      transformCallback: () => 1,
+      unregisterCallback: () => {},
+      invoke: async (cmd: string) => {
+        if (cmd === 'plugin:event|listen') throw new Error('listen failed')
+        if (cmd === 'plugin:window|is_fullscreen') {
+          isFullscreenCalls += 1
+          return false
+        }
+        throw new Error(`Unexpected command: ${cmd}`)
+      },
+    },
+  }
+
+  try {
+    await assert.rejects(() => subscribeWindowFullscreen(() => {}), /listen failed/)
+    assert.equal(isFullscreenCalls, 0)
+  } finally {
+    if (origWindow === undefined) delete globalObj.window
+    else globalObj.window = origWindow
+    if (origIsTauri === undefined) delete globalObj.isTauri
+    else globalObj.isTauri = origIsTauri
+  }
+})

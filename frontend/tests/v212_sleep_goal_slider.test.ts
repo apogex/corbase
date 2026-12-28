@@ -9,10 +9,9 @@ import {
   DEFAULT_METHODOLOGY_URL_RU,
 } from '../src/utils/platform'
 import {
-  SLEEP_OPTIMAL_MAX,
-  SLEEP_OPTIMAL_MIN,
+  SLEEP_GOAL_UI_MAX,
+  SLEEP_GOAL_UI_MIN,
   computeNextSleepSliderValue,
-  computeOptimalBoundaryTicks,
   computeSleepZoneSegments,
   computeZoneBoundaryTicks,
   formatSleepGoalAriaDuration,
@@ -86,22 +85,6 @@ test('computeSleepZoneSegments handles degenerate range safely', () => {
   assert.deepEqual(computeSleepZoneSegments(NaN, 600), [])
 })
 
-test('computeOptimalBoundaryTicks returns strictly interior 7h/9h ticks', () => {
-  const standard = computeOptimalBoundaryTicks(300, 660)
-  assert.equal(standard.length, 2)
-  assert.equal(standard[0].minutes, SLEEP_OPTIMAL_MIN)
-  assertClose(standard[0].pct, 100 / 3)
-  assert.equal(standard[1].minutes, SLEEP_OPTIMAL_MAX)
-  assertClose(standard[1].pct, 200 / 3)
-
-  const clipped = computeOptimalBoundaryTicks(390, 540)
-  assert.equal(clipped.length, 1)
-  assert.equal(clipped[0].minutes, SLEEP_OPTIMAL_MIN)
-  assertClose(clipped[0].pct, 20)
-
-  assert.deepEqual(computeOptimalBoundaryTicks(420, 540), [])
-})
-
 test('computeZoneBoundaryTicks returns 6h/7h/8h/9h/10h ticks with optimal vs zone kind', () => {
   const standard = computeZoneBoundaryTicks(300, 660)
   assert.deepEqual(
@@ -160,6 +143,43 @@ test('computeNextSleepSliderValue handles keyboard steps, jumps, clamping, and i
   assert.equal(computeNextSleepSliderValue(645, 'PageUp', 300, 660, 15), 660)
   assert.equal(computeNextSleepSliderValue(480, 'Tab', 300, 660, 15), null)
   assert.equal(computeNextSleepSliderValue(480, 'Enter', 300, 660, 15), null)
+  assert.equal(computeNextSleepSliderValue(480, 'ArrowRight', 300, 660, 0), null)
+  // Unaligned persisted values snap to the step grid
+  assert.equal(computeNextSleepSliderValue(485, 'ArrowRight', 300, 660, 15), 495)
+  assert.equal(computeNextSleepSliderValue(485, 'ArrowUp', 300, 660, 15), 495)
+  assert.equal(computeNextSleepSliderValue(485, 'ArrowLeft', 300, 660, 15), 480)
+  assert.equal(computeNextSleepSliderValue(485, 'ArrowDown', 300, 660, 15), 480)
+  assert.equal(computeNextSleepSliderValue(485, 'PageUp', 300, 660, 15), 540)
+  assert.equal(computeNextSleepSliderValue(485, 'PageDown', 300, 660, 15), 435)
+})
+
+test('SleepGoalSlider guards modifier keys, clamps ARIA values, supports disabled, and shares bounds', () => {
+  assert.equal(SLEEP_GOAL_UI_MIN, 300)
+  assert.equal(SLEEP_GOAL_UI_MAX, 660)
+
+  const sliderSrc = readFileSync(
+    new URL('../frontend/src/components/ui/SleepGoalSlider.tsx', `file://${process.cwd()}/`),
+    'utf8',
+  )
+  assert.match(sliderSrc, /if \(disabled \|\| e\.metaKey \|\| e\.ctrlKey \|\| e\.altKey\) return/)
+  assert.match(sliderSrc, /getSleepZoneTone\(clampedValue\)/)
+  assert.match(sliderSrc, /formatSleepGoalAriaDuration\(clampedValue, lang\)/)
+  assert.match(sliderSrc, /SLEEP_ZONE_BOUNDARIES/)
+  assert.doesNotMatch(sliderSrc, /INTERIOR_LABEL_MINUTES/)
+  assert.match(sliderSrc, /useMemo\(\(\) => computeSleepZoneSegments\(min, max\), \[min, max\]\)/)
+  assert.match(sliderSrc, /useMemo\(\(\) => computeZoneBoundaryTicks\(min, max\), \[min, max\]\)/)
+  assert.match(sliderSrc, /var\(--sleep-thumb-ring\)/)
+
+  const basicTabSrc = readFileSync(
+    new URL('../frontend/src/pages/settings/BasicSettingsTab.tsx', `file://${process.cwd()}/`),
+    'utf8',
+  )
+  assert.match(basicTabSrc, /SLEEP_GOAL_UI_MIN/)
+  assert.match(basicTabSrc, /SLEEP_GOAL_UI_MAX/)
+  assert.match(basicTabSrc, /htmlFor="basic-sleep-goal-slider"/)
+  assert.match(basicTabSrc, /id="basic-sleep-goal-slider"/)
+  assert.match(basicTabSrc, /role="alert" className="text-left text-\[11px\] leading-snug text-rose-400"/)
+  assert.doesNotMatch(basicTabSrc, /Number\(draft\.personal\.total_sleep_goal_min\) \|\| 480/)
 })
 
 test('getSleepZoneTone classifies boundaries according to NSF/AASM ranges', () => {

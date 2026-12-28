@@ -159,8 +159,9 @@
   --sleep-zone-danger: rgba(244, 63, 94, 0.30);
   --sleep-zone-caution: rgba(245, 158, 11, 0.30);
   --sleep-zone-optimal: rgba(16, 185, 129, 0.35);
-  --sleep-zone-tick: rgba(24, 24, 27, 0.38);
-  --sleep-zone-tick-secondary: rgba(24, 24, 27, 0.24);
+  --sleep-zone-tick: rgba(16, 20, 28, 0.52);
+  --sleep-zone-tick-secondary: rgba(16, 20, 28, 0.34);
+  --sleep-thumb-ring: rgba(16, 20, 28, 0.22);
 }
 
 @layer base {
@@ -195,6 +196,7 @@
     --sleep-zone-optimal: rgba(16, 185, 129, 0.40);
     --sleep-zone-tick: rgba(244, 244, 245, 0.60);
     --sleep-zone-tick-secondary: rgba(244, 244, 245, 0.38);
+    --sleep-thumb-ring: transparent;
   }
 
   .sleep-goal-range-input {
@@ -749,54 +751,16 @@
   background: var(--color-surface-canvas);
 }
 
-@keyframes hm-heartbeat {
-  0%, 100% {
-    transform: scale(1.06);
-  }
-  14% {
-    transform: scale(1.16);
-  }
-  26% {
-    transform: scale(1.04);
-  }
-  38% {
-    transform: scale(1.12);
-  }
-  54% {
-    transform: scale(1.06);
-  }
-}
-
-.hm-brand-heartbeat {
-  transition: transform 150ms ease;
-}
-
-.hm-brand-heartbeat:hover {
-  animation: hm-heartbeat 1.05s ease-in-out infinite;
-}
-
 .corbase-brand-glow {
   filter: drop-shadow(0 4px 10px rgba(255, 159, 10, 0.34));
   transition: filter 150ms ease;
-}
-
-.hm-brand-heartbeat:hover .corbase-brand-glow {
-  filter: drop-shadow(0 4px 14px rgba(255, 159, 10, 0.50));
 }
 
 :root[data-theme="light"] .corbase-brand-glow {
   filter: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.20));
 }
 
-:root[data-theme="light"] .hm-brand-heartbeat:hover .corbase-brand-glow {
-  filter: drop-shadow(0 3px 9px rgba(15, 23, 42, 0.28));
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .hm-brand-heartbeat:hover {
-    animation: none;
-    transform: scale(1.05);
-  }
   .readiness-pulse-ring {
     animation: none;
     opacity: 0;

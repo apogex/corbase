@@ -135,7 +135,7 @@ export function SettingsPage({
   }, [onDirtyChange])
 
   useEffect(() => {
-    if (!isDirty || saving) return
+    if (!isDirty && !saving) return
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault()
       e.returnValue = ''
@@ -146,6 +146,7 @@ export function SettingsPage({
 
   const handleSave = useCallback(
     async (recomputeOverride?: boolean): Promise<boolean> => {
+      if (saving) return false
       if (!draft || !original) return false
       if (hasErrors) {
         setStatus({ kind: 'err', text: t('fixErrorsBanner') })
@@ -179,7 +180,6 @@ export function SettingsPage({
       }
 
       const recompute = recomputeOverride ?? requiresAnalyticsRecompute(original, draft)
-      onDirtyChange?.(false)
       setSaving(true)
       setStatus(null)
       try {
@@ -222,6 +222,7 @@ export function SettingsPage({
       }
     },
     [
+      saving,
       draft,
       original,
       hasErrors,
@@ -348,7 +349,12 @@ export function SettingsPage({
             onClick={() =>
               void openExternalUrl(
                 lang === 'ru' ? DEFAULT_METHODOLOGY_URL_RU : DEFAULT_METHODOLOGY_URL,
-              )
+              ).catch((err) => {
+                setStatus({
+                  kind: 'err',
+                  text: err instanceof Error ? err.message : String(err),
+                })
+              })
             }
           >
             <BookOpen className="h-3.5 w-3.5" />

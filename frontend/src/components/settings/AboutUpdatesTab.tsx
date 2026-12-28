@@ -71,6 +71,10 @@ export function AboutUpdatesTab({
 }: AboutUpdatesTabProps) {
   const { lang, t } = useI18n()
 
+  const handleOpenExternalError = (err: unknown) => {
+    onError(err instanceof Error ? err.message : String(err))
+  }
+
   const handleOpenThirdPartyLicenses = async () => {
     onError(null)
     try {
@@ -119,7 +123,7 @@ export function AboutUpdatesTab({
           <Button
             variant="secondary"
             size="md"
-            onClick={() => void openExternalUrl(DEFAULT_WEBSITE_URL)}
+            onClick={() => void openExternalUrl(DEFAULT_WEBSITE_URL).catch(handleOpenExternalError)}
           >
             <Globe className="h-3.5 w-3.5 text-secondary" />
             <span>{t('aboutWebsite')}</span>
@@ -128,7 +132,9 @@ export function AboutUpdatesTab({
             variant="secondary"
             size="md"
             onClick={() =>
-              void openExternalUrl(lang === 'ru' ? DEFAULT_DOCS_URL_RU : DEFAULT_DOCS_URL)
+              void openExternalUrl(lang === 'ru' ? DEFAULT_DOCS_URL_RU : DEFAULT_DOCS_URL).catch(
+                handleOpenExternalError,
+              )
             }
           >
             <BookOpen className="h-3.5 w-3.5 text-secondary" />
@@ -137,7 +143,7 @@ export function AboutUpdatesTab({
           <Button
             variant="secondary"
             size="md"
-            onClick={() => void openExternalUrl(githubUrl)}
+            onClick={() => void openExternalUrl(githubUrl).catch(handleOpenExternalError)}
           >
             <ExternalLink className="h-3.5 w-3.5 text-secondary" />
             <span>{t('aboutGitHub')}</span>
@@ -145,7 +151,7 @@ export function AboutUpdatesTab({
           <Button
             variant="secondary"
             size="md"
-            onClick={() => void openExternalUrl(DEFAULT_SUPPORT_URL)}
+            onClick={() => void openExternalUrl(DEFAULT_SUPPORT_URL).catch(handleOpenExternalError)}
           >
             <Heart className="h-3.5 w-3.5 text-orange-400" />
             <span>{t('aboutSupport')}</span>
@@ -153,7 +159,7 @@ export function AboutUpdatesTab({
           <Button
             variant="secondary"
             size="md"
-            onClick={() => void openExternalUrl(DEFAULT_LICENSE_URL)}
+            onClick={() => void openExternalUrl(DEFAULT_LICENSE_URL).catch(handleOpenExternalError)}
           >
             <ExternalLink className="h-3.5 w-3.5 text-secondary" />
             <span>{t('aboutLicense')}</span>
@@ -170,7 +176,9 @@ export function AboutUpdatesTab({
             variant="secondary"
             size="md"
             onClick={() =>
-              void openExternalUrl(lang === 'ru' ? DEFAULT_PRIVACY_URL_RU : DEFAULT_PRIVACY_URL)
+              void openExternalUrl(
+                lang === 'ru' ? DEFAULT_PRIVACY_URL_RU : DEFAULT_PRIVACY_URL,
+              ).catch(handleOpenExternalError)
             }
           >
             <Globe className="h-3.5 w-3.5 text-secondary" />
@@ -234,7 +242,9 @@ export function AboutUpdatesTab({
                   <Button
                     variant="secondary"
                     size="md"
-                    onClick={() => void openExternalUrl(updateResult.releaseUrl)}
+                    onClick={() =>
+                      void openExternalUrl(updateResult.releaseUrl).catch(handleOpenExternalError)
+                    }
                   >
                     <ExternalLink className="h-3.5 w-3.5 text-amber-400" />
                     <span>{t('updatesOpenReleaseBtn')}</span>
@@ -318,7 +328,7 @@ export function AboutUpdatesTab({
                   onClick={() =>
                     void openExternalUrl(
                       updateResult?.releaseUrl ?? `${githubUrl}/releases/latest`,
-                    )
+                    ).catch(handleOpenExternalError)
                   }
                 >
                   <ExternalLink className="h-3 w-3 text-secondary" />

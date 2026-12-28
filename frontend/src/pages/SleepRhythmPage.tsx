@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type {
   CustomSeriesRenderItemAPI,
   CustomSeriesRenderItemParams,
@@ -20,6 +20,7 @@ import { useI18n } from '../i18n/context'
 import { useTheme } from '../theme/context'
 import { SLEEP_DEBT_Y_SCALE, computeYAxisBounds, formatAxisValue, minMaxFinite } from '../utils/chartScale'
 import { formatDate, formatDateRange, formatUnit, spansMultipleYears } from '../utils/format'
+import { SLEEP_GOAL_UI_MAX, SLEEP_GOAL_UI_MIN } from '../utils/sleepGoalZones'
 import {
   computeAlignedMarkerPositions,
   computeGanttAxisBounds,
@@ -87,6 +88,7 @@ export function SleepRhythmPage({
   const [savingGoal, setSavingGoal] = useState(false)
   const [goalSaved, setGoalSaved] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [goalRefreshTick, setGoalRefreshTick] = useState(0)
   const initializedGoalRef = useRef(false)
   const isGoalModifiedRef = useRef(false)
 
@@ -96,25 +98,6 @@ export function SleepRhythmPage({
     setEndDate(shiftIsoDate(focusDay, 6))
     setSelectedDay(focusDay)
   }, [focusDay])
-
-  const fetchRhythm = useCallback(
-    async (wDays: WindowDays, end?: string) => {
-      setLoading(true)
-      setError(null)
-      try {
-        const res = await api.getSleepRhythm(wDays, end)
-        setData(res)
-        setConfigGoalMin(res.config_goal_min)
-        setGoalMin(res.config_goal_min)
-        initializedGoalRef.current = true
-      } catch (err) {
-        setError(err instanceof Error ? err.message : t('sleepRhythmError'))
-      } finally {
-        setLoading(false)
-      }
-    },
-    [t],
-  )
 
   useEffect(() => {
     const controller = new AbortController()
@@ -142,7 +125,7 @@ export function SleepRhythmPage({
       controller.abort()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [days, endDate, configVersion])
+  }, [days, endDate, configVersion, goalRefreshTick])
 
   const nights = data?.nights ?? EMPTY_NIGHTS
   const nightsMultiYear = useMemo(() => spansMultipleYears(nights.map((n) => n.day)), [nights])
@@ -221,13 +204,14 @@ export function SleepRhythmPage({
     )
   }, [nights, selectedDay])
 
-  const sliderMin = Math.min(300, configGoalMin)
-  const sliderMax = Math.max(660, configGoalMin)
+  const sliderMin = Math.min(SLEEP_GOAL_UI_MIN, configGoalMin)
+  const sliderMax = Math.max(SLEEP_GOAL_UI_MAX, configGoalMin)
   const isGoalModified = goalMin !== configGoalMin
   isGoalModifiedRef.current = isGoalModified
 
   const handleSaveGoal = async () => {
     if (savingGoal || !isGoalModified) return
+    const targetGoal = goalMin
     setSavingGoal(true)
     setSaveError(null)
     setGoalSaved(false)
@@ -237,13 +221,17 @@ export function SleepRhythmPage({
         ...cfgRes.config,
         personal: {
           ...cfgRes.config.personal,
-          total_sleep_goal_min: goalMin,
+          total_sleep_goal_min: targetGoal,
         },
       }
       await api.updateAthleteConfig(nextCfg, true)
-      setConfigGoalMin(goalMin)
+      setConfigGoalMin(targetGoal)
+      isGoalModifiedRef.current = false
       setGoalSaved(true)
       onConfigSaved?.()
+      if (!onConfigSaved) {
+        setGoalRefreshTick((n) => n + 1)
+      }
       if (goalSavedTimerRef.current !== null) {
         window.clearTimeout(goalSavedTimerRef.current)
       }
@@ -251,7 +239,6 @@ export function SleepRhythmPage({
         goalSavedTimerRef.current = null
         setGoalSaved(false)
       }, 2400)
-      await fetchRhythm(days, endDate)
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : t('sleepGoalSaveError'))
     } finally {
@@ -683,8 +670,10 @@ export function SleepRhythmPage({
             min={sliderMin}
             max={sliderMax}
             step={15}
+            disabled={savingGoal}
             value={goalMin}
             onChange={(val) => {
+              if (savingGoal) return
               setGoalMin(val)
               setGoalSaved(false)
               setSaveError(null)
@@ -704,7 +693,7 @@ export function SleepRhythmPage({
         </div>
 
         {/* Columns 3-4: appearing icon-only actions immediately right of slider + toggles on far right */}
-        <div className="flex w-full items-center gap-2 @[560px]/page:col-span-2 @[980px]/page:col-start-3 @[980px]/page:col-span-2">
+        <div className="flex w-full flex-wrap items-center gap-2 @[560px]/page:col-span-2 @[980px]/page:col-start-3 @[980px]/page:col-span-2">
           <div className="flex min-h-9 shrink-0 items-center gap-1.5">
             {!isGoalModified && goalSaved && (
               <Badge
@@ -722,7 +711,9 @@ export function SleepRhythmPage({
                   variant="secondary"
                   size="lg"
                   iconOnly
+                  disabled={savingGoal}
                   onClick={() => {
+                    if (savingGoal) return
                     setGoalMin(configGoalMin)
                     setSaveError(null)
                   }}
@@ -746,7 +737,7 @@ export function SleepRhythmPage({
             )}
           </div>
 
-          <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             {/* Stages vs Window Toggle */}
             <SegmentedControl<TimelineMode>
               ariaLabel={`${t('sleepModeStages')} / ${t('sleepModeWindow')}`}

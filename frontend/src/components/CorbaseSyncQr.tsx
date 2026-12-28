@@ -80,7 +80,7 @@ export function CorbaseSyncQrModal({ open, onClose }: CorbaseSyncQrModalProps) {
         <Button
           variant="primary"
           size="md"
-          onClick={() => void openExternalUrl(CORBASE_SYNC_APP_STORE_URL)}
+          onClick={() => void openExternalUrl(CORBASE_SYNC_APP_STORE_URL).catch(() => {})}
         >
           <span>{t('corbaseSyncOpenAppStore')}</span>
           <ExternalLink className="h-3.5 w-3.5" />

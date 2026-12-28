@@ -1,7 +1,9 @@
+import { useMemo } from 'react'
 import type { Lang } from '../../i18n/translations'
 import {
   SLEEP_OPTIMAL_MAX,
   SLEEP_OPTIMAL_MIN,
+  SLEEP_ZONE_BOUNDARIES,
   computeNextSleepSliderValue,
   computeSleepZoneSegments,
   computeZoneBoundaryTicks,
@@ -17,6 +19,7 @@ export interface SleepGoalSliderProps {
   min: number
   max: number
   step?: number
+  disabled?: boolean
   onChange: (minutes: number) => void
   variant?: 'detailed' | 'compact'
   lang: Lang
@@ -32,14 +35,13 @@ const ZONE_BG_CLS: Record<SleepZoneTone, string> = {
   optimal: 'bg-[var(--sleep-zone-optimal)]',
 }
 
-const INTERIOR_LABEL_MINUTES = [360, SLEEP_OPTIMAL_MIN, 480, SLEEP_OPTIMAL_MAX, 600]
-
 export function SleepGoalSlider({
   id,
   value,
   min,
   max,
   step = 15,
+  disabled = false,
   onChange,
   variant = 'detailed',
   lang,
@@ -53,15 +55,15 @@ export function SleepGoalSlider({
   const span = max - min
   const valuePct = span > 0 ? ((clampedValue - min) / span) * 100 : 0
 
-  const segments = computeSleepZoneSegments(min, max)
-  const boundaryTicks = computeZoneBoundaryTicks(min, max)
-  const tone = getSleepZoneTone(safeValue)
-  const ariaValueText = `${formatSleepGoalAriaDuration(safeValue, lang)}, ${zoneLabels[tone]}`
+  const segments = useMemo(() => computeSleepZoneSegments(min, max), [min, max])
+  const boundaryTicks = useMemo(() => computeZoneBoundaryTicks(min, max), [min, max])
+  const tone = getSleepZoneTone(clampedValue)
+  const ariaValueText = `${formatSleepGoalAriaDuration(clampedValue, lang)}, ${zoneLabels[tone]}`
 
   const trackHeightCls = variant === 'detailed' ? 'h-2' : 'h-1.5'
 
   return (
-    <div className={className}>
+    <div className={`${disabled ? 'opacity-55 ' : ''}${className}`}>
       <div className="relative flex h-6 w-full items-center">
         <input
           id={id}
@@ -70,12 +72,16 @@ export function SleepGoalSlider({
           min={min}
           max={max}
           step={step}
+          disabled={disabled}
           value={clampedValue}
-          onChange={(e) => onChange(Number(e.target.value))}
+          onChange={(e) => {
+            if (!disabled) onChange(Number(e.target.value))
+          }}
           onPointerDown={(e) => {
-            e.currentTarget.focus({ preventScroll: true })
+            if (!disabled) e.currentTarget.focus({ preventScroll: true })
           }}
           onKeyDown={(e) => {
+            if (disabled || e.metaKey || e.ctrlKey || e.altKey) return
             const next = computeNextSleepSliderValue(clampedValue, e.key, min, max, step)
             if (next === null) return
             e.preventDefault()
@@ -89,7 +95,9 @@ export function SleepGoalSlider({
           aria-valuemax={max}
           aria-valuenow={clampedValue}
           aria-valuetext={ariaValueText}
-          className="sleep-goal-range-input peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+          className={`sleep-goal-range-input peer absolute inset-0 z-10 h-full w-full opacity-0 ${
+            disabled ? 'cursor-not-allowed' : 'cursor-pointer'
+          }`}
         />
 
         <div className="pointer-events-none absolute inset-x-[10px] top-1/2 -translate-y-1/2">
@@ -120,7 +128,7 @@ export function SleepGoalSlider({
 
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface-canvas bg-orange-500 shadow-sm transition-transform duration-100 peer-active:scale-110 peer-focus-visible:ring-2 peer-focus-visible:ring-focus/70 peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-surface-canvas"
+          className="pointer-events-none absolute top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface-canvas bg-orange-500 shadow-sm transition-transform duration-100 after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:border after:border-[var(--sleep-thumb-ring)] peer-active:scale-110 peer-focus-visible:ring-2 peer-focus-visible:ring-focus/70 peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-surface-canvas"
           style={{ left: `calc(10px + (100% - 20px) * ${valuePct / 100})` }}
         />
       </div>
@@ -130,7 +138,7 @@ export function SleepGoalSlider({
           <div className="relative mt-1.5 h-4 select-none text-[11px] tabular-nums text-muted">
             <span className="absolute left-0 top-0">{formatSleepGoalTick(min, lang)}</span>
             <div className="pointer-events-none absolute inset-x-[10px] inset-y-0">
-              {INTERIOR_LABEL_MINUTES.filter((m) => m > min && m < max && span > 0).map((m) => {
+              {SLEEP_ZONE_BOUNDARIES.filter((m) => m > min && m < max && span > 0).map((m) => {
                 const pct = ((m - min) / span) * 100
                 const isOptimalBoundary = m === SLEEP_OPTIMAL_MIN || m === SLEEP_OPTIMAL_MAX
                 return (

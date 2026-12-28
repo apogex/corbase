@@ -258,6 +258,11 @@ export default function App() {
     }
   }, [lang, setGender])
 
+  const handleConfigSaved = useCallback(() => {
+    setConfigVersion((v) => v + 1)
+    void loadGlobalData()
+  }, [loadGlobalData])
+
   const refreshSilently = useCallback(async () => {
     try {
       const [catRes, sumRes, ingRes, dashRes] = await Promise.all([
@@ -1069,7 +1074,7 @@ export default function App() {
       {/* Unified Top Bar (full width, integrates macOS traffic lights) */}
       <header
         data-tauri-drag-region
-        className={`flex h-12 shrink-0 items-center justify-between gap-4 border-b border-subtle/80 bg-surface-rail pr-[30px] backdrop-blur ${
+        className={`flex h-12 shrink-0 items-center justify-between gap-4 border-b border-subtle/80 bg-surface-rail pr-[30px] ${
           showMacTitlebar ? 'pl-[92px]' : 'pl-6'
         }`}
       >
@@ -1080,12 +1085,12 @@ export default function App() {
               onClick={toggleSidebarCollapsed}
               title={`${t('expandMetricsPanel')} (${MOD_KEY}B)`}
               aria-label={t('expandMetricsPanel')}
-              className="shrink-0 rounded-control border border-subtle bg-surface-panel/70 p-1.5 text-secondary transition hover:border-strong hover:text-primary"
+              className={`shrink-0 rounded-control border border-subtle bg-surface-panel/70 p-1.5 text-secondary transition hover:border-strong hover:text-primary ${FOCUS_RING_CLS}`}
             >
               <PanelLeftOpen className="h-3.5 w-3.5" />
             </button>
           )}
-          <div className="min-w-0 truncate text-xs tracking-wider">
+          <div className="pointer-events-none min-w-0 truncate text-xs tracking-wider">
             {breadcrumbPrefix && (
               <>
                 <span className="font-medium uppercase text-secondary">{breadcrumbPrefix}</span>
@@ -1159,155 +1164,149 @@ export default function App() {
       </header>
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-      <Sidebar
-        categories={categories}
-        activeView={activeView}
-        onSelectSummary={() => navigateWithGuard(() => setActiveView({ type: 'summary' }))}
-        onSelectMetrics={handleSelectMetrics}
-        onSelectPlan={() => navigateWithGuard(() => setActiveView({ type: 'plan' }))}
-        onSelectJournal={() => navigateWithGuard(() => setActiveView({ type: 'journal' }))}
-        onSelectSleep={() => navigateWithGuard(() => { setSleepFocusDay(null); setActiveView({ type: 'sleep' }) })}
-        onSelectSettings={() => setActiveView({ type: 'settings' })}
-        onSelectSync={() => navigateWithGuard(() => setActiveView({ type: 'sync' }))}
-        onSelectMetric={handleSelectMetric}
-        ingestStatus={ingestStatus}
-        width={sidebarWidth}
-        collapsed={sidebarCollapsed}
-        onToggleCollapse={toggleSidebarCollapsed}
-        keyboardNavDisabled={aiOpen || appSettingsOpen}
-        appSettingsOpen={appSettingsOpen}
-        onOpenAppSettings={() => openAppSettings('interface')}
-        resizing={resizing}
-        onResizeStart={(e) => {
-          e.preventDefault()
-          setResizing(true)
-        }}
-        onResizeAutoFit={(nextWidth) => {
-          setSidebarWidth(nextWidth)
-          try {
-            window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(nextWidth))
-          } catch {
-            // ignore storage errors
-          }
-        }}
-      />
+        <Sidebar
+          categories={categories}
+          activeView={activeView}
+          onSelectSummary={() => navigateWithGuard(() => setActiveView({ type: 'summary' }))}
+          onSelectMetrics={handleSelectMetrics}
+          onSelectPlan={() => navigateWithGuard(() => setActiveView({ type: 'plan' }))}
+          onSelectJournal={() => navigateWithGuard(() => setActiveView({ type: 'journal' }))}
+          onSelectSleep={() => navigateWithGuard(() => { setSleepFocusDay(null); setActiveView({ type: 'sleep' }) })}
+          onSelectSettings={() => setActiveView({ type: 'settings' })}
+          onSelectSync={() => navigateWithGuard(() => setActiveView({ type: 'sync' }))}
+          onSelectMetric={handleSelectMetric}
+          ingestStatus={ingestStatus}
+          width={sidebarWidth}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={toggleSidebarCollapsed}
+          keyboardNavDisabled={aiOpen || appSettingsOpen}
+          appSettingsOpen={appSettingsOpen}
+          onOpenAppSettings={() => openAppSettings('interface')}
+          resizing={resizing}
+          onResizeStart={(e) => {
+            e.preventDefault()
+            setResizing(true)
+          }}
+          onResizeAutoFit={(nextWidth) => {
+            setSidebarWidth(nextWidth)
+            try {
+              window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(nextWidth))
+            } catch {
+              // ignore storage errors
+            }
+          }}
+        />
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Main Content */}
-        <main className="flex-1 overflow-y-scroll">
-          {activeView.type === 'summary' ? (
-            <SummaryPage
-              data={summary}
-              loading={summaryLoading}
-              ingestStatus={ingestStatus}
-              editing={summaryEditing}
-              onSetEditing={setSummaryEditing}
-              dashboards={activeDashboards}
-              activeDashboardId={activeDashboardId}
-              layout={activeSummaryLayout}
-              isCustomized={Boolean(dashboardCfg?.customized)}
-              onSaveLayout={handleSaveLayoutCb}
-              onSelectTab={handleSelectDashboardTab}
-              onAddNewTab={handleAddNewTab}
-              onRenameTab={handleRenameTab}
-              onDeleteTab={handleDeleteTab}
-              onApplyPresetAddTab={handleApplyPresetAddTab}
-              onApplyPresetRemoveTab={handleApplyPresetRemoveTab}
-              onSelectMetric={handleSelectMetric}
-              onOpenSleepRhythm={handleOpenSleepRhythm}
-              onOpenJournal={handleOpenJournal}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Main Content */}
+          <main className="flex-1 overflow-y-scroll">
+            {activeView.type === 'summary' ? (
+              <SummaryPage
+                data={summary}
+                loading={summaryLoading}
+                ingestStatus={ingestStatus}
+                editing={summaryEditing}
+                onSetEditing={setSummaryEditing}
+                dashboards={activeDashboards}
+                activeDashboardId={activeDashboardId}
+                layout={activeSummaryLayout}
+                isCustomized={Boolean(dashboardCfg?.customized)}
+                onSaveLayout={handleSaveLayoutCb}
+                onSelectTab={handleSelectDashboardTab}
+                onAddNewTab={handleAddNewTab}
+                onRenameTab={handleRenameTab}
+                onDeleteTab={handleDeleteTab}
+                onApplyPresetAddTab={handleApplyPresetAddTab}
+                onApplyPresetRemoveTab={handleApplyPresetRemoveTab}
+                onSelectMetric={handleSelectMetric}
+                onOpenSleepRhythm={handleOpenSleepRhythm}
+                onOpenJournal={handleOpenJournal}
+                onOpenPlan={handleOpenPlan}
+                onOpenUpload={handleOpenUpload}
+                onAskAi={openAiWithPrompt}
+              />
+            ) : (
+              <Suspense
+                fallback={
+                  <div className="flex h-64 items-center justify-center">
+                    <Loader2 className="h-5 w-5 animate-spin text-muted" />
+                  </div>
+                }
+              >
+                {activeView.type === 'plan' ? (
+                  <TrainingPlanPage
+                    refreshKey={planRefreshKey}
+                    focusWeekStart={planFocusWeek}
+                    onClearFocusWeek={() => setPlanFocusWeek(null)}
+                  />
+                ) : activeView.type === 'journal' ? (
+                  <JournalPage
+                    defaultDate={summary?.as_of ?? undefined}
+                    keyboardDisabled={aiOpen || appSettingsOpen || onboardingOpen}
+                  />
+                ) : activeView.type === 'sleep' ? (
+                  <SleepRhythmPage
+                    onConfigSaved={handleConfigSaved}
+                    configVersion={configVersion}
+                    focusDay={sleepFocusDay}
+                    onClearFocusDay={() => setSleepFocusDay(null)}
+                  />
+                ) : activeView.type === 'settings' ? (
+                  <SettingsPage
+                    onConfigSaved={handleConfigSaved}
+                    onDirtyChange={setSettingsDirty}
+                    saveHandlerRef={settingsSaveRef}
+                    onCelebrateMarathonGoal={triggerMarathonCelebration}
+                  />
+                ) : activeView.type === 'sync' ? (
+                  <SyncPage
+                    ingestStatus={ingestStatus}
+                    onIngested={() => void loadGlobalData()}
+                    onOpenOnboarding={() => setOnboardingOpen(true)}
+                  />
+                ) : (
+                  <MetricDetailPage
+                    shortKey={activeView.shortKey}
+                    range={range}
+                    onChangeRange={setRange}
+                    onAskAi={openAiWithPrompt}
+                    onOpenSleepRhythm={(focusDay) => {
+                      setSleepFocusDay(focusDay ?? null)
+                      setActiveView({ type: 'sleep' })
+                    }}
+                    keyboardDisabled={aiOpen || appSettingsOpen || onboardingOpen}
+                  />
+                )}
+              </Suspense>
+            )}
+          </main>
+        </div>
+
+        {aiMounted && (
+          <Suspense fallback={null}>
+            <AiDrawer
+              open={aiOpen}
+              onClose={handleCloseAi}
+              summary={summary}
+              context={aiContext}
+              pendingPrompt={pendingPrompt}
+              onClearPendingPrompt={handleClearPendingPrompt}
+              onPlanApplied={handlePlanApplied}
               onOpenPlan={handleOpenPlan}
-              onOpenUpload={handleOpenUpload}
-              onAskAi={openAiWithPrompt}
+              width={aiWidth}
+              resizing={resizingAi}
+              onResizeStart={handleAiResizeStart}
+              onResizeReset={() => {
+                setAiWidth(DEFAULT_AI_WIDTH)
+                try {
+                  window.localStorage.setItem(AI_WIDTH_KEY, String(DEFAULT_AI_WIDTH))
+                } catch {
+                  // ignore storage errors
+                }
+              }}
             />
-          ) : (
-            <Suspense
-              fallback={
-                <div className="flex h-64 items-center justify-center">
-                  <Loader2 className="h-5 w-5 animate-spin text-muted" />
-                </div>
-              }
-            >
-              {activeView.type === 'plan' ? (
-                <TrainingPlanPage
-                  refreshKey={planRefreshKey}
-                  focusWeekStart={planFocusWeek}
-                  onClearFocusWeek={() => setPlanFocusWeek(null)}
-                />
-              ) : activeView.type === 'journal' ? (
-                <JournalPage
-                  defaultDate={summary?.as_of ?? undefined}
-                  keyboardDisabled={aiOpen || appSettingsOpen || onboardingOpen}
-                />
-              ) : activeView.type === 'sleep' ? (
-                <SleepRhythmPage
-                  onConfigSaved={() => {
-                    setConfigVersion((v) => v + 1)
-                    void loadGlobalData()
-                  }}
-                  configVersion={configVersion}
-                  focusDay={sleepFocusDay}
-                  onClearFocusDay={() => setSleepFocusDay(null)}
-                />
-              ) : activeView.type === 'settings' ? (
-                <SettingsPage
-                  onConfigSaved={() => {
-                    setConfigVersion((v) => v + 1)
-                    void loadGlobalData()
-                  }}
-                  onDirtyChange={setSettingsDirty}
-                  saveHandlerRef={settingsSaveRef}
-                  onCelebrateMarathonGoal={triggerMarathonCelebration}
-                />
-              ) : activeView.type === 'sync' ? (
-                <SyncPage
-                  ingestStatus={ingestStatus}
-                  onIngested={() => void loadGlobalData()}
-                  onOpenOnboarding={() => setOnboardingOpen(true)}
-                />
-              ) : (
-                <MetricDetailPage
-                  shortKey={activeView.shortKey}
-                  range={range}
-                  onChangeRange={setRange}
-                  onAskAi={openAiWithPrompt}
-                  onOpenSleepRhythm={(focusDay) => {
-                    setSleepFocusDay(focusDay ?? null)
-                    setActiveView({ type: 'sleep' })
-                  }}
-                  keyboardDisabled={aiOpen || appSettingsOpen || onboardingOpen}
-                />
-              )}
-            </Suspense>
-          )}
-        </main>
-      </div>
-
-      {aiMounted && (
-        <Suspense fallback={null}>
-          <AiDrawer
-            open={aiOpen}
-            onClose={handleCloseAi}
-            summary={summary}
-            context={aiContext}
-            pendingPrompt={pendingPrompt}
-            onClearPendingPrompt={handleClearPendingPrompt}
-            onPlanApplied={handlePlanApplied}
-            onOpenPlan={handleOpenPlan}
-            width={aiWidth}
-            resizing={resizingAi}
-            onResizeStart={handleAiResizeStart}
-            onResizeReset={() => {
-              setAiWidth(DEFAULT_AI_WIDTH)
-              try {
-                window.localStorage.setItem(AI_WIDTH_KEY, String(DEFAULT_AI_WIDTH))
-              } catch {
-                // ignore storage errors
-              }
-            }}
-          />
-        </Suspense>
-      )}
+          </Suspense>
+        )}
       </div>
 
       {appSettingsOpen && (
