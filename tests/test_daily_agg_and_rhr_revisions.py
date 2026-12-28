@@ -13,16 +13,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.analytics.engine.recovery import compute_daily_rhr_features
-from app.analytics.pipeline import recompute_analytics
 from app.config import get_settings
 from app.db import (
+    _LOCAL_DAY_BUCKET_SQL,
     _split_sql_statements,
     open_ro_connection,
     open_writer_connection,
     refresh_sample_aggregates,
 )
 from app.ingest.corbase_zip import ingest_corbase_zip_bytes
-from app.ingest.normalize import make_value_key, reconcile_daily_revised_samples
+from app.ingest.normalize import make_value_key
 from app.main import app
 
 
@@ -337,6 +337,190 @@ def test_migration_003_dedups_revised_rows_and_rebuilds_local_day_samples_daily(
                 (rhr_code,),
             ).fetchall()
             assert sd_rhr == [(date(2026, 12, 28), 72.0, 1)]
+    finally:
+        _cleanup_test_rows((rhr_code, whr_code), "2026-12-20T00:00:00+00:00")
+        with open_writer_connection() as conn:
+            refresh_sample_aggregates(conn)
+            conn.commit()
+
+
+def test_samples_daily_extreme_tz_offsets_and_session_tz_invariance() -> None:
+    """Offsets -300, +840, -720 must bucket identically even when session TimeZone is non-UTC."""
+    import duckdb
+
+    mem = duckdb.connect(":memory:")
+    try:
+        mem.execute("SET TimeZone = 'Europe/Warsaw'")
+        mem.execute(
+            """
+            CREATE TABLE health_samples (
+                metric_code TEXT NOT NULL,
+                start_at TIMESTAMPTZ NOT NULL,
+                end_at TIMESTAMPTZ NOT NULL,
+                value_num DOUBLE,
+                value_text TEXT NOT NULL DEFAULT '',
+                value_key TEXT NOT NULL,
+                unit TEXT NOT NULL DEFAULT '',
+                source_name TEXT NOT NULL DEFAULT '',
+                device TEXT,
+                tz_offset_min SMALLINT NOT NULL DEFAULT 0,
+                ingest_id BIGINT
+            );
+            CREATE TABLE samples_daily (
+                bucket TIMESTAMPTZ NOT NULL,
+                metric_code TEXT NOT NULL,
+                avg_val DOUBLE,
+                min_val DOUBLE,
+                max_val DOUBLE,
+                sum_val DOUBLE,
+                sample_count BIGINT,
+                PRIMARY KEY (bucket, metric_code)
+            );
+            """
+        )
+        # All three instants fall on local calendar day 2026-12-28:
+        # 1) 2026-12-28 22:30:00-05:00 == 2026-12-29 03:30:00 UTC (tz -300)
+        # 2) 2026-12-28 00:30:00+14:00 == 2026-12-27 10:30:00 UTC (tz +840)
+        # 3) 2026-12-28 23:30:00-12:00 == 2026-12-29 11:30:00 UTC (tz -720)
+        mem.executemany(
+            """
+            INSERT INTO health_samples (
+                metric_code, start_at, end_at, value_num, value_text,
+                value_key, unit, source_name, device, tz_offset_min, ingest_id
+            ) VALUES (?, ?, ?, ?, '', ?, 'bpm', 'ExtWatch', NULL, ?, 1)
+            """,
+            [
+                ("HKQuantityTypeIdentifierHeartRate", datetime(2026, 12, 29, 3, 30, tzinfo=timezone.utc), datetime(2026, 12, 29, 3, 30, tzinfo=timezone.utc), 60.0, "n:60", -300),
+                ("HKQuantityTypeIdentifierHeartRate", datetime(2026, 12, 27, 10, 30, tzinfo=timezone.utc), datetime(2026, 12, 27, 10, 30, tzinfo=timezone.utc), 70.0, "n:70", 840),
+                ("HKQuantityTypeIdentifierHeartRate", datetime(2026, 12, 29, 11, 30, tzinfo=timezone.utc), datetime(2026, 12, 29, 11, 30, tzinfo=timezone.utc), 80.0, "n:80", -720),
+            ],
+        )
+
+        # Verify _LOCAL_DAY_BUCKET_SQL expression directly under Europe/Warsaw session TZ
+        expr_rows = mem.execute(
+            f"SELECT epoch_ms({_LOCAL_DAY_BUCKET_SQL}), value_num FROM health_samples ORDER BY value_num"
+        ).fetchall()
+        expected_epoch_ms = int(datetime(2026, 12, 28, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+        assert [r[0] for r in expr_rows] == [expected_epoch_ms] * 3
+
+        # Verify full migration 003 SQL produces the exact same UTC midnight bucket under Europe/Warsaw
+        mig_path = (
+            Path(__file__).resolve().parents[1]
+            / "db"
+            / "duckdb_migrations"
+            / "003_fix_daily_agg_and_revised_samples.sql"
+        )
+        for stmt in _split_sql_statements(mig_path.read_text(encoding="utf-8")):
+            mem.execute(stmt)
+
+        sd_rows = mem.execute(
+            "SELECT epoch_ms(bucket), avg_val, sample_count FROM samples_daily"
+        ).fetchall()
+        assert sd_rows == [(expected_epoch_ms, 70.0, 3)]
+    finally:
+        mem.close()
+
+
+def test_numeric_tie_breaker_equal_end_at_picks_100_over_99() -> None:
+    """When end_at is equal, 100 must beat 99 (numeric, not lexicographical 'n:99' > 'n:100')."""
+    whr_code = "HKQuantityTypeIdentifierWalkingHeartRateAverage"
+    rhr_code = "HKQuantityTypeIdentifierRestingHeartRate"
+    _cleanup_test_rows((rhr_code, whr_code), "2026-12-20T00:00:00+00:00")
+
+    try:
+        # 1) Corbase ZIP reconciliation path (incoming batch has both 100 and 99 at same end_at)
+        zip_tie = _build_corbase_zip([
+            (whr_code, "2026-12-28T00:02:44+01:00", "2026-12-28T13:31:02+01:00", "100", "", "bpm", "TieWatch", ""),
+            (whr_code, "2026-12-28T00:02:44+01:00", "2026-12-28T13:31:02+01:00", "99", "", "bpm", "TieWatch", ""),
+        ])
+        res = ingest_corbase_zip_bytes(zip_tie, "bug10_tie.zip")
+        assert res["rows_inserted"] == 1
+
+        with open_ro_connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT value_num FROM health_samples
+                WHERE metric_code = ? AND source_name = 'TieWatch'
+                  AND start_at >= TIMESTAMPTZ '2026-12-20 00:00:00+00'
+                """,
+                (whr_code,),
+            ).fetchall()
+            assert rows == [(100.0,)]
+
+        # 2) Reverse order (99 then 100) in incoming batch
+        zip_tie_rev = _build_corbase_zip([
+            (rhr_code, "2026-12-28T00:02:44+01:00", "2026-12-28T13:31:02+01:00", "99", "", "bpm", "TieWatch", ""),
+            (rhr_code, "2026-12-28T00:02:44+01:00", "2026-12-28T13:31:02+01:00", "100", "", "bpm", "TieWatch", ""),
+        ])
+        ingest_corbase_zip_bytes(zip_tie_rev, "bug10_tie_rev.zip")
+        with open_ro_connection() as conn:
+            rows_rhr = conn.execute(
+                """
+                SELECT value_num FROM health_samples
+                WHERE metric_code = ? AND source_name = 'TieWatch'
+                  AND start_at >= TIMESTAMPTZ '2026-12-20 00:00:00+00'
+                """,
+                (rhr_code,),
+            ).fetchall()
+            assert rows_rhr == [(100.0,)]
+
+        # 3) Analytics compute_daily_rhr_features deterministic numeric tie-breaker
+        df = pd.DataFrame([
+            {
+                "date": pd.Timestamp("2026-12-28 00:02:44"),
+                "end": pd.Timestamp("2026-12-28 13:31:02"),
+                "type": "RestingHR",
+                "value_num": 100.0,
+            },
+            {
+                "date": pd.Timestamp("2026-12-28 00:02:44"),
+                "end": pd.Timestamp("2026-12-28 13:31:02"),
+                "type": "RestingHR",
+                "value_num": 99.0,
+            },
+        ])
+        out = compute_daily_rhr_features(df)
+        assert dict(zip(out["day"], out["rhr"]))[date(2026, 12, 28)] == 100.0
+
+        # 4) Migration 003 tie-breaker (99 vs 100 with identical end_at & ingest_id)
+        #    and skipping clean (non-duplicate) rows
+        s_utc = datetime(2026, 12, 27, 23, 2, 44, tzinfo=timezone.utc)
+        e_utc = datetime(2026, 12, 28, 12, 31, 2, tzinfo=timezone.utc)
+        with open_writer_connection() as conn:
+            conn.executemany(
+                """
+                INSERT INTO health_samples (
+                    metric_code, start_at, end_at, value_num, value_text,
+                    value_key, unit, source_name, device, tz_offset_min, ingest_id
+                ) VALUES (?, ?, ?, ?, '', ?, 'bpm', ?, NULL, 60, ?)
+                """,
+                [
+                    (whr_code, s_utc, e_utc, 100.0, "n:100", "MigTieWatch", 5),
+                    (whr_code, s_utc, e_utc, 99.0, "n:99", "MigTieWatch", 5),
+                    (rhr_code, s_utc, e_utc, 55.0, "n:55", "CleanWatch", 5),
+                ],
+            )
+            mig_path = (
+                Path(__file__).resolve().parents[1]
+                / "db"
+                / "duckdb_migrations"
+                / "003_fix_daily_agg_and_revised_samples.sql"
+            )
+            for stmt in _split_sql_statements(mig_path.read_text(encoding="utf-8")):
+                conn.execute(stmt)
+            conn.commit()
+
+        with open_ro_connection() as conn:
+            mig_tie = conn.execute(
+                "SELECT value_num FROM health_samples WHERE metric_code = ? AND source_name = 'MigTieWatch'",
+                (whr_code,),
+            ).fetchall()
+            assert mig_tie == [(100.0,)]
+            clean = conn.execute(
+                "SELECT value_num FROM health_samples WHERE metric_code = ? AND source_name = 'CleanWatch'",
+                (rhr_code,),
+            ).fetchall()
+            assert clean == [(55.0,)]
     finally:
         _cleanup_test_rows((rhr_code, whr_code), "2026-12-20T00:00:00+00:00")
         with open_writer_connection() as conn:

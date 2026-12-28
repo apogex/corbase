@@ -198,23 +198,13 @@ def compute_daily_rhr_features(
         return pd.DataFrame(columns=["day", "rhr", "rhr_baseline", "rhr_z"])
 
     rhr["day"] = rhr["date"].dt.date
-    if "end" in rhr.columns and rhr["end"].notna().any():
-        rhr["_sort_end"] = rhr["end"].fillna(rhr["date"])
-        daily = (
-            rhr.sort_values(["day", "_sort_end", "date"])
-            .groupby("day", sort=True)["value_num"]
-            .last()
-            .reset_index()
-        )
-    else:
-        daily = (
-            rhr.sort_values(["day", "date"])
-            .groupby("day", sort=True)["value_num"]
-            .last()
-            .reset_index()
-        )
-    daily.columns = ["day", "rhr"]
-    daily = daily.sort_values("day").reset_index(drop=True)
+    rhr["_sort_end"] = rhr["end"].fillna(rhr["date"]) if "end" in rhr.columns else rhr["date"]
+    daily = (
+        rhr.sort_values(["day", "_sort_end", "date", "value_num"], kind="stable")
+        .drop_duplicates("day", keep="last")[["day", "value_num"]]
+        .rename(columns={"value_num": "rhr"})
+        .reset_index(drop=True)
+    )
 
     roll = _baseline_roll(daily, "rhr", baseline_days)
     rolling_mean = roll.mean().to_numpy().copy()

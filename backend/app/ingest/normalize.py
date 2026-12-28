@@ -387,6 +387,11 @@ def _to_utc_datetime(dt: datetime) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
+def _revision_rank(row: tuple) -> tuple[datetime, float, str]:
+    num = float(row[3]) if row[3] is not None else float("-inf")
+    return (_to_utc_datetime(row[2]), num, row[5])
+
+
 def reconcile_daily_revised_samples(conn: object, sample_rows: list[tuple]) -> list[tuple]:
     """Keep only the latest end_at revision for daily-revised metrics in health_samples.
 
@@ -409,59 +414,85 @@ def reconcile_daily_revised_samples(conn: object, sample_rows: list[tuple]) -> l
             continue
         key = (m_code, _to_utc_datetime(row[1]), row[7])
         prev = latest_incoming.get(key)
-        if prev is None or (_to_utc_datetime(row[2]), row[5]) >= (_to_utc_datetime(prev[2]), prev[5]):
+        if prev is None or _revision_rank(row) >= _revision_rank(prev):
             latest_incoming[key] = row
 
-    revised_to_insert: list[tuple] = []
-    for (m_code, start_at_utc, source_name), row in latest_incoming.items():
-        incoming_end_utc = _to_utc_datetime(row[2])
-        incoming_value_key = row[5]
+    import pandas as pd
 
+    key_cols = ["metric_code", "start_at", "source_name"]
+    keys_df = pd.DataFrame(list(latest_incoming.keys()), columns=key_cols)
+    code_list = list({k[0] for k in latest_incoming})
+
+    existing_by_key: dict[tuple[str, datetime, str], tuple[datetime, int, Optional[str]]] = {}
+    conn.register("_cb_rev_keys", keys_df)  # type: ignore[attr-defined]
+    try:
         agg_rows = conn.execute(  # type: ignore[attr-defined]
             """
-            SELECT MAX(end_at), COUNT(*)
-            FROM health_samples
-            WHERE metric_code = ? AND start_at = ? AND source_name = ?
+            SELECT
+                k.metric_code,
+                k.start_at,
+                k.source_name,
+                MAX(h.end_at) AS max_end,
+                COUNT(*) AS cnt,
+                arg_max(h.value_key, h.end_at) AS latest_vk
+            FROM _cb_rev_keys AS k
+            JOIN health_samples AS h
+              ON h.metric_code = CAST(k.metric_code AS TEXT)
+             AND h.start_at = CAST(k.start_at AS TIMESTAMPTZ)
+             AND h.source_name = CAST(k.source_name AS TEXT)
+            WHERE list_contains(?, h.metric_code)
+            GROUP BY k.metric_code, k.start_at, k.source_name
             """,
-            (m_code, start_at_utc, source_name),
+            (code_list,),
         ).fetchall()
-        agg_row = agg_rows[0] if agg_rows else None
+        for agg in agg_rows:
+            k = (str(agg[0]), _to_utc_datetime(agg[1]), str(agg[2]))
+            existing_by_key[k] = (_to_utc_datetime(agg[3]), int(agg[4]), agg[5])
+    finally:
+        conn.unregister("_cb_rev_keys")  # type: ignore[attr-defined]
 
-        cnt = int(agg_row[1]) if agg_row and agg_row[1] is not None else 0
-        if cnt == 0:
+    revised_to_insert: list[tuple] = []
+    stale_keys: list[tuple[str, datetime, str]] = []
+    for key, row in latest_incoming.items():
+        existing = existing_by_key.get(key)
+        if existing is None:
             revised_to_insert.append(row)
             continue
 
-        existing_max_end = _to_utc_datetime(agg_row[0])
+        existing_max_end, cnt, latest_vk = existing
+        incoming_end_utc = _to_utc_datetime(row[2])
+        incoming_value_key = row[5]
+
         if existing_max_end > incoming_end_utc:
             # Preserve newer revision already stored in DB.
             continue
 
-        if existing_max_end == incoming_end_utc and cnt == 1:
-            vk_rows = conn.execute(  # type: ignore[attr-defined]
-                """
-                SELECT value_key
-                FROM health_samples
-                WHERE metric_code = ? AND start_at = ? AND source_name = ?
-                LIMIT 1
-                """,
-                (m_code, start_at_utc, source_name),
-            ).fetchall()
-            vk_row = vk_rows[0] if vk_rows else None
-            if vk_row and vk_row[0] == incoming_value_key:
-                continue
+        if existing_max_end == incoming_end_utc and cnt == 1 and latest_vk == incoming_value_key:
+            continue
 
-        # Delete stale revision(s) or duplicates before inserting the latest row.
-        conn.execute(  # type: ignore[attr-defined]
-            """
-            DELETE FROM health_samples
-            WHERE metric_code = ? AND start_at = ? AND source_name = ?
-            """,
-            (m_code, start_at_utc, source_name),
-        )
+        stale_keys.append(key)
         revised_to_insert.append(row)
 
-    return non_revised + revised_to_insert
+    if stale_keys:
+        stale_df = pd.DataFrame(stale_keys, columns=key_cols)
+        conn.register("_cb_rev_stale", stale_df)  # type: ignore[attr-defined]
+        try:
+            conn.execute(  # type: ignore[attr-defined]
+                """
+                DELETE FROM health_samples AS h
+                USING _cb_rev_stale AS k
+                WHERE list_contains(?, h.metric_code)
+                  AND h.metric_code = CAST(k.metric_code AS TEXT)
+                  AND h.start_at = CAST(k.start_at AS TIMESTAMPTZ)
+                  AND h.source_name = CAST(k.source_name AS TEXT)
+                """,
+                (code_list,),
+            )
+        finally:
+            conn.unregister("_cb_rev_stale")  # type: ignore[attr-defined]
+
+    non_revised.extend(revised_to_insert)
+    return non_revised
 
 
 def prune_ingest_log(conn: object, keep: int = MAX_INGEST_LOG_ENTRIES) -> int:

@@ -539,11 +539,8 @@ def import_xml(
         nonlocal rows_inserted
         if not sample_batch:
             return
-        import pandas as pd
-
-        df = pd.DataFrame(sample_batch, columns=_SAMPLE_COLS)
         with open_writer_connection() as conn:
-            rows_inserted += _flush_samples(conn, sample_batch, discovered, df=df)
+            rows_inserted += _flush_samples(conn, sample_batch, discovered)
         sample_batch.clear()
         time.sleep(0)
 

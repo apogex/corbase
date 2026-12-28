@@ -565,18 +565,22 @@ def ingest_csv_bytes(
             if sample_rows:
                 min_sm = min(r[1] for r in sample_rows)
                 max_sm = max(r[1] for r in sample_rows)
-                codes = list({r[0] for r in sample_rows})
-                existing_samples = set(
-                    conn.execute(
-                        """
-                        SELECT metric_code, start_at, source_name, value_key
-                        FROM health_samples
-                        WHERE list_contains(?, metric_code)
-                          AND start_at >= ?
-                          AND start_at <= ?
-                        """,
-                        (codes, min_sm, max_sm),
-                    ).fetchall()
+                codes = list({r[0] for r in sample_rows if r[0] not in DAILY_REVISED_METRIC_CODES})
+                existing_samples = (
+                    set(
+                        conn.execute(
+                            """
+                            SELECT metric_code, start_at, source_name, value_key
+                            FROM health_samples
+                            WHERE list_contains(?, metric_code)
+                              AND start_at >= ?
+                              AND start_at <= ?
+                            """,
+                            (codes, min_sm, max_sm),
+                        ).fetchall()
+                    )
+                    if codes
+                    else set()
                 )
                 seen_sample_batch: set[tuple[str, datetime, str, str]] = set()
                 filtered_samples: list[tuple] = []
@@ -708,9 +712,7 @@ def ingest_csv_bytes(
     # Refresh daily & hourly aggregates for the touched window
     if min_start is not None and max_start is not None:
         with open_writer_connection() as aconn:
-            w_start = min_start - timedelta(days=1)
-            w_end = max_start + timedelta(days=1)
-            refresh_sample_aggregates(aconn, w_start, w_end)
+            refresh_sample_aggregates(aconn, min_start, max_start)
             aconn.commit()
 
     return {

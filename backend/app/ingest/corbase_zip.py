@@ -1139,9 +1139,7 @@ def _ingest_zipfile(
 
     if min_start is not None and max_start is not None:
         with open_writer_connection() as aconn:
-            w_start = min_start - timedelta(days=1)
-            w_end = max_start + timedelta(days=1)
-            refresh_sample_aggregates(aconn, w_start, w_end)
+            refresh_sample_aggregates(aconn, min_start, max_start)
             aconn.commit()
 
     return {

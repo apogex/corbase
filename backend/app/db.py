@@ -543,7 +543,7 @@ def _as_utc(dt: datetime) -> datetime:
 
 
 _LOCAL_DAY_BUCKET_SQL = (
-    "CAST(date_trunc('day', (start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT))) AS TIMESTAMPTZ)"
+    "date_trunc('day', (start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT))) AT TIME ZONE 'UTC'"
 )
 
 
@@ -554,7 +554,7 @@ def refresh_sample_aggregates(
 ) -> None:
     """Recompute samples_daily (local calendar day) and samples_hourly (UTC) aggregates."""
     if start_at is None or end_at is None:
-        conn.execute("DELETE FROM samples_daily")
+        conn.execute("TRUNCATE TABLE samples_daily")
         conn.execute(
             f"""
             INSERT INTO samples_daily (bucket, metric_code, avg_val, min_val, max_val, sum_val, sample_count)
