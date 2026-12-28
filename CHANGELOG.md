@@ -4,6 +4,25 @@ All notable changes to **Corbase** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.2] - 2026-12-28
+
+### Added
+
+- **NSF/AASM Sleep Goal Slider Zones (`SleepGoalSlider`):** added color-coded NSF/AASM guidance zones (`5h-11h` range, `7h-9h` optimal zone) with accessible ticks and keyboard/focus polish across Sleep Rhythm and Athlete Settings.
+- **Methodology & Documentation Quick Links:** added direct links to `corbase.app/docs/methodology/` in Athlete Settings and `corbase.app/docs/` in **App Settings -> About**, plus larger Corbase Sync App Store QR codes (`140px`/`228px` with click-to-enlarge modal) in Import & Sync and Onboarding.
+
+### Changed
+
+- **Seamless macOS Overlay Titlebar & Unified Header:** integrated macOS `Overlay` titlebar style with a unified `48px` header bar, slim `58px` icon rail, fullscreen IPC throttling, and refined focus rings across Light and Dark themes.
+- **Unified Russian Sleep Stage Terminology:** standardized Russian sleep stage labels across Sleep Rhythm, Metrics catalog, Athlete Settings, and AI context to Russian names (`Бодрствование`, `Базовый сон`, `Глубокий сон`, `Быстрый сон`); English labels remain unchanged.
+- **Backend Aggregation & Query Performance:** optimized daily revision reconciliation, migration `003`, and sargable DuckDB metrics queries.
+
+### Fixed
+
+- **Local-Day `samples_daily` Bucketing & Revised RHR/WalkingHR Deduplication:** bucketed `samples_daily` by local calendar day (respecting `tz_offset_min`) instead of UTC, reconciled Apple Health daily `RestingHeartRate` / `WalkingHeartRateAverage` revisions across all importers (`corbase-*.zip`, `export.zip`, legacy HealthSave), and added automatic DuckDB migration `003`.
+- **macOS Auto-Update Dock Relaunch:** relaunched the updated macOS `.app` bundle via LaunchServices (`/usr/bin/open`) with hardened `PATH`/symlink handling to prevent a duplicate Corbase icon in the Dock after in-app updates.
+- **AI Chat Session Titles:** preserved full AI chat session titles on word boundaries and widened the AI chat history popover.
+
 ## [2.1.1] - 2026-12-28
 
 ### Fixed
@@ -210,6 +229,7 @@ First public standalone desktop release of **Corbase** — local-first recovery,
 - **macOS (unsigned / non-notarized build):** drag `Corbase.app` to `/Applications`, then clear the Gatekeeper quarantine flag with `xattr -cr "/Applications/Corbase.app"` (or allow via **System Settings → Privacy & Security → Open Anyway**). Homebrew users can run `brew install --cask --no-quarantine apogex/tap/corbase`.
 - **Linux (`x86_64`):** install via AUR (`corbase-bin`), `.deb`, `.AppImage`, or `.tar.gz`.
 
+[2.1.2]: https://github.com/apogex/corbase/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/apogex/corbase/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/apogex/corbase/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/apogex/corbase/compare/v2.0.0...v2.0.1
