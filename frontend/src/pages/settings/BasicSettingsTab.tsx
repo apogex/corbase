@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import type { ObservedMaxHrHint } from '../../api/client'
 import { RaceGoalEditor } from '../../components/RaceGoalEditor'
-import { Button, FOCUS_RING_CLS, NumericStepper, SegmentedControl } from '../../components/ui'
+import { Button, FOCUS_RING_CLS, NumericStepper, SegmentedControl, SleepGoalSlider } from '../../components/ui'
 import { useI18n } from '../../i18n/context'
 import { useUnits } from '../../units/context'
 import {
@@ -34,6 +34,9 @@ import {
 } from '../../utils/raceGoal'
 import { Field } from './SettingsPrimitives'
 import { SettingsSectionCard } from './SettingsSectionCard'
+
+const SLEEP_GOAL_UI_MIN = 300
+const SLEEP_GOAL_UI_MAX = 660
 
 interface BasicSettingsTabProps {
   original: AthleteFormDraft | null
@@ -99,7 +102,7 @@ export function BasicSettingsTab({
   const goalsSummary = `${formatDurationHM(totalSleepNum, lang)} · ${stepsFormatted || '-'} ${t('settingsV2StepsPrefix').toLowerCase()}`
 
   const stepSleepGoal = (delta: number) => {
-    const next = Math.min(720, Math.max(180, totalSleepNum + delta))
+    const next = Math.min(SLEEP_GOAL_UI_MAX, Math.max(SLEEP_GOAL_UI_MIN, totalSleepNum + delta))
     updatePersonal('total_sleep_goal_min', String(next))
   }
 
@@ -292,7 +295,7 @@ export function BasicSettingsTab({
                   size="sm"
                   iconOnly
                   aria-label={t('settingsV2SleepDecAria')}
-                  disabled={totalSleepNum <= 180}
+                  disabled={totalSleepNum <= SLEEP_GOAL_UI_MIN}
                   onClick={() => stepSleepGoal(-15)}
                 >
                   <Minus className="h-3.5 w-3.5" />
@@ -305,7 +308,7 @@ export function BasicSettingsTab({
                   size="sm"
                   iconOnly
                   aria-label={t('settingsV2SleepIncAria')}
-                  disabled={totalSleepNum >= 720}
+                  disabled={totalSleepNum >= SLEEP_GOAL_UI_MAX}
                   onClick={() => stepSleepGoal(15)}
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -313,23 +316,22 @@ export function BasicSettingsTab({
               </div>
             </div>
 
-            <div>
-              <input
-                type="range"
-                min={300}
-                max={660}
-                step={15}
-                value={Math.min(660, Math.max(300, totalSleepNum))}
-                onChange={(e) => updatePersonal('total_sleep_goal_min', e.target.value)}
-                aria-label={t('settingsV2SleepGoalLabel')}
-                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-surface-subtle accent-orange-500"
-              />
-              <div className="mt-1 flex justify-between text-[11px] tabular-nums text-muted">
-                <span>{formatDurationHM(300, lang)}</span>
-                <span>{formatDurationHM(480, lang)}</span>
-                <span>{formatDurationHM(660, lang)}</span>
-              </div>
-            </div>
+            <SleepGoalSlider
+              variant="detailed"
+              min={SLEEP_GOAL_UI_MIN}
+              max={SLEEP_GOAL_UI_MAX}
+              step={15}
+              value={totalSleepNum}
+              onChange={(val) => updatePersonal('total_sleep_goal_min', String(val))}
+              lang={lang}
+              ariaLabel={t('settingsV2SleepGoalLabel')}
+              zoneLabels={{
+                optimal: t('sleepGoalZoneOptimal'),
+                caution: t('sleepGoalZoneCaution'),
+                danger: t('sleepGoalZoneDanger'),
+              }}
+              recommendedLegend={t('sleepGoalRecommendedLegend')}
+            />
             {errors['personal.total_sleep_goal_min'] && (
               <p role="alert" className="text-[11px] text-rose-400">
                 {errors['personal.total_sleep_goal_min']}

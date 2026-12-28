@@ -127,6 +127,7 @@ export default function App() {
   const [summaryEditing, setSummaryEditing] = useState(false)
   const summaryEnteredOnceRef = useRef(false)
   const [settingsDirty, setSettingsDirty] = useState(false)
+  const [configVersion, setConfigVersion] = useState(0)
   const settingsSaveRef = useRef<((recompute?: boolean) => Promise<boolean>) | null>(null)
   const [pendingNavAction, setPendingNavAction] = useState<(() => void) | null>(null)
   const [savingPendingNav, setSavingPendingNav] = useState(false)
@@ -1213,13 +1214,20 @@ export default function App() {
                 />
               ) : activeView.type === 'sleep' ? (
                 <SleepRhythmPage
-                  onConfigSaved={() => void loadGlobalData()}
+                  onConfigSaved={() => {
+                    setConfigVersion((v) => v + 1)
+                    void loadGlobalData()
+                  }}
+                  configVersion={configVersion}
                   focusDay={sleepFocusDay}
                   onClearFocusDay={() => setSleepFocusDay(null)}
                 />
               ) : activeView.type === 'settings' ? (
                 <SettingsPage
-                  onConfigSaved={() => void loadGlobalData()}
+                  onConfigSaved={() => {
+                    setConfigVersion((v) => v + 1)
+                    void loadGlobalData()
+                  }}
                   onDirtyChange={setSettingsDirty}
                   saveHandlerRef={settingsSaveRef}
                   onCelebrateMarathonGoal={triggerMarathonCelebration}

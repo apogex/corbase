@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { api, type SleepRhythmNight, type SleepRhythmResponse } from '../api/client'
 import { EChartBox } from '../components/MetricChart'
-import { Alert, Badge, Button, DateRangeStepper, FOCUS_RING_CLS, SegmentedControl, type BadgeTone } from '../components/ui'
+import { Alert, Badge, Button, DateRangeStepper, FOCUS_RING_CLS, SegmentedControl, SleepGoalSlider, type BadgeTone } from '../components/ui'
 import { useI18n } from '../i18n/context'
 import { useTheme } from '../theme/context'
 import { SLEEP_DEBT_Y_SCALE, computeYAxisBounds, formatAxisValue, minMaxFinite } from '../utils/chartScale'
@@ -38,6 +38,7 @@ import {
 
 interface SleepRhythmPageProps {
   onConfigSaved?: () => void
+  configVersion?: number
   focusDay?: string | null
   onClearFocusDay?: () => void
 }
@@ -63,6 +64,7 @@ const DELTA_TEXT_CLASS: Record<'met' | 'mild' | 'severe', string> = {
 
 export function SleepRhythmPage({
   onConfigSaved,
+  configVersion = 0,
   focusDay,
   onClearFocusDay,
 }: SleepRhythmPageProps) {
@@ -86,6 +88,7 @@ export function SleepRhythmPage({
   const [goalSaved, setGoalSaved] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const initializedGoalRef = useRef(false)
+  const isGoalModifiedRef = useRef(false)
 
   useEffect(() => {
     if (!focusDay) return
@@ -123,7 +126,7 @@ export function SleepRhythmPage({
         if (controller.signal.aborted) return
         setData(res)
         setConfigGoalMin(res.config_goal_min)
-        if (!initializedGoalRef.current) {
+        if (!initializedGoalRef.current || !isGoalModifiedRef.current) {
           setGoalMin(res.config_goal_min)
           initializedGoalRef.current = true
         }
@@ -139,7 +142,7 @@ export function SleepRhythmPage({
       controller.abort()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [days, endDate])
+  }, [days, endDate, configVersion])
 
   const nights = data?.nights ?? EMPTY_NIGHTS
   const nightsMultiYear = useMemo(() => spansMultipleYears(nights.map((n) => n.day)), [nights])
@@ -218,9 +221,10 @@ export function SleepRhythmPage({
     )
   }, [nights, selectedDay])
 
-  const sliderMin = Math.min(360, configGoalMin)
-  const sliderMax = Math.max(600, configGoalMin)
+  const sliderMin = Math.min(300, configGoalMin)
+  const sliderMax = Math.max(660, configGoalMin)
   const isGoalModified = goalMin !== configGoalMin
+  isGoalModifiedRef.current = isGoalModified
 
   const handleSaveGoal = async () => {
     if (savingGoal || !isGoalModified) return
@@ -668,93 +672,105 @@ export function SleepRhythmPage({
 
       {/* Interactive Controls Bar aligned to the 4-column KPI grid */}
       <div className="grid grid-cols-1 items-center gap-3 rounded-card border border-subtle/90 bg-surface-card px-4 py-3 @[560px]/page:grid-cols-2 @[980px]/page:grid-cols-4">
-        {/* Live Sleep Goal Slider — locked to Column 1 so dragging never resizes it */}
-        <div className="flex h-9 w-full flex-nowrap items-center gap-2.5 rounded-control border border-subtle bg-surface-canvas px-3 text-xs @[980px]/page:col-span-1">
+        {/* Live Sleep Goal Slider — strictly locked to 2 KPI columns; never resizes */}
+        <div className="flex h-9 w-full flex-nowrap items-center gap-3 rounded-control border border-subtle bg-surface-canvas px-3 text-xs @[560px]/page:col-span-2 @[980px]/page:col-span-2">
           <label htmlFor="sleep-goal-slider" className="shrink-0 whitespace-nowrap text-secondary">
             {t('sleepGoalLabel')}
           </label>
-          <input
+          <SleepGoalSlider
             id="sleep-goal-slider"
-            type="range"
+            variant="compact"
             min={sliderMin}
             max={sliderMax}
             step={15}
             value={goalMin}
-            onChange={(e) => {
-              setGoalMin(Number(e.target.value))
+            onChange={(val) => {
+              setGoalMin(val)
               setGoalSaved(false)
               setSaveError(null)
             }}
-            className="min-w-[80px] flex-1 cursor-pointer accent-orange-500"
+            lang={lang}
+            ariaLabel={t('sleepGoalLabel')}
+            zoneLabels={{
+              optimal: t('sleepGoalZoneOptimal'),
+              caution: t('sleepGoalZoneCaution'),
+              danger: t('sleepGoalZoneDanger'),
+            }}
+            className="min-w-[100px] flex-1"
           />
-          <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-primary">
+          <span className="w-[52px] shrink-0 whitespace-nowrap text-right font-semibold tabular-nums text-primary">
             {formatSignedDurationMin(goalMin, lang, { alwaysShowHours: true })}
           </span>
         </div>
 
-        {/* Save / Reset / Saved status beside the slider in Column 2 */}
-        <div className="flex min-h-9 items-center gap-1.5 @[980px]/page:col-start-2">
-          {!isGoalModified && goalSaved && (
-            <Badge tone="positive" className="inline-flex items-center gap-1">
-              <Check className="h-3 w-3" />
-              {t('sleepGoalSaved')}
-            </Badge>
-          )}
-          {isGoalModified && (
-            <>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setGoalMin(configGoalMin)
-                  setSaveError(null)
-                }}
-                title={`${t('sleepGoalReset')} (${formatSignedDurationMin(configGoalMin, lang, { alwaysShowHours: true })})`}
+        {/* Columns 3-4: appearing icon-only actions immediately right of slider + toggles on far right */}
+        <div className="flex w-full items-center gap-2 @[560px]/page:col-span-2 @[980px]/page:col-start-3 @[980px]/page:col-span-2">
+          <div className="flex min-h-9 shrink-0 items-center gap-1.5">
+            {!isGoalModified && goalSaved && (
+              <Badge
+                tone="positive"
+                className="inline-flex shrink-0 items-center gap-1"
+                title={t('sleepGoalSaved')}
               >
-                <RotateCcw className="h-3 w-3" />
-                <span>{t('sleepGoalReset')}</span>
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => void handleSaveGoal()}
-                disabled={savingGoal}
-              >
-                <Save className="h-3 w-3" />
-                <span>{savingGoal ? t('sleepGoalSaving') : t('sleepGoalSave')}</span>
-              </Button>
-            </>
-          )}
-        </div>
+                <Check className="h-3 w-3" />
+                {t('sleepGoalSaved')}
+              </Badge>
+            )}
+            {isGoalModified && (
+              <>
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  iconOnly
+                  onClick={() => {
+                    setGoalMin(configGoalMin)
+                    setSaveError(null)
+                  }}
+                  aria-label={`${t('sleepGoalReset')} (${formatSignedDurationMin(configGoalMin, lang, { alwaysShowHours: true })})`}
+                  title={`${t('sleepGoalReset')} (${formatSignedDurationMin(configGoalMin, lang, { alwaysShowHours: true })})`}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  variant="primary"
+                  size="lg"
+                  iconOnly
+                  onClick={() => void handleSaveGoal()}
+                  disabled={savingGoal}
+                  aria-label={savingGoal ? t('sleepGoalSaving') : t('sleepGoalSave')}
+                  title={savingGoal ? t('sleepGoalSaving') : t('sleepGoalSave')}
+                >
+                  <Save className="h-3.5 w-3.5" />
+                </Button>
+              </>
+            )}
+          </div>
 
-        <div className="flex w-full items-center gap-2 @[980px]/page:col-start-3 @[980px]/page:col-span-2 @[980px]/page:justify-end">
-          {/* Stages vs Window Toggle */}
-          <SegmentedControl<TimelineMode>
-            ariaLabel={`${t('sleepModeStages')} / ${t('sleepModeWindow')}`}
-            size="md"
-            fullWidth
-            className="flex-1 @[980px]/page:w-[188px] @[980px]/page:flex-none"
-            value={mode}
-            onChange={setMode}
-            options={[
-              { value: 'stages', label: t('sleepModeStages') },
-              { value: 'window', label: t('sleepModeWindow') },
-            ]}
-          />
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            {/* Stages vs Window Toggle */}
+            <SegmentedControl<TimelineMode>
+              ariaLabel={`${t('sleepModeStages')} / ${t('sleepModeWindow')}`}
+              size="md"
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: 'stages', label: t('sleepModeStages') },
+                { value: 'window', label: t('sleepModeWindow') },
+              ]}
+            />
 
-          {/* 14 days / 30 days Window Selector */}
-          <SegmentedControl<'14' | '30'>
-            ariaLabel={`${t('sleepWindow14d')} / ${t('sleepWindow30d')}`}
-            size="md"
-            fullWidth
-            className="flex-1 @[980px]/page:w-[248px] @[980px]/page:flex-none"
-            value={String(days) as '14' | '30'}
-            onChange={(v) => setDays(Number(v) as WindowDays)}
-            options={[
-              { value: '14', label: t('sleepWindow14d') },
-              { value: '30', label: t('sleepWindow30d') },
-            ]}
-          />
+            {/* 14 days / 30 days Window Selector */}
+            <SegmentedControl<'14' | '30'>
+              ariaLabel={`${t('sleepWindow14d')} / ${t('sleepWindow30d')}`}
+              size="md"
+              value={String(days) as '14' | '30'}
+              onChange={(v) => setDays(Number(v) as WindowDays)}
+              options={[
+                { value: '14', label: t('sleepWindow14d') },
+                { value: '30', label: t('sleepWindow30d') },
+              ]}
+            />
+          </div>
         </div>
       </div>
 

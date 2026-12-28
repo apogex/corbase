@@ -120,8 +120,8 @@ export function SettingsPage({
   )
 
   useEffect(() => {
-    onDirtyChange?.(isDirty)
-  }, [isDirty, onDirtyChange])
+    onDirtyChange?.(isDirty && !saving)
+  }, [isDirty, saving, onDirtyChange])
 
   useEffect(() => {
     return () => {
@@ -130,14 +130,14 @@ export function SettingsPage({
   }, [onDirtyChange])
 
   useEffect(() => {
-    if (!isDirty) return
+    if (!isDirty || saving) return
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault()
       e.returnValue = ''
     }
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [isDirty])
+  }, [isDirty, saving])
 
   const handleSave = useCallback(
     async (recomputeOverride?: boolean): Promise<boolean> => {
@@ -174,6 +174,7 @@ export function SettingsPage({
       }
 
       const recompute = recomputeOverride ?? requiresAnalyticsRecompute(original, draft)
+      onDirtyChange?.(false)
       setSaving(true)
       setStatus(null)
       try {

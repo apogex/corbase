@@ -156,6 +156,11 @@
   --readiness-chip-hover: #e6ebf2;
   --readiness-recessed: #f6f8fb;
   --readiness-back-bg: #f6f8fb;
+  --sleep-zone-danger: rgba(244, 63, 94, 0.30);
+  --sleep-zone-caution: rgba(245, 158, 11, 0.30);
+  --sleep-zone-optimal: rgba(16, 185, 129, 0.35);
+  --sleep-zone-tick: rgba(24, 24, 27, 0.38);
+  --sleep-zone-tick-secondary: rgba(24, 24, 27, 0.24);
 }
 
 @layer base {
@@ -185,6 +190,33 @@
     --readiness-chip-hover: rgba(255, 255, 255, 0.07);
     --readiness-recessed: #08080c;
     --readiness-back-bg: #12121a;
+    --sleep-zone-danger: rgba(244, 63, 94, 0.35);
+    --sleep-zone-caution: rgba(245, 158, 11, 0.35);
+    --sleep-zone-optimal: rgba(16, 185, 129, 0.40);
+    --sleep-zone-tick: rgba(244, 244, 245, 0.60);
+    --sleep-zone-tick-secondary: rgba(244, 244, 245, 0.38);
+  }
+
+  .sleep-goal-range-input {
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+  }
+  .sleep-goal-range-input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 9999px;
+    background: transparent;
+    border: 0;
+  }
+  .sleep-goal-range-input::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+    border-radius: 9999px;
+    background: transparent;
+    border: 0;
   }
 
   body {
