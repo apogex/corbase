@@ -29,6 +29,7 @@ from app.ingest.normalize import (
     parse_float,
     parse_timestamp,
     prune_ingest_log,
+    reconcile_daily_revised_samples,
 )
 
 logger = logging.getLogger(__name__)
@@ -192,6 +193,13 @@ def _flush_samples(
         return 0
     ensure_metrics_registered(conn, discovered)
     discovered.clear()
+
+    orig_len = len(batch)
+    batch = reconcile_daily_revised_samples(conn, batch)
+    if not batch:
+        return 0
+    if len(batch) != orig_len:
+        df = None
 
     min_ts = min(r[1] for r in batch)
     max_ts = max(r[1] for r in batch)

@@ -373,6 +373,96 @@ def is_cumulative_metric(code: str) -> bool:
 
 MAX_INGEST_LOG_ENTRIES = 7
 
+# Daily summary metrics revised in-place by Apple Watch throughout the day
+# with the same (metric_code, start_at, source_name) and advancing end_at/value.
+DAILY_REVISED_METRIC_CODES: frozenset[str] = frozenset({
+    "HKQuantityTypeIdentifierRestingHeartRate",
+    "HKQuantityTypeIdentifierWalkingHeartRateAverage",
+})
+
+
+def _to_utc_datetime(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def reconcile_daily_revised_samples(conn: object, sample_rows: list[tuple]) -> list[tuple]:
+    """Keep only the latest end_at revision for daily-revised metrics in health_samples.
+
+    Operates on 11-column sample row tuples:
+    (metric_code, start_at, end_at, value_num, value_text, value_key,
+     unit, source_name, device, tz_offset_min, ingest_id).
+    """
+    if not sample_rows:
+        return sample_rows
+
+    if not any(row[0] in DAILY_REVISED_METRIC_CODES for row in sample_rows):
+        return sample_rows
+
+    non_revised: list[tuple] = []
+    latest_incoming: dict[tuple[str, datetime, str], tuple] = {}
+    for row in sample_rows:
+        m_code = row[0]
+        if m_code not in DAILY_REVISED_METRIC_CODES:
+            non_revised.append(row)
+            continue
+        key = (m_code, _to_utc_datetime(row[1]), row[7])
+        prev = latest_incoming.get(key)
+        if prev is None or (_to_utc_datetime(row[2]), row[5]) >= (_to_utc_datetime(prev[2]), prev[5]):
+            latest_incoming[key] = row
+
+    revised_to_insert: list[tuple] = []
+    for (m_code, start_at_utc, source_name), row in latest_incoming.items():
+        incoming_end_utc = _to_utc_datetime(row[2])
+        incoming_value_key = row[5]
+
+        agg_rows = conn.execute(  # type: ignore[attr-defined]
+            """
+            SELECT MAX(end_at), COUNT(*)
+            FROM health_samples
+            WHERE metric_code = ? AND start_at = ? AND source_name = ?
+            """,
+            (m_code, start_at_utc, source_name),
+        ).fetchall()
+        agg_row = agg_rows[0] if agg_rows else None
+
+        cnt = int(agg_row[1]) if agg_row and agg_row[1] is not None else 0
+        if cnt == 0:
+            revised_to_insert.append(row)
+            continue
+
+        existing_max_end = _to_utc_datetime(agg_row[0])
+        if existing_max_end > incoming_end_utc:
+            # Preserve newer revision already stored in DB.
+            continue
+
+        if existing_max_end == incoming_end_utc and cnt == 1:
+            vk_rows = conn.execute(  # type: ignore[attr-defined]
+                """
+                SELECT value_key
+                FROM health_samples
+                WHERE metric_code = ? AND start_at = ? AND source_name = ?
+                LIMIT 1
+                """,
+                (m_code, start_at_utc, source_name),
+            ).fetchall()
+            vk_row = vk_rows[0] if vk_rows else None
+            if vk_row and vk_row[0] == incoming_value_key:
+                continue
+
+        # Delete stale revision(s) or duplicates before inserting the latest row.
+        conn.execute(  # type: ignore[attr-defined]
+            """
+            DELETE FROM health_samples
+            WHERE metric_code = ? AND start_at = ? AND source_name = ?
+            """,
+            (m_code, start_at_utc, source_name),
+        )
+        revised_to_insert.append(row)
+
+    return non_revised + revised_to_insert
+
 
 def prune_ingest_log(conn: object, keep: int = MAX_INGEST_LOG_ENTRIES) -> int:
     """Keep only the most recent `keep` entries in ingest_log."""

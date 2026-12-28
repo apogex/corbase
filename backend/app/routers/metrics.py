@@ -507,7 +507,7 @@ def get_metric_series(
                 bp_rows = conn.execute(
                     """
                     SELECT
-                        (bucket AT TIME ZONE ?)::date AS day,
+                        bucket::date AS day,
                         metric_code,
                         avg_val,
                         min_val,
@@ -515,10 +515,10 @@ def get_metric_series(
                         sample_count
                     FROM samples_daily
                     WHERE metric_code IN (?, ?)
-                      AND (bucket AT TIME ZONE ?)::date BETWEEN ? AND ?
+                      AND bucket::date BETWEEN ? AND ?
                     ORDER BY day ASC
                     """,
-                    (cfg.user_tz, _BP_SYS_CODE, _BP_DIA_CODE, cfg.user_tz, start_d, end_d),
+                    (_BP_SYS_CODE, _BP_DIA_CODE, start_d, end_d),
                 ).fetchall()
                 by_day: dict[date, dict[str, Any]] = {}
                 for r in bp_rows:
@@ -562,9 +562,9 @@ def get_metric_series(
                         SELECT avg_val
                         FROM samples_daily
                         WHERE metric_code = ?
-                          AND (bucket AT TIME ZONE ?)::date BETWEEN ? AND ?
+                          AND bucket::date BETWEEN ? AND ?
                         """,
-                        (_BP_SYS_CODE, cfg.user_tz, prev_start, prev_end),
+                        (_BP_SYS_CODE, prev_start, prev_end),
                     ).fetchall()
                     if prev_start is not None and prev_end is not None
                     else []
@@ -1295,13 +1295,13 @@ def get_metric_series(
         else:
             rows = conn.execute(
                 """
-                SELECT (bucket AT TIME ZONE ?)::date AS day, avg_val, min_val, max_val, sum_val
+                SELECT bucket::date AS day, avg_val, min_val, max_val, sum_val
                 FROM samples_daily
                 WHERE metric_code = ?
-                  AND (bucket AT TIME ZONE ?)::date BETWEEN ? AND ?
+                  AND bucket::date BETWEEN ? AND ?
                 ORDER BY day ASC
                 """,
-                (cfg.user_tz, code, cfg.user_tz, start_d, end_d),
+                (code, start_d, end_d),
             ).fetchall()
             prev_rows = (
                 conn.execute(
@@ -1309,9 +1309,9 @@ def get_metric_series(
                     SELECT avg_val, sum_val
                     FROM samples_daily
                     WHERE metric_code = ?
-                      AND (bucket AT TIME ZONE ?)::date BETWEEN ? AND ?
+                      AND bucket::date BETWEEN ? AND ?
                     """,
-                    (code, cfg.user_tz, prev_start, prev_end),
+                    (code, prev_start, prev_end),
                 ).fetchall()
                 if prev_start is not None and prev_end is not None
                 else []

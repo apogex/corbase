@@ -20,6 +20,7 @@ from app.db import open_writer_connection, refresh_sample_aggregates
 from app.ingest.normalize import (
     _DISTANCE_TO_KM,
     _ENERGY_TO_KCAL,
+    DAILY_REVISED_METRIC_CODES,
     SLEEP_PHASES,
     format_workout_display_type,
     is_cumulative_metric,
@@ -29,6 +30,7 @@ from app.ingest.normalize import (
     parse_float,
     parse_timestamp,
     prune_ingest_log,
+    reconcile_daily_revised_samples,
 )
 
 logger = logging.getLogger(__name__)
@@ -581,12 +583,15 @@ def ingest_csv_bytes(
                 for row in sample_rows:
                     if row[0] == "HKCategoryTypeIdentifierSleepAnalysis" and (row[1], row[4], row[7]) in skip_sleep_keys:
                         continue
+                    if row[0] in DAILY_REVISED_METRIC_CODES:
+                        filtered_samples.append(row)
+                        continue
                     key = (row[0], row[1], row[7], row[5])
                     if key in existing_samples or key in seen_sample_batch:
                         continue
                     seen_sample_batch.add(key)
                     filtered_samples.append(row)
-                sample_rows = filtered_samples
+                sample_rows = reconcile_daily_revised_samples(conn, filtered_samples)
 
             rows_inserted = 0
             if sample_rows:

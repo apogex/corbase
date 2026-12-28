@@ -242,11 +242,17 @@ async def lifespan(_: FastAPI):
     cfg = get_settings()
     migrate_configs_v1_to_v2()
     trigger_icloud_download(get_active_config_dir())
-    run_migrations()
+    newly_applied = run_migrations()
     init_pools()
+    has_daily_analytics = False
     with open_writer_connection() as conn:
         seed_catalog(conn)
+        if "003_fix_daily_agg_and_revised_samples.sql" in newly_applied:
+            row = conn.execute("SELECT COUNT(*) FROM daily_analytics").fetchone()
+            has_daily_analytics = bool(row and row[0] > 0)
     watcher.start()
+    if "003_fix_daily_agg_and_revised_samples.sql" in newly_applied and has_daily_analytics:
+        analytics_scheduler.schedule(delay_seconds=0.5)
     logger.info("Corbase backend started (TZ=%s, config=%s)", cfg.user_tz, get_athlete_config_path())
     try:
         yield

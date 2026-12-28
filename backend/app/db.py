@@ -491,16 +491,17 @@ def _split_sql_statements(sql: str) -> list[str]:
     return [stmt.strip() for stmt in body.split(";") if stmt.strip()]
 
 
-def run_migrations() -> None:
+def run_migrations() -> list[str]:
     """Apply all SQL migrations in migrations_dir in lexical order (idempotent)."""
+    newly_applied: list[str] = []
     mig_dir = _resolve_migrations_dir()
     if not mig_dir.exists():
         logger.warning("Migrations directory %s does not exist", mig_dir)
-        return
+        return newly_applied
 
     files = sorted(mig_dir.glob("*.sql"))
     if not files:
-        return
+        return newly_applied
 
     with open_writer_connection(autocommit=False) as conn:
         conn.execute(
@@ -526,11 +527,13 @@ def run_migrations() -> None:
                 "INSERT INTO schema_migrations (filename) VALUES (?) ON CONFLICT (filename) DO NOTHING",
                 (path.name,),
             )
+            newly_applied.append(path.name)
             logger.info("Applied migration %s", path.name)
         conn.execute(
             "ALTER TABLE daily_analytics ADD COLUMN IF NOT EXISTS sleep_nap_min DOUBLE"
         )
         conn.commit()
+    return newly_applied
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -539,19 +542,24 @@ def _as_utc(dt: datetime) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
+_LOCAL_DAY_BUCKET_SQL = (
+    "CAST(date_trunc('day', (start_at AT TIME ZONE 'UTC') + to_minutes(CAST(tz_offset_min AS BIGINT))) AS TIMESTAMPTZ)"
+)
+
+
 def refresh_sample_aggregates(
     conn: DuckDBConnection,
     start_at: Optional[datetime] = None,
     end_at: Optional[datetime] = None,
 ) -> None:
-    """Recompute samples_daily and samples_hourly fully or for the touched [start_at, end_at] window."""
+    """Recompute samples_daily (local calendar day) and samples_hourly (UTC) aggregates."""
     if start_at is None or end_at is None:
         conn.execute("DELETE FROM samples_daily")
         conn.execute(
-            """
+            f"""
             INSERT INTO samples_daily (bucket, metric_code, avg_val, min_val, max_val, sum_val, sample_count)
             SELECT
-                time_bucket(INTERVAL '1 day', start_at) AS bucket,
+                {_LOCAL_DAY_BUCKET_SQL} AS bucket,
                 metric_code,
                 AVG(value_num) AS avg_val,
                 MIN(value_num) AS min_val,
@@ -587,17 +595,20 @@ def refresh_sample_aggregates(
     if e_utc < s_utc:
         s_utc, e_utc = e_utc, s_utc
 
-    d_start = s_utc.replace(hour=0, minute=0, second=0, microsecond=0)
-    d_end = e_utc.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    # Expand local-day bucket window by ±1 day to cover UTC-12 .. UTC+14 offsets safely.
+    d_start = s_utc.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=1)
+    d_end = e_utc.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=2)
+    scan_start = d_start - timedelta(days=1)
+    scan_end = d_end + timedelta(days=1)
     conn.execute(
         "DELETE FROM samples_daily WHERE bucket >= ? AND bucket < ?",
         (d_start, d_end),
     )
     conn.execute(
-        """
+        f"""
         INSERT INTO samples_daily (bucket, metric_code, avg_val, min_val, max_val, sum_val, sample_count)
         SELECT
-            time_bucket(INTERVAL '1 day', start_at) AS bucket,
+            {_LOCAL_DAY_BUCKET_SQL} AS bucket,
             metric_code,
             AVG(value_num) AS avg_val,
             MIN(value_num) AS min_val,
@@ -608,9 +619,11 @@ def refresh_sample_aggregates(
         WHERE value_num IS NOT NULL
           AND start_at >= ?
           AND start_at < ?
+          AND {_LOCAL_DAY_BUCKET_SQL} >= ?
+          AND {_LOCAL_DAY_BUCKET_SQL} < ?
         GROUP BY 1, 2
         """,
-        (d_start, d_end),
+        (scan_start, scan_end, d_start, d_end),
     )
 
     h_start = s_utc.replace(minute=0, second=0, microsecond=0)

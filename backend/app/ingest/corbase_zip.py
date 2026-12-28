@@ -25,6 +25,7 @@ from app.ingest.normalize import (
     parse_float,
     parse_timestamp,
     prune_ingest_log,
+    reconcile_daily_revised_samples,
 )
 
 logger = logging.getLogger(__name__)
@@ -747,6 +748,10 @@ def _insert_health_samples(
                 and (row[1], row[4], row[7]) in skip_sleep_keys
             )
         ]
+    if not sample_rows:
+        return 0
+
+    sample_rows = reconcile_daily_revised_samples(conn, sample_rows)
     if not sample_rows:
         return 0
 

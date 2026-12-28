@@ -188,16 +188,31 @@ def compute_daily_rhr_features(
     """
     Computes daily resting heart rate, baseline, and inverted z-score (lower is better).
     """
+    cols = ["date", "value_num"] + (["end"] if "end" in df_health.columns else [])
     rhr = (
-        df_health[df_health["type"] == "RestingHR"][["date", "value_num"]]
-        .dropna()
+        df_health[df_health["type"] == "RestingHR"][cols]
+        .dropna(subset=["date", "value_num"])
         .copy()
     )
     if rhr.empty:
         return pd.DataFrame(columns=["day", "rhr", "rhr_baseline", "rhr_z"])
 
     rhr["day"] = rhr["date"].dt.date
-    daily = rhr.groupby("day")["value_num"].min().reset_index()
+    if "end" in rhr.columns and rhr["end"].notna().any():
+        rhr["_sort_end"] = rhr["end"].fillna(rhr["date"])
+        daily = (
+            rhr.sort_values(["day", "_sort_end", "date"])
+            .groupby("day", sort=True)["value_num"]
+            .last()
+            .reset_index()
+        )
+    else:
+        daily = (
+            rhr.sort_values(["day", "date"])
+            .groupby("day", sort=True)["value_num"]
+            .last()
+            .reset_index()
+        )
     daily.columns = ["day", "rhr"]
     daily = daily.sort_values("day").reset_index(drop=True)
 
