@@ -205,3 +205,70 @@ test('UI-38 sleepGoal translations exist in EN/RU without em-dash or trailing pe
     }
   }
 })
+
+test('UI-39 unifies RU sleep stage terminology to Russian labels', () => {
+  assert.equal(translations.ru.deepLabel, 'Глубокий')
+  assert.equal(translations.ru.remLabel, 'Быстрый')
+  assert.equal(translations.ru.stageDeep, 'Глубокий сон')
+  assert.equal(translations.ru.stageCore, 'Базовый сон')
+  assert.equal(translations.ru.stageRem, 'Быстрый сон')
+  assert.equal(translations.ru.stageAwake, 'Бодрствование')
+  assert.equal(translations.ru.deepSleep, 'Глубокий сон')
+  assert.equal(translations.ru.coreSleep, 'Базовый сон')
+  assert.equal(translations.ru.remSleep, 'Быстрый сон')
+  assert.equal(translations.ru.awakeTime, 'Бодрствование')
+  assert.equal(translations.ru.avgDeepSleep, 'Средний глубокий')
+  assert.equal(translations.ru.avgCoreSleep, 'Средний базовый')
+  assert.equal(translations.ru.avgRemSleep, 'Средний быстрый')
+  assert.equal(translations.ru.avgAwakeTime, 'Среднее бодрствование')
+  assert.equal(translations.ru.settingsV2SleepStagesToggle, 'Фазы сна (глубокий и быстрый)')
+  assert.equal(
+    translations.ru.settingsV2SleepStagesGuide,
+    'Обычный ориентир: глубокий 15-20%, быстрый 20-25% от общего сна',
+  )
+  assert.equal(translations.ru.wDescSleep.endsWith('.'), false)
+  assert.equal(translations.en.sleepGoalDeepAria, 'Deep sleep goal')
+  assert.equal(translations.en.sleepGoalRemAria, 'REM sleep goal')
+  assert.equal(translations.ru.sleepGoalDeepAria, 'Цель глубокого сна')
+  assert.equal(translations.ru.sleepGoalRemAria, 'Цель быстрого сна')
+
+  assert.equal(translations.en.deepLabel, 'Deep')
+  assert.equal(translations.en.remLabel, 'REM')
+  assert.equal(translations.en.stageDeep, 'Deep')
+  assert.equal(translations.en.stageCore, 'Core')
+  assert.equal(translations.en.stageRem, 'REM')
+  assert.equal(translations.en.stageAwake, 'Awake')
+
+  const cyrillicRe = /[А-Яа-яЁё]/
+  for (const [key, val] of Object.entries(translations.en)) {
+    if (typeof val !== 'string') continue
+    assert.equal(cyrillicRe.test(val), false, `Unexpected Cyrillic text in translations.en.${key}: ${val}`)
+  }
+
+  const ruSleepKeys: Array<keyof typeof translations.ru> = [
+    'deepLabel',
+    'remLabel',
+    'stageDeep',
+    'stageCore',
+    'stageRem',
+    'stageAwake',
+    'deepSleep',
+    'coreSleep',
+    'remSleep',
+    'awakeTime',
+    'avgDeepSleep',
+    'avgCoreSleep',
+    'avgRemSleep',
+    'avgAwakeTime',
+    'settingsV2SleepStagesToggle',
+    'settingsV2SleepStagesGuide',
+    'sleepGoalDeepAria',
+    'sleepGoalRemAria',
+    'wDescSleep',
+  ]
+  const latinStageRe = /\b(Deep|Core|REM|Awake)\b/
+  for (const key of ruSleepKeys) {
+    const val = String(translations.ru[key])
+    assert.equal(latinStageRe.test(val), false, `Unexpected Latin stage term in translations.ru.${key}: ${val}`)
+  }
+})

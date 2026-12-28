@@ -355,7 +355,7 @@ export function BasicSettingsTab({
                   <span>{t('settingsV2SleepStagesToggle')}</span>
                 </span>
                 <span className="text-[11px] tabular-nums text-secondary">
-                  Deep {deepSleepNum} {formatUnit('min', lang)} ({deepPct}%) · REM {remSleepNum} {formatUnit('min', lang)} ({remPct}%)
+                  {t('deepLabel')} {deepSleepNum} {formatUnit('min', lang)} ({deepPct}%) · {t('remLabel')} {remSleepNum} {formatUnit('min', lang)} ({remPct}%)
                 </span>
               </button>
 
@@ -384,7 +384,7 @@ export function BasicSettingsTab({
                           original.personal.deep_sleep_goal_min !== draft.personal.deep_sleep_goal_min
                         }
                         hasError={Boolean(errors['personal.deep_sleep_goal_min'])}
-                        ariaLabel="Deep sleep goal"
+                        ariaLabel={t('sleepGoalDeepAria')}
                       />
                     </Field>
                     <Field
@@ -409,7 +409,7 @@ export function BasicSettingsTab({
                           original.personal.rem_sleep_goal_min !== draft.personal.rem_sleep_goal_min
                         }
                         hasError={Boolean(errors['personal.rem_sleep_goal_min'])}
-                        ariaLabel="REM sleep goal"
+                        ariaLabel={t('sleepGoalRemAria')}
                       />
                     </Field>
                   </div>

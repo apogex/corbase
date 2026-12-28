@@ -141,3 +141,52 @@ def test_dynamic_healthkit_metrics_and_fallback_desc_ru_localization():
     assert future["description"] == (
         "Показатель Apple HealthKit (HKCategoryTypeIdentifierFutureThing), импортированный из истории здоровья."
     )
+
+
+def test_sleep_stage_terminology_ru_unified():
+    import re
+    from app.ai.prompt import _build_system_prompt
+
+    latin_re = re.compile(r"\b(Deep|Core|REM|Awake)\b")
+
+    loc = localize_metric(
+        {
+            "short_key": "sleep-score",
+            "display_name": "Sleep Score",
+            "category": "Training & Readiness",
+            "description": "Sleep architecture score.",
+            "methodology": "Formula.",
+        },
+        "ru",
+    )
+    assert "глубокому" in loc["description"] and "быстрому" in loc["description"]
+    assert "глубокий" in loc["methodology"] and "быстрый" in loc["methodology"]
+    assert not latin_re.search(loc["description"])
+    assert not latin_re.search(loc["methodology"])
+
+    with TestClient(app) as client:
+        resp_cats = client.get("/api/categories?lang=ru")
+        assert resp_cats.status_code == 200
+        by_key = {c["key"]: {m["short_key"]: m for m in c["metrics"]} for c in resp_cats.json()["categories"]}
+        assert "sleep-score" in by_key["Training & Readiness"]
+
+        resp_detail = client.get("/api/metrics/sleep-score?lang=ru")
+        assert resp_detail.status_code == 200
+        sleep_score = resp_detail.json()["metric"]
+
+        resp_sleep = client.get("/api/metrics/sleep?lang=ru")
+        assert resp_sleep.status_code == 200
+        sleep_metric = resp_sleep.json()["metric"]
+
+    assert "глубокому" in sleep_score["description"] and "быстрому" in sleep_score["description"]
+    assert not latin_re.search(sleep_score["description"])
+    assert "глубокий" in sleep_score["methodology"] and "быстрый" in sleep_score["methodology"]
+    assert not latin_re.search(sleep_score["methodology"])
+
+    for term in ("глубокий сон", "базовый сон", "быстрый сон", "бодрствование"):
+        assert term in sleep_metric["description"]
+    assert not latin_re.search(sleep_metric["description"])
+
+    prompt_ru = _build_system_prompt("ru")
+    assert "глубокий сон, базовый сон, быстрый сон, бодрствование" in prompt_ru
+    assert "Deep, Core, REM" not in prompt_ru
