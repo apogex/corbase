@@ -1,6 +1,6 @@
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -131,19 +131,40 @@ fn is_dir_writable(dir: &Path) -> bool {
     }
 }
 
-pub(crate) fn detect_macos_bundle_writable(exe_path: &Path) -> bool {
-    let bundle_dir = exe_path
+pub(crate) fn resolve_macos_app_bundle(exe_path: &Path) -> Option<PathBuf> {
+    exe_path
         .ancestors()
-        .find(|p| p.extension().and_then(OsStr::to_str) == Some("app"));
-    let Some(bundle) = bundle_dir else {
+        .find(|p| p.extension().and_then(OsStr::to_str) == Some("app"))
+        .map(Path::to_path_buf)
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn build_macos_relaunch_args(bundle_path: &Path, pid: u32) -> (Vec<OsString>, &'static str) {
+    // Wait briefly for current PID to exit (capped at 5s), then open via LaunchServices.
+    // Paths and PID are passed strictly as positional arguments ($1, $2) — zero string interpolation.
+    let script = r#"i=0; while kill -0 "$2" 2>/dev/null && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i + 1)); done; sleep 0.2; exec /usr/bin/open "$1""#;
+    (
+        vec![
+            OsStr::new("-c").to_os_string(),
+            OsStr::new(script).to_os_string(),
+            OsStr::new("corbase-relaunch").to_os_string(), // $0
+            bundle_path.as_os_str().to_os_string(),        // $1
+            OsStr::new(&pid.to_string()).to_os_string(),   // $2
+        ],
+        "/bin/sh",
+    )
+}
+
+pub(crate) fn detect_macos_bundle_writable(exe_path: &Path) -> bool {
+    let Some(bundle) = resolve_macos_app_bundle(exe_path) else {
         // Running unbundled (e.g. cargo run / dev mode).
         return true;
     };
     let parent_writable = bundle.parent().map(is_dir_writable).unwrap_or(false);
-    let bundle_writable = fs::metadata(bundle)
+    let bundle_writable = fs::metadata(&bundle)
         .map(|m| !m.permissions().readonly())
         .unwrap_or(false)
-        && is_dir_writable(bundle);
+        && is_dir_writable(&bundle);
     parent_writable && bundle_writable
 }
 
@@ -378,13 +399,41 @@ pub async fn install_update(app: AppHandle, state: State<'_, AppState>) -> Resul
     let sidecar = Arc::clone(&state.sidecar);
     let _ = tauri::async_runtime::spawn_blocking(move || sidecar.shutdown()).await;
 
-    app.restart();
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(exe_path) = std::env::current_exe() {
+            if let Some(bundle_path) = resolve_macos_app_bundle(&exe_path) {
+                let (args, shell) = build_macos_relaunch_args(&bundle_path, std::process::id());
+                match std::process::Command::new(shell)
+                    .args(args)
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn()
+                {
+                    Ok(_child) => {
+                        app.exit(0);
+                        return Ok(());
+                    }
+                    Err(err) => {
+                        eprintln!(
+                            "[updater] warning: failed to spawn macOS LaunchServices relaunch helper ({shell}): {err}; falling back to app.restart()"
+                        );
+                    }
+                }
+            }
+        }
+        app.restart();
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        app.restart();
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     #[test]
     fn formats_release_urls_with_or_without_version() {
@@ -479,5 +528,46 @@ mod tests {
                 "Expected fallback for {bad}"
             );
         }
+    }
+
+    #[test]
+    fn resolves_macos_app_bundle_paths() {
+        assert_eq!(
+            resolve_macos_app_bundle(Path::new("/Applications/Corbase.app/Contents/MacOS/corbase")),
+            Some(PathBuf::from("/Applications/Corbase.app"))
+        );
+        assert_eq!(
+            resolve_macos_app_bundle(Path::new(
+                "/Users/test/My Apps/Corbase.app/Contents/MacOS/corbase"
+            )),
+            Some(PathBuf::from("/Users/test/My Apps/Corbase.app"))
+        );
+        assert_eq!(
+            resolve_macos_app_bundle(Path::new(
+                r#"/Users/dima/Мои "Apps" '$HOME'/Corbase.app/Contents/MacOS/corbase"#
+            )),
+            Some(PathBuf::from(r#"/Users/dima/Мои "Apps" '$HOME'/Corbase.app"#))
+        );
+        assert_eq!(resolve_macos_app_bundle(Path::new("/tmp/corbase")), None);
+    }
+
+    #[test]
+    fn builds_safe_macos_relaunch_args_without_shell_interpolation() {
+        let bundle_path = Path::new(r#"/Users/dima/My "Apps" '$HOME'/Corbase.app"#);
+        let (args, shell) = build_macos_relaunch_args(bundle_path, 42424);
+
+        assert_eq!(shell, "/bin/sh");
+        assert_eq!(args.len(), 5);
+        assert_eq!(args[0], OsStr::new("-c"));
+        assert_eq!(args[2], OsStr::new("corbase-relaunch"));
+        assert_eq!(args[3], bundle_path.as_os_str());
+        assert_eq!(args[4], OsStr::new("42424"));
+
+        let script = args[1].to_str().expect("script must be valid UTF-8");
+        assert!(script.contains(r#"exec /usr/bin/open "$1""#));
+        assert!(!script.contains(" -n "));
+        assert!(!script.contains("$HOME"));
+        assert!(!script.contains(r#"My "Apps""#));
+        assert!(!script.contains("42424"));
     }
 }
