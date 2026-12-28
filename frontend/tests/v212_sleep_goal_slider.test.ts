@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { translations } from '../src/i18n/translations'
+import {
+  DEFAULT_DOCS_URL,
+  DEFAULT_DOCS_URL_RU,
+  DEFAULT_METHODOLOGY_URL,
+  DEFAULT_METHODOLOGY_URL_RU,
+} from '../src/utils/platform'
 import {
   SLEEP_OPTIMAL_MAX,
   SLEEP_OPTIMAL_MIN,
@@ -271,4 +278,35 @@ test('UI-39 unifies RU sleep stage terminology to Russian labels', () => {
     const val = String(translations.ru[key])
     assert.equal(latinStageRe.test(val), false, `Unexpected Latin stage term in translations.ru.${key}: ${val}`)
   }
+})
+
+test('Sync QR code uses enlarged sizes, wider quiet zones, and click-to-enlarge modal', () => {
+  assert.equal(translations.en.corbaseSyncQrEnlargeHint, 'Click to enlarge')
+  assert.equal(translations.ru.corbaseSyncQrEnlargeHint, 'Нажмите, чтобы увеличить')
+
+  const qrComponent = readFileSync(new URL('../frontend/src/components/CorbaseSyncQr.tsx', `file://${process.cwd()}/`), 'utf8')
+  assert.match(qrComponent, /size=\{228\}/)
+  assert.match(qrComponent, /quietZone === 'lg' \? 'p-3' : 'p-2\.5'/)
+
+  const syncPage = readFileSync(new URL('../frontend/src/pages/SyncPage.tsx', `file://${process.cwd()}/`), 'utf8')
+  assert.match(syncPage, /size=\{140\}/)
+  assert.match(syncPage, /onClick=\{\(\) => setQrModalOpen\(true\)\}[\s\S]*?<CorbaseSyncQrImage/)
+})
+
+test('UI-41 adds Methodology link in Athlete Settings and Docs button in About', () => {
+  assert.equal(DEFAULT_DOCS_URL, 'https://corbase.app/docs/')
+  assert.equal(DEFAULT_DOCS_URL_RU, 'https://corbase.app/ru/docs/')
+  assert.equal(DEFAULT_METHODOLOGY_URL, 'https://corbase.app/docs/methodology/')
+  assert.equal(DEFAULT_METHODOLOGY_URL_RU, 'https://corbase.app/ru/docs/methodology/')
+
+  assert.equal(translations.en.settingsV2MethodologyLink, 'Methodology')
+  assert.equal(translations.ru.settingsV2MethodologyLink, 'Методология')
+  assert.equal(translations.en.aboutDocs, 'Docs')
+  assert.equal(translations.ru.aboutDocs, 'Документация')
+
+  const settingsPage = readFileSync(new URL('../frontend/src/pages/SettingsPage.tsx', `file://${process.cwd()}/`), 'utf8')
+  assert.match(settingsPage, /openExternalUrl\(\s*lang === 'ru' \? DEFAULT_METHODOLOGY_URL_RU : DEFAULT_METHODOLOGY_URL/)
+
+  const aboutTab = readFileSync(new URL('../frontend/src/components/settings/AboutUpdatesTab.tsx', `file://${process.cwd()}/`), 'utf8')
+  assert.match(aboutTab, /openExternalUrl\(lang === 'ru' \? DEFAULT_DOCS_URL_RU : DEFAULT_DOCS_URL\)/)
 })

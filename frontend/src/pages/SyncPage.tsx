@@ -1091,8 +1091,22 @@ export function SyncPage({ ingestStatus, onIngested, onOpenOnboarding }: SyncPag
                   </Button>
                 </div>
               </div>
-              <div className="flex justify-center sm:justify-end">
-                <CorbaseSyncQrImage size={108} />
+              <div className="flex flex-col items-center gap-1.5 sm:items-end">
+                <button
+                  type="button"
+                  onClick={() => setQrModalOpen(true)}
+                  title={t('corbaseSyncQrEnlargeHint')}
+                  aria-label={`${t('corbaseSyncModalTitle')} - ${t('corbaseSyncQrEnlargeHint')}`}
+                  className={`group flex flex-col items-center gap-1.5 rounded-panel text-muted transition hover:text-secondary ${FOCUS_RING_CLS}`}
+                >
+                  <CorbaseSyncQrImage
+                    size={140}
+                    className="transition duration-150 group-hover:scale-[1.02] group-hover:shadow-md"
+                  />
+                  <span className="text-[11px] leading-tight">
+                    {t('corbaseSyncQrEnlargeHint')}
+                  </span>
+                </button>
               </div>
             </div>
           )}

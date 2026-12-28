@@ -325,6 +325,7 @@ export const translations = {
     settingsV2Subtitle: 'Configure your profile, daily goals, and analytics parameters',
     settingsV2TabBasic: 'Basic',
     settingsV2TabExpert: 'Expert',
+    settingsV2MethodologyLink: 'Methodology',
     settingsV2ProfileTitle: 'Profile and Heart Rate',
     settingsV2ProfileSub: 'Age, biological sex, and maximum heart rate drive training zones, recovery, and load',
     settingsV2AutoTanakaBtn: 'Auto by age (Tanaka):',
@@ -634,6 +635,7 @@ export const translations = {
     corbaseSyncModalSub: 'Free iOS companion for Corbase',
     corbaseSyncModalDesc: 'Scan the QR code with your iPhone camera to install Corbase Sync from the App Store and export Apple Health data to your computer',
     corbaseSyncOpenAppStore: 'Open in App Store',
+    corbaseSyncQrEnlargeHint: 'Click to enlarge',
     legacyHealthSaveDeprecation: 'HealthSave import is deprecated and will be removed in a future release. Switch to the free Corbase Sync app for automatic sync with workouts, weather, and routes.',
 
     // AI Drawer
@@ -935,6 +937,7 @@ export const translations = {
     aboutCopyPath: 'Copy path',
     aboutCopied: 'Copied',
     aboutWebsite: 'corbase.app',
+    aboutDocs: 'Docs',
     aboutGitHub: 'GitHub Repository',
     aboutSupport: 'Support on Ko-fi',
     aboutLicense: 'License (AGPLv3)',
@@ -1524,6 +1527,7 @@ export const translations = {
     settingsV2Subtitle: 'Настройте профиль, ежедневные цели и параметры аналитики под себя',
     settingsV2TabBasic: 'Основные',
     settingsV2TabExpert: 'Экспертные',
+    settingsV2MethodologyLink: 'Методология',
     settingsV2ProfileTitle: 'Профиль и пульс',
     settingsV2ProfileSub: 'Возраст, пол и максимальный пульс используются для расчёта зон, восстановления и нагрузки',
     settingsV2AutoTanakaBtn: 'Авто по возрасту (Танака):',
@@ -1833,6 +1837,7 @@ export const translations = {
     corbaseSyncModalSub: 'Бесплатное iOS-приложение для Corbase',
     corbaseSyncModalDesc: 'Наведите камеру iPhone на QR-код, чтобы установить Corbase Sync из App Store и переносить данные Apple Health на компьютер',
     corbaseSyncOpenAppStore: 'Открыть в App Store',
+    corbaseSyncQrEnlargeHint: 'Нажмите, чтобы увеличить',
     legacyHealthSaveDeprecation: 'Импорт HealthSave устарел и будет удалён в одном из следующих релизов. Переходите на бесплатный Corbase Sync с тренировками, погодой и маршрутами.',
 
     // AI Drawer
@@ -2134,6 +2139,7 @@ export const translations = {
     aboutCopyPath: 'Скопировать путь',
     aboutCopied: 'Скопировано',
     aboutWebsite: 'corbase.app',
+    aboutDocs: 'Документация',
     aboutGitHub: 'Репозиторий GitHub',
     aboutSupport: 'Поддержать на Ko-fi',
     aboutLicense: 'Лицензия (AGPLv3)',

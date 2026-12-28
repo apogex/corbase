@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  BookOpen,
   CheckCircle2,
   Download,
   ExternalLink,
@@ -12,6 +13,8 @@ import {
 import brandIcon from '../../assets/brand-icon.png'
 import { useI18n } from '../../i18n/context'
 import {
+  DEFAULT_DOCS_URL,
+  DEFAULT_DOCS_URL_RU,
   DEFAULT_LICENSE_URL,
   DEFAULT_PRIVACY_URL,
   DEFAULT_PRIVACY_URL_RU,
@@ -120,6 +123,16 @@ export function AboutUpdatesTab({
           >
             <Globe className="h-3.5 w-3.5 text-secondary" />
             <span>{t('aboutWebsite')}</span>
+          </Button>
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={() =>
+              void openExternalUrl(lang === 'ru' ? DEFAULT_DOCS_URL_RU : DEFAULT_DOCS_URL)
+            }
+          >
+            <BookOpen className="h-3.5 w-3.5 text-secondary" />
+            <span>{t('aboutDocs')}</span>
           </Button>
           <Button
             variant="secondary"

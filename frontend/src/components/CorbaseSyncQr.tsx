@@ -6,6 +6,7 @@ import { Button, FOCUS_RING_CLS, Modal } from './ui'
 
 interface CorbaseSyncQrImageProps {
   size?: number
+  quietZone?: 'md' | 'lg'
   className?: string
 }
 
@@ -13,11 +14,17 @@ interface CorbaseSyncQrImageProps {
  * Local static SVG QR code for the Corbase Sync iOS App Store page.
  * Always rendered with dark modules on a white backing in both Dark and Light themes.
  */
-export function CorbaseSyncQrImage({ size = 132, className = '' }: CorbaseSyncQrImageProps) {
+export function CorbaseSyncQrImage({
+  size = 140,
+  quietZone = 'md',
+  className = '',
+}: CorbaseSyncQrImageProps) {
   const { t } = useI18n()
   return (
     <div
-      className={`shrink-0 rounded-panel bg-[#ffffff] p-1.5 shadow-sm ring-1 ring-black/5 ${className}`}
+      className={`shrink-0 rounded-panel bg-[#ffffff] ${
+        quietZone === 'lg' ? 'p-3' : 'p-2.5'
+      } shadow-sm ring-1 ring-black/5 ${className}`}
     >
       <img
         src={corbaseSyncQrSvg}
@@ -63,7 +70,7 @@ export function CorbaseSyncQrModal({ open, onClose }: CorbaseSyncQrModalProps) {
       </div>
 
       <div className="flex flex-col items-center gap-4 px-6 py-6 text-center">
-        <CorbaseSyncQrImage size={168} />
+        <CorbaseSyncQrImage size={228} quietZone="lg" />
         <p className="max-w-[300px] text-xs leading-relaxed text-secondary">
           {t('corbaseSyncModalDesc')}
         </p>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
-import { SlidersHorizontal, X } from 'lucide-react'
+import { BookOpen, ExternalLink, SlidersHorizontal, X } from 'lucide-react'
 import { api, type AthleteConfig, type ObservedMaxHrHint } from '../api/client'
 import { Alert, Badge, Button, FOCUS_RING_CLS, SegmentedControl } from '../components/ui'
 import { useI18n } from '../i18n/context'
@@ -22,6 +22,11 @@ import {
   evaluateMarathonGoalCelebration,
   type MarathonCelebrationKind,
 } from '../utils/marathonCelebration'
+import {
+  DEFAULT_METHODOLOGY_URL,
+  DEFAULT_METHODOLOGY_URL_RU,
+  openExternalUrl,
+} from '../utils/platform'
 import { BasicSettingsTab } from './settings/BasicSettingsTab'
 import { ExpertSettingsTab } from './settings/ExpertSettingsTab'
 
@@ -336,13 +341,28 @@ export function SettingsPage({
           </div>
         </div>
 
-        <SegmentedControl<SettingsTab>
-          ariaLabel={t('athleteSettings')}
-          size="md"
-          value={activeTab}
-          onChange={setActiveTab}
-          options={tabOptions}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="ghost"
+            size="md"
+            onClick={() =>
+              void openExternalUrl(
+                lang === 'ru' ? DEFAULT_METHODOLOGY_URL_RU : DEFAULT_METHODOLOGY_URL,
+              )
+            }
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            <span>{t('settingsV2MethodologyLink')}</span>
+            <ExternalLink className="h-3 w-3 text-muted" />
+          </Button>
+          <SegmentedControl<SettingsTab>
+            ariaLabel={t('athleteSettings')}
+            size="md"
+            value={activeTab}
+            onChange={setActiveTab}
+            options={tabOptions}
+          />
+        </div>
       </div>
 
       {/* Transient centered status alert (auto-dismiss 6s) */}
