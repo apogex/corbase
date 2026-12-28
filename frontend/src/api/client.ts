@@ -552,6 +552,9 @@ export interface AiHardwareInfo {
   arch: string
   cpu_brand: string
   is_apple_silicon: boolean
+  gpu_name?: string | null
+  gpu_vram_gb?: number | null
+  gpu_backend?: 'metal' | 'cuda' | 'rocm' | 'vulkan' | 'none'
   ram_gb: number
   free_disk_gb: number
   ollama_installed?: boolean

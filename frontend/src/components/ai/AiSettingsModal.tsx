@@ -749,9 +749,17 @@ export function AiSettingsModal({
                     <div className="min-w-0 text-body">
                       <span className="font-medium">{t('aiHwBannerTitle')}:</span>{' '}
                       <span className="tabular-nums text-secondary">
-                        {hardware.cpu_brand} · {Math.round(hardware.ram_gb)}{' '}
-                        {t('aiHwRamUnit')} · {Math.round(hardware.free_disk_gb)}{' '}
-                        {t('aiHwFreeUnit')}
+                        {hardware.cpu_brand}
+                        {hardware.gpu_accelerated && !hardware.is_apple_silicon && hardware.gpu_name
+                          ? ` · ${hardware.gpu_name}${
+                              hardware.gpu_vram_gb != null
+                                ? ` (${Math.round(hardware.gpu_vram_gb)} ${t('aiHwVramUnit')})`
+                                : ''
+                            }`
+                          : ''}
+                        {' · '}
+                        {Math.round(hardware.ram_gb)} {t('aiHwRamUnit')} ·{' '}
+                        {Math.round(hardware.free_disk_gb)} {t('aiHwFreeUnit')}
                       </span>
                     </div>
                     <Badge tone={hardware.gpu_accelerated ? 'positive' : 'caution'}>

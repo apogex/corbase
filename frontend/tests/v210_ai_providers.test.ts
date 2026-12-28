@@ -182,6 +182,10 @@ test('shouldWarnLocalToCloudSwitch warns only when moving away from local histor
 test('FEAT-15 translations obey Quiet Precision & UI-29 (zero em-dashes, no Вкл/Выкл)', () => {
   assert.equal(translations.ru.aiShareJournalOn, 'Включено')
   assert.equal(translations.ru.aiShareJournalOff, 'Выключено')
+  assert.equal(translations.en.aiHwCpuOnlyWarn.includes('Apple Silicon'), false)
+  assert.equal(translations.ru.aiHwCpuOnlyWarn.includes('Apple Silicon'), false)
+  assert.ok(translations.en.aiHwVramUnit.length > 0)
+  assert.ok(translations.ru.aiHwVramUnit.length > 0)
   assert.ok(!String(translations.ru.aiSettingsTitle).includes('Gemini'))
   assert.ok(!String(translations.en.aiSettingsTitle).includes('Gemini'))
   assert.ok(String(translations.ru.backupsNoSecretsWarn).length > 10)

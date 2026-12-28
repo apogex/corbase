@@ -140,6 +140,190 @@ def test_hardware_tier_recommendations():
     assert r_cpu["tier"] == "cpu_only"
     assert r_cpu["gpu_accelerated"] is False
 
+    # Linux low-VRAM AMD iGPU (e.g. Steam Deck 1 GB UMA) must stay cpu_only
+    r_deck = recommend_for_hardware(
+        is_apple_silicon=False,
+        ram_gb=15.0,
+        gpu_vram_gb=1.0,
+        gpu_backend="rocm",
+    )
+    assert r_deck["tier"] == "cpu_only"
+    assert r_deck["gpu_accelerated"] is False
+    assert r_deck["recommended_model"] == "qwen2.5:3b"
+    assert r_deck["recommended_num_ctx"] == 8192
+
+    # Linux discrete GPUs by VRAM tier
+    r_4 = recommend_for_hardware(
+        is_apple_silicon=False,
+        ram_gb=16.0,
+        gpu_vram_gb=4.0,
+        gpu_backend="cuda",
+    )
+    assert r_4["tier"] == "compact"
+    assert r_4["gpu_accelerated"] is True
+    assert r_4["recommended_model"] == "qwen2.5:3b"
+    assert r_4["recommended_num_ctx"] == 8192
+
+    r_12 = recommend_for_hardware(
+        is_apple_silicon=False,
+        ram_gb=32.0,
+        gpu_vram_gb=12.0,
+        gpu_backend="cuda",
+    )
+    assert r_12["tier"] == "recommended"
+    assert r_12["gpu_accelerated"] is True
+    assert r_12["recommended_model"] == "qwen2.5:7b"
+    assert r_12["recommended_num_ctx"] == 12288
+
+    r_24 = recommend_for_hardware(
+        is_apple_silicon=False,
+        ram_gb=64.0,
+        gpu_vram_gb=24.0,
+        gpu_backend="rocm",
+    )
+    assert r_24["tier"] == "high"
+    assert r_24["gpu_accelerated"] is True
+    assert r_24["recommended_model"] == "qwen2.5:14b"
+    assert r_24["recommended_num_ctx"] == 16384
+
+    # Discrete VRAM present without a usable compute backend must fall back to cpu_only
+    r_no_backend = recommend_for_hardware(
+        is_apple_silicon=False,
+        ram_gb=32.0,
+        gpu_vram_gb=16.0,
+        gpu_backend="none",
+    )
+    assert r_no_backend["tier"] == "cpu_only"
+    assert r_no_backend["gpu_accelerated"] is False
+
+
+def test_linux_gpu_detection_helpers(tmp_path: Path):
+    from app.ai.hardware import (
+        _detect_drm_gpus,
+        _detect_nvidia_gpus,
+        _select_best_gpu,
+        detect_local_llm_hardware,
+    )
+
+    # NVIDIA detection: single GPU, multi-GPU, [N/A] skipped, missing binary
+    with patch("app.ai.hardware._find_executable", return_value="/usr/bin/nvidia-smi"):
+        with patch(
+            "app.ai.hardware.subprocess.check_output",
+            return_value="NVIDIA GeForce RTX 4070, 12282\n",
+        ):
+            assert _detect_nvidia_gpus() == [("NVIDIA GeForce RTX 4070", 12.0, "cuda")]
+
+        with patch(
+            "app.ai.hardware.subprocess.check_output",
+            return_value="NVIDIA GeForce RTX 4060, 8188\nNVIDIA T400, [N/A]\nNVIDIA RTX A4000, 16376\n",
+        ):
+            multi = _detect_nvidia_gpus()
+            assert multi == [
+                ("NVIDIA GeForce RTX 4060", 8.0, "cuda"),
+                ("NVIDIA RTX A4000", 16.0, "cuda"),
+            ]
+
+    with patch("app.ai.hardware._find_executable", return_value=None):
+        assert _detect_nvidia_gpus() == []
+
+    def _make_drm_card(
+        drm_root: Path,
+        card_name: str,
+        vendor: str,
+        *,
+        vram_bytes: int | None = None,
+        gtt_bytes: int | None = None,
+        lmem_bytes: int | None = None,
+        product_name: str | None = None,
+    ) -> None:
+        card_dir = drm_root / card_name
+        dev_dir = card_dir / "device"
+        dev_dir.mkdir(parents=True)
+        (dev_dir / "vendor").write_text(f"{vendor}\n", encoding="utf-8")
+        if vram_bytes is not None:
+            (dev_dir / "mem_info_vram_total").write_text(f"{vram_bytes}\n", encoding="utf-8")
+        if gtt_bytes is not None:
+            (dev_dir / "mem_info_gtt_total").write_text(f"{gtt_bytes}\n", encoding="utf-8")
+        if lmem_bytes is not None:
+            (card_dir / "lmem_total_bytes").write_text(f"{lmem_bytes}\n", encoding="utf-8")
+        if product_name is not None:
+            (dev_dir / "product_name").write_text(f"{product_name}\n", encoding="utf-8")
+
+    # Steam Deck-like AMD APU: 1 GB dedicated VRAM, 7.5 GB GTT (must be ignored)
+    deck_root = tmp_path / "deck"
+    deck_drm = deck_root / "drm"
+    deck_kfd = deck_root / "kfd"
+    deck_dri = deck_root / "dri"
+    deck_dri.mkdir(parents=True)
+    deck_kfd.write_text("", encoding="utf-8")
+    (deck_dri / "renderD128").write_text("", encoding="utf-8")
+    _make_drm_card(
+        deck_drm,
+        "card0",
+        "0x1002",
+        vram_bytes=1 * 1024**3,
+        gtt_bytes=int(7.5 * 1024**3),
+        product_name="AMD Custom GPU 0405",
+    )
+    deck_gpus = _detect_drm_gpus(drm_root=deck_drm, kfd_path=deck_kfd, dri_dir=deck_dri)
+    assert deck_gpus == [("AMD Custom GPU 0405", 1.0, "rocm")]
+
+    with (
+        patch("app.ai.hardware._cached_platform_info", return_value=("linux", "x86_64", False)),
+        patch("app.ai.hardware._read_total_ram_gb", return_value=15.0),
+        patch("app.ai.hardware._read_free_disk_gb", return_value=120.0),
+        patch("app.ai.hardware._read_cpu_brand", return_value="AMD Custom APU 0405"),
+        patch("app.ai.hardware._cached_linux_gpu_info", return_value=_select_best_gpu(deck_gpus)),
+        patch("app.ai.hardware.detect_ollama_installed", return_value=True),
+    ):
+        deck_hw = detect_local_llm_hardware()
+    assert deck_hw["tier"] == "cpu_only"
+    assert deck_hw["gpu_accelerated"] is False
+    assert deck_hw["gpu_backend"] == "none"
+    assert deck_hw["gpu_vram_gb"] == 1.0
+    assert deck_hw["gpu_name"] == "AMD Custom GPU 0405"
+
+    # AMD discrete GPU (16 GB) with /dev/kfd -> rocm, high tier
+    amd_drm = tmp_path / "amd_drm"
+    _make_drm_card(
+        amd_drm,
+        "card0",
+        "0x1002",
+        vram_bytes=16 * 1024**3,
+        product_name="AMD Radeon RX 7800 XT",
+    )
+    amd_rocm = _detect_drm_gpus(drm_root=amd_drm, kfd_path=deck_kfd, dri_dir=deck_dri)
+    assert amd_rocm == [("AMD Radeon RX 7800 XT", 16.0, "rocm")]
+
+    # AMD discrete GPU without /dev/kfd, with renderD128 -> vulkan
+    missing_kfd = tmp_path / "no_kfd"
+    amd_vk = _detect_drm_gpus(drm_root=amd_drm, kfd_path=missing_kfd, dri_dir=deck_dri)
+    assert amd_vk == [("AMD Radeon RX 7800 XT", 16.0, "vulkan")]
+
+    # Intel iGPU (no lmem_total_bytes) ignored; Intel Arc dGPU detected as vulkan
+    intel_drm = tmp_path / "intel_drm"
+    _make_drm_card(intel_drm, "card0", "0x8086")
+    assert _detect_drm_gpus(drm_root=intel_drm, kfd_path=missing_kfd, dri_dir=deck_dri) == []
+
+    _make_drm_card(
+        intel_drm,
+        "card1",
+        "0x8086",
+        lmem_bytes=16 * 1024**3,
+        product_name="Intel Arc A770",
+    )
+    intel_gpus = _detect_drm_gpus(drm_root=intel_drm, kfd_path=missing_kfd, dri_dir=deck_dri)
+    assert intel_gpus == [("Intel Arc A770", 16.0, "vulkan")]
+
+    # Hybrid laptop: AMD iGPU 0.5 GB + NVIDIA RTX 4060 8 GB -> picks NVIDIA RTX 4060
+    best = _select_best_gpu(
+        [
+            ("AMD Radeon 780M", 0.5, "rocm"),
+            ("NVIDIA GeForce RTX 4060", 8.0, "cuda"),
+        ]
+    )
+    assert best == ("NVIDIA GeForce RTX 4060", 8.0, "cuda")
+
 
 def test_multi_provider_secrets_merge_allowlist_and_custom_url_wipe(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("CORBASE_DISABLE_KEYCHAIN", "1")
@@ -217,8 +401,12 @@ def test_local_only_lock_blocks_cloud_chat_and_hardware_endpoint(tmp_path: Path,
             with TestClient(app) as client:
                 hw = client.get("/api/ai/hardware")
                 assert hw.status_code == 200
-                assert hw.json()["recommended_model"] in ("qwen2.5:14b", "qwen2.5:7b", "qwen2.5:3b")
-                assert isinstance(hw.json()["ollama_installed"], bool)
+                hw_json = hw.json()
+                assert hw_json["recommended_model"] in ("qwen2.5:14b", "qwen2.5:7b", "qwen2.5:3b")
+                assert isinstance(hw_json["ollama_installed"], bool)
+                assert "gpu_name" in hw_json
+                assert "gpu_vram_gb" in hw_json
+                assert hw_json["gpu_backend"] in ("metal", "cuda", "rocm", "vulkan", "none")
 
                 upd = client.put("/api/ai/settings", json={"local_only_lock": True, "provider": "openai", "api_key": "sk-test"})
                 assert upd.status_code == 200
