@@ -34,8 +34,97 @@ const WIZARD_MARGIN: f64 = 16.0;
 const WIZARD_TITLEBAR_RESERVE: f64 = 28.0;
 #[cfg(not(target_os = "macos"))]
 const WIZARD_TITLEBAR_RESERVE: f64 = 0.0;
-const MAIN_MIN_WIDTH: f64 = 1024.0;
-const MAIN_MIN_HEIGHT: f64 = 680.0;
+#[cfg(not(target_os = "linux"))]
+const MAIN_MIN_WIDTH: f64 = 640.0;
+#[cfg(not(target_os = "linux"))]
+const MAIN_MIN_HEIGHT: f64 = 520.0;
+
+#[cfg(any(target_os = "linux", test))]
+fn is_tiling_wm_env<F>(get_var: F) -> bool
+where
+    F: Fn(&str) -> Option<String>,
+{
+    for key in [
+        "HYPRLAND_INSTANCE_SIGNATURE",
+        "SWAYSOCK",
+        "NIRI_SOCKET",
+        "I3SOCK",
+    ] {
+        if get_var(key)
+            .map(|v| !v.trim().is_empty())
+            .unwrap_or(false)
+        {
+            return true;
+        }
+    }
+    if let Some(desktop) = get_var("XDG_CURRENT_DESKTOP") {
+        for part in desktop.split(':') {
+            let norm = part.trim().to_ascii_lowercase();
+            if matches!(
+                norm.as_str(),
+                "hyprland"
+                    | "sway"
+                    | "niri"
+                    | "river"
+                    | "i3"
+                    | "bspwm"
+                    | "awesome"
+                    | "qtile"
+                    | "dwm"
+                    | "xmonad"
+            ) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn should_maximize_main_on_show() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        !is_tiling_wm_env(|key| std::env::var(key).ok())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        true
+    }
+}
+
+fn main_window_min_size() -> Option<tauri::Size> {
+    // On Linux/GTK3 (especially Wayland/Hyprland tiling WMs), declaring GDK_HINT_MIN_SIZE
+    // larger than a tiled slot causes GTK3/WebKitGTK to misalign surface geometry and
+    // pointer hitboxes. Leave min_size unconstrained on Linux so compositors control tiling cleanly.
+    #[cfg(target_os = "linux")]
+    {
+        None
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Some(tauri::Size::Logical(tauri::LogicalSize::new(
+            MAIN_MIN_WIDTH,
+            MAIN_MIN_HEIGHT,
+        )))
+    }
+}
+
+fn wizard_window_min_size() -> Option<tauri::Size> {
+    #[cfg(target_os = "linux")]
+    {
+        None
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Some(tauri::Size::Logical(tauri::LogicalSize::new(
+            WIZARD_MIN_WIDTH,
+            WIZARD_MIN_HEIGHT,
+        )))
+    }
+}
+
+fn apply_main_min_size<R: Runtime>(window: &tauri::WebviewWindow<R>) {
+    let _ = window.set_min_size(main_window_min_size());
+}
 
 fn compute_wizard_window_size(work_area_logical: Option<(f64, f64)>) -> (f64, f64) {
     let Some((avail_w, avail_h)) = work_area_logical else {
@@ -216,13 +305,10 @@ fn apply_wizard_inner_size<R: Runtime>(
 }
 
 fn show_and_maximize_main<R: Runtime>(window: &tauri::WebviewWindow<R>) {
-    let _ = window.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(
-        MAIN_MIN_WIDTH,
-        MAIN_MIN_HEIGHT,
-    ))));
+    apply_main_min_size(window);
     let _ = window.show();
     let _ = window.set_focus();
-    if !window.is_maximized().unwrap_or(false) {
+    if should_maximize_main_on_show() && !window.is_maximized().unwrap_or(false) {
         let _ = window.maximize();
     }
 }
@@ -241,10 +327,7 @@ fn prepare_wizard_window<R: Runtime>(window: &tauri::WebviewWindow<R>, state: &A
     });
     let zoom = state.zoom.current();
     let target_inner_h = (WIZARD_TARGET_HEIGHT * zoom).ceil();
-    let _ = window.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(
-        WIZARD_MIN_WIDTH,
-        WIZARD_MIN_HEIGHT,
-    ))));
+    let _ = window.set_min_size(wizard_window_min_size());
     apply_wizard_inner_size(window, target_inner_h, work_area);
     let _ = window.center();
 }
@@ -281,19 +364,13 @@ fn set_window_mode(app: AppHandle, state: State<'_, AppState>, mode: String) -> 
             let _ = window.set_focus();
         }
         "main" => {
-            let _ = window.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(
-                MAIN_MIN_WIDTH,
-                MAIN_MIN_HEIGHT,
-            ))));
+            apply_main_min_size(&window);
             let _ = window.show();
             let _ = window.set_focus();
         }
         "main-maximized" => {
             if state.main_maximized_on_setup.swap(false, Ordering::SeqCst) {
-                let _ = window.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(
-                    MAIN_MIN_WIDTH,
-                    MAIN_MIN_HEIGHT,
-                ))));
+                apply_main_min_size(&window);
                 let _ = window.show();
                 let _ = window.set_focus();
             } else {
@@ -412,8 +489,11 @@ pub fn run() {
             let initial_zoom = app.state::<AppState>().zoom.current();
             let initial_theme = ui_prefs::load_initial_theme();
             if let Some(window) = app.get_webview_window("main") {
-                if let Err(err) = window.set_zoom(initial_zoom) {
-                    eprintln!("[tauri] warning: failed to restore zoom {initial_zoom}: {err}");
+                apply_main_min_size(&window);
+                if (initial_zoom - zoom::DEFAULT_ZOOM).abs() > f64::EPSILON {
+                    if let Err(err) = window.set_zoom(initial_zoom) {
+                        eprintln!("[tauri] warning: failed to restore zoom {initial_zoom}: {err}");
+                    }
                 }
                 if let Some(explicit_theme) = initial_theme {
                     if let Err(err) = window.set_theme(Some(explicit_theme)) {
@@ -515,6 +595,16 @@ pub fn run() {
                     eprintln!("[corbase] failed to update window background color: {err}");
                 }
             }
+            #[cfg(target_os = "linux")]
+            WindowEvent::ScaleFactorChanged { .. } if window.label() == "main" => {
+                let app_handle = window.app_handle();
+                let current_zoom = app_handle.state::<AppState>().zoom.current();
+                if (current_zoom - zoom::DEFAULT_ZOOM).abs() > f64::EPSILON {
+                    if let Some(webview) = app_handle.get_webview_window("main") {
+                        let _ = webview.set_zoom(current_zoom);
+                    }
+                }
+            }
             _ => {}
         })
         .build(tauri::generate_context!())
@@ -599,5 +689,59 @@ mod tests {
         assert!(should_show_main_immediately(&cfg_dir, &data_dir));
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn detects_linux_tiling_wm_environments() {
+        assert!(is_tiling_wm_env(|k| {
+            (k == "HYPRLAND_INSTANCE_SIGNATURE").then(|| "abc123".to_string())
+        }));
+        assert!(is_tiling_wm_env(|k| {
+            (k == "SWAYSOCK").then(|| "/run/user/1000/sway-ipc.sock".to_string())
+        }));
+        assert!(is_tiling_wm_env(|k| {
+            (k == "NIRI_SOCKET").then(|| "/run/user/1000/niri.sock".to_string())
+        }));
+        assert!(is_tiling_wm_env(|k| {
+            (k == "I3SOCK").then(|| "/run/user/1000/i3-ipc.sock".to_string())
+        }));
+        assert!(is_tiling_wm_env(|k| {
+            (k == "XDG_CURRENT_DESKTOP").then(|| "Hyprland".to_string())
+        }));
+        assert!(is_tiling_wm_env(|k| {
+            (k == "XDG_CURRENT_DESKTOP").then(|| "sway:wlroots".to_string())
+        }));
+        assert!(!is_tiling_wm_env(|k| {
+            (k == "XDG_CURRENT_DESKTOP").then(|| "GNOME".to_string())
+        }));
+        assert!(!is_tiling_wm_env(|k| {
+            (k == "XDG_CURRENT_DESKTOP").then(|| "KDE".to_string())
+        }));
+        assert!(!is_tiling_wm_env(|k| {
+            (k == "HYPRLAND_INSTANCE_SIGNATURE").then(|| "   ".to_string())
+        }));
+        assert!(!is_tiling_wm_env(|_| None));
+    }
+
+    #[test]
+    fn configures_platform_appropriate_min_sizes() {
+        #[cfg(target_os = "linux")]
+        {
+            assert!(main_window_min_size().is_none());
+            assert!(wizard_window_min_size().is_none());
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            assert_eq!(
+                main_window_min_size(),
+                Some(tauri::Size::Logical(tauri::LogicalSize::new(
+                    MAIN_MIN_WIDTH,
+                    MAIN_MIN_HEIGHT
+                )))
+            );
+            assert!(MAIN_MIN_WIDTH <= 720.0);
+            assert!(MAIN_MIN_HEIGHT <= 560.0);
+            assert!(wizard_window_min_size().is_some());
+        }
     }
 }

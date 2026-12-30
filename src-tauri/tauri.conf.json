@@ -17,8 +17,6 @@
         "title": "Corbase",
         "width": 1360,
         "height": 880,
-        "minWidth": 1024,
-        "minHeight": 680,
         "center": true,
         "visible": false,
         "titleBarStyle": "Overlay",
