@@ -11,6 +11,7 @@ interface AiComposerProps {
   onSubmit: () => void
   streaming: boolean
   onStopStreaming: () => void
+  placeholder?: string
   inputRef: RefObject<HTMLTextAreaElement | null>
   modelMenuRef: RefObject<HTMLDivElement | null>
   modelMenuOpen: boolean
@@ -30,6 +31,7 @@ export function AiComposer({
   onSubmit,
   streaming,
   onStopStreaming,
+  placeholder,
   inputRef,
   modelMenuRef,
   modelMenuOpen,
@@ -69,19 +71,19 @@ export function AiComposer({
               onSubmit()
             }
           }}
-          placeholder={t('aiPlaceholder')}
+          placeholder={placeholder ?? t('aiPlaceholder')}
           className="block w-full min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words bg-transparent text-xs leading-relaxed text-primary placeholder-muted focus:outline-none"
         />
 
         <div className="mt-2 flex items-center justify-between gap-2 border-t border-subtle/70 pt-2">
-          <div ref={modelMenuRef} className="relative min-w-0">
+          <div ref={modelMenuRef} className="relative min-w-0 flex-1">
             <button
               type="button"
               disabled={streaming}
               onClick={onToggleModelMenu}
               aria-label={t('aiModelLabel')}
               aria-expanded={modelMenuOpen}
-              className={`flex max-w-[225px] items-center gap-1.5 rounded-control border border-subtle bg-surface-canvas/70 px-2.5 py-1 text-[11px] font-medium text-body-muted transition hover:border-strong hover:text-primary disabled:opacity-50 ${FOCUS_RING_CLS}`}
+              className={`flex max-w-[min(225px,100%)] items-center gap-1.5 rounded-control border border-subtle bg-surface-canvas/70 px-2.5 py-1 text-[11px] font-medium text-body-muted transition hover:border-strong hover:text-primary disabled:opacity-50 ${FOCUS_RING_CLS}`}
             >
               {activeIsLocal ? (
                 <Cpu className="h-3 w-3 shrink-0 text-sky-400" />
@@ -99,7 +101,7 @@ export function AiComposer({
             </button>
 
             {modelMenuOpen && (
-              <div className="absolute bottom-full left-0 z-30 mb-1.5 max-h-72 w-64 overflow-y-auto rounded-panel border border-strong/80 bg-surface-elevated p-1.5 shadow-2xl">
+              <div className="absolute bottom-full left-0 z-30 mb-1.5 max-h-72 w-64 max-w-[calc(100vw-4rem)] overflow-y-auto rounded-panel border border-strong/80 bg-surface-elevated p-1.5 shadow-2xl">
                 {groupedSections.map((sec, sIdx) => (
                   <div key={sec.provider}>
                     {sIdx > 0 && <div className="my-1 border-t border-subtle/80" />}

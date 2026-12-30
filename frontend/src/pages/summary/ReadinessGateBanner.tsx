@@ -20,6 +20,7 @@ import type {
 import { Button, FOCUS_RING_CLS } from '../../components/ui'
 import { useI18n } from '../../i18n/context'
 import { useUnits } from '../../units/context'
+import { getMorningBriefingPrompt } from '../../utils/aiQuickPrompts'
 import type { SummaryWidgetId } from '../../utils/summaryLayout'
 import { parseStatusDot } from './helpers'
 import {
@@ -42,6 +43,7 @@ export interface ReadinessHighlightTarget {
 interface ReadinessGateBannerProps {
   readiness: NonNullable<SummaryResponse['readiness']>
   onSelectMetric?: (shortKey: string, initialRange?: TimeRange) => void
+  onAskMorningBriefing?: () => void
   onAskAi?: (prompt: string) => void
   onHighlightWidget?: (target: ReadinessHighlightTarget | null) => void
 }
@@ -116,6 +118,7 @@ export function severityStateTextCls(sev: ReadinessSignalSeverity): string {
 export const ReadinessGateBanner = memo(function ReadinessGateBanner({
   readiness,
   onSelectMetric,
+  onAskMorningBriefing,
   onAskAi,
   onHighlightWidget,
 }: ReadinessGateBannerProps) {
@@ -151,13 +154,15 @@ export const ReadinessGateBanner = memo(function ReadinessGateBanner({
           }
 
   const signals = readiness.signals ?? []
+  const canAskDay = Boolean(onAskMorningBriefing || onAskAi)
 
   const handleAskDay = () => {
-    if (!onAskAi) return
-    const prompts = t('quickPromptList')
-    if (Array.isArray(prompts) && prompts.length > 0) {
-      onAskAi(prompts[0])
+    if (onAskMorningBriefing) {
+      onAskMorningBriefing()
+      return
     }
+    if (!onAskAi) return
+    onAskAi(getMorningBriefingPrompt('fitness', lang))
   }
 
   const bindHighlight = (sig: ReadinessSignal) => {
@@ -193,7 +198,7 @@ export const ReadinessGateBanner = memo(function ReadinessGateBanner({
                 {gateTone.label}
               </span>
             </div>
-            {onAskAi && (
+            {canAskDay && (
               <Button variant="secondary" size="sm" onClick={handleAskDay}>
                 <Sparkles className="h-3.5 w-3.5 text-orange-400" />
                 <span>{t('readinessAnalyzeDay')}</span>
@@ -283,7 +288,7 @@ export const ReadinessGateBanner = memo(function ReadinessGateBanner({
               </div>
             </div>
 
-            {onAskAi && (
+            {canAskDay && (
               <div className="readiness-ai-inline">
                 <Button variant="secondary" size="sm" onClick={handleAskDay}>
                   <Sparkles className="h-3.5 w-3.5 text-orange-400" />
@@ -292,7 +297,7 @@ export const ReadinessGateBanner = memo(function ReadinessGateBanner({
               </div>
             )}
 
-            {onAskAi && (
+            {canAskDay && (
               <div className="readiness-ai-stacked mt-2.5">
                 <Button variant="secondary" size="sm" onClick={handleAskDay}>
                   <Sparkles className="h-3.5 w-3.5 text-orange-400" />

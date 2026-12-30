@@ -59,6 +59,13 @@ import {
   zoomReset,
 } from './utils/platform'
 import {
+  DEFAULT_AI_WIDTH,
+  MAX_AI_WIDTH,
+  MIN_AI_WIDTH,
+  clampAiDrawerWidth,
+} from './utils/aiDrawerWidth'
+import { resolveEffectiveProfilePreset } from './utils/aiQuickPrompts'
+import {
   DEFAULT_SIDEBAR_WIDTH,
   MAX_SIDEBAR_WIDTH,
   MIN_SIDEBAR_WIDTH,
@@ -89,10 +96,6 @@ type ActiveView =
 
 const SIDEBAR_WIDTH_KEY = 'corbase_sidebar_width'
 const SIDEBAR_COLLAPSED_KEY = 'corbase_sidebar_collapsed'
-
-const DEFAULT_AI_WIDTH = 384
-const MIN_AI_WIDTH = 320
-const MAX_AI_WIDTH = 720
 const AI_WIDTH_KEY = 'corbase_ai_width'
 
 function readStoredWidth(key: string, fallback: number, min: number, max: number): number {
@@ -184,6 +187,7 @@ export default function App() {
   const [zoomBadgePct, setZoomBadgePct] = useState<number | null>(null)
   const zoomToastTimerRef = useRef<number | null>(null)
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null)
+  const [pendingAction, setPendingAction] = useState<'morning_briefing' | null>(null)
   const [planRefreshKey, setPlanRefreshKey] = useState(0)
   const [planFocusWeek, setPlanFocusWeek] = useState<string | null>(null)
   const [sleepFocusDay, setSleepFocusDay] = useState<string | null>(null)
@@ -213,12 +217,38 @@ export default function App() {
   sidebarWidthRef.current = sidebarWidth
   const lastMetricKeyRef = useRef<string>('recovery-score')
 
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1360,
+  )
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
   const [aiWidth, setAiWidth] = useState<number>(() =>
     readStoredWidth(AI_WIDTH_KEY, DEFAULT_AI_WIDTH, MIN_AI_WIDTH, MAX_AI_WIDTH),
   )
   const [resizingAi, setResizingAi] = useState(false)
   const aiWidthRef = useRef(aiWidth)
   aiWidthRef.current = aiWidth
+
+  const effectiveSidebarWidth = useMemo(() => {
+    const maxSidebar = computeMaxSidebarWidth(viewportWidth)
+    return Math.min(maxSidebar, Math.max(MIN_SIDEBAR_WIDTH, sidebarWidth))
+  }, [sidebarWidth, viewportWidth])
+
+  const leftOccupiedWidth =
+    activeView.type === 'metric' && !sidebarCollapsed
+      ? RAIL_WIDTH + effectiveSidebarWidth
+      : RAIL_WIDTH
+  const leftOccupiedWidthRef = useRef(leftOccupiedWidth)
+  leftOccupiedWidthRef.current = leftOccupiedWidth
+
+  const effectiveAiWidth = useMemo(
+    () => clampAiDrawerWidth(aiWidth, viewportWidth, leftOccupiedWidth),
+    [aiWidth, viewportWidth, leftOccupiedWidth],
+  )
 
   const loadGlobalData = useCallback(async () => {
     setSummaryLoading(true)
@@ -512,6 +542,15 @@ export default function App() {
   const activeDashboardTab =
     activeDashboards.find((d) => d.id === activeDashboardId) ?? activeDashboards[0]
   const activeSummaryLayout = activeDashboardTab.layout
+  const effectiveProfilePreset = useMemo(
+    () =>
+      resolveEffectiveProfilePreset({
+        profilePreset: dashboardCfg?.profile_preset,
+        activeDashboardPresetKey: activeDashboardTab?.preset_key,
+        hasRaceGoal: hasMarathonGoal,
+      }),
+    [dashboardCfg?.profile_preset, activeDashboardTab?.preset_key, hasMarathonGoal],
+  )
 
   const persistDashboards = useCallback(
     async (
@@ -677,12 +716,20 @@ export default function App() {
   )
 
   const openAiWithPrompt = useCallback((prompt: string) => {
+    setPendingAction(null)
     setPendingPrompt(prompt)
+    setAiOpen(true)
+  }, [])
+
+  const openAiMorningBriefing = useCallback(() => {
+    setPendingPrompt(null)
+    setPendingAction('morning_briefing')
     setAiOpen(true)
   }, [])
 
   const handleCloseAi = useCallback(() => setAiOpen(false), [])
   const handleClearPendingPrompt = useCallback(() => setPendingPrompt(null), [])
+  const handleClearPendingAction = useCallback(() => setPendingAction(null), [])
   const handleOpenSleepRhythm = useCallback(() => {
     setSleepFocusDay(null)
     setActiveView({ type: 'sleep' })
@@ -963,9 +1010,10 @@ export default function App() {
     document.body.style.userSelect = 'none'
 
     const onMouseMove = (e: MouseEvent) => {
-      const clamped = Math.min(
-        MAX_AI_WIDTH,
-        Math.max(MIN_AI_WIDTH, Math.round(window.innerWidth - e.clientX)),
+      const clamped = clampAiDrawerWidth(
+        window.innerWidth - e.clientX,
+        window.innerWidth,
+        leftOccupiedWidthRef.current,
       )
       setAiWidth(clamped)
     }
@@ -1176,7 +1224,7 @@ export default function App() {
           onSelectSync={() => navigateWithGuard(() => setActiveView({ type: 'sync' }))}
           onSelectMetric={handleSelectMetric}
           ingestStatus={ingestStatus}
-          width={sidebarWidth}
+          width={effectiveSidebarWidth}
           collapsed={sidebarCollapsed}
           onToggleCollapse={toggleSidebarCollapsed}
           keyboardNavDisabled={aiOpen || appSettingsOpen}
@@ -1223,6 +1271,7 @@ export default function App() {
                 onOpenJournal={handleOpenJournal}
                 onOpenPlan={handleOpenPlan}
                 onOpenUpload={handleOpenUpload}
+                onAskMorningBriefing={openAiMorningBriefing}
                 onAskAi={openAiWithPrompt}
               />
             ) : (
@@ -1289,11 +1338,14 @@ export default function App() {
               onClose={handleCloseAi}
               summary={summary}
               context={aiContext}
+              profilePreset={effectiveProfilePreset}
               pendingPrompt={pendingPrompt}
               onClearPendingPrompt={handleClearPendingPrompt}
+              pendingAction={pendingAction}
+              onClearPendingAction={handleClearPendingAction}
               onPlanApplied={handlePlanApplied}
               onOpenPlan={handleOpenPlan}
-              width={aiWidth}
+              width={effectiveAiWidth}
               resizing={resizingAi}
               onResizeStart={handleAiResizeStart}
               onResizeReset={() => {

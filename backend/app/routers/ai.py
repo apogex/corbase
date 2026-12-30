@@ -8,7 +8,7 @@ from typing import Any, Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.ai.config import get_public_ai_settings, load_ai_settings, save_ai_settings
@@ -20,6 +20,11 @@ from app.ai.url_guard import (
     normalize_ollama_base_url,
     validate_provider_url_async,
 )
+from app.config_store.preferences import (
+    reset_ai_builtin_quick_prompts,
+    save_ai_quick_prompts,
+)
+from app.config_store.storage import StorageConflictError
 from app.db import get_ro_pool, get_writer_pool
 
 logger = logging.getLogger(__name__)
@@ -96,6 +101,15 @@ class OllamaDeleteRequest(BaseModel):
     allow_lan: Optional[bool] = None
 
 
+class AiQuickPromptsUpdate(BaseModel):
+    version: int = 1
+    base_pack: Optional[Any] = None
+    hidden_builtin_ids: list[Any] = Field(default_factory=list)
+    builtin_overrides: dict[str, Any] = Field(default_factory=dict)
+    custom: list[Any] = Field(default_factory=list)
+    order_by_scope: dict[str, Any] = Field(default_factory=dict)
+
+
 @router.get("/settings")
 def get_ai_settings() -> dict[str, Any]:
     return get_public_ai_settings()
@@ -122,6 +136,38 @@ def update_ai_settings(req: AiSettingsUpdate) -> dict[str, Any]:
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.put("/quick-prompts")
+def update_ai_quick_prompts(req: AiQuickPromptsUpdate) -> Any:
+    try:
+        saved = save_ai_quick_prompts(req.model_dump())
+        return {"quick_prompts": saved}
+    except StorageConflictError as exc:
+        return JSONResponse(
+            status_code=409,
+            content={"detail": str(exc), "preview": getattr(exc, "preview", None)},
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=409, detail=f"Storage conflict while saving prompts: {exc}") from exc
+
+
+@router.post("/quick-prompts/reset")
+def reset_ai_quick_prompts() -> Any:
+    try:
+        saved = reset_ai_builtin_quick_prompts()
+        return {"quick_prompts": saved}
+    except StorageConflictError as exc:
+        return JSONResponse(
+            status_code=409,
+            content={"detail": str(exc), "preview": getattr(exc, "preview", None)},
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=409, detail=f"Storage conflict while resetting prompts: {exc}") from exc
 
 
 @router.get("/hardware")

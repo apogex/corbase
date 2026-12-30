@@ -14,6 +14,7 @@ import {
   type AiModelOption,
   type AiPrivacyMode,
   type AiProviderId,
+  type AiQuickPromptsPrefs,
   type AiSettingsResponse,
   type ChatMessage,
   type ChatSession,
@@ -21,8 +22,13 @@ import {
 } from '../api/client'
 import { useI18n } from '../i18n/context'
 import { useUnits } from '../units/context'
-import { translations } from '../i18n/translations'
 import { buildGroupedModelOptions, shouldWarnLocalToCloudSwitch } from '../utils/aiProviders'
+import {
+  getMorningBriefingPrompt,
+  profilePresetToBasePack,
+  resolveQuickPrompts,
+} from '../utils/aiQuickPrompts'
+import type { ProfilePresetId } from '../utils/summaryLayout'
 import {
   clearOllamaPullFeedback,
   getOllamaPullSnapshot,
@@ -34,7 +40,7 @@ import type { ParsedTrainingPlan } from '../utils/trainingPlanParser'
 import { AiComposer } from './ai/AiComposer'
 import { AiHistoryPopover } from './ai/AiHistoryPopover'
 import { AiMessageList } from './ai/AiMessageList'
-import { AiSettingsModal } from './ai/AiSettingsModal'
+import { AiSettingsModal, type AiSettingsModalTab } from './ai/AiSettingsModal'
 import { Alert, Badge, Button, FOCUS_RING_CLS } from './ui'
 
 interface AiDrawerProps {
@@ -42,8 +48,11 @@ interface AiDrawerProps {
   onClose: () => void
   summary?: SummaryResponse | null
   context: Record<string, unknown>
+  profilePreset: ProfilePresetId
   pendingPrompt: string | null
   onClearPendingPrompt: () => void
+  pendingAction?: 'morning_briefing' | null
+  onClearPendingAction?: () => void
   onPlanApplied?: (weekStart?: string) => void
   onOpenPlan?: () => void
   width: number
@@ -78,8 +87,11 @@ export function AiDrawer({
   onClose,
   summary,
   context,
+  profilePreset,
   pendingPrompt,
   onClearPendingPrompt,
+  pendingAction,
+  onClearPendingAction,
   onPlanApplied,
   onOpenPlan,
   width,
@@ -110,6 +122,9 @@ export function AiDrawer({
   const [activeProvider, setActiveProvider] = useState<AiProviderId>('gemini')
   const [selectedModel, setSelectedModel] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsInitialTab, setSettingsInitialTab] = useState<AiSettingsModalTab>('providers')
+  const [promptsModalAddMode, setPromptsModalAddMode] = useState(false)
+  const [quickPromptsPrefs, setQuickPromptsPrefs] = useState<AiQuickPromptsPrefs | null>(null)
   const [pullSnap, setPullSnap] = useState<OllamaPullSnapshot>(() => getOllamaPullSnapshot())
   const [modelMenuOpen, setModelMenuOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -225,6 +240,9 @@ export function AiDrawer({
 
   const applySettingsState = useCallback((res: AiSettingsResponse) => {
     setAiSettings(res)
+    if (res.quick_prompts) {
+      setQuickPromptsPrefs(res.quick_prompts)
+    }
     const pid = res.active_provider ?? 'gemini'
     activeProviderRef.current = pid
     setActiveProvider(pid)
@@ -333,6 +351,18 @@ export function AiDrawer({
       void sendMessage(p)
     }
   }, [open, pendingPrompt, aiSettings])
+
+  useEffect(() => {
+    if (open && pendingAction === 'morning_briefing' && aiSettings) {
+      onClearPendingAction?.()
+      const resolved = getMorningBriefingPrompt(
+        profilePreset,
+        lang,
+        aiSettings.quick_prompts ?? quickPromptsPrefs,
+      )
+      void sendMessage(resolved)
+    }
+  }, [open, pendingAction, aiSettings, profilePreset, lang, quickPromptsPrefs, onClearPendingAction])
 
   const loadSession = async (id: string) => {
     const res = await api.getSession(id)
@@ -464,12 +494,43 @@ export function AiDrawer({
   }, [onPlanApplied])
 
   const handleOpenSettings = useCallback(() => {
+    setSettingsInitialTab('providers')
+    setPromptsModalAddMode(false)
     setSettingsOpen(true)
   }, [])
 
   const handleCloseSettings = useCallback(() => {
     setSettingsOpen(false)
+    setPromptsModalAddMode(false)
   }, [])
+
+  const handleCustomizePrompts = useCallback(() => {
+    setSettingsInitialTab('prompts')
+    setPromptsModalAddMode(false)
+    setSettingsOpen(true)
+  }, [])
+
+  const handleOpenAddPrompt = useCallback(() => {
+    setSettingsInitialTab('prompts')
+    setPromptsModalAddMode(true)
+    setSettingsOpen(true)
+  }, [])
+
+  const handlePromptsUpdated = useCallback((next: AiQuickPromptsPrefs) => {
+    setQuickPromptsPrefs(next)
+    setAiSettings((prev) => (prev ? { ...prev, quick_prompts: next } : prev))
+  }, [])
+
+  const handleRestoreDefaultPrompts = useCallback(() => {
+    void api
+      .resetAiQuickPrompts()
+      .then((res) => handlePromptsUpdated(res.quick_prompts))
+      .catch(() => {
+        setSettingsInitialTab('prompts')
+        setPromptsModalAddMode(false)
+        setSettingsOpen(true)
+      })
+  }, [handlePromptsUpdated])
 
   const handleSendPrompt = useCallback((prompt: string) => {
     void sendMessageRef.current(prompt)
@@ -729,13 +790,24 @@ export function AiDrawer({
     return map
   }, [allModels, groupedSections])
 
+  const effectiveQuickPromptsPrefs = quickPromptsPrefs ?? aiSettings?.quick_prompts ?? null
+  const activeBasePack =
+    effectiveQuickPromptsPrefs?.base_pack ?? profilePresetToBasePack(profilePreset)
+  const currentViewStr = typeof context.view === 'string' ? context.view : 'summary'
+  const quickPrompts = useMemo(
+    () =>
+      resolveQuickPrompts({
+        view: currentViewStr,
+        profilePreset: activeBasePack,
+        lang,
+        prefs: effectiveQuickPromptsPrefs,
+      }),
+    [currentViewStr, activeBasePack, lang, effectiveQuickPromptsPrefs],
+  )
+
   if (!open) return null
 
-  const quickPrompts =
-    context.view === 'plan'
-      ? translations[lang].aiPlanQuickPrompts
-      : translations[lang].quickPromptList
-
+  const isWellnessProfile = activeBasePack === 'wellness'
   const activePrivacy: AiPrivacyMode =
     aiSettings?.providers?.[activeProvider]?.privacy_mode ??
     aiSettings?.privacy_mode ??
@@ -749,7 +821,7 @@ export function AiDrawer({
   return (
     <aside
       style={{ width }}
-      className="relative flex h-full shrink-0 flex-col border-l border-subtle/80 bg-surface-rail"
+      className="relative flex h-full max-w-full shrink-0 flex-col border-l border-subtle/80 bg-surface-rail"
     >
       {/* Left-edge separator */}
       <div
@@ -774,7 +846,7 @@ export function AiDrawer({
       </div>
 
       {/* Header */}
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-subtle/80 px-4">
+      <div className="flex h-12 shrink-0 items-center justify-between gap-1.5 border-b border-subtle/80 px-3.5">
         <div className="flex min-w-0 items-center gap-2">
           <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-surface-subtle/80 text-orange-400">
             <Sparkles className="h-4 w-4" />
@@ -817,7 +889,7 @@ export function AiDrawer({
             iconOnly
             onClick={() => {
               setHistoryOpen(false)
-              setSettingsOpen(true)
+              handleOpenSettings()
             }}
             aria-label={t('aiSettingsTitle')}
             title={t('aiSettingsTitle')}
@@ -866,7 +938,7 @@ export function AiDrawer({
       {!settingsOpen && pullSnap.model && (
         <button
           type="button"
-          onClick={() => setSettingsOpen(true)}
+          onClick={handleOpenSettings}
           className={`flex w-full shrink-0 items-center justify-between gap-2 border-b border-subtle/80 bg-surface-canvas/70 px-4 py-2 text-left text-[11px] text-body-muted transition hover:bg-surface-subtle/60 hover:text-primary ${FOCUS_RING_CLS}`}
         >
           <span className="flex min-w-0 items-center gap-2">
@@ -911,6 +983,9 @@ export function AiDrawer({
         scrollRef={listContainerRef}
         onScroll={handleListScroll}
         onOpenSettings={handleOpenSettings}
+        onCustomizePrompts={handleCustomizePrompts}
+        onOpenAddPrompt={handleOpenAddPrompt}
+        onRestoreDefaultPrompts={handleRestoreDefaultPrompts}
         onSendPrompt={handleSendPrompt}
         onCopyMessage={handleCopyMessage}
         onExportMessage={exportMessageToObsidian}
@@ -945,6 +1020,7 @@ export function AiDrawer({
         onSubmit={() => void sendMessage()}
         streaming={streaming}
         onStopStreaming={stopStreaming}
+        placeholder={isWellnessProfile ? t('aiPlaceholderWellness') : t('aiPlaceholder')}
         inputRef={inputRef}
         modelMenuRef={modelMenuRef}
         modelMenuOpen={modelMenuOpen}
@@ -955,16 +1031,22 @@ export function AiDrawer({
         modelById={modelById}
         groupedSections={groupedSections}
         onSelectProviderModel={(pid, modelId) => void handleSelectProviderModel(pid, modelId)}
-        onOpenManageProviders={() => setSettingsOpen(true)}
+        onOpenManageProviders={handleOpenSettings}
       />
 
       {settingsOpen && (
         <AiSettingsModal
           open={settingsOpen}
+          initialTab={settingsInitialTab}
           initialProvider={activeProvider}
+          initialPromptsView={currentViewStr}
+          initialPromptsAddMode={promptsModalAddMode}
+          profilePreset={profilePreset}
+          quickPromptsPrefs={effectiveQuickPromptsPrefs}
           settings={aiSettings}
           onClose={handleCloseSettings}
           onSettingsUpdated={applySettingsState}
+          onPromptsUpdated={handlePromptsUpdated}
         />
       )}
     </aside>

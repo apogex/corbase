@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } fr
 import {
   AlertCircle,
   Brain,
-  CalendarRange,
   ChevronDown,
   ChevronRight,
   Download,
@@ -12,17 +11,13 @@ import {
   FolderOpen,
   Footprints,
   Heart,
-  LayoutDashboard,
-  LineChart,
   Loader2,
   Moon,
-  NotebookPen,
   PanelLeftClose,
   Pill,
   Scale,
   Search,
   Settings,
-  SlidersHorizontal,
   Sparkles,
   Thermometer,
   Utensils,
@@ -41,6 +36,10 @@ import {
   stepMetricsTreeNav,
   type MetricsTreeKey,
 } from '../utils/metricsTreeNav'
+import {
+  PRIMARY_NAV_SECTIONS,
+  type PrimaryNavSectionId,
+} from '../utils/navigationSections'
 import { MOD_KEY } from '../utils/platform'
 import { computeAutoFitSidebarWidth } from '../utils/sidebarWidth'
 import { FOCUS_RING_CLS } from './ui'
@@ -316,75 +315,21 @@ export function Sidebar({
     onSelectMetric,
   ])
 
-  const primaryItems = [
-    {
-      id: 'summary',
-      label: t('summary'),
-      hotkey: '1',
-      icon: LayoutDashboard,
-      active: activeView.type === 'summary',
-      onClick: onSelectSummary,
-      iconColor: 'text-orange-400',
-      activeBox: 'bg-surface-active text-orange-400 ring-1 ring-inset ring-orange-500/70 shadow-sm shadow-orange-500/15',
-      barColor: 'bg-orange-400',
-    },
-    {
-      id: 'metric',
-      label: t('metrics'),
-      hotkey: '2',
-      icon: LineChart,
-      active: activeView.type === 'metric',
-      onClick: onSelectMetrics,
-      iconColor: 'text-violet-400',
-      activeBox: 'bg-surface-active text-violet-400 ring-1 ring-inset ring-violet-500/70 shadow-sm shadow-violet-500/15',
-      barColor: 'bg-violet-400',
-    },
-    {
-      id: 'plan',
-      label: t('trainingPlan'),
-      hotkey: '3',
-      icon: CalendarRange,
-      active: activeView.type === 'plan',
-      onClick: onSelectPlan,
-      iconColor: 'text-sky-400',
-      activeBox: 'bg-surface-active text-sky-400 ring-1 ring-inset ring-sky-500/70 shadow-sm shadow-sky-500/15',
-      barColor: 'bg-sky-400',
-    },
-    {
-      id: 'journal',
-      label: t('journal'),
-      hotkey: '4',
-      icon: NotebookPen,
-      active: activeView.type === 'journal',
-      onClick: onSelectJournal,
-      iconColor: 'text-emerald-400',
-      activeBox: 'bg-surface-active text-emerald-400 ring-1 ring-inset ring-emerald-500/70 shadow-sm shadow-emerald-500/15',
-      barColor: 'bg-emerald-400',
-    },
-    {
-      id: 'sleep',
-      label: t('sleepRhythm'),
-      hotkey: '5',
-      icon: Moon,
-      active: activeView.type === 'sleep',
-      onClick: onSelectSleep,
-      iconColor: 'text-indigo-400',
-      activeBox: 'bg-surface-active text-indigo-400 ring-1 ring-inset ring-indigo-500/70 shadow-sm shadow-indigo-500/15',
-      barColor: 'bg-indigo-400',
-    },
-    // Athlete Settings always stays as the final item of the upper navigation list
-    {
-      id: 'settings',
-      label: t('athleteSettings'),
-      hotkey: '6',
-      icon: SlidersHorizontal,
-      active: activeView.type === 'settings',
-      onClick: onSelectSettings,
-      iconColor: 'text-amber-400',
-      activeBox: 'bg-surface-active text-amber-300 ring-1 ring-inset ring-amber-500/70 shadow-sm shadow-amber-500/15',
-      barColor: 'bg-amber-400',
-    },
-  ]
+  const navHandlers: Record<PrimaryNavSectionId, () => void> = {
+    summary: onSelectSummary,
+    metric: onSelectMetrics,
+    plan: onSelectPlan,
+    journal: onSelectJournal,
+    sleep: onSelectSleep,
+    settings: onSelectSettings,
+  }
+
+  const primaryItems = PRIMARY_NAV_SECTIONS.map((section) => ({
+    ...section,
+    label: t(section.labelKey),
+    active: activeView.type === section.id,
+    onClick: navHandlers[section.id],
+  }))
 
   return (
     <div className="relative flex h-full shrink-0">

@@ -45,7 +45,7 @@ export function SettingsSectionCard({
           type="button"
           aria-expanded={open}
           onClick={onToggle}
-          className={`flex min-w-0 flex-1 items-center gap-3 rounded-control text-left transition hover:opacity-90 ${FOCUS_RING_CLS}`}
+          className={`flex min-w-[min(170px,100%)] flex-1 items-center gap-3 rounded-control text-left transition hover:opacity-90 ${FOCUS_RING_CLS}`}
         >
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-subtle bg-surface-canvas text-body-muted">
             {icon}

@@ -181,8 +181,276 @@ def _read_preferences_raw(path: Optional[Path] = None) -> tuple[dict[str, Any], 
 
 
 _ALLOWED_AI_PREF_KEYS = frozenset(
-    {"model", "enabled_models", "response_style", "share_journal_with_ai", "provider_models"}
+    {
+        "model",
+        "enabled_models",
+        "response_style",
+        "share_journal_with_ai",
+        "provider_models",
+        "quick_prompts",
+    }
 )
+
+QUICK_PROMPTS_SCHEMA_VERSION = 1
+MAX_CUSTOM_QUICK_PROMPTS = 10
+QUICK_PROMPT_TITLE_MIN_LEN = 1
+QUICK_PROMPT_TITLE_MAX_LEN = 48
+QUICK_PROMPT_TEXT_MIN_LEN = 5
+QUICK_PROMPT_TEXT_MAX_LEN = 1000
+_CUSTOM_PROMPT_ID_RE = re.compile(r"^[a-z0-9_-]{3,40}$")
+_LINE_BREAK_RE = re.compile(r"[\r\n]+")
+
+VALID_QUICK_PROMPT_BASE_PACKS: frozenset[str] = frozenset(
+    {"wellness", "fitness", "endurance"}
+)
+VALID_QUICK_PROMPT_ORDER_SCOPES: frozenset[str] = frozenset(
+    {"default", "metric", "sleep", "journal", "plan", "settings"}
+)
+VALID_QUICK_PROMPT_CUSTOM_SCOPES: frozenset[str] = frozenset(
+    {"all", "default", "metric", "sleep", "journal", "plan", "settings"}
+)
+BUILTIN_QUICK_PROMPT_IDS: frozenset[str] = frozenset(
+    {
+        "wellness_morning",
+        "wellness_week",
+        "wellness_vitals",
+        "wellness_journal_link",
+        "fitness_morning",
+        "fitness_week",
+        "fitness_recovery_habits",
+        "fitness_strain",
+        "endurance_morning",
+        "endurance_week",
+        "endurance_strain",
+        "endurance_efficiency",
+        "metric_trend",
+        "sleep_debt",
+        "sleep_rhythm",
+        "sleep_triggers",
+        "journal_impact",
+        "journal_patterns",
+        "journal_blind_spots",
+        "plan_next_week",
+        "plan_adjust_week",
+        "plan_double_day",
+        "plan_compliance",
+        "settings_explain",
+        "settings_audit",
+        "settings_weights",
+    }
+)
+
+
+def _default_quick_prompts() -> dict[str, Any]:
+    return {
+        "version": QUICK_PROMPTS_SCHEMA_VERSION,
+        "base_pack": None,
+        "hidden_builtin_ids": [],
+        "builtin_overrides": {},
+        "custom": [],
+        "order_by_scope": {},
+    }
+
+
+def _clean_prompt_title(raw: Any, *, strict: bool, field_label: str = "title") -> Optional[str]:
+    if not isinstance(raw, str):
+        if strict:
+            raise ValueError(f"{field_label} must be a string.")
+        return None
+    title = _LINE_BREAK_RE.sub(" ", raw).strip()
+    if not (QUICK_PROMPT_TITLE_MIN_LEN <= len(title) <= QUICK_PROMPT_TITLE_MAX_LEN):
+        if strict:
+            raise ValueError(
+                f"Label must be between {QUICK_PROMPT_TITLE_MIN_LEN} and {QUICK_PROMPT_TITLE_MAX_LEN} characters."
+            )
+        return None
+    return title
+
+
+def _clean_prompt_text(raw: Any, *, strict: bool, field_label: str = "prompt") -> Optional[str]:
+    if not isinstance(raw, str):
+        if strict:
+            raise ValueError(f"{field_label} must be a string.")
+        return None
+    text = raw.strip()
+    if not (QUICK_PROMPT_TEXT_MIN_LEN <= len(text) <= QUICK_PROMPT_TEXT_MAX_LEN):
+        if strict:
+            raise ValueError(
+                f"Prompt text must be between {QUICK_PROMPT_TEXT_MIN_LEN} and {QUICK_PROMPT_TEXT_MAX_LEN} characters."
+            )
+        return None
+    return text
+
+
+def normalize_ai_quick_prompts(raw: Any, *, strict: bool = False) -> dict[str, Any]:
+    """Validate and normalize ai.quick_prompts for preferences.json."""
+    if raw is None:
+        if strict:
+            raise ValueError("quick_prompts payload cannot be null.")
+        return _default_quick_prompts()
+    if not isinstance(raw, dict):
+        if strict:
+            raise ValueError("quick_prompts must be a JSON object.")
+        return _default_quick_prompts()
+
+    # 0. base_pack (optional explicit user override: wellness | fitness | endurance | null)
+    raw_base_pack = raw.get("base_pack")
+    base_pack: Optional[str] = None
+    if raw_base_pack is not None:
+        if isinstance(raw_base_pack, str):
+            bp = raw_base_pack.strip().lower()
+            if not bp:
+                base_pack = None
+            elif bp in VALID_QUICK_PROMPT_BASE_PACKS:
+                base_pack = bp
+            elif strict:
+                raise ValueError(
+                    f"Invalid base_pack {raw_base_pack!r}. Expected one of: {', '.join(sorted(VALID_QUICK_PROMPT_BASE_PACKS))}."
+                )
+        elif strict:
+            raise ValueError("base_pack must be a string or null.")
+
+    # 1. hidden_builtin_ids
+    raw_hidden = raw.get("hidden_builtin_ids")
+    hidden_builtin_ids: list[str] = []
+    if raw_hidden is not None:
+        if not isinstance(raw_hidden, list):
+            if strict:
+                raise ValueError("hidden_builtin_ids must be a list of built-in prompt IDs.")
+        else:
+            seen_hidden: set[str] = set()
+            for item in raw_hidden:
+                if not isinstance(item, str) or item not in BUILTIN_QUICK_PROMPT_IDS:
+                    if strict:
+                        raise ValueError(f"Unknown built-in prompt id in hidden_builtin_ids: {item!r}.")
+                    continue
+                if item not in seen_hidden:
+                    seen_hidden.add(item)
+                    hidden_builtin_ids.append(item)
+
+    # 2. builtin_overrides
+    raw_overrides = raw.get("builtin_overrides")
+    builtin_overrides: dict[str, dict[str, str]] = {}
+    if raw_overrides is not None:
+        if not isinstance(raw_overrides, dict):
+            if strict:
+                raise ValueError("builtin_overrides must be an object.")
+        else:
+            for bid, entry in raw_overrides.items():
+                if not isinstance(bid, str) or bid not in BUILTIN_QUICK_PROMPT_IDS:
+                    if strict:
+                        raise ValueError(f"Unknown built-in prompt id in builtin_overrides: {bid!r}.")
+                    continue
+                if not isinstance(entry, dict):
+                    if strict:
+                        raise ValueError(f"Override for {bid!r} must be an object with title and prompt.")
+                    continue
+                title = _clean_prompt_title(entry.get("title"), strict=strict, field_label=f"override[{bid}].title")
+                prompt = _clean_prompt_text(entry.get("prompt"), strict=strict, field_label=f"override[{bid}].prompt")
+                if title is None or prompt is None:
+                    continue
+                builtin_overrides[bid] = {"title": title, "prompt": prompt}
+
+    # 3. custom prompts
+    raw_custom = raw.get("custom")
+    custom_list: list[dict[str, str]] = []
+    seen_custom_ids: set[str] = set()
+    if raw_custom is not None:
+        if not isinstance(raw_custom, list):
+            if strict:
+                raise ValueError("custom must be a list of prompt objects.")
+        else:
+            if strict and len(raw_custom) > MAX_CUSTOM_QUICK_PROMPTS:
+                raise ValueError(f"You can add up to {MAX_CUSTOM_QUICK_PROMPTS} custom prompts.")
+            for item in raw_custom:
+                if len(custom_list) >= MAX_CUSTOM_QUICK_PROMPTS:
+                    if strict:
+                        raise ValueError(f"You can add up to {MAX_CUSTOM_QUICK_PROMPTS} custom prompts.")
+                    break
+                if not isinstance(item, dict):
+                    if strict:
+                        raise ValueError("Each custom prompt must be an object.")
+                    continue
+                raw_id = item.get("id")
+                cid = raw_id.strip() if isinstance(raw_id, str) else ""
+                if not cid or not _CUSTOM_PROMPT_ID_RE.match(cid):
+                    if strict:
+                        raise ValueError(
+                            f"Invalid custom prompt id {raw_id!r}. Use 3-40 lowercase letters, digits, '_' or '-'."
+                        )
+                    continue
+                if cid in BUILTIN_QUICK_PROMPT_IDS:
+                    if strict:
+                        raise ValueError(f"Custom prompt id {cid!r} collides with a built-in prompt id.")
+                    continue
+                if cid in seen_custom_ids:
+                    if strict:
+                        raise ValueError(f"Duplicate custom prompt id: {cid!r}.")
+                    continue
+                title = _clean_prompt_title(item.get("title"), strict=strict, field_label=f"custom[{cid}].title")
+                prompt = _clean_prompt_text(item.get("prompt"), strict=strict, field_label=f"custom[{cid}].prompt")
+                if title is None or prompt is None:
+                    continue
+                raw_scope = item.get("scope")
+                scope = raw_scope.strip() if isinstance(raw_scope, str) else ""
+                if scope not in VALID_QUICK_PROMPT_CUSTOM_SCOPES:
+                    if strict:
+                        raise ValueError(
+                            f"Invalid custom prompt scope {raw_scope!r}. Expected one of: {', '.join(sorted(VALID_QUICK_PROMPT_CUSTOM_SCOPES))}."
+                        )
+                    continue
+                seen_custom_ids.add(cid)
+                custom_list.append(
+                    {
+                        "id": cid,
+                        "title": title,
+                        "prompt": prompt,
+                        "scope": scope,
+                    }
+                )
+
+    # 4. order_by_scope
+    raw_order = raw.get("order_by_scope")
+    order_by_scope: dict[str, list[str]] = {}
+    valid_ids = BUILTIN_QUICK_PROMPT_IDS | seen_custom_ids
+    if raw_order is not None:
+        if not isinstance(raw_order, dict):
+            if strict:
+                raise ValueError("order_by_scope must be an object.")
+        else:
+            for scope_key, raw_ids in raw_order.items():
+                if not isinstance(scope_key, str) or scope_key not in VALID_QUICK_PROMPT_ORDER_SCOPES:
+                    if strict:
+                        raise ValueError(
+                            f"Invalid order_by_scope key {scope_key!r}. Expected one of: {', '.join(sorted(VALID_QUICK_PROMPT_ORDER_SCOPES))}."
+                        )
+                    continue
+                if not isinstance(raw_ids, list):
+                    if strict:
+                        raise ValueError(f"order_by_scope[{scope_key!r}] must be a list of prompt ids.")
+                    continue
+                cleaned_ids: list[str] = []
+                seen_scope_ids: set[str] = set()
+                for pid in raw_ids:
+                    if not isinstance(pid, str):
+                        if strict:
+                            raise ValueError(f"Invalid prompt id in order_by_scope[{scope_key!r}]: {pid!r}.")
+                        continue
+                    if pid not in valid_ids or pid in seen_scope_ids:
+                        continue
+                    seen_scope_ids.add(pid)
+                    cleaned_ids.append(pid)
+                if cleaned_ids:
+                    order_by_scope[scope_key] = cleaned_ids
+
+    return {
+        "version": QUICK_PROMPTS_SCHEMA_VERSION,
+        "base_pack": base_pack,
+        "hidden_builtin_ids": hidden_builtin_ids,
+        "builtin_overrides": builtin_overrides,
+        "custom": custom_list,
+        "order_by_scope": order_by_scope,
+    }
 
 
 def _default_ai_section() -> dict[str, Any]:
@@ -194,6 +462,7 @@ def _default_ai_section() -> dict[str, Any]:
         "response_style": "concise",
         "share_journal_with_ai": True,
         "provider_models": {},
+        "quick_prompts": _default_quick_prompts(),
     }
 
 
@@ -232,6 +501,8 @@ def _build_preferences_payload(
                 if entry:
                     clean_pm[pid] = entry
             clean_ai["provider_models"] = clean_pm
+        elif k == "quick_prompts":
+            clean_ai["quick_prompts"] = normalize_ai_quick_prompts(v, strict=False)
         else:
             clean_ai[k] = v
     payload: dict[str, Any] = {
@@ -381,6 +652,7 @@ def load_ai_preferences() -> dict[str, Any]:
         if isinstance(sec.get("share_journal_with_ai"), bool)
         else True,
         "provider_models": provider_models,
+        "quick_prompts": normalize_ai_quick_prompts(sec.get("quick_prompts"), strict=False),
     }
 
 
@@ -393,6 +665,7 @@ def save_ai_preferences(
     provider_id: Optional[str] = None,
     provider_model: Optional[str] = None,
     provider_enabled_models: Optional[list[str]] = None,
+    quick_prompts: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """Persist non-secret AI preferences atomically in preferences.json['ai']."""
     raw, _ = _read_preferences_raw()
@@ -408,6 +681,8 @@ def save_ai_preferences(
         ai_sec["response_style"] = response_style
     if share_journal_with_ai is not None:
         ai_sec["share_journal_with_ai"] = bool(share_journal_with_ai)
+    if quick_prompts is not None:
+        ai_sec["quick_prompts"] = normalize_ai_quick_prompts(quick_prompts, strict=True)
     if provider_id is not None:
         entry = dict(pm.get(provider_id) or {})
         if provider_model is not None:
@@ -432,6 +707,28 @@ def save_ai_preferences(
     )
     _write_preferences_raw(payload)
     return ai_sec
+
+
+def save_ai_quick_prompts(raw: Any) -> dict[str, Any]:
+    """Strictly validate and atomically persist ai.quick_prompts in preferences.json."""
+    normalized = normalize_ai_quick_prompts(raw, strict=True)
+    saved_ai = save_ai_preferences(quick_prompts=normalized)
+    return saved_ai["quick_prompts"]
+
+
+def reset_ai_builtin_quick_prompts() -> dict[str, Any]:
+    """Reset hidden, overridden, and reordered built-in prompts while preserving custom prompts and base_pack."""
+    current = load_ai_preferences().get("quick_prompts") or _default_quick_prompts()
+    next_qp = {
+        "version": QUICK_PROMPTS_SCHEMA_VERSION,
+        "base_pack": current.get("base_pack"),
+        "hidden_builtin_ids": [],
+        "builtin_overrides": {},
+        "custom": list(current.get("custom") or []),
+        "order_by_scope": {},
+    }
+    saved_ai = save_ai_preferences(quick_prompts=next_qp)
+    return saved_ai["quick_prompts"]
 
 
 # ── Dashboard Layout (v2) ─────────────────────────────────────────────────────

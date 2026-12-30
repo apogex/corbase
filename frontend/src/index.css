@@ -221,6 +221,10 @@
     border: 0;
   }
 
+  select.appearance-none::picker-icon {
+    display: none;
+  }
+
   body {
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
     background-color: var(--color-surface-canvas);

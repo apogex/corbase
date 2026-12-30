@@ -51,6 +51,7 @@ interface SummaryPageProps {
   onOpenJournal: () => void
   onOpenPlan: () => void
   onOpenUpload: () => void
+  onAskMorningBriefing?: () => void
   onAskAi?: (prompt: string) => void
 }
 
@@ -76,6 +77,7 @@ export function SummaryPage({
   onOpenJournal,
   onOpenPlan,
   onOpenUpload,
+  onAskMorningBriefing,
   onAskAi,
 }: SummaryPageProps) {
   const { lang, t } = useI18n()
@@ -365,6 +367,7 @@ export function SummaryPage({
       <ReadinessGateBanner
         readiness={data.readiness}
         onSelectMetric={onSelectMetric}
+        onAskMorningBriefing={onAskMorningBriefing}
         onAskAi={onAskAi}
         onHighlightWidget={editing ? undefined : handleHighlightWidget}
       />

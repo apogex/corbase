@@ -644,6 +644,7 @@ export const translations = {
     aiSettingsSubtitle: 'Choose cloud BYOK APIs or offline local models',
     aiTabProviders: 'Providers',
     aiTabBehavior: 'Behavior & Privacy',
+    aiTabPrompts: 'Quick Prompts',
     aiProvidersListLabel: 'Available providers',
     aiPrivacyLocalBadge: 'Local',
     aiPrivacyLoopbackBadge: 'Loopback · Unverified',
@@ -750,11 +751,195 @@ export const translations = {
     aiExportObsidianHint: 'Download as Markdown (.md)',
     aiExportChatObsidian: 'Export full chat as Markdown (.md)',
     aiStoppedNotice: 'Generation stopped.',
-    aiIntroTitle: 'Ask about your health & training',
-    aiIntroDesc:
-      'I query your local database using read-only physiological tools (recovery, HRV, sleep architecture, TRIMP/ACWR load, and workout efficiency).',
+    aiSyncEmptyHint:
+      'AI Analyst queries your imported health database and cannot inspect sync folders or import status. You can ask any question about your metrics below',
     quickPrompts: 'Quick Prompts',
     aiPlaceholder: 'Ask about recovery, sleep, or next workout...',
+    aiPlaceholderWellness: 'Ask about recovery, sleep, vitals, or journal...',
+    aiPromptsEditBtn: 'Customize',
+    aiPromptsModalTitle: 'Quick Prompts',
+    aiPromptsScreensLabel: 'Screens',
+    aiPromptsSubDefault: 'General chat prompts',
+    aiPromptsSubMetric: 'Metric detail chart',
+    aiPromptsSubSleep: 'Debt & sleep stages',
+    aiPromptsSubJournal: 'Tags & notes',
+    aiPromptsSubPlan: 'Calendar & load',
+    aiPromptsSubSettings: 'Goals & thresholds',
+    aiPromptsBasePackLabel: 'Base set',
+    aiPromptsPackWellness: 'Health & Sleep',
+    aiPromptsPackFitness: 'Fitness',
+    aiPromptsPackEndurance: 'Endurance',
+    aiPromptsProfileHint: 'Active profile:',
+    aiPromptsMetricNote: 'Summary prompts also appear below on the Metrics screen',
+    aiPromptsUnsavedDraftWarn: 'You have unsaved changes in the prompt editor',
+    aiPromptsDiscardDraftBtn: 'Discard changes',
+    aiPromptsStayBtn: 'Keep editing',
+    aiPromptsBadgeBuiltin: 'Built-in',
+    aiPromptsBadgeEdited: 'Edited',
+    aiPromptsBadgeCustom: 'Custom',
+    aiPromptsBadgeAllViews: 'All screens',
+    aiPromptsAddBtn: 'Add prompt',
+    aiPromptsEditFormTitle: 'Edit prompt',
+    aiPromptsAddFormTitle: 'New prompt',
+    aiPromptsFieldTitle: 'Button label',
+    aiPromptsFieldTitlePlaceholder: 'Short label for the button',
+    aiPromptsFieldPrompt: 'Prompt text',
+    aiPromptsFieldPromptPlaceholder: 'Full instruction sent to AI',
+    aiPromptsFieldScope: 'Show on',
+    aiPromptsScopeAll: 'All screens',
+    aiPromptsDeleteEverywhere: 'Delete everywhere',
+    aiPromptsDeleteEverywhereConfirm: 'Delete this prompt from all screens',
+    aiPromptsDeleteBtn: 'Delete',
+    aiPromptsHideBtn: 'Hide',
+    aiPromptsShowBtn: 'Show',
+    aiPromptsMoveUp: 'Move up',
+    aiPromptsMoveDown: 'Move down',
+    aiPromptsEditItemBtn: 'Edit',
+    aiPromptsResetSingleBtn: 'Reset to default',
+    aiPromptsResetBuiltinBtn: 'Restore defaults',
+    aiPromptsResetBuiltinConfirm:
+      'Restore hidden, edited, and reordered built-in prompts. Your custom prompts will be kept',
+    aiPromptsEmptyState: 'No quick prompts shown on this screen',
+    aiPromptsErrTitleLen: 'Label must be between 1 and 48 characters',
+    aiPromptsErrPromptLen: 'Prompt must be between 5 and 1000 characters',
+    aiPromptsErrLimit: 'You can add up to 10 custom prompts',
+    aiPromptsErrConflict: 'Storage conflict while saving prompts, resolve it in Import & Sync',
+    aiPromptsCancelBtn: 'Cancel',
+    aiPromptsSaveBtn: 'Save',
+    aiPromptsCloseBtn: 'Close',
+    aiPromptsSaving: 'Saving...',
+    aiQuickPromptsBuiltin: {
+      wellness_morning: {
+        title: 'Morning check-in',
+        prompt:
+          'Summarize my overnight sleep (Deep, Core, REM), HRV, resting heart rate, and Daily Journal notes and explain my recovery level today',
+      },
+      wellness_week: {
+        title: 'Weekly wellness review',
+        prompt:
+          'Review my past 7 days of sleep, HRV, resting heart rate, and energy trends and suggest two practical ways to feel better next week',
+      },
+      wellness_vitals: {
+        title: 'Vitals check',
+        prompt:
+          'Check my overnight wrist temperature, respiratory rate, blood oxygen, and HRV for any early signs of elevated strain or poor recovery',
+      },
+      wellness_journal_link: {
+        title: 'Habits and recovery',
+        prompt:
+          'Look at my Daily Journal tags and notes over the past 30 days and highlight what seems to help or hurt my sleep and HRV',
+      },
+      fitness_morning: {
+        title: "Today's energy check",
+        prompt:
+          'Summarize my sleep, HRV, resting heart rate, and Daily Journal notes and suggest whether today is better for an active session or lighter movement',
+      },
+      fitness_week: {
+        title: 'Weekly balance',
+        prompt:
+          'Review my past 7 days of recovery, daily steps, active energy, sleep consistency, and body weight trend',
+      },
+      fitness_recovery_habits: {
+        title: 'Sleep and activity link',
+        prompt:
+          'Analyze how my most active days affect next-night sleep quality (Deep, Core, REM) and morning HRV',
+      },
+      fitness_strain: {
+        title: 'Fatigue signals',
+        prompt:
+          'Check my recent resting heart rate, HRV, wrist temperature, and respiratory rate for signs of accumulated fatigue',
+      },
+      endurance_morning: {
+        title: 'Morning readiness brief',
+        prompt:
+          "Morning readiness brief: summarize my sleep, overnight HRV, resting heart rate, factor in my Daily Journal tags and notes, and recommend today's training",
+      },
+      endurance_week: {
+        title: 'Weekly training review',
+        prompt:
+          'Weekly training review: evaluate load, ACWR, recovery trend, and propose next week within safe TRIMP budget',
+      },
+      endurance_strain: {
+        title: 'Overload and gait signals',
+        prompt:
+          'Check for any elevated physiological strain, accumulated fatigue, HRV drift, or walking asymmetry signals',
+      },
+      endurance_efficiency: {
+        title: 'Aerobic efficiency trend',
+        prompt:
+          'Review my recent workouts to evaluate heart rate zones, aerobic efficiency, and cardiac drift trends',
+      },
+      metric_trend: {
+        title: 'Explain this metric',
+        prompt:
+          'Explain the trend in the currently selected metric and timeframe and what drives the biggest shifts',
+      },
+      sleep_debt: {
+        title: 'Sleep debt plan',
+        prompt:
+          'Analyze my cumulative sleep debt, average bedtime, and wake time and suggest a realistic plan to recover it this week',
+      },
+      sleep_rhythm: {
+        title: 'Consistency and social jetlag',
+        prompt:
+          'Evaluate my weekday versus weekend sleep midpoint shift, bedtime consistency, and Deep / Core / REM balance',
+      },
+      sleep_triggers: {
+        title: 'What affects my sleep',
+        prompt:
+          'Compare my best and worst nights over the last 30 days with my Daily Journal tags and evening strain',
+      },
+      journal_impact: {
+        title: 'Tag impact analysis',
+        prompt:
+          'Analyze how my most frequent Daily Journal tags correlate with next-day HRV, resting heart rate, and sleep quality',
+      },
+      journal_patterns: {
+        title: '30-day patterns',
+        prompt:
+          'Summarize recurring lifestyle patterns from my Daily Journal notes and highlight any negative streaks',
+      },
+      journal_blind_spots: {
+        title: 'Recovery blind spots',
+        prompt:
+          'Find days with sharp HRV drops or poor sleep where no obvious Daily Journal tag was logged',
+      },
+      plan_next_week: {
+        title: "Build next week's plan",
+        prompt:
+          "Build next week's training plan (Monday to Sunday) based on my Readiness, ACWR, and safe TRIMP budget, realistic for my sports",
+      },
+      plan_adjust_week: {
+        title: 'Adjust current week',
+        prompt:
+          "Adjust my current week plan considering today's Recovery Score, HRV, and sleep",
+      },
+      plan_double_day: {
+        title: 'Add a double session day',
+        prompt:
+          'Give me a 2-session day this week (for example morning mobility or strength and evening cardio) within safe load',
+      },
+      plan_compliance: {
+        title: 'Review plan compliance',
+        prompt:
+          'Analyze my compliance this week and suggest how to rebalance remaining sessions',
+      },
+      settings_explain: {
+        title: 'Explain current settings',
+        prompt:
+          'Explain in plain language how my current sleep goals, recovery weights, load windows, and vitals thresholds shape my daily scores and readiness verdicts',
+      },
+      settings_audit: {
+        title: 'Audit settings against data',
+        prompt:
+          'Compare my configured max heart rate, sleep goals (total, Deep, and REM), baseline windows, and vitals thresholds against my last 60 to 90 days of data and suggest practical adjustments',
+      },
+      settings_weights: {
+        title: 'Tune recovery weights',
+        prompt:
+          'Review my HRV, resting heart rate, sleep, and training stress data coverage over the past 60 days and recommend whether my current recovery weights fit my data quality and routine',
+      },
+    },
     aiPrivacyNoticeBody:
       'Cloud BYOK providers receive your compact health snapshot, chat messages, and read-only tool results (including run_readonly_sql queries across your analytical DuckDB database) over HTTPS under their own privacy policies. Free tiers such as Google AI Studio Free Tier, free OpenRouter routes, and other free tiers may use submitted data to train models. Local Ollama models run offline on this device (except :cloud models and LAN servers). Private journal tags and days with sharing disabled are always excluded.',
     medicalDisclaimerCompact:
@@ -1843,6 +2028,7 @@ export const translations = {
     aiSettingsSubtitle: 'Выберите облачные API со своим ключом или локальные модели без интернета',
     aiTabProviders: 'Провайдеры',
     aiTabBehavior: 'Поведение и приватность',
+    aiTabPrompts: 'Быстрые запросы',
     aiProvidersListLabel: 'Доступные провайдеры',
     aiPrivacyLocalBadge: 'Локально',
     aiPrivacyLoopbackBadge: 'Loopback · Не проверено',
@@ -1949,11 +2135,196 @@ export const translations = {
     aiExportObsidianHint: 'Скачать как Markdown (.md)',
     aiExportChatObsidian: 'Экспортировать весь чат в Markdown (.md)',
     aiStoppedNotice: 'Генерация остановлена.',
-    aiIntroTitle: 'Спросите про здоровье и тренировки',
-    aiIntroDesc:
-      'Я обращаюсь к локальной базе данных через read-only инструменты (восстановление, HRV, сон, TRIMP/ACWR и эффективность тренировок).',
+    aiSyncEmptyHint:
+      'ИИ-аналитик работает с уже загруженными данными в базе, но не видит папки синхронизации и статус импорта. Вы можете задать любой вопрос по вашим метрикам ниже',
     quickPrompts: 'Быстрые запросы',
     aiPlaceholder: 'Спросите про восстановление, сон или тренировку...',
+    aiPlaceholderWellness: 'Спросите про восстановление, сон, самочувствие или дневник...',
+    aiPromptsEditBtn: 'Настроить',
+    aiPromptsModalTitle: 'Быстрые запросы',
+    aiPromptsScreensLabel: 'Экраны',
+    aiPromptsSubDefault: 'Общие запросы чата',
+    aiPromptsSubMetric: 'График метрики',
+    aiPromptsSubSleep: 'Долг и фазы сна',
+    aiPromptsSubJournal: 'Теги и заметки',
+    aiPromptsSubPlan: 'Календарь и нагрузка',
+    aiPromptsSubSettings: 'Цели, веса и пороги',
+    aiPromptsBasePackLabel: 'Базовый набор',
+    aiPromptsPackWellness: 'Здоровье и сон',
+    aiPromptsPackFitness: 'Фитнес',
+    aiPromptsPackEndurance: 'Выносливость',
+    aiPromptsProfileHint: 'Активный профиль:',
+    aiPromptsMetricNote: 'На экране метрик ниже также показываются запросы Сводки',
+    aiPromptsUnsavedDraftWarn: 'В редакторе запроса есть несохранённые изменения',
+    aiPromptsDiscardDraftBtn: 'Отбросить',
+    aiPromptsStayBtn: 'Остаться',
+    aiPromptsBadgeBuiltin: 'Встроенный',
+    aiPromptsBadgeEdited: 'Изменён',
+    aiPromptsBadgeCustom: 'Свой',
+    aiPromptsBadgeAllViews: 'Везде',
+    aiPromptsAddBtn: 'Добавить запрос',
+    aiPromptsEditFormTitle: 'Редактировать запрос',
+    aiPromptsAddFormTitle: 'Новый запрос',
+    aiPromptsFieldTitle: 'Название',
+    aiPromptsFieldTitlePlaceholder: 'Короткая подпись на кнопке',
+    aiPromptsFieldPrompt: 'Текст запроса',
+    aiPromptsFieldPromptPlaceholder: 'Полная инструкция, отправляемая в ИИ',
+    aiPromptsFieldScope: 'Где показывать',
+    aiPromptsScopeAll: 'На всех экранах',
+    aiPromptsDeleteEverywhere: 'Удалить везде',
+    aiPromptsDeleteEverywhereConfirm: 'Удалить этот запрос со всех экранов',
+    aiPromptsDeleteBtn: 'Удалить',
+    aiPromptsHideBtn: 'Скрыть',
+    aiPromptsShowBtn: 'Показать',
+    aiPromptsMoveUp: 'Выше',
+    aiPromptsMoveDown: 'Ниже',
+    aiPromptsEditItemBtn: 'Изменить',
+    aiPromptsResetSingleBtn: 'Сбросить к исходному',
+    aiPromptsResetBuiltinBtn: 'Восстановить базовые',
+    aiPromptsResetBuiltinConfirm:
+      'Скрытые, изменённые и перемещённые встроенные запросы вернутся к исходному виду. Ваши собственные запросы сохранятся',
+    aiPromptsEmptyState: 'Для этого экрана все запросы скрыты',
+    aiPromptsErrTitleLen: 'Название должно быть от 1 до 48 символов',
+    aiPromptsErrPromptLen: 'Текст запроса должен быть от 5 до 1000 символов',
+    aiPromptsErrLimit: 'Можно добавить не более 10 своих запросов',
+    aiPromptsErrConflict:
+      'Конфликт хранилища при сохранении запросов, проверьте раздел Импорт и синхронизация',
+    aiPromptsCancelBtn: 'Отмена',
+    aiPromptsSaveBtn: 'Сохранить',
+    aiPromptsCloseBtn: 'Закрыть',
+    aiPromptsSaving: 'Сохранение...',
+    aiQuickPromptsBuiltin: {
+      wellness_morning: {
+        title: 'Утренняя сводка',
+        prompt:
+          'Оцени ночной сон (глубокий, базовый, быстрый), HRV, пульс покоя и заметки из дневника и объясни уровень восстановления на сегодня',
+      },
+      wellness_week: {
+        title: 'Итоги недели',
+        prompt:
+          'Разбери последние 7 дней по сну, HRV, пульсу покоя и самочувствию и предложи два практичных шага на следующую неделю',
+      },
+      wellness_vitals: {
+        title: 'Проверка витальных показателей',
+        prompt:
+          'Проверь ночную температуру запястья, частоту дыхания, кислород в крови и HRV на признаки повышенной нагрузки или недовосстановления',
+      },
+      wellness_journal_link: {
+        title: 'Привычки и восстановление',
+        prompt:
+          'Посмотри теги и заметки в дневнике за последние 30 дней и выдели факторы, которые улучшают или ухудшают сон и HRV',
+      },
+      fitness_morning: {
+        title: 'Оценка ресурса на сегодня',
+        prompt:
+          'Оцени сон, HRV, пульс покоя и записи дневника и подскажи, подходит ли сегодняшний день для активной нагрузки или лёгкого движения',
+      },
+      fitness_week: {
+        title: 'Баланс недели',
+        prompt:
+          'Разбери последние 7 дней: восстановление, шаги, активную энергию, стабильность сна и динамику веса',
+      },
+      fitness_recovery_habits: {
+        title: 'Связь сна и активности',
+        prompt:
+          'Проанализируй, как дни с высокой активностью влияют на качество сна следующей ночи (глубокий, базовый, быстрый) и утренний HRV',
+      },
+      fitness_strain: {
+        title: 'Признаки усталости',
+        prompt:
+          'Проверь пульс покоя, HRV, температуру запястья и частоту дыхания на признаки накопленной усталости',
+      },
+      endurance_morning: {
+        title: 'Утренний брифинг готовности',
+        prompt:
+          'Утренний брифинг: оцени сон, ночной HRV, пульс покоя, учти записи и теги из дневника и дай рекомендацию по тренировке на сегодня',
+      },
+      endurance_week: {
+        title: 'Недельный разбор нагрузки',
+        prompt:
+          'Недельный разбор: оцени нагрузку, ACWR, тренд восстановления и предложи план на следующую неделю в рамках безопасного бюджета TRIMP',
+      },
+      endurance_strain: {
+        title: 'Перегруз и асимметрия',
+        prompt:
+          'Проверь признаки повышенной физиологической нагрузки, накопленной усталости, просадки HRV или асимметрии походки',
+      },
+      endurance_efficiency: {
+        title: 'Тренд аэробной эффективности',
+        prompt:
+          'Разбери последние тренировки: распределение по пульсовым зонам, эффективность и сердечный дрейф',
+      },
+      metric_trend: {
+        title: 'Объясни эту метрику',
+        prompt:
+          'Объясни тренд текущей открытой метрики за выбранный период и назови главные причины изменений',
+      },
+      sleep_debt: {
+        title: 'План закрытия долга сна',
+        prompt:
+          'Проанализируй накопленный долг сна, среднее время отхода ко сну и подъёма и предложи реалистичный план восстановления на неделю',
+      },
+      sleep_rhythm: {
+        title: 'Регулярность и социальный джетлаг',
+        prompt:
+          'Оцени смещение середины сна между буднями и выходными, стабильность отхода ко сну и баланс фаз сна (глубокий, базовый, быстрый)',
+      },
+      sleep_triggers: {
+        title: 'Что влияет на мой сон',
+        prompt:
+          'Сравни лучшие и худшие ночи за последние 30 дней с тегами дневника и вечерней нагрузкой',
+      },
+      journal_impact: {
+        title: 'Влияние тегов дневника',
+        prompt:
+          'Проанализируй, как мои частые теги в дневнике связаны со следующим утром: HRV, пульс покоя и качество сна',
+      },
+      journal_patterns: {
+        title: 'Закономерности за 30 дней',
+        prompt:
+          'Выдели повторяющиеся привычки из записей дневника и отметь серии дней с негативным влиянием на восстановление',
+      },
+      journal_blind_spots: {
+        title: 'Дни без объяснения',
+        prompt:
+          'Найди дни с резким падением HRV или плохим сном, для которых в дневнике не отмечено очевидных причин',
+      },
+      plan_next_week: {
+        title: 'План на следующую неделю',
+        prompt:
+          'Составь план тренировок на следующую неделю (понедельник - воскресенье) с учётом Готовности, ACWR и безопасного бюджета TRIMP',
+      },
+      plan_adjust_week: {
+        title: 'Скорректируй текущую неделю',
+        prompt:
+          'Скорректируй план на текущую неделю под сегодняшнее восстановление, HRV и сон',
+      },
+      plan_double_day: {
+        title: 'День с двумя тренировками',
+        prompt:
+          'Поставь на один из дней двойную тренировку (утром силовая или мобильность, вечером кардио) в рамках безопасной нагрузки',
+      },
+      plan_compliance: {
+        title: 'Оцени выполнение плана',
+        prompt:
+          'Оцени выполнение текущего плана и подскажи, как перераспределить оставшиеся тренировки',
+      },
+      settings_explain: {
+        title: 'Объясни текущие настройки',
+        prompt:
+          'Объясни простым языком, как мои текущие цели сна, веса восстановления, окна нагрузки и пороги витальных показателей влияют на оценки и вердикты готовности',
+      },
+      settings_audit: {
+        title: 'Проверь настройки по данным',
+        prompt:
+          'Сравни мой заданный максимальный пульс, цели сна (общий, глубокий и быстрый сон), окна баз и пороги витальных показателей с реальными данными за последние 60-90 дней и подскажи, что стоит скорректировать',
+      },
+      settings_weights: {
+        title: 'Настройка весов восстановления',
+        prompt:
+          'Оцени полноту и стабильность моих данных HRV, пульса покоя, сна и нагрузки за последние 60 дней и подскажи, подходят ли мне текущие веса восстановления',
+      },
+    },
     aiPrivacyNoticeBody:
       'Облачные провайдеры с вашим ключом API получают компактную сводку показателей, сообщения чата и результаты read-only инструментов (включая SQL-запросы run_readonly_sql ко всей аналитической базе DuckDB) по HTTPS в соответствии со своей политикой конфиденциальности. Бесплатные тарифы (Google AI Studio Free Tier, бесплатные маршруты OpenRouter и другие бесплатные планы) могут использовать переданные данные для обучения моделей. Локальные модели Ollama работают офлайн на этом устройстве (кроме :cloud-моделей и серверов в локальной сети). Приватные теги дневника и дни с выключенной передачей всегда исключены.',
     medicalDisclaimerCompact:

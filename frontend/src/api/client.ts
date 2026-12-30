@@ -521,6 +521,37 @@ export interface AiProviderPublicState {
   available_models: AiModelOption[]
 }
 
+export type AiQuickPromptBasePack = 'wellness' | 'fitness' | 'endurance'
+export type AiQuickPromptOrderScope =
+  | 'default'
+  | 'metric'
+  | 'sleep'
+  | 'journal'
+  | 'plan'
+  | 'settings'
+export type AiQuickPromptScope = 'all' | AiQuickPromptOrderScope
+
+export interface AiQuickPromptOverride {
+  title: string
+  prompt: string
+}
+
+export interface AiCustomQuickPrompt {
+  id: string
+  title: string
+  prompt: string
+  scope: AiQuickPromptScope
+}
+
+export interface AiQuickPromptsPrefs {
+  version: number
+  base_pack?: AiQuickPromptBasePack | null
+  hidden_builtin_ids: string[]
+  builtin_overrides: Record<string, AiQuickPromptOverride>
+  custom: AiCustomQuickPrompt[]
+  order_by_scope: Partial<Record<AiQuickPromptOrderScope, string[]>>
+}
+
 export interface AiSettingsResponse {
   active_provider?: AiProviderId
   privacy_mode?: AiPrivacyMode
@@ -537,6 +568,7 @@ export interface AiSettingsResponse {
   enabled_models: string[]
   available_models: AiModelOption[]
   providers?: Record<AiProviderId, AiProviderPublicState>
+  quick_prompts?: AiQuickPromptsPrefs
 }
 
 export interface AiHardwareModelSpec {
@@ -979,11 +1011,32 @@ export async function backendFetch(url: string, init?: RequestInit): Promise<Res
   return fetch(targetUrl, { ...init, headers })
 }
 
+export class ApiHttpError extends Error {
+  status: number
+  detail?: string
+
+  constructor(status: number, message: string, detail?: string) {
+    super(message)
+    this.name = 'ApiHttpError'
+    this.status = status
+    this.detail = detail
+  }
+}
+
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await backendFetch(url, init)
   if (!res.ok) {
     const text = await res.text()
-    throw new Error(text || `HTTP ${res.status}`)
+    let detail: string | undefined
+    try {
+      const parsed = JSON.parse(text) as { detail?: unknown }
+      if (typeof parsed?.detail === 'string' && parsed.detail.trim()) {
+        detail = parsed.detail.trim()
+      }
+    } catch {
+      // plain-text error body
+    }
+    throw new ApiHttpError(res.status, text || `HTTP ${res.status}`, detail)
   }
   return res.json() as Promise<T>
 }
@@ -1217,6 +1270,16 @@ export const api = {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
+    }),
+  updateAiQuickPrompts: (payload: AiQuickPromptsPrefs) =>
+    fetchJson<{ quick_prompts: AiQuickPromptsPrefs }>('/api/ai/quick-prompts', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  resetAiQuickPrompts: () =>
+    fetchJson<{ quick_prompts: AiQuickPromptsPrefs }>('/api/ai/quick-prompts/reset', {
+      method: 'POST',
     }),
   testAiConnection: (opts?: {
     provider?: AiProviderId

@@ -242,6 +242,7 @@ def get_public_ai_settings() -> dict[str, Any]:
         "enabled_models": active["enabled_models"],
         "available_models": active["available_models"],
         "providers": providers_map,
+        "quick_prompts": prefs["quick_prompts"],
     }
 
 

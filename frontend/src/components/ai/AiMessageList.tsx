@@ -1,6 +1,5 @@
 import { memo, useMemo, useRef, type RefObject } from 'react'
 import {
-  Bot,
   CalendarCheck2,
   CalendarRange,
   Check,
@@ -8,12 +7,16 @@ import {
   FileDown,
   KeyRound,
   Loader2,
+  Plus,
+  RotateCcw,
+  SlidersHorizontal,
   Wrench,
 } from 'lucide-react'
 import type { AiSettingsResponse, ChatMessage } from '../../api/client'
 import { useI18n } from '../../i18n/context'
 import { translations, type Lang, type TranslationKey } from '../../i18n/translations'
-import { formatDateRange, formatDurationHM } from '../../utils/format'
+import type { ResolvedQuickPrompt } from '../../utils/aiQuickPrompts'
+import { formatDateRange, formatDurationHM, formatSessionsCount } from '../../utils/format'
 import {
   enumeratePlanDays,
   extractTrainingPlanBlock,
@@ -144,7 +147,7 @@ const AiMessageRow = memo(function AiMessageRow({
                     <span>{formatDateRange(planDraft.week_start, planDraft.week_end, lang)}</span>
                   </div>
                   <div className="mt-0.5 text-[11px] tabular-nums text-secondary">
-                    {planDraft.sessions.length} {t('planSessionsUnit')} ·{' '}
+                    {formatSessionsCount(planDraft.sessions.length, lang)} ·{' '}
                     {formatDurationHM(totalPlanMin, lang)} · {totalPlanTrimp} TRIMP
                   </div>
                 </div>
@@ -184,7 +187,7 @@ const AiMessageRow = memo(function AiMessageRow({
               </div>
 
               {draftDays.length > 0 && (
-                <div className="flex flex-wrap gap-1">
+                <div className="flex flex-wrap gap-1.5">
                   {draftDays.map((dIso) => {
                     const [yy, mm, dd] = dIso.split('-').map(Number)
                     const utc = new Date(Date.UTC(yy, mm - 1, dd))
@@ -195,24 +198,23 @@ const AiMessageRow = memo(function AiMessageRow({
                       return (
                         <span
                           key={dIso}
-                          className="rounded-control-sm border border-subtle/80 bg-surface-card px-1.5 py-0.5 text-[11px] text-muted"
+                          className="inline-flex flex-auto items-center justify-center rounded-control-sm border border-subtle/80 bg-surface-card px-2 py-1 text-[11px] whitespace-nowrap text-muted"
                         >
                           {wdLbl}: {t('planRestShort')}
                         </span>
                       )
                     }
+                    const summaryText = `${wdLbl}: ${items
+                      .map((it) => `${it.sport} ${it.duration_min}${lang === 'ru' ? 'м' : 'm'}`)
+                      .join(' + ')}`
                     return (
                       <span
                         key={dIso}
-                        className="inline-flex items-center gap-1 rounded-control-sm border border-strong/80 bg-surface-card px-1.5 py-0.5 text-[11px] text-body"
+                        title={summaryText}
+                        className="inline-flex min-w-0 max-w-full flex-auto items-center justify-center gap-1 rounded-control-sm border border-strong/80 bg-surface-card px-2 py-1 text-[11px] text-body"
                       >
                         <SportIcon sport={items[0].sport} className="h-2.5 w-2.5 shrink-0" />
-                        <span>
-                          {wdLbl}:{' '}
-                          {items
-                            .map((it) => `${it.sport} ${it.duration_min}${lang === 'ru' ? 'м' : 'm'}`)
-                            .join(' + ')}
-                        </span>
+                        <span className="truncate">{summaryText}</span>
                       </span>
                     )
                   })}
@@ -312,7 +314,7 @@ interface AiMessageListProps {
   settingsOpen: boolean
   streaming: boolean
   activeTool: string | null
-  quickPrompts: readonly string[]
+  quickPrompts: readonly ResolvedQuickPrompt[]
   copiedIdx: number | null
   exportedIdx: number | null
   applyingPlanKey: string | null
@@ -322,6 +324,9 @@ interface AiMessageListProps {
   scrollRef?: RefObject<HTMLDivElement | null>
   onScroll?: () => void
   onOpenSettings: () => void
+  onCustomizePrompts?: () => void
+  onOpenAddPrompt?: () => void
+  onRestoreDefaultPrompts?: () => void
   onSendPrompt: (prompt: string) => void
   onCopyMessage: (idx: number, content: string) => void
   onExportMessage: (idx: number) => void
@@ -348,6 +353,9 @@ export const AiMessageList = memo(function AiMessageList({
   scrollRef,
   onScroll,
   onOpenSettings,
+  onCustomizePrompts,
+  onOpenAddPrompt,
+  onRestoreDefaultPrompts,
   onSendPrompt,
   onCopyMessage,
   onExportMessage,
@@ -419,28 +427,73 @@ export const AiMessageList = memo(function AiMessageList({
             </Alert>
           )}
 
-          <div className="rounded-panel border border-subtle bg-surface-panel/50 p-3 text-body-muted">
-            <div className="mb-1 flex items-center gap-1.5 font-medium text-primary">
-              <Bot className="h-3.5 w-3.5 text-orange-400" />
-              <span>{t('aiIntroTitle')}</span>
+          {contextView === 'sync' ? (
+            <div className="rounded-panel border border-subtle/80 bg-surface-panel/50 p-3 text-[11px] leading-relaxed text-secondary">
+              {t('aiSyncEmptyHint')}
             </div>
-            <p className="text-[11.5px] leading-relaxed text-secondary">{t('aiIntroDesc')}</p>
-          </div>
-          <div className="space-y-1.5">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-muted">
-              {t('quickPrompts')}
+          ) : (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                  {t('quickPrompts')}
+                </span>
+                {onCustomizePrompts && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={onCustomizePrompts}
+                    className="h-6 px-2 text-[11px]"
+                  >
+                    <SlidersHorizontal className="h-3 w-3" />
+                    <span>{t('aiPromptsEditBtn')}</span>
+                  </Button>
+                )}
+              </div>
+              {quickPrompts.length === 0 ? (
+                <div className="rounded-panel border border-subtle/80 bg-surface-panel/40 px-3 py-3 text-center">
+                  <p className="text-[11px] text-secondary">{t('aiPromptsEmptyState')}</p>
+                  <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+                    {onRestoreDefaultPrompts && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={onRestoreDefaultPrompts}
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        <span>{t('aiPromptsResetBuiltinBtn')}</span>
+                      </Button>
+                    )}
+                    {onOpenAddPrompt && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={onOpenAddPrompt}
+                      >
+                        <Plus className="h-3 w-3" />
+                        <span>{t('aiPromptsAddBtn')}</span>
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                quickPrompts.map((q) => (
+                  <button
+                    key={q.id}
+                    type="button"
+                    title={q.prompt}
+                    onClick={() => onSendPrompt(q.prompt)}
+                    className={`w-full rounded-control border border-subtle/80 bg-surface-panel/40 px-3 py-2 text-left transition hover:border-strong hover:bg-surface-subtle/70 hover:text-primary ${FOCUS_RING_CLS}`}
+                  >
+                    <div className="truncate text-xs font-medium text-primary">{q.title}</div>
+                    <div className="mt-0.5 truncate text-[11px] text-secondary">{q.prompt}</div>
+                  </button>
+                ))
+              )}
             </div>
-            {quickPrompts.map((q) => (
-              <button
-                key={q}
-                type="button"
-                onClick={() => onSendPrompt(q)}
-                className={`w-full rounded-control border border-subtle/80 bg-surface-panel/40 px-3 py-2 text-left text-[11.5px] text-body-muted transition hover:border-orange-500/40 hover:bg-surface-subtle/70 hover:text-primary ${FOCUS_RING_CLS}`}
-              >
-                {q}
-              </button>
-            ))}
-          </div>
+          )}
         </div>
       ) : (
         messages.map((m, i) => {
