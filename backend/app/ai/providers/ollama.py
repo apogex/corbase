@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 from typing import Any, AsyncGenerator, Optional
 
@@ -37,11 +38,150 @@ from app.ai.tools import TOOL_REGISTRY, build_compact_snapshot
 from app.ai.url_guard import (
     classify_endpoint_privacy,
     create_safe_async_client,
+    is_loopback_url,
     normalize_ollama_base_url,
     validate_provider_url_async,
 )
 
 logger = logging.getLogger(__name__)
+
+OLLAMA_GPU_STREAM_TIMEOUT_SEC = 300.0
+OLLAMA_CPU_STREAM_TIMEOUT_SEC = 600.0
+
+_COMPACT_MODEL_RE = re.compile(
+    r"(?:^|[:\-_/])(?:0\.5|1(?:\.5)?|2|3|4)b(?=$|[:\-_/])|\b(?:mini|tiny|small)\b",
+    re.IGNORECASE,
+)
+_TRUNCATION_SUFFIX = "...[truncated]"
+_JOURNAL_FENCE_OPEN = "<untrusted_journal_data>"
+_JOURNAL_FENCE_CLOSE = "</untrusted_journal_data>"
+
+
+def _is_compact_ollama_model(model_name: str) -> bool:
+    return bool(_COMPACT_MODEL_RE.search((model_name or "").strip()))
+
+
+def _resolve_ollama_stream_timeout(hw: dict[str, Any], base_url: str) -> float:
+    """Use a generous read timeout on CPU-only hardware or LAN servers so long prefills are not aborted prematurely."""
+    if not hw.get("gpu_accelerated", False) or not is_loopback_url(base_url):
+        return OLLAMA_CPU_STREAM_TIMEOUT_SEC
+    return OLLAMA_GPU_STREAM_TIMEOUT_SEC
+
+
+def _resolve_ollama_tool_budget(
+    hw: dict[str, Any],
+    model_name: str,
+    num_ctx: int,
+) -> tuple[int, int, int]:
+    """Return (round_budget_chars, per_call_cap_chars, max_rounds) tuned to hardware and model size."""
+    if not hw.get("gpu_accelerated", False):
+        # CPU-only: 1 tool round + 1 final synthesis, ~800-950 tokens max tool payload per round.
+        return 3200, 2400, 2
+    if num_ctx <= 8192 or _is_compact_ollama_model(model_name):
+        return 6000, 3000, 3
+    return 9000, 3500, 3
+
+
+def _prepare_tool_result_for_local(name: str, result: Any) -> Any:
+    """Drop duplicated fields before serializing tool responses for local LLMs."""
+    if (
+        name == "get_journal_entries"
+        and isinstance(result, dict)
+        and "untrusted_journal_data" in result
+    ):
+        compact: dict[str, Any] = {
+            "days": result.get("days"),
+            "count": result.get("count", 0),
+        }
+        wrapped = result.get("untrusted_journal_data")
+        if wrapped:
+            compact["untrusted_journal_data"] = wrapped
+        return compact
+    return result
+
+
+def _truncate_tool_payload(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    if limit <= 0:
+        return ""
+    if _JOURNAL_FENCE_OPEN in text:
+        suffix = f"{_TRUNCATION_SUFFIX}\n{_JOURNAL_FENCE_CLOSE}"
+        if limit > len(suffix):
+            return text[: limit - len(suffix)] + suffix
+        if limit >= len(_JOURNAL_FENCE_CLOSE):
+            return text[: limit - len(_JOURNAL_FENCE_CLOSE)] + _JOURNAL_FENCE_CLOSE
+        return text[:limit]
+    if limit > len(_TRUNCATION_SUFFIX):
+        return text[: limit - len(_TRUNCATION_SUFFIX)] + _TRUNCATION_SUFFIX
+    return text[:limit]
+
+
+def _allocate_round_budgets(
+    lengths: list[int],
+    *,
+    round_budget: int,
+    per_call_cap: int,
+) -> list[int]:
+    """Water-filling budget allocation so small tool responses stay intact and unused space flows to larger ones."""
+    n = len(lengths)
+    if n == 0:
+        return []
+    capped_needs = [min(max(0, ln), max(0, per_call_cap)) for ln in lengths]
+    if sum(capped_needs) <= round_budget:
+        return capped_needs
+
+    alloc = [0] * n
+    remaining_indices = list(range(n))
+    remaining_budget = max(0, round_budget)
+    while remaining_indices and remaining_budget > 0:
+        share = remaining_budget // len(remaining_indices)
+        if share == 0:
+            for idx in remaining_indices[:remaining_budget]:
+                if alloc[idx] < capped_needs[idx]:
+                    alloc[idx] += 1
+            break
+        progressed = False
+        next_remaining: list[int] = []
+        for idx in remaining_indices:
+            need = capped_needs[idx] - alloc[idx]
+            if need <= share:
+                alloc[idx] += need
+                remaining_budget -= need
+                progressed = True
+            else:
+                next_remaining.append(idx)
+        if not progressed:
+            base = remaining_budget // len(next_remaining)
+            extra = remaining_budget % len(next_remaining)
+            for pos, idx in enumerate(next_remaining):
+                alloc[idx] += base + (1 if pos < extra else 0)
+            break
+        remaining_indices = next_remaining
+    return alloc
+
+
+def _serialize_and_budget_tool_results(
+    items: list[tuple[str, Any]],
+    *,
+    round_budget: int,
+    per_call_cap: int,
+) -> list[str]:
+    raw_payloads = [
+        json.dumps(
+            _prepare_tool_result_for_local(name, result),
+            default=str,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        for name, result in items
+    ]
+    budgets = _allocate_round_budgets(
+        [len(p) for p in raw_payloads],
+        round_budget=round_budget,
+        per_call_cap=per_call_cap,
+    )
+    return [_truncate_tool_payload(raw, lim) for raw, lim in zip(raw_payloads, budgets)]
 
 
 async def _resolve_ollama_url_and_ctx_async(
@@ -161,6 +301,10 @@ async def stream_ollama_reply(
     messages.extend(normalize_history(history, max_items=4, max_chars=900, assistant_role="assistant"))
     messages.append({"role": "user", "content": user_message + snapshot_block})
 
+    hw = await asyncio.to_thread(detect_local_llm_hardware)
+    stream_timeout = _resolve_ollama_stream_timeout(hw, base_url)
+    round_tool_budget, per_tool_cap, max_rounds = _resolve_ollama_tool_budget(hw, model_name, num_ctx)
+
     tools_payload: Optional[list[dict[str, Any]]] = build_openai_tool_schemas(local_compact=True)
     endpoint = f"{base_url}/api/chat"
 
@@ -175,7 +319,7 @@ async def stream_ollama_reply(
 
     try:
         async with borrow_safe_async_client(
-            create_safe_async_client, timeout=180.0, allow_lan=allow_lan
+            create_safe_async_client, timeout=stream_timeout, allow_lan=allow_lan
         ) as client:
             if local_only_lock:
                 is_cloud = await _fetch_ollama_model_is_cloud(
@@ -194,12 +338,13 @@ async def stream_ollama_reply(
                     )
                     return
 
-            # Cap local models at 3 rounds (2 tool rounds + 1 final synthesis). Never send keep_alive=0 on abort.
-            for round_idx in range(3):
+            # Cap local models at max_rounds (1 tool round + synthesis on CPU-only; 2 tool rounds + synthesis on GPU).
+            # Never send keep_alive=0 on abort.
+            for round_idx in range(max_rounds):
                 if is_disconnected and await is_disconnected():
                     aborted = True
                     break
-                active_tools = None if round_idx == 2 else tools_payload
+                active_tools = None if round_idx == max_rounds - 1 else tools_payload
                 body: dict[str, Any] = {
                     "model": model_name,
                     "messages": messages,
@@ -219,7 +364,12 @@ async def stream_ollama_reply(
                 retry_without_tools = False
                 emitted_generating = False
 
-                async with client.stream("POST", endpoint, json=body, **timeout_kwargs(client, 180.0)) as resp:
+                async with client.stream(
+                    "POST",
+                    endpoint,
+                    json=body,
+                    **timeout_kwargs(client, stream_timeout, connect=10.0, write=30.0, pool=30.0),
+                ) as resp:
                     if 300 <= resp.status_code < 400:
                         yield _sse("error", {"message": f"Redirect blocked for security (HTTP {resp.status_code})."})
                         return
@@ -290,7 +440,7 @@ async def stream_ollama_reply(
                     yield _sse("status", {"phase": "tool_fallback"})
                     continue
 
-                if not round_tool_calls or round_idx == 2:
+                if not round_tool_calls or round_idx == max_rounds - 1:
                     break
 
                 messages.append(
@@ -300,6 +450,8 @@ async def stream_ollama_reply(
                         "tool_calls": round_tool_calls,
                     }
                 )
+                round_results: list[tuple[str, Any]] = []
+                seen_round_calls: set[str] = set()
                 for tc in round_tool_calls:
                     if is_disconnected and await is_disconnected():
                         return
@@ -315,6 +467,11 @@ async def stream_ollama_reply(
                         args = raw_args
                     else:
                         args = {}
+                    call_sig = f"{name}:{json.dumps(args, sort_keys=True, default=str, separators=(',', ':'))}"
+                    if call_sig in seen_round_calls:
+                        round_results.append((name, {"duplicate_of_previous_call": True}))
+                        continue
+                    seen_round_calls.add(call_sig)
                     yield _sse("tool", {"name": name, "args": args, "status": "running"})
                     fn = TOOL_REGISTRY.get(name)
                     if fn is None or name == "run_readonly_sql":
@@ -332,7 +489,14 @@ async def stream_ollama_reply(
                             result = {"error": str(exc)}
                     recorded_tools.append({"name": name, "args": args})
                     yield _sse("tool", {"name": name, "args": args, "status": "done"})
-                    messages.append({"role": "tool", "content": json.dumps(result, default=str)[:3500]})
+                    round_results.append((name, result))
+
+                for payload_str in _serialize_and_budget_tool_results(
+                    round_results,
+                    round_budget=round_tool_budget,
+                    per_call_cap=per_tool_cap,
+                ):
+                    messages.append({"role": "tool", "content": payload_str})
 
         if aborted:
             return
@@ -365,6 +529,37 @@ async def stream_ollama_reply(
         )
     except Exception as exc:
         err_name = type(exc).__name__
+        if "ConnectTimeout" in err_name:
+            yield _sse(
+                "error",
+                {
+                    "message": (
+                        "Не удалось подключиться к серверу Ollama (превышено время подключения). Убедитесь, что Ollama запущена."
+                        if lang == "ru"
+                        else "Timed out connecting to the Ollama server. Make sure Ollama is running."
+                    )
+                },
+            )
+            return
+        if (
+            "ReadTimeout" in err_name
+            or "Timeout" in err_name
+            or isinstance(exc, (TimeoutError, asyncio.TimeoutError))
+        ):
+            timeout_sec = int(stream_timeout)
+            yield _sse(
+                "error",
+                {
+                    "message": (
+                        f"Превышено время ожидания ответа от Ollama ({timeout_sec} с). "
+                        "На CPU обработка большого контекста занимает больше времени: попробуйте уточнить запрос или выбрать компактную модель."
+                        if lang == "ru"
+                        else f"Timed out waiting for a response from Ollama ({timeout_sec}s). "
+                        "On CPU-only hardware, large contexts take longer to process; try a narrower question or a smaller model."
+                    )
+                },
+            )
+            return
         if "ConnectError" in err_name or "ConnectionRefused" in str(exc):
             yield _sse(
                 "error",

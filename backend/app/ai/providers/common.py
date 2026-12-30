@@ -53,9 +53,27 @@ def extract_http_error(status_code: int, raw_text: str, *, prefix: str = "HTTP")
     return f"{prefix} {status_code}: {snippet or 'Request failed'}"
 
 
-def timeout_kwargs(client: Any, seconds: float) -> dict[str, float]:
+def timeout_kwargs(
+    client: Any,
+    seconds: float,
+    *,
+    connect: Optional[float] = None,
+    write: Optional[float] = None,
+    pool: Optional[float] = None,
+) -> dict[str, Any]:
     """Pass per-request timeout on real httpx.AsyncClient instances while staying compatible with minimal test fakes."""
     if hasattr(client, "is_closed") and hasattr(client, "timeout"):
+        if connect is not None or write is not None or pool is not None:
+            import httpx
+
+            return {
+                "timeout": httpx.Timeout(
+                    read=seconds,
+                    connect=connect if connect is not None else seconds,
+                    write=write if write is not None else seconds,
+                    pool=pool if pool is not None else seconds,
+                )
+            }
         return {"timeout": seconds}
     return {}
 

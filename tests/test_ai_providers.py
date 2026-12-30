@@ -1061,3 +1061,199 @@ def test_stream_ollama_pull_blocks_redirect(tmp_path: Path):
         assert "302" in events[0]
 
     asyncio.run(_run())
+
+
+def test_ollama_cpu_timeout_and_tool_round_budget():
+    import asyncio
+    from contextlib import asynccontextmanager
+    import httpx
+    from app.ai.providers.ollama import (
+        OLLAMA_CPU_STREAM_TIMEOUT_SEC,
+        OLLAMA_GPU_STREAM_TIMEOUT_SEC,
+        _resolve_ollama_stream_timeout,
+        _resolve_ollama_tool_budget,
+        _serialize_and_budget_tool_results,
+        stream_ollama_reply,
+    )
+
+    cpu_hw = {"gpu_accelerated": False, "tier": "cpu_only", "recommended_num_ctx": 8192}
+    gpu_hw = {"gpu_accelerated": True, "tier": "high", "recommended_num_ctx": 16384}
+
+    assert _resolve_ollama_stream_timeout(cpu_hw, "http://127.0.0.1:11434") == OLLAMA_CPU_STREAM_TIMEOUT_SEC
+    assert _resolve_ollama_stream_timeout(gpu_hw, "http://127.0.0.1:11434") == OLLAMA_GPU_STREAM_TIMEOUT_SEC
+    assert _resolve_ollama_stream_timeout(gpu_hw, "http://192.168.1.20:11434") == OLLAMA_CPU_STREAM_TIMEOUT_SEC
+
+    assert _resolve_ollama_tool_budget(cpu_hw, "qwen2.5:3b", 8192) == (3200, 2400, 2)
+    assert _resolve_ollama_tool_budget(gpu_hw, "qwen2.5:3b", 16384) == (6000, 3000, 3)
+    assert _resolve_ollama_tool_budget(gpu_hw, "qwen2.5:14b", 16384) == (9000, 3500, 3)
+
+    # Water-filling preserves small responses, keeps total <= round_budget, avoids \uXXXX Cyrillic bloat,
+    # deduplicates journal entries, and keeps </untrusted_journal_data> fence balanced when truncated.
+    items = [
+        ("get_readiness_summary", {"status": "GO", "note": "Утреннее восстановление хорошее"}),
+        (
+            "get_journal_entries",
+            {
+                "days": 7,
+                "count": 2,
+                "entries": [{"day": "2026-12-28", "tags": ["сауна"], "note": "Отличное самочувствие " * 80}],
+                "untrusted_journal_data": "<untrusted_journal_data>\n"
+                + json.dumps([{"day": "2026-12-28", "tags": ["сауна"], "note": "Отличное самочувствие " * 80}], ensure_ascii=False)
+                + "\n</untrusted_journal_data>",
+            },
+        ),
+        ("get_period_report", {"summary": {"days": 90, "blob": "x" * 4000}}),
+        ("get_sleep_breakdown", {"nights": [{"d": i, "m": 450} for i in range(60)]}),
+        ("get_workouts_detail", {"workouts": [{"id": i, "sport": "Run", "desc": "y" * 80} for i in range(30)]}),
+    ]
+    serialized = _serialize_and_budget_tool_results(items, round_budget=3200, per_call_cap=2400)
+    assert len(serialized) == 5
+    assert sum(len(s) for s in serialized) <= 3200
+    assert "Утреннее восстановление хорошее" in serialized[0]
+    assert "\\u" not in serialized[0]
+    assert '"entries":' not in serialized[1]
+    assert "<untrusted_journal_data>" in serialized[1]
+    assert serialized[1].endswith("</untrusted_journal_data>")
+
+    # End-to-end streaming test: 5 concurrent tool calls + 1 duplicate on CPU-only stay within 3200 chars,
+    # timeout is 600s, and second round disables tools (max_rounds=2).
+    seen_bodies: list[dict] = []
+    seen_timeouts: list[object] = []
+
+    class _FakeResp:
+        def __init__(self, lines: list[str]):
+            self.status_code = 200
+            self._lines = lines
+
+        async def aread(self) -> bytes:
+            return b""
+
+        async def aiter_lines(self):
+            for ln in self._lines:
+                yield ln
+
+    class _FakeClient:
+        is_closed = False
+        timeout = httpx.Timeout(10.0)
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        @asynccontextmanager
+        async def stream(self, method, url, json=None, timeout=None):
+            seen_bodies.append(json)
+            seen_timeouts.append(timeout)
+            if len(seen_bodies) == 1:
+                tool_calls = [
+                    {"function": {"name": "get_period_report", "arguments": {"days": 30}}},
+                    {"function": {"name": "get_readiness_summary", "arguments": {}}},
+                    {"function": {"name": "get_sleep_breakdown", "arguments": {"days": 7}}},
+                    {"function": {"name": "get_workouts_detail", "arguments": {"days": 14}}},
+                    {"function": {"name": "get_journal_entries", "arguments": {"days": 7}}},
+                    {"function": {"name": "get_readiness_summary", "arguments": {}}},  # duplicate
+                ]
+                yield _FakeResp([
+                    '{"message":{"content":"","tool_calls":' + __import__("json").dumps(tool_calls) + '},"done":true}'
+                ])
+            else:
+                yield _FakeResp([
+                    '{"message":{"content":"Ready for easy run."},"done":false}',
+                    '{"message":{"content":""},"done":true,"prompt_eval_count":1500,"eval_count":20}',
+                ])
+
+    cfg = {
+        "base_url": "http://127.0.0.1:11434",
+        "allow_lan": False,
+        "model": "qwen2.5:3b",
+        "num_ctx": 8192,
+        "local_only_lock": False,
+        "response_style": "concise",
+    }
+    big_tools = {
+        "get_period_report": lambda **kw: {"summary": {"data": "p" * 4000}},
+        "get_readiness_summary": lambda **kw: {"status": "GO", "score": 78},
+        "get_sleep_breakdown": lambda **kw: {"nights": "s" * 4000},
+        "get_workouts_detail": lambda **kw: {"workouts": "w" * 4000},
+        "get_journal_entries": lambda **kw: {
+            "days": 7,
+            "count": 1,
+            "entries": [{"note": "j" * 3000}],
+            "untrusted_journal_data": "<untrusted_journal_data>\n" + ("j" * 3000) + "\n</untrusted_journal_data>",
+        },
+    }
+
+    async def _run_multi():
+        events = []
+        with (
+            patch("app.ai.providers.ollama.load_ai_settings", return_value=cfg),
+            patch("app.ai.providers.ollama.detect_local_llm_hardware", return_value=cpu_hw),
+            patch("app.ai.providers.ollama.create_safe_async_client", return_value=_FakeClient()),
+            patch("app.ai.providers.ollama.build_compact_snapshot", return_value="Today=2026-12-29"),
+            patch.dict("app.ai.providers.ollama.TOOL_REGISTRY", big_tools, clear=False),
+        ):
+            async for ev in stream_ollama_reply("Morning Readiness Brief", [], lang="en"):
+                events.append(ev)
+        return "".join(events)
+
+    out = asyncio.run(_run_multi())
+    assert "Ready for easy run." in out
+    assert "event: done" in out
+    assert len(seen_bodies) == 2
+    assert "tools" in seen_bodies[0]
+    assert "tools" not in seen_bodies[1]
+    assert isinstance(seen_timeouts[0], httpx.Timeout)
+    assert seen_timeouts[0].read == OLLAMA_CPU_STREAM_TIMEOUT_SEC
+    assert seen_timeouts[0].connect == 10.0
+
+    tool_msgs = [m for m in seen_bodies[1]["messages"] if m.get("role") == "tool"]
+    assert len(tool_msgs) == 6
+    assert sum(len(m["content"]) for m in tool_msgs) <= 3200
+    assert "duplicate_of_previous_call" in tool_msgs[-1]["content"]
+
+    # Localized ReadTimeout & ConnectTimeout errors (no raw "Ollama error:")
+    class _TimeoutClient:
+        def __init__(self, exc: Exception):
+            self._exc = exc
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        @asynccontextmanager
+        async def stream(self, *args, **kwargs):
+            raise self._exc
+            yield  # pragma: no cover
+
+    async def _run_err(exc: Exception, lang: str) -> str:
+        evs = []
+        with (
+            patch("app.ai.providers.ollama.load_ai_settings", return_value=cfg),
+            patch("app.ai.providers.ollama.detect_local_llm_hardware", return_value=cpu_hw),
+            patch("app.ai.providers.ollama.create_safe_async_client", return_value=_TimeoutClient(exc)),
+            patch("app.ai.providers.ollama.build_compact_snapshot", return_value=""),
+        ):
+            async for ev in stream_ollama_reply("check", [], lang=lang):
+                evs.append(ev)
+        return "".join(evs)
+
+    def _extract_error_msg(sse_raw: str) -> str:
+        assert "event: error" in sse_raw
+        data_part = sse_raw.split("event: error\ndata: ", 1)[1].split("\n", 1)[0]
+        return str(json.loads(data_part)["message"])
+
+    err_en = _extract_error_msg(asyncio.run(_run_err(httpx.ReadTimeout(""), "en")))
+    assert "600s" in err_en
+    assert "Ollama error:" not in err_en
+
+    err_ru = _extract_error_msg(asyncio.run(_run_err(httpx.ReadTimeout(""), "ru")))
+    assert "600 с" in err_ru
+    assert "Ollama error:" not in err_ru
+
+    conn_ru = _extract_error_msg(asyncio.run(_run_err(httpx.ConnectTimeout(""), "ru")))
+    assert "превышено время подключения" in conn_ru
+
