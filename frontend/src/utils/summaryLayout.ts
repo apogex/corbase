@@ -302,6 +302,26 @@ export function resolveDashboardsState(
 }
 
 /**
+ * Deterministically resolve the active athlete/wellness profile without regressing
+ * upgraded v1.x users or users who ran Reset Layout (profilePreset === null).
+ */
+export function resolveEffectiveProfilePreset(opts: {
+  profilePreset: ProfilePresetId | null | undefined
+  activeDashboardPresetKey: DashboardTabPresetKey | null | undefined
+  hasRaceGoal: boolean
+}): ProfilePresetId {
+  const pk = opts.activeDashboardPresetKey
+  if (pk) {
+    if (pk.startsWith('wellness_')) return 'wellness'
+    if (pk.startsWith('fitness_')) return 'fitness'
+    if (pk.startsWith('endurance_')) return 'endurance'
+    if (pk.startsWith('pro_')) return 'pro_lab'
+  }
+  if (opts.profilePreset) return opts.profilePreset
+  return opts.hasRaceGoal ? 'endurance' : 'fitness'
+}
+
+/**
  * Default Summary layout:
  * - Runners keep Recovery + Weekly TRIMP Budget + Marathon Forecast in the hero row.
  * - Non-runners keep Recovery + Weekly TRIMP Budget (useful for gym/fitness too)

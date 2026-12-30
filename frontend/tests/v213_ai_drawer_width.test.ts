@@ -78,3 +78,27 @@ test('helpers handle invalid viewport widths safely', () => {
   assert.equal(computeMaxAiDrawerWidth(Number.NaN, RAIL_WIDTH), MAX_AI_WIDTH)
   assert.equal(clampAiDrawerWidth(Number.NaN, 1440, RAIL_WIDTH), DEFAULT_AI_WIDTH)
 })
+
+test('compact fallback and computeMinAiDrawerWidth stay consistent across narrow viewports', () => {
+  for (const [vp, left] of [
+    [1440, RAIL_WIDTH],
+    [960, RAIL_WIDTH + 256],
+    [720, RAIL_WIDTH],
+    [640, RAIL_WIDTH],
+    [560, RAIL_WIDTH],
+    [420, RAIL_WIDTH],
+    [420, RAIL_WIDTH + 256],
+  ]) {
+    const maxW = computeMaxAiDrawerWidth(vp, left)
+    const minW = computeMinAiDrawerWidth(vp, left)
+    assert.ok(minW <= maxW, `vp=${vp} left=${left}: minW=${minW} > maxW=${maxW}`)
+    assert.equal(clampAiDrawerWidth(0, vp, left), minW)
+    assert.equal(clampAiDrawerWidth(MAX_AI_WIDTH, vp, left), maxW)
+    assert.equal(computeMinAiDrawerWidth(vp, left, maxW), minW)
+  }
+
+  // Ultra-narrow viewport where leftOccupiedWidth exceeds viewportWidth clamps cleanly to 0
+  assert.equal(computeMaxAiDrawerWidth(200, 314), 0)
+  assert.equal(computeMinAiDrawerWidth(200, 314), 0)
+  assert.equal(clampAiDrawerWidth(384, 200, 314), 0)
+})

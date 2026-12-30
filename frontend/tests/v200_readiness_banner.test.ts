@@ -360,7 +360,9 @@ test('RU Recovery translations have no English Recovery duplicate (UI-27)', () =
   assert.equal(translations.ru.readinessSigRecovery, 'Восстановление')
   assert.equal(translations.ru.secWeights.includes('Recovery'), false)
   assert.equal(
-    translations.ru.aiPlanQuickPrompts.some((p) => p.includes('Recovery')),
+    Object.values(translations.ru.aiQuickPromptsBuiltin)
+      .map((p) => p.prompt)
+      .some((p) => p.includes('Recovery')),
     false,
   )
 })

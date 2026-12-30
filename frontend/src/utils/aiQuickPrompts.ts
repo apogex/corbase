@@ -6,22 +6,17 @@ import type {
   AiQuickPromptsPrefs,
 } from '../api/client'
 import { translations, type Lang } from '../i18n/translations'
-import type { DashboardTabPresetKey, ProfilePresetId } from './summaryLayout'
+import type { ProfilePresetId } from './summaryLayout'
+export { resolveEffectiveProfilePreset } from './summaryLayout'
 
-export const QUICK_PROMPTS_SCHEMA_VERSION = 1
+const QUICK_PROMPTS_SCHEMA_VERSION = 1
 export const MAX_CUSTOM_QUICK_PROMPTS = 10
-export const QUICK_PROMPT_TITLE_MIN_LEN = 1
+const QUICK_PROMPT_TITLE_MIN_LEN = 1
 export const QUICK_PROMPT_TITLE_MAX_LEN = 48
-export const QUICK_PROMPT_TEXT_MIN_LEN = 5
+const QUICK_PROMPT_TEXT_MIN_LEN = 5
 export const QUICK_PROMPT_TEXT_MAX_LEN = 1000
 
-export const QUICK_PROMPT_BASE_PACKS: readonly AiQuickPromptBasePack[] = [
-  'wellness',
-  'fitness',
-  'endurance',
-]
-
-export const QUICK_PROMPT_ORDER_SCOPES: readonly AiQuickPromptOrderScope[] = [
+const QUICK_PROMPT_ORDER_SCOPES: readonly AiQuickPromptOrderScope[] = [
   'default',
   'metric',
   'sleep',
@@ -30,67 +25,57 @@ export const QUICK_PROMPT_ORDER_SCOPES: readonly AiQuickPromptOrderScope[] = [
   'settings',
 ]
 
-export const QUICK_PROMPT_CUSTOM_SCOPES: readonly AiQuickPromptScope[] = [
-  'all',
-  'default',
-  'metric',
-  'sleep',
-  'journal',
-  'plan',
-  'settings',
-]
+type BuiltinQuickPromptId = keyof typeof translations.en.aiQuickPromptsBuiltin
 
-export type BuiltinQuickPromptId = keyof typeof translations.en.aiQuickPromptsBuiltin
-
-export const WELLNESS_BUILTIN_IDS: readonly BuiltinQuickPromptId[] = [
+const WELLNESS_BUILTIN_IDS: readonly BuiltinQuickPromptId[] = [
   'wellness_morning',
   'wellness_week',
   'wellness_vitals',
   'wellness_journal_link',
 ]
 
-export const FITNESS_BUILTIN_IDS: readonly BuiltinQuickPromptId[] = [
+const FITNESS_BUILTIN_IDS: readonly BuiltinQuickPromptId[] = [
   'fitness_morning',
   'fitness_week',
   'fitness_recovery_habits',
   'fitness_strain',
 ]
 
-export const ENDURANCE_BUILTIN_IDS: readonly BuiltinQuickPromptId[] = [
+const ENDURANCE_BUILTIN_IDS: readonly BuiltinQuickPromptId[] = [
   'endurance_morning',
   'endurance_week',
   'endurance_strain',
   'endurance_efficiency',
 ]
 
-export const METRIC_BUILTIN_IDS: readonly BuiltinQuickPromptId[] = ['metric_trend']
+const METRIC_BUILTIN_IDS: readonly BuiltinQuickPromptId[] = ['metric_trend']
 
-export const SLEEP_BUILTIN_IDS: readonly BuiltinQuickPromptId[] = [
+const SLEEP_BUILTIN_IDS: readonly BuiltinQuickPromptId[] = [
   'sleep_debt',
   'sleep_rhythm',
   'sleep_triggers',
 ]
 
-export const JOURNAL_BUILTIN_IDS: readonly BuiltinQuickPromptId[] = [
+const JOURNAL_BUILTIN_IDS: readonly BuiltinQuickPromptId[] = [
   'journal_impact',
   'journal_patterns',
   'journal_blind_spots',
 ]
 
-export const PLAN_BUILTIN_IDS: readonly BuiltinQuickPromptId[] = [
+const PLAN_BUILTIN_IDS: readonly BuiltinQuickPromptId[] = [
   'plan_next_week',
   'plan_adjust_week',
   'plan_double_day',
   'plan_compliance',
 ]
 
-export const SETTINGS_BUILTIN_IDS: readonly BuiltinQuickPromptId[] = [
+const SETTINGS_BUILTIN_IDS: readonly BuiltinQuickPromptId[] = [
   'settings_explain',
   'settings_audit',
   'settings_weights',
 ]
 
-export const ALL_BUILTIN_QUICK_PROMPT_IDS: ReadonlySet<string> = new Set<string>([
+export const ALL_BUILTIN_QUICK_PROMPT_IDS: ReadonlySet<string> = /*#__PURE__*/ new Set<string>([
   ...WELLNESS_BUILTIN_IDS,
   ...FITNESS_BUILTIN_IDS,
   ...ENDURANCE_BUILTIN_IDS,
@@ -167,50 +152,6 @@ export function profilePresetToBasePack(
   }
 }
 
-/**
- * Resolve the effective 3-pack base set (`wellness` | `fitness` | `endurance`):
- * explicit `basePack` always wins; otherwise falls back silently to
- * `activeDashboardPresetKey ?? profilePreset ?? (hasRaceGoal ? 'endurance' : 'fitness')`.
- */
-export function resolveEffectiveBasePack(opts: {
-  basePack?: AiQuickPromptBasePack | null
-  profilePreset: ProfilePresetId | null | undefined
-  activeDashboardPresetKey: DashboardTabPresetKey | null | undefined
-  hasRaceGoal: boolean
-}): AiQuickPromptBasePack {
-  if (isValidBasePack(opts.basePack)) return opts.basePack
-  const pk = opts.activeDashboardPresetKey
-  if (pk) {
-    if (pk.startsWith('wellness_')) return 'wellness'
-    if (pk.startsWith('fitness_')) return 'fitness'
-    if (pk.startsWith('endurance_') || pk.startsWith('pro_')) return 'endurance'
-  }
-  if (opts.profilePreset) {
-    return profilePresetToBasePack(opts.profilePreset)
-  }
-  return opts.hasRaceGoal ? 'endurance' : 'fitness'
-}
-
-/**
- * Deterministically resolve the active athlete/wellness profile without regressing
- * upgraded v1.x users or users who ran Reset Layout (profilePreset === null).
- */
-export function resolveEffectiveProfilePreset(opts: {
-  profilePreset: ProfilePresetId | null | undefined
-  activeDashboardPresetKey: DashboardTabPresetKey | null | undefined
-  hasRaceGoal: boolean
-}): ProfilePresetId {
-  const pk = opts.activeDashboardPresetKey
-  if (pk) {
-    if (pk.startsWith('wellness_')) return 'wellness'
-    if (pk.startsWith('fitness_')) return 'fitness'
-    if (pk.startsWith('endurance_')) return 'endurance'
-    if (pk.startsWith('pro_')) return 'pro_lab'
-  }
-  if (opts.profilePreset) return opts.profilePreset
-  return opts.hasRaceGoal ? 'endurance' : 'fitness'
-}
-
 /** Map the active app view (context.view) to its quick prompt editor tab scope. */
 export function resolveActivePromptScope(view: string | null | undefined): AiQuickPromptOrderScope {
   switch (view) {
@@ -229,7 +170,7 @@ export function resolveActivePromptScope(view: string | null | undefined): AiQui
   }
 }
 
-export function getProfileDefaultBuiltinIds(
+function getProfileDefaultBuiltinIds(
   profilePreset: ProfilePresetId | AiQuickPromptBasePack,
 ): readonly BuiltinQuickPromptId[] {
   switch (profilePresetToBasePack(profilePreset)) {
@@ -242,7 +183,7 @@ export function getProfileDefaultBuiltinIds(
   }
 }
 
-export function getScopeBuiltinIds(
+function getScopeBuiltinIds(
   scope: AiQuickPromptOrderScope,
   profilePreset: ProfilePresetId | AiQuickPromptBasePack,
 ): readonly BuiltinQuickPromptId[] {
@@ -262,7 +203,7 @@ export function getScopeBuiltinIds(
   }
 }
 
-export function getMorningBriefingBuiltinId(
+function getMorningBriefingBuiltinId(
   profilePreset: ProfilePresetId | AiQuickPromptBasePack,
 ): BuiltinQuickPromptId {
   switch (profilePresetToBasePack(profilePreset)) {
@@ -325,27 +266,22 @@ function buildCustomItem(item: AiCustomQuickPrompt): ResolvedQuickPrompt {
   }
 }
 
-/**
- * Resolve all prompts (including hidden built-ins) for a single editor tab scope,
- * applying per-scope custom ordering and placing newly created custom prompts at the end.
- */
-export function resolveScopePromptsForEditor(opts: {
-  scope: AiQuickPromptOrderScope
-  profilePreset: ProfilePresetId | AiQuickPromptBasePack
-  lang: Lang
-  prefs?: AiQuickPromptsPrefs | null
-}): ResolvedQuickPrompt[] {
-  const norm = normalizeQuickPromptsPrefs(opts.prefs)
-  const activePack = norm.base_pack ?? profilePresetToBasePack(opts.profilePreset)
-  const builtinIds = getScopeBuiltinIds(opts.scope, activePack)
+function resolveScopePromptsFromNorm(
+  scope: AiQuickPromptOrderScope,
+  profilePreset: ProfilePresetId | AiQuickPromptBasePack,
+  lang: Lang,
+  norm: AiQuickPromptsPrefs,
+): ResolvedQuickPrompt[] {
+  const activePack = norm.base_pack ?? profilePresetToBasePack(profilePreset)
+  const builtinIds = getScopeBuiltinIds(scope, activePack)
   const candidates: ResolvedQuickPrompt[] = [
-    ...builtinIds.map((id) => buildBuiltinItem(id, opts.scope, opts.lang, norm)),
+    ...builtinIds.map((id) => buildBuiltinItem(id, scope, lang, norm)),
     ...norm.custom
-      .filter((c) => c.scope === opts.scope || c.scope === 'all')
+      .filter((c) => c.scope === scope || c.scope === 'all')
       .map(buildCustomItem),
   ]
 
-  const savedOrder = norm.order_by_scope[opts.scope]
+  const savedOrder = norm.order_by_scope[scope]
   if (!savedOrder || savedOrder.length === 0) {
     return candidates
   }
@@ -374,8 +310,24 @@ export function resolveScopePromptsForEditor(opts: {
 }
 
 /**
+ * Resolve all prompts (including hidden built-ins) for a single editor tab scope,
+ * applying per-scope custom ordering and placing newly created custom prompts at the end.
+ */
+export function resolveScopePromptsForEditor(opts: {
+  scope: AiQuickPromptOrderScope
+  profilePreset: ProfilePresetId | AiQuickPromptBasePack
+  lang: Lang
+  prefs?: AiQuickPromptsPrefs | null
+}): ResolvedQuickPrompt[] {
+  const norm = normalizeQuickPromptsPrefs(opts.prefs)
+  return resolveScopePromptsFromNorm(opts.scope, opts.profilePreset, opts.lang, norm)
+}
+
+/**
  * Resolve the visible quick prompts shown in AiDrawer for the active view & profile.
- * On 'metric', metric-scoped prompts appear first, followed by deduplicated general profile prompts.
+ * On 'metric', metric-specific prompts appear first, followed by deduplicated general
+ * profile prompts (which include `scope === 'all'` custom prompts in their default order
+ * unless explicitly ordered inside `order_by_scope.metric`).
  */
 export function resolveQuickPrompts(opts: {
   view: string | null | undefined
@@ -386,24 +338,30 @@ export function resolveQuickPrompts(opts: {
   if (opts.view === 'sync') {
     return []
   }
+  const norm = normalizeQuickPromptsPrefs(opts.prefs)
   const activeScope = resolveActivePromptScope(opts.view)
-  const primary = resolveScopePromptsForEditor({
-    scope: activeScope,
-    profilePreset: opts.profilePreset,
-    lang: opts.lang,
-    prefs: opts.prefs,
-  }).filter((item) => !item.isHidden)
+  const primaryAll = resolveScopePromptsFromNorm(
+    activeScope,
+    opts.profilePreset,
+    opts.lang,
+    norm,
+  ).filter((item) => !item.isHidden)
 
   if (activeScope !== 'metric') {
-    return primary
+    return primaryAll
   }
 
-  const general = resolveScopePromptsForEditor({
-    scope: 'default',
-    profilePreset: opts.profilePreset,
-    lang: opts.lang,
-    prefs: opts.prefs,
-  }).filter((item) => !item.isHidden)
+  const explicitMetricOrder = new Set(norm.order_by_scope.metric ?? [])
+  const primary = primaryAll.filter(
+    (item) => item.scope !== 'all' || explicitMetricOrder.has(item.id),
+  )
+
+  const general = resolveScopePromptsFromNorm(
+    'default',
+    opts.profilePreset,
+    opts.lang,
+    norm,
+  ).filter((item) => !item.isHidden)
 
   const seen = new Set(primary.map((item) => item.id))
   const combined = [...primary]
@@ -414,6 +372,86 @@ export function resolveQuickPrompts(opts: {
     }
   }
   return combined
+}
+
+/**
+ * Lightweight count of visible quick prompts across all 6 editor scopes without
+ * cloning or sorting prefs 6 times.
+ */
+export function countVisiblePromptsByScope(
+  prefs: AiQuickPromptsPrefs | null | undefined,
+  activeBasePack: ProfilePresetId | AiQuickPromptBasePack,
+): Record<AiQuickPromptOrderScope, number> {
+  const effectivePack =
+    prefs && isValidBasePack(prefs.base_pack)
+      ? prefs.base_pack
+      : profilePresetToBasePack(activeBasePack)
+
+  const hiddenSet = new Set<string>()
+  if (prefs && Array.isArray(prefs.hidden_builtin_ids)) {
+    for (const id of prefs.hidden_builtin_ids) {
+      if (typeof id === 'string') hiddenSet.add(id)
+    }
+  }
+
+  const counts: Record<AiQuickPromptOrderScope, number> = {
+    default: 0,
+    metric: 0,
+    sleep: 0,
+    journal: 0,
+    plan: 0,
+    settings: 0,
+  }
+
+  for (const scope of QUICK_PROMPT_ORDER_SCOPES) {
+    let visibleBuiltins = 0
+    for (const id of getScopeBuiltinIds(scope, effectivePack)) {
+      if (!hiddenSet.has(id)) visibleBuiltins += 1
+    }
+    counts[scope] = visibleBuiltins
+  }
+
+  if (prefs && Array.isArray(prefs.custom)) {
+    for (const item of prefs.custom) {
+      if (item.scope === 'all') {
+        for (const scope of QUICK_PROMPT_ORDER_SCOPES) {
+          counts[scope] += 1
+        }
+      } else if (Object.prototype.hasOwnProperty.call(counts, item.scope)) {
+        counts[item.scope] += 1
+      }
+    }
+  }
+
+  return counts
+}
+
+/**
+ * Unhide ONLY the current view's built-in prompts (and `default` built-ins for
+ * `activeBasePack` when on `'metric'`), preserving `builtin_overrides`, `order_by_scope`,
+ * `custom`, `base_pack`, and all other screens' `hidden_builtin_ids`.
+ */
+export function unhideScopeBuiltins(
+  prefs: AiQuickPromptsPrefs | null | undefined,
+  view: string | null | undefined,
+  activeBasePack: ProfilePresetId | AiQuickPromptBasePack,
+): AiQuickPromptsPrefs {
+  const norm = normalizeQuickPromptsPrefs(prefs)
+  if (view === 'sync') {
+    return norm
+  }
+  const effectivePack = norm.base_pack ?? profilePresetToBasePack(activeBasePack)
+  const scope = resolveActivePromptScope(view)
+  const idsToUnhide = new Set<string>(getScopeBuiltinIds(scope, effectivePack))
+  if (scope === 'metric') {
+    for (const id of getScopeBuiltinIds('default', effectivePack)) {
+      idsToUnhide.add(id)
+    }
+  }
+  return {
+    ...norm,
+    hidden_builtin_ids: norm.hidden_builtin_ids.filter((id) => !idsToUnhide.has(id)),
+  }
 }
 
 /** Generate a unique custom prompt ID matching ^[a-z0-9_-]{3,40}$ without built-in collisions. */

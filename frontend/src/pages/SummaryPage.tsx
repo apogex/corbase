@@ -260,7 +260,7 @@ export function SummaryPage({
                         onClick()
                       }
                     }}
-                    className="flex flex-1 cursor-pointer flex-col justify-between text-left focus:outline-none"
+                    className={`flex flex-1 cursor-pointer flex-col justify-between rounded-panel text-left ${FOCUS_RING_CLS}`}
                   >
                     {body}
                   </div>
@@ -268,7 +268,7 @@ export function SummaryPage({
                   <button
                     type="button"
                     onClick={onClick}
-                    className="flex flex-1 flex-col justify-between text-left focus:outline-none"
+                    className={`flex flex-1 flex-col justify-between rounded-panel text-left ${FOCUS_RING_CLS}`}
                   >
                     {body}
                   </button>
@@ -353,7 +353,7 @@ export function SummaryPage({
               <span>{t('sumResetDefaultBtn')}</span>
             </Button>
             <Button
-              variant="primary"
+              variant="secondary"
               size="md"
               onClick={() => onSetEditing(false)}
             >

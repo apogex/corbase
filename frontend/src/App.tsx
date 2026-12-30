@@ -64,7 +64,6 @@ import {
   MIN_AI_WIDTH,
   clampAiDrawerWidth,
 } from './utils/aiDrawerWidth'
-import { resolveEffectiveProfilePreset } from './utils/aiQuickPrompts'
 import {
   DEFAULT_SIDEBAR_WIDTH,
   MAX_SIDEBAR_WIDTH,
@@ -79,6 +78,7 @@ import {
   generateUniquePresetName,
   isDuplicatePresetName,
   resolveDashboardsState,
+  resolveEffectiveProfilePreset,
   type DashboardTabConfig,
   type ProfilePresetId,
   type SummaryLayoutConfig,
@@ -220,11 +220,6 @@ export default function App() {
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1360,
   )
-  useEffect(() => {
-    const onResize = () => setViewportWidth(window.innerWidth)
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
 
   const [aiWidth, setAiWidth] = useState<number>(() =>
     readStoredWidth(AI_WIDTH_KEY, DEFAULT_AI_WIDTH, MIN_AI_WIDTH, MAX_AI_WIDTH),
@@ -233,15 +228,22 @@ export default function App() {
   const aiWidthRef = useRef(aiWidth)
   aiWidthRef.current = aiWidth
 
+  const sidebarVisible = activeView.type === 'metric' && !sidebarCollapsed
+  const sidebarVisibleRef = useRef(sidebarVisible)
+  sidebarVisibleRef.current = sidebarVisible
+  const aiOpenRef = useRef(aiOpen)
+  aiOpenRef.current = aiOpen
+
   const effectiveSidebarWidth = useMemo(() => {
     const maxSidebar = computeMaxSidebarWidth(viewportWidth)
     return Math.min(maxSidebar, Math.max(MIN_SIDEBAR_WIDTH, sidebarWidth))
   }, [sidebarWidth, viewportWidth])
+  const effectiveSidebarWidthRef = useRef(effectiveSidebarWidth)
+  effectiveSidebarWidthRef.current = effectiveSidebarWidth
 
-  const leftOccupiedWidth =
-    activeView.type === 'metric' && !sidebarCollapsed
-      ? RAIL_WIDTH + effectiveSidebarWidth
-      : RAIL_WIDTH
+  const leftOccupiedWidth = sidebarVisible
+    ? RAIL_WIDTH + effectiveSidebarWidth
+    : RAIL_WIDTH
   const leftOccupiedWidthRef = useRef(leftOccupiedWidth)
   leftOccupiedWidthRef.current = leftOccupiedWidth
 
@@ -249,6 +251,54 @@ export default function App() {
     () => clampAiDrawerWidth(aiWidth, viewportWidth, leftOccupiedWidth),
     [aiWidth, viewportWidth, leftOccupiedWidth],
   )
+  const effectiveAiWidthRef = useRef(effectiveAiWidth)
+  effectiveAiWidthRef.current = effectiveAiWidth
+
+  useEffect(() => {
+    if ((!sidebarVisible && !aiOpen) || typeof window === 'undefined') return
+    const currentVw = window.innerWidth
+    setViewportWidth((prev) => (prev === currentVw ? prev : currentVw))
+  }, [sidebarVisible, aiOpen])
+
+  useEffect(() => {
+    let rafId: number | null = null
+    const onResize = () => {
+      if (rafId !== null) return
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null
+        const nextVw = window.innerWidth
+        const isSidebarVisible = sidebarVisibleRef.current
+        const isAiOpen = aiOpenRef.current
+        if (!isSidebarVisible && !isAiOpen) return
+
+        const nextMaxSidebar = computeMaxSidebarWidth(nextVw)
+        const nextEffSidebar = Math.min(
+          nextMaxSidebar,
+          Math.max(MIN_SIDEBAR_WIDTH, sidebarWidthRef.current),
+        )
+        const nextLeftOccupied = isSidebarVisible
+          ? RAIL_WIDTH + nextEffSidebar
+          : RAIL_WIDTH
+        const nextEffAi = clampAiDrawerWidth(
+          aiWidthRef.current,
+          nextVw,
+          nextLeftOccupied,
+        )
+
+        const sidebarChanged =
+          isSidebarVisible && nextEffSidebar !== effectiveSidebarWidthRef.current
+        const aiChanged = isAiOpen && nextEffAi !== effectiveAiWidthRef.current
+        if (sidebarChanged || aiChanged) {
+          setViewportWidth(nextVw)
+        }
+      })
+    }
+    window.addEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      if (rafId !== null) window.cancelAnimationFrame(rafId)
+    }
+  }, [])
 
   const loadGlobalData = useCallback(async () => {
     setSummaryLoading(true)
@@ -727,7 +777,18 @@ export default function App() {
     setAiOpen(true)
   }, [])
 
-  const handleCloseAi = useCallback(() => setAiOpen(false), [])
+  const handleCloseAi = useCallback(() => {
+    setPendingPrompt(null)
+    setPendingAction(null)
+    setAiOpen(false)
+  }, [])
+  const handleToggleAi = useCallback(() => {
+    if (aiOpen) {
+      handleCloseAi()
+    } else {
+      setAiOpen(true)
+    }
+  }, [aiOpen, handleCloseAi])
   const handleClearPendingPrompt = useCallback(() => setPendingPrompt(null), [])
   const handleClearPendingAction = useCallback(() => setPendingAction(null), [])
   const handleOpenSleepRhythm = useCallback(() => {
@@ -750,6 +811,30 @@ export default function App() {
   const handleAiResizeStart = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
     setResizingAi(true)
+  }, [])
+  const handleAiResizeReset = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      const currentVw = window.innerWidth
+      setViewportWidth((prev) => (prev === currentVw ? prev : currentVw))
+    }
+    setAiWidth(DEFAULT_AI_WIDTH)
+    try {
+      window.localStorage.setItem(AI_WIDTH_KEY, String(DEFAULT_AI_WIDTH))
+    } catch {
+      // ignore storage errors
+    }
+  }, [])
+  const handleSidebarResizeAutoFit = useCallback((nextWidth: number) => {
+    if (typeof window !== 'undefined') {
+      const currentVw = window.innerWidth
+      setViewportWidth((prev) => (prev === currentVw ? prev : currentVw))
+    }
+    setSidebarWidth(nextWidth)
+    try {
+      window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(nextWidth))
+    } catch {
+      // ignore storage errors
+    }
   }, [])
   const aiContext = useMemo(
     () => ({
@@ -877,7 +962,7 @@ export default function App() {
         const key = e.key.toLowerCase()
         if (e.code === 'KeyK' || key === 'k') {
           e.preventDefault()
-          setAiOpen((prev) => !prev)
+          handleToggleAi()
         } else if (e.code === 'KeyB' || key === 'b') {
           e.preventDefault()
           handleSelectMetrics()
@@ -965,7 +1050,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeDashboardId, activeDashboards, activeView.type, aiOpen, appSettingsOpen, handleSelectDashboardTab, handleSelectMetrics, lang, navigateWithGuard, onboardingOpen, openAppSettings, setLang, summary?.has_data, summaryEditing, toggleTheme])
+  }, [activeDashboardId, activeDashboards, activeView.type, aiOpen, appSettingsOpen, handleSelectDashboardTab, handleSelectMetrics, handleToggleAi, lang, navigateWithGuard, onboardingOpen, openAppSettings, setLang, summary?.has_data, summaryEditing, toggleTheme])
 
   // Drag-resize left Metrics panel and persist width
   useEffect(() => {
@@ -973,17 +1058,41 @@ export default function App() {
 
     document.body.style.cursor = 'col-resize'
     document.body.style.userSelect = 'none'
+    const currentVw = window.innerWidth
+    setViewportWidth((prev) => (prev === currentVw ? prev : currentVw))
 
-    const onMouseMove = (e: MouseEvent) => {
+    let rafId: number | null = null
+    let latestClientX: number | null = null
+
+    const flushResize = () => {
+      rafId = null
+      if (latestClientX === null) return
+      const clientX = latestClientX
+      latestClientX = null
       const maxAllowed = computeMaxSidebarWidth(window.innerWidth)
       const clamped = Math.min(
         maxAllowed,
-        Math.max(MIN_SIDEBAR_WIDTH, Math.round(e.clientX - RAIL_WIDTH)),
+        Math.max(MIN_SIDEBAR_WIDTH, Math.round(clientX - RAIL_WIDTH)),
       )
+      sidebarWidthRef.current = clamped
       setSidebarWidth(clamped)
     }
 
+    const onMouseMove = (e: MouseEvent) => {
+      latestClientX = e.clientX
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(flushResize)
+      }
+    }
+
     const onMouseUp = () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId)
+        rafId = null
+      }
+      if (latestClientX !== null) {
+        flushResize()
+      }
       setResizing(false)
       try {
         window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidthRef.current))
@@ -995,6 +1104,7 @@ export default function App() {
     window.addEventListener('mousemove', onMouseMove)
     window.addEventListener('mouseup', onMouseUp)
     return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId)
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
       window.removeEventListener('mousemove', onMouseMove)
@@ -1008,17 +1118,41 @@ export default function App() {
 
     document.body.style.cursor = 'col-resize'
     document.body.style.userSelect = 'none'
+    const currentVw = window.innerWidth
+    setViewportWidth((prev) => (prev === currentVw ? prev : currentVw))
 
-    const onMouseMove = (e: MouseEvent) => {
+    let rafId: number | null = null
+    let latestClientX: number | null = null
+
+    const flushResize = () => {
+      rafId = null
+      if (latestClientX === null) return
+      const clientX = latestClientX
+      latestClientX = null
       const clamped = clampAiDrawerWidth(
-        window.innerWidth - e.clientX,
+        window.innerWidth - clientX,
         window.innerWidth,
         leftOccupiedWidthRef.current,
       )
+      aiWidthRef.current = clamped
       setAiWidth(clamped)
     }
 
+    const onMouseMove = (e: MouseEvent) => {
+      latestClientX = e.clientX
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(flushResize)
+      }
+    }
+
     const onMouseUp = () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId)
+        rafId = null
+      }
+      if (latestClientX !== null) {
+        flushResize()
+      }
       setResizingAi(false)
       try {
         window.localStorage.setItem(AI_WIDTH_KEY, String(aiWidthRef.current))
@@ -1030,6 +1164,7 @@ export default function App() {
     window.addEventListener('mousemove', onMouseMove)
     window.addEventListener('mouseup', onMouseUp)
     return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId)
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
       window.removeEventListener('mousemove', onMouseMove)
@@ -1196,7 +1331,7 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => setAiOpen((prev) => !prev)}
+            onClick={handleToggleAi}
             title={`${activeView.type === 'plan' ? t('aiCoach') : t('aiAnalyst')} (${MOD_KEY}K)`}
             aria-pressed={aiOpen}
             className={`flex h-8 min-w-[124px] items-center justify-center gap-1.5 whitespace-nowrap rounded-control border px-3 text-xs font-medium transition ${FOCUS_RING_CLS} ${
@@ -1235,14 +1370,7 @@ export default function App() {
             e.preventDefault()
             setResizing(true)
           }}
-          onResizeAutoFit={(nextWidth) => {
-            setSidebarWidth(nextWidth)
-            try {
-              window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(nextWidth))
-            } catch {
-              // ignore storage errors
-            }
-          }}
+          onResizeAutoFit={handleSidebarResizeAutoFit}
         />
 
         <div className="flex min-w-0 flex-1 flex-col">
@@ -1348,14 +1476,7 @@ export default function App() {
               width={effectiveAiWidth}
               resizing={resizingAi}
               onResizeStart={handleAiResizeStart}
-              onResizeReset={() => {
-                setAiWidth(DEFAULT_AI_WIDTH)
-                try {
-                  window.localStorage.setItem(AI_WIDTH_KEY, String(DEFAULT_AI_WIDTH))
-                } catch {
-                  // ignore storage errors
-                }
-              }}
+              onResizeReset={handleAiResizeReset}
             />
           </Suspense>
         )}

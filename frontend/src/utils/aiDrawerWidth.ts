@@ -26,19 +26,20 @@ export function computeMaxAiDrawerWidth(
     return preferredMax
   }
   const availableHalf = Math.floor(Math.max(0, viewportWidth - safeLeft) * 0.5)
-  return Math.max(
-    0,
-    Math.min(MAX_AI_WIDTH, byRatio, Math.max(COMPACT_MIN_AI_WIDTH, byMainSpace), availableHalf),
-  )
+  return Math.max(0, Math.min(byRatio, COMPACT_MIN_AI_WIDTH, availableHalf))
 }
 
 /** Compute the effective lower drag bound for AiDrawer on the current viewport. */
 export function computeMinAiDrawerWidth(
   viewportWidth: number,
   leftOccupiedWidth: number = 58,
+  maxAllowed?: number,
 ): number {
-  const maxAllowed = computeMaxAiDrawerWidth(viewportWidth, leftOccupiedWidth)
-  return Math.min(MIN_AI_WIDTH, maxAllowed)
+  const effectiveMax =
+    maxAllowed !== undefined && Number.isFinite(maxAllowed)
+      ? maxAllowed
+      : computeMaxAiDrawerWidth(viewportWidth, leftOccupiedWidth)
+  return Math.min(MIN_AI_WIDTH, effectiveMax)
 }
 
 /**
@@ -51,7 +52,7 @@ export function clampAiDrawerWidth(
   leftOccupiedWidth: number = 58,
 ): number {
   const maxAllowed = computeMaxAiDrawerWidth(viewportWidth, leftOccupiedWidth)
-  const minAllowed = Math.min(MIN_AI_WIDTH, maxAllowed)
+  const minAllowed = computeMinAiDrawerWidth(viewportWidth, leftOccupiedWidth, maxAllowed)
   const raw = Number.isFinite(desiredWidth) ? Math.round(desiredWidth) : DEFAULT_AI_WIDTH
   return Math.min(maxAllowed, Math.max(minAllowed, raw))
 }

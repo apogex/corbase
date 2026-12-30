@@ -113,7 +113,7 @@ const CATEGORY_COLORS: Record<string, string> = {
 }
 
 const RAIL_TOOLTIP_CLASS =
-  'pointer-events-none invisible opacity-0 group-hover:visible group-hover:opacity-100 absolute left-full ml-[18px] z-50 inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-strong/80 bg-surface-elevated px-2.5 py-1 text-xs font-medium text-primary shadow-xl transition-opacity duration-100'
+  'pointer-events-none invisible opacity-0 group-hover:visible group-hover:opacity-100 absolute left-full ml-[18px] z-50 inline-flex items-center gap-2 whitespace-nowrap rounded-control border border-strong/80 bg-surface-elevated px-2.5 py-1 text-xs font-medium text-primary shadow-xl transition-opacity duration-100'
 
 export function Sidebar({
   categories,
@@ -348,6 +348,7 @@ export function Sidebar({
                 type="button"
                 onClick={item.onClick}
                 aria-label={item.label}
+                aria-current={item.active ? 'page' : undefined}
                 className={`group relative flex h-10 w-10 items-center justify-center rounded-panel transition ${FOCUS_RING_CLS} ${
                   item.active
                     ? item.activeBox
@@ -374,6 +375,7 @@ export function Sidebar({
             type="button"
             onClick={onSelectSync}
             aria-label={t('importSync')}
+            aria-current={activeView.type === 'sync' ? 'page' : undefined}
             className={`group relative flex h-10 w-10 items-center justify-center rounded-panel transition ${FOCUS_RING_CLS} ${
               activeView.type === 'sync'
                 ? 'bg-surface-active text-cyan-400 ring-1 ring-inset ring-cyan-500/70 shadow-sm shadow-cyan-500/15'
@@ -441,7 +443,7 @@ export function Sidebar({
               <div className="truncate text-xs font-semibold uppercase tracking-wider text-primary">
                 {t('metrics')}
               </div>
-              <div className="truncate text-[11px] text-secondary">
+              <div className="truncate text-[11px] tabular-nums text-secondary">
                 {totalAvailable} · {t('metricsCatalogSubtitle')}
               </div>
             </div>

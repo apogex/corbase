@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Check,
@@ -40,7 +40,10 @@ import {
 import { DEFAULT_PRIVACY_URL, DEFAULT_PRIVACY_URL_RU, openExternalUrl } from '../../utils/platform'
 import type { ProfilePresetId } from '../../utils/summaryLayout'
 import { Alert, Badge, Button, FOCUS_RING_CLS, FormField, Input, Modal, SegmentedControl, Select } from '../ui'
-import { AiQuickPromptsTab } from './AiQuickPromptsTab'
+
+const AiQuickPromptsTab = lazy(() =>
+  import('./AiQuickPromptsTab').then((m) => ({ default: m.AiQuickPromptsTab })),
+)
 
 export type AiSettingsModalTab = 'providers' | 'behavior' | 'prompts'
 
@@ -139,7 +142,10 @@ export function AiSettingsModal({
   const { lang, t } = useI18n()
   const [tab, setTab] = useState<AiSettingsModalTab>(initialTab)
   const [promptsFormDirty, setPromptsFormDirty] = useState(false)
-  const [pendingTabAction, setPendingTabAction] = useState<(() => void) | null>(null)
+  const [pendingTabIntent, setPendingTabIntent] = useState<AiSettingsModalTab | 'close' | null>(null)
+  const [promptsAddMode, setPromptsAddMode] = useState(
+    () => open && initialTab === 'prompts' && initialPromptsAddMode,
+  )
   const [selectedPid, setSelectedPid] = useState<AiProviderId>('gemini')
 
   const [apiKeyInput, setApiKeyInput] = useState('')
@@ -226,12 +232,14 @@ export function AiSettingsModal({
       modelsReqSeqRef.current += 1
       setDeleteModalOpen(false)
       setPromptsFormDirty(false)
-      setPendingTabAction(null)
+      setPendingTabIntent(null)
+      setPromptsAddMode(false)
       return
     }
     setTab(initialTab)
     setPromptsFormDirty(false)
-    setPendingTabAction(null)
+    setPendingTabIntent(null)
+    setPromptsAddMode(initialTab === 'prompts' && initialPromptsAddMode)
     const startPid = initialProvider ?? settings?.active_provider ?? 'gemini'
     selectedPidRef.current = startPid
     setSelectedPid(startPid)
@@ -245,34 +253,49 @@ export function AiSettingsModal({
     if (startPid === 'ollama') {
       void refreshModels(startPid, false)
     }
-  }, [open, initialTab, initialProvider])
+  }, [open, initialTab, initialProvider, initialPromptsAddMode])
+
+  useEffect(() => {
+    if (!promptsFormDirty) {
+      setPendingTabIntent(null)
+    }
+  }, [promptsFormDirty])
 
   const handleRequestTabChange = (nextTab: AiSettingsModalTab) => {
     if (nextTab === tab) return
     if (tab === 'prompts' && promptsFormDirty) {
-      setPendingTabAction(() => () => {
-        setPendingTabAction(null)
-        setPromptsFormDirty(false)
-        setTab(nextTab)
-      })
+      setPendingTabIntent(nextTab)
       return
     }
-    setPendingTabAction(null)
+    setPendingTabIntent(null)
+    if (tab === 'prompts') setPromptsAddMode(false)
     setTab(nextTab)
   }
 
   const handleRequestClose = () => {
     if (tab === 'prompts' && promptsFormDirty) {
-      setPendingTabAction(() => () => {
-        setPendingTabAction(null)
-        setPromptsFormDirty(false)
-        onClose()
-      })
+      setPendingTabIntent((prev) => prev ?? 'close')
       return
     }
-    setPendingTabAction(null)
+    setPendingTabIntent(null)
     onClose()
   }
+
+  const handleConfirmPendingTabIntent = useCallback(() => {
+    const intent = pendingTabIntent
+    setPendingTabIntent(null)
+    setPromptsFormDirty(false)
+    if (intent === 'close') {
+      onClose()
+    } else if (intent) {
+      setPromptsAddMode(false)
+      setTab(intent)
+    }
+  }, [pendingTabIntent, onClose])
+
+  const handleCancelPendingTabIntent = useCallback(() => {
+    setPendingTabIntent(null)
+  }, [])
 
   const handleSelectProvider = (pid: AiProviderId) => {
     if (pid === selectedPid) return
@@ -656,7 +679,8 @@ export function AiSettingsModal({
     }
   }
 
-  const behaviorSegWrapCls = lang === 'ru' ? 'w-[228px] shrink-0' : 'w-[184px] shrink-0'
+  const behaviorSegWrapCls =
+    lang === 'ru' ? 'w-full shrink-0 sm:w-[228px]' : 'w-full shrink-0 sm:w-[184px]'
   const allModels = liveModels ?? pState?.available_models ?? []
   const privacyMode: AiPrivacyMode | null =
     selectedPid === 'custom'
@@ -707,10 +731,11 @@ export function AiSettingsModal({
       </div>
 
       {/* Top Segmented Tabs */}
-      <div className="shrink-0 border-b border-subtle/80 px-5 py-3">
+      <div className="shrink-0 overflow-x-auto border-b border-subtle/80 px-5 py-3">
         <SegmentedControl<AiSettingsModalTab>
           size="lg"
           fullWidth
+          className="min-w-max"
           ariaLabel={t('aiSettingsTitle')}
           value={tab}
           onChange={handleRequestTabChange}
@@ -723,12 +748,12 @@ export function AiSettingsModal({
       </div>
 
       {tab === 'providers' ? (
-        <div
-          className="grid min-h-0 flex-1 overflow-hidden"
-          style={{ gridTemplateColumns: '216px 1fr' }}
-        >
+        <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden sm:grid-cols-[180px_minmax(0,1fr)] sm:grid-rows-1 md:grid-cols-[216px_minmax(0,1fr)]">
           {/* Left Rail */}
-          <div className="space-y-1 overflow-y-auto border-r border-subtle/80 bg-surface-canvas/45 p-3">
+          <nav
+            aria-label={t('aiProvidersListLabel')}
+            className="max-h-36 space-y-1 overflow-y-auto border-b border-subtle/80 bg-surface-canvas/45 p-3 sm:max-h-none sm:border-r sm:border-b-0"
+          >
             <div className="px-2 pb-1 text-[11px] font-medium text-muted">
               {t('aiProvidersListLabel')}
             </div>
@@ -740,6 +765,7 @@ export function AiSettingsModal({
                 <button
                   key={pid}
                   type="button"
+                  aria-current={isSelected ? 'page' : undefined}
                   onClick={() => handleSelectProvider(pid)}
                   className={`flex w-full items-center gap-2.5 rounded-panel border px-2.5 py-2 text-left transition ${FOCUS_RING_CLS} ${
                     isSelected
@@ -757,7 +783,7 @@ export function AiSettingsModal({
                 </button>
               )
             })}
-          </div>
+          </nav>
 
           {/* Right Detail Pane */}
           <div className="flex min-w-0 flex-col gap-3.5 overflow-y-scroll py-5 pl-5 pr-3.5">
@@ -954,16 +980,17 @@ export function AiSettingsModal({
                       {selectedPid === 'ollama' ? t('aiOllamaLiveHint') : t('aiLiveModelsHint')}
                     </Badge>
                   )}
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconOnly
                     onClick={() => void refreshModels(selectedPid, true, true)}
                     disabled={loadingModels}
                     aria-label={t('aiRefreshModels')}
                     title={t('aiRefreshModels')}
-                    className={`inline-flex h-6 w-6 items-center justify-center rounded-control text-secondary transition hover:bg-surface-subtle hover:text-primary disabled:opacity-45 ${FOCUS_RING_CLS}`}
                   >
-                    <RefreshCw className={`h-3 w-3 ${loadingModels ? 'animate-spin' : ''}`} />
-                  </button>
+                    <RefreshCw className={`h-3.5 w-3.5 ${loadingModels ? 'animate-spin' : ''}`} />
+                  </Button>
                 </div>
               </div>
               {allModels.length > 0 && (
@@ -1006,7 +1033,7 @@ export function AiSettingsModal({
                 <button
                   type="button"
                   onClick={() => setAdvancedOpen((v) => !v)}
-                  className={`flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs font-medium text-body-muted hover:text-primary ${FOCUS_RING_CLS}`}
+                  className={`flex w-full items-center justify-between rounded-panel px-3.5 py-2.5 text-left text-xs font-medium text-body-muted hover:text-primary ${FOCUS_RING_CLS}`}
                 >
                   <span>{t('aiAdvancedLabel')}</span>
                   <ChevronDown className={`h-3.5 w-3.5 transition-transform ${advancedOpen ? 'rotate-180' : ''}`} />
@@ -1075,26 +1102,36 @@ export function AiSettingsModal({
           </div>
         </div>
       ) : tab === 'prompts' ? (
-        <AiQuickPromptsTab
-          currentView={initialPromptsView}
-          profilePreset={profilePreset}
-          initialPrefs={quickPromptsPrefs ?? settings?.quick_prompts ?? null}
-          initialAddMode={initialPromptsAddMode}
-          pendingTabSwitch={pendingTabAction}
-          onCancelPendingTabSwitch={() => setPendingTabAction(null)}
-          onDirtyChange={setPromptsFormDirty}
-          onPromptsUpdated={(next) => {
-            onPromptsUpdated?.(next)
-            if (settings) {
-              onSettingsUpdated({ ...settings, quick_prompts: next })
-            }
-          }}
-          onClose={handleRequestClose}
-        />
+        <Suspense
+          fallback={
+            <div className="flex min-h-0 flex-1 items-center justify-center">
+              <Loader2 className="h-5 w-5 animate-spin text-muted" />
+            </div>
+          }
+        >
+          <AiQuickPromptsTab
+            currentView={initialPromptsView}
+            profilePreset={profilePreset}
+            initialPrefs={quickPromptsPrefs ?? settings?.quick_prompts ?? null}
+            initialAddMode={promptsAddMode}
+            hasPendingTabSwitch={pendingTabIntent !== null}
+            onConfirmPendingTabSwitch={handleConfirmPendingTabIntent}
+            onCancelPendingTabSwitch={handleCancelPendingTabIntent}
+            onDirtyChange={setPromptsFormDirty}
+            onPromptsUpdated={(next) => {
+              if (onPromptsUpdated) {
+                onPromptsUpdated(next)
+              } else if (settings) {
+                onSettingsUpdated({ ...settings, quick_prompts: next })
+              }
+            }}
+            onClose={handleRequestClose}
+          />
+        </Suspense>
       ) : (
         <div className="min-h-0 flex-1 space-y-3 overflow-y-scroll py-5 pl-5 pr-3.5">
-          <div className="flex items-center justify-between gap-4 rounded-panel border border-subtle/80 bg-surface-canvas/60 px-3.5 py-3">
-            <div className="min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-subtle/80 bg-surface-canvas/60 px-3.5 py-3 sm:flex-nowrap sm:gap-4">
+            <div className="min-w-0 flex-1">
               <div className="text-xs font-medium text-body">{t('aiResponseStyleLabel')}</div>
               <div className="text-[11px] text-secondary">{t('aiResponseStyleHint')}</div>
             </div>
@@ -1113,8 +1150,8 @@ export function AiSettingsModal({
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-4 rounded-panel border border-subtle/80 bg-surface-canvas/60 px-3.5 py-3">
-            <div className="min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-subtle/80 bg-surface-canvas/60 px-3.5 py-3 sm:flex-nowrap sm:gap-4">
+            <div className="min-w-0 flex-1">
               <div className="text-xs font-medium text-body">{t('aiShareJournalLabel')}</div>
               <div className="text-[11px] text-secondary">{t('aiShareJournalHint')}</div>
             </div>
@@ -1133,8 +1170,8 @@ export function AiSettingsModal({
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-4 rounded-panel border border-subtle/80 bg-surface-canvas/60 px-3.5 py-3">
-            <div className="min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-subtle/80 bg-surface-canvas/60 px-3.5 py-3 sm:flex-nowrap sm:gap-4">
+            <div className="min-w-0 flex-1">
               <div className="text-xs font-medium text-body">{t('aiLocalOnlyLockLabel')}</div>
               <div className="text-[11px] text-secondary">{t('aiLocalOnlyLockHint')}</div>
             </div>
@@ -1169,7 +1206,7 @@ export function AiSettingsModal({
 
       {/* Footer */}
       {tab === 'providers' && (
-        <div className="flex items-center justify-between border-t border-subtle/80 px-5 py-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-subtle/80 px-5 py-3">
           <div>
             {selectedPid === 'ollama' &&
               ((ollamaReachable === true && allModels.length > 0) ||
@@ -1202,7 +1239,7 @@ export function AiSettingsModal({
               </Button>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center gap-2">
             <Button variant="secondary" size="md" disabled={saving || testing} onClick={() => void handleTest()}>
               {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
               <span>{testing ? t('aiTesting') : t('aiTestConnection')}</span>
@@ -1217,6 +1254,14 @@ export function AiSettingsModal({
               <span>{t('aiSaveAndActivate')}</span>
             </Button>
           </div>
+        </div>
+      )}
+
+      {tab === 'behavior' && (
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-subtle/80 px-5 py-3">
+          <Button variant="secondary" size="md" onClick={handleRequestClose}>
+            {t('aboutClose')}
+          </Button>
         </div>
       )}
     </Modal>

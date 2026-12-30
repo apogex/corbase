@@ -757,7 +757,6 @@ export const translations = {
     aiPlaceholder: 'Ask about recovery, sleep, or next workout...',
     aiPlaceholderWellness: 'Ask about recovery, sleep, vitals, or journal...',
     aiPromptsEditBtn: 'Customize',
-    aiPromptsModalTitle: 'Quick Prompts',
     aiPromptsScreensLabel: 'Screens',
     aiPromptsSubDefault: 'General chat prompts',
     aiPromptsSubMetric: 'Metric detail chart',
@@ -769,7 +768,6 @@ export const translations = {
     aiPromptsPackWellness: 'Health & Sleep',
     aiPromptsPackFitness: 'Fitness',
     aiPromptsPackEndurance: 'Endurance',
-    aiPromptsProfileHint: 'Active profile:',
     aiPromptsMetricNote: 'Summary prompts also appear below on the Metrics screen',
     aiPromptsUnsavedDraftWarn: 'You have unsaved changes in the prompt editor',
     aiPromptsDiscardDraftBtn: 'Discard changes',
@@ -778,6 +776,7 @@ export const translations = {
     aiPromptsBadgeEdited: 'Edited',
     aiPromptsBadgeCustom: 'Custom',
     aiPromptsBadgeAllViews: 'All screens',
+    aiPromptsBadgeHidden: 'Hidden',
     aiPromptsAddBtn: 'Add prompt',
     aiPromptsEditFormTitle: 'Edit prompt',
     aiPromptsAddFormTitle: 'New prompt',
@@ -792,6 +791,7 @@ export const translations = {
     aiPromptsDeleteBtn: 'Delete',
     aiPromptsHideBtn: 'Hide',
     aiPromptsShowBtn: 'Show',
+    aiPromptsShowHiddenBtn: 'Show hidden',
     aiPromptsMoveUp: 'Move up',
     aiPromptsMoveDown: 'Move down',
     aiPromptsEditItemBtn: 'Edit',
@@ -946,12 +946,6 @@ export const translations = {
       'For informational purposes only, not medical advice or diagnosis.',
     queryingTool: 'Querying',
     analyzing: 'Analyzing...',
-    quickPromptList: [
-      "Morning Readiness Brief: summarize my sleep, overnight HRV, RHR, factor in my Daily Journal tags and notes, and recommend today's training.",
-      'Weekly Training Review: evaluate load, ACWR, recovery trend, and propose next week within safe TRIMP budget.',
-      'Explain the trend in the currently selected metric and timeframe.',
-      'Check for any elevated physiological strain, accumulated fatigue, or gait asymmetry signals.',
-    ],
 
     // Daily Journal
     journalSubtitle: 'Daily tags catalog & notes stored in your selected config folder (local or synced)',
@@ -1098,14 +1092,7 @@ export const translations = {
     planApplyingAiBtn: 'Applying...',
     planAppliedAiBtn: 'Applied to Calendar',
     planOpenCalendarBtn: 'Open Calendar',
-    planSessionsUnit: 'sessions',
     planRestShort: 'Rest',
-    aiPlanQuickPrompts: [
-      'Build next week’s training plan (Mon–Sun) based on my Readiness, ACWR, and safe TRIMP budget. Keep it realistic for my sports.',
-      'Adjust my current week plan considering today’s Recovery Score, HRV, and sleep.',
-      'Give me a 2-session day this week (e.g. AM mobility/strength + PM cardio) within safe load.',
-      'Analyze my compliance this week and suggest how to rebalance remaining sessions.',
-    ],
 
     // About Modal
     aboutDesc:
@@ -2141,7 +2128,6 @@ export const translations = {
     aiPlaceholder: 'Спросите про восстановление, сон или тренировку...',
     aiPlaceholderWellness: 'Спросите про восстановление, сон, самочувствие или дневник...',
     aiPromptsEditBtn: 'Настроить',
-    aiPromptsModalTitle: 'Быстрые запросы',
     aiPromptsScreensLabel: 'Экраны',
     aiPromptsSubDefault: 'Общие запросы чата',
     aiPromptsSubMetric: 'График метрики',
@@ -2153,7 +2139,6 @@ export const translations = {
     aiPromptsPackWellness: 'Здоровье и сон',
     aiPromptsPackFitness: 'Фитнес',
     aiPromptsPackEndurance: 'Выносливость',
-    aiPromptsProfileHint: 'Активный профиль:',
     aiPromptsMetricNote: 'На экране метрик ниже также показываются запросы Сводки',
     aiPromptsUnsavedDraftWarn: 'В редакторе запроса есть несохранённые изменения',
     aiPromptsDiscardDraftBtn: 'Отбросить',
@@ -2162,6 +2147,7 @@ export const translations = {
     aiPromptsBadgeEdited: 'Изменён',
     aiPromptsBadgeCustom: 'Свой',
     aiPromptsBadgeAllViews: 'Везде',
+    aiPromptsBadgeHidden: 'Скрыт',
     aiPromptsAddBtn: 'Добавить запрос',
     aiPromptsEditFormTitle: 'Редактировать запрос',
     aiPromptsAddFormTitle: 'Новый запрос',
@@ -2176,6 +2162,7 @@ export const translations = {
     aiPromptsDeleteBtn: 'Удалить',
     aiPromptsHideBtn: 'Скрыть',
     aiPromptsShowBtn: 'Показать',
+    aiPromptsShowHiddenBtn: 'Показать скрытые',
     aiPromptsMoveUp: 'Выше',
     aiPromptsMoveDown: 'Ниже',
     aiPromptsEditItemBtn: 'Изменить',
@@ -2331,12 +2318,6 @@ export const translations = {
       'Носит информационный характер, не является медицинской консультацией или диагнозом.',
     queryingTool: 'Запрос',
     analyzing: 'Анализирую...',
-    quickPromptList: [
-      'Утренний брифинг: оцени мой сон, ночной HRV, пульс покоя, учти записи и теги из дневника и дай рекомендацию по тренировке на сегодня.',
-      'Недельный разбор: оцени нагрузку, ACWR, тренд восстановления и предложи план на следующую неделю в рамках бюджета TRIMP.',
-      'Объясни тренд текущей открытой метрики за выбранный период.',
-      'Проверь признаки повышенной физиологической нагрузки, накопленной усталости или асимметрии походки.',
-    ],
 
     // Daily Journal
     journalSubtitle: 'Каталог тегов и заметки в выбранной папке конфигураций (локально или в синхронизируемой папке)',
@@ -2483,14 +2464,7 @@ export const translations = {
     planApplyingAiBtn: 'Сохранение...',
     planAppliedAiBtn: 'Добавлено в календарь',
     planOpenCalendarBtn: 'Открыть календарь',
-    planSessionsUnit: 'тренировок',
     planRestShort: 'Отдых',
-    aiPlanQuickPrompts: [
-      'Составь план тренировок на следующую неделю (Пн–Вс) с учётом моего Readiness, ACWR и безопасного бюджета TRIMP.',
-      'Скорректируй план на текущую неделю под сегодняшнее восстановление, HRV и сон.',
-      'Поставь на один из дней двойную тренировку (например, утром силовая/мобильность, вечером вело или дорожка) в рамках нагрузки.',
-      'Оцени выполнение текущего плана и подскажи, как перераспределить оставшиеся дни.',
-    ],
 
     // About Modal
     aboutDesc:

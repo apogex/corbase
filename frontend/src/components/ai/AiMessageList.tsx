@@ -211,7 +211,7 @@ const AiMessageRow = memo(function AiMessageRow({
                       <span
                         key={dIso}
                         title={summaryText}
-                        className="inline-flex min-w-0 max-w-full flex-auto items-center justify-center gap-1 rounded-control-sm border border-strong/80 bg-surface-card px-2 py-1 text-[11px] text-body"
+                        className="inline-flex min-w-0 max-w-full flex-auto items-center justify-center gap-1 rounded-control-sm border border-strong/80 bg-surface-card px-2 py-1 text-[11px] tabular-nums text-body"
                       >
                         <SportIcon sport={items[0].sport} className="h-2.5 w-2.5 shrink-0" />
                         <span className="truncate">{summaryText}</span>
@@ -413,7 +413,7 @@ export const AiMessageList = memo(function AiMessageList({
               title={t('aiNotConfiguredTitle')}
               className="p-3"
             >
-              <p className="text-[11px] leading-relaxed text-amber-200/80">
+              <p className="text-[11px] leading-relaxed text-amber-200">
                 {t('aiNotConfiguredDesc')}
               </p>
               <Button
@@ -443,7 +443,6 @@ export const AiMessageList = memo(function AiMessageList({
                     variant="ghost"
                     size="sm"
                     onClick={onCustomizePrompts}
-                    className="h-6 px-2 text-[11px]"
                   >
                     <SlidersHorizontal className="h-3 w-3" />
                     <span>{t('aiPromptsEditBtn')}</span>
@@ -462,7 +461,7 @@ export const AiMessageList = memo(function AiMessageList({
                         onClick={onRestoreDefaultPrompts}
                       >
                         <RotateCcw className="h-3 w-3" />
-                        <span>{t('aiPromptsResetBuiltinBtn')}</span>
+                        <span>{t('aiPromptsShowHiddenBtn')}</span>
                       </Button>
                     )}
                     {onOpenAddPrompt && (
@@ -483,9 +482,10 @@ export const AiMessageList = memo(function AiMessageList({
                   <button
                     key={q.id}
                     type="button"
+                    disabled={!isConfigured}
                     title={q.prompt}
                     onClick={() => onSendPrompt(q.prompt)}
-                    className={`w-full rounded-control border border-subtle/80 bg-surface-panel/40 px-3 py-2 text-left transition hover:border-strong hover:bg-surface-subtle/70 hover:text-primary ${FOCUS_RING_CLS}`}
+                    className={`w-full rounded-control border border-subtle/80 bg-surface-panel/40 px-3 py-2 text-left transition hover:border-strong hover:bg-surface-subtle/70 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-subtle/80 disabled:hover:bg-surface-panel/40 ${FOCUS_RING_CLS}`}
                   >
                     <div className="truncate text-xs font-medium text-primary">{q.title}</div>
                     <div className="mt-0.5 truncate text-[11px] text-secondary">{q.prompt}</div>

@@ -75,15 +75,15 @@ export function AiComposer({
           className="block w-full min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words bg-transparent text-xs leading-relaxed text-primary placeholder-muted focus:outline-none"
         />
 
-        <div className="mt-2 flex items-center justify-between gap-2 border-t border-subtle/70 pt-2">
-          <div ref={modelMenuRef} className="relative min-w-0 flex-1">
+        <div className="relative mt-2 flex items-center justify-between gap-2 border-t border-subtle/70 pt-2">
+          <div ref={modelMenuRef} className="min-w-0 flex-1">
             <button
               type="button"
               disabled={streaming}
               onClick={onToggleModelMenu}
               aria-label={t('aiModelLabel')}
               aria-expanded={modelMenuOpen}
-              className={`flex max-w-[min(225px,100%)] items-center gap-1.5 rounded-control border border-subtle bg-surface-canvas/70 px-2.5 py-1 text-[11px] font-medium text-body-muted transition hover:border-strong hover:text-primary disabled:opacity-50 ${FOCUS_RING_CLS}`}
+              className={`flex h-7 max-w-[min(225px,100%)] items-center gap-1.5 rounded-control border border-subtle bg-surface-canvas/70 px-2.5 text-[11px] font-medium text-body-muted transition hover:border-strong hover:text-primary disabled:opacity-50 ${FOCUS_RING_CLS}`}
             >
               {activeIsLocal ? (
                 <Cpu className="h-3 w-3 shrink-0 text-sky-400" />
@@ -101,7 +101,7 @@ export function AiComposer({
             </button>
 
             {modelMenuOpen && (
-              <div className="absolute bottom-full left-0 z-30 mb-1.5 max-h-72 w-64 max-w-[calc(100vw-4rem)] overflow-y-auto rounded-panel border border-strong/80 bg-surface-elevated p-1.5 shadow-2xl">
+              <div className="absolute bottom-full left-0 z-30 mb-1.5 max-h-72 w-[min(16rem,calc(100vw-3rem))] max-w-full overflow-y-auto rounded-panel border border-strong/80 bg-surface-elevated p-1.5 shadow-2xl">
                 {groupedSections.map((sec, sIdx) => (
                   <div key={sec.provider}>
                     {sIdx > 0 && <div className="my-1 border-t border-subtle/80" />}
@@ -118,7 +118,7 @@ export function AiComposer({
                             onCloseModelMenu()
                             onSelectProviderModel(sec.provider, m.id)
                           }}
-                          className={`flex w-full items-center justify-between gap-2 rounded-control border px-2 py-1.5 text-left text-[11.5px] transition ${FOCUS_RING_CLS} ${
+                          className={`flex w-full items-center justify-between gap-2 rounded-control border px-2 py-1.5 text-left text-xs transition ${FOCUS_RING_CLS} ${
                             active
                               ? 'border-focus/80 bg-[var(--color-segment-thumb)] font-medium text-primary shadow-[var(--shadow-segment-thumb)]'
                               : 'border-transparent text-body-muted hover:bg-surface-subtle/80 hover:text-primary'
@@ -146,7 +146,7 @@ export function AiComposer({
                     onCloseModelMenu()
                     onOpenManageProviders()
                   }}
-                  className={`flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-[11.5px] font-medium text-secondary transition hover:bg-surface-subtle/80 hover:text-primary ${FOCUS_RING_CLS}`}
+                  className={`flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-xs font-medium text-secondary transition hover:bg-surface-subtle/80 hover:text-primary ${FOCUS_RING_CLS}`}
                 >
                   <Settings className="h-3.5 w-3.5 shrink-0" />
                   <span>{t('aiManageProvidersBtn')}</span>

@@ -4,58 +4,40 @@ import test from 'node:test'
 import type { AiQuickPromptsPrefs } from '../src/api/client'
 import { translations } from '../src/i18n/translations'
 import { PRIMARY_NAV_SECTIONS, PROMPT_SCREEN_SECTIONS } from '../src/utils/navigationSections'
+import { resolveEffectiveProfilePreset as resolveEffectiveProfilePresetFromLayout } from '../src/utils/summaryLayout'
 import {
   ALL_BUILTIN_QUICK_PROMPT_IDS,
   MAX_CUSTOM_QUICK_PROMPTS,
   clearBuiltinOverride,
+  countVisiblePromptsByScope,
   deleteCustomPrompt,
   emptyQuickPromptsPrefs,
   generateCustomPromptId,
   getMorningBriefingPrompt,
   movePromptInScope,
+  profilePresetToBasePack,
   resolveActivePromptScope,
-  resolveEffectiveBasePack,
   resolveEffectiveProfilePreset,
   resolveQuickPrompts,
   resolveScopePromptsForEditor,
   setQuickPromptsBasePack,
   toggleBuiltinHidden,
+  unhideScopeBuiltins,
   upsertBuiltinOverride,
   upsertCustomPrompt,
   validatePromptDraft,
 } from '../src/utils/aiQuickPrompts'
 
-test('resolveEffectiveProfilePreset and resolveEffectiveBasePack follow explicit base_pack -> active tab -> profilePreset -> raceGoal chain', () => {
-  // Explicit base_pack always wins over stale dashboard.profile_preset (e.g. pro_lab with custom tab)
-  assert.equal(
-    resolveEffectiveBasePack({
-      basePack: 'wellness',
-      profilePreset: 'pro_lab',
-      activeDashboardPresetKey: null,
-      hasRaceGoal: true,
-    }),
-    'wellness',
-  )
-  assert.equal(
-    resolveEffectiveBasePack({
-      basePack: 'fitness',
-      profilePreset: 'endurance',
-      activeDashboardPresetKey: 'endurance_overview',
-      hasRaceGoal: true,
-    }),
-    'fitness',
-  )
+test('resolveEffectiveProfilePreset, profilePresetToBasePack, and explicit base_pack follow active tab -> profilePreset -> raceGoal chain', () => {
+  assert.equal(resolveEffectiveProfilePreset, resolveEffectiveProfilePresetFromLayout)
 
-  // When base_pack is null, active dashboard tab preset_key beats stale profile_preset
-  assert.equal(
-    resolveEffectiveBasePack({
-      basePack: null,
-      profilePreset: 'pro_lab',
-      activeDashboardPresetKey: 'wellness_today',
-      hasRaceGoal: true,
-    }),
-    'wellness',
-  )
+  // profilePresetToBasePack maps all 4 profile presets into 3 base packs
+  assert.equal(profilePresetToBasePack('wellness'), 'wellness')
+  assert.equal(profilePresetToBasePack('fitness'), 'fitness')
+  assert.equal(profilePresetToBasePack('endurance'), 'endurance')
+  assert.equal(profilePresetToBasePack('pro_lab'), 'endurance')
+
+  // Active dashboard tab preset_key beats stale profile_preset
   assert.equal(
     resolveEffectiveProfilePreset({
       profilePreset: 'wellness',
@@ -63,6 +45,14 @@ test('resolveEffectiveProfilePreset and resolveEffectiveBasePack follow explicit
       hasRaceGoal: true,
     }),
     'endurance',
+  )
+  assert.equal(
+    resolveEffectiveProfilePreset({
+      profilePreset: 'pro_lab',
+      activeDashboardPresetKey: 'wellness_today',
+      hasRaceGoal: true,
+    }),
+    'wellness',
   )
 
   // profile_preset === null falls back to active dashboard tab preset_key
@@ -138,6 +128,22 @@ test('resolveEffectiveProfilePreset and resolveEffectiveBasePack follow explicit
   assert.equal(
     getMorningBriefingPrompt('pro_lab', 'en', withPack),
     translations.en.aiQuickPromptsBuiltin.wellness_morning.prompt,
+  )
+
+  // Explicit base_pack='fitness' also overrides endurance profilePreset across both helpers
+  const withFitnessPack = setQuickPromptsBasePack(emptyQuickPromptsPrefs(), 'fitness')
+  assert.deepEqual(
+    resolveQuickPrompts({
+      view: 'summary',
+      profilePreset: 'endurance',
+      lang: 'en',
+      prefs: withFitnessPack,
+    }).map((p) => p.id),
+    ['fitness_morning', 'fitness_week', 'fitness_recovery_habits', 'fitness_strain'],
+  )
+  assert.equal(
+    getMorningBriefingPrompt('endurance', 'ru', withFitnessPack),
+    translations.ru.aiQuickPromptsBuiltin.fitness_morning.prompt,
   )
 })
 
@@ -377,4 +383,382 @@ test('PROMPT_SCREEN_SECTIONS mirrors PRIMARY_NAV_SECTIONS order, icons, and labe
     PROMPT_SCREEN_SECTIONS.map((s) => translations.ru[s.labelKey]),
     ['Сводка', 'Метрики', 'План тренировок', 'Дневник', 'Ритм сна', 'Настройки атлета'],
   )
+})
+
+test('PM-4: resolveQuickPrompts on metric places metric-specific prompts before default prompts and respects explicit metric order for scope=all', () => {
+  let prefs = emptyQuickPromptsPrefs()
+  prefs = upsertCustomPrompt(prefs, {
+    id: 'custom_metric_only',
+    title: 'Metric deep dive',
+    prompt: 'Explain the 30-day rolling slope for this metric',
+    scope: 'metric',
+  })
+  prefs = upsertCustomPrompt(prefs, {
+    id: 'custom_all_one',
+    title: 'Global check',
+    prompt: 'Summarize recent recovery and sleep trends',
+    scope: 'all',
+  })
+  prefs = upsertCustomPrompt(prefs, {
+    id: 'custom_all_two',
+    title: 'Travel check',
+    prompt: 'Compare post-travel HRV and sleep to my baseline',
+    scope: 'all',
+  })
+
+  // Without order_by_scope.metric: metric-specific prompts come first, then default prompts
+  // (including scope='all' prompts at their default positions, deduplicated).
+  const defaultMetricOrder = resolveQuickPrompts({
+    view: 'metric',
+    profilePreset: 'wellness',
+    lang: 'en',
+    prefs,
+  }).map((p) => p.id)
+  assert.deepEqual(defaultMetricOrder, [
+    'metric_trend',
+    'custom_metric_only',
+    'wellness_morning',
+    'wellness_week',
+    'wellness_vitals',
+    'wellness_journal_link',
+    'custom_all_one',
+    'custom_all_two',
+  ])
+
+  // Moving custom_all_one in `default` scope updates where it appears on `metric`
+  // when `order_by_scope.metric` does not explicitly list it.
+  const defaultTabIds = resolveScopePromptsForEditor({
+    scope: 'default',
+    profilePreset: 'wellness',
+    lang: 'en',
+    prefs,
+  }).map((p) => p.id)
+  prefs = movePromptInScope(prefs, 'default', defaultTabIds, 4, -1) // custom_all_one before wellness_journal_link
+  const withDefaultReorder = resolveQuickPrompts({
+    view: 'metric',
+    profilePreset: 'wellness',
+    lang: 'en',
+    prefs,
+  }).map((p) => p.id)
+  assert.deepEqual(withDefaultReorder, [
+    'metric_trend',
+    'custom_metric_only',
+    'wellness_morning',
+    'wellness_week',
+    'wellness_vitals',
+    'custom_all_one',
+    'wellness_journal_link',
+    'custom_all_two',
+  ])
+
+  // Explicit order_by_scope.metric that only lists metric-specific IDs reorders metric-specific
+  // prompts while keeping unlisted scope='all' prompts in their default order.
+  const metricOnlyOrderPrefs: AiQuickPromptsPrefs = {
+    ...prefs,
+    order_by_scope: {
+      ...prefs.order_by_scope,
+      metric: ['custom_metric_only', 'metric_trend'],
+    },
+  }
+  assert.deepEqual(
+    resolveQuickPrompts({
+      view: 'metric',
+      profilePreset: 'wellness',
+      lang: 'en',
+      prefs: metricOnlyOrderPrefs,
+    }).map((p) => p.id),
+    [
+      'custom_metric_only',
+      'metric_trend',
+      'wellness_morning',
+      'wellness_week',
+      'wellness_vitals',
+      'custom_all_one',
+      'wellness_journal_link',
+      'custom_all_two',
+    ],
+  )
+
+  // Explicit order_by_scope.metric containing custom_all_one respects its chosen position
+  // in metric, deduplicates it from default, and leaves unlisted custom_all_two in default order.
+  const explicitAllInMetricPrefs: AiQuickPromptsPrefs = {
+    ...prefs,
+    order_by_scope: {
+      ...prefs.order_by_scope,
+      metric: ['custom_all_one', 'metric_trend', 'custom_metric_only'],
+    },
+  }
+  const explicitResolved = resolveQuickPrompts({
+    view: 'metric',
+    profilePreset: 'wellness',
+    lang: 'en',
+    prefs: explicitAllInMetricPrefs,
+  }).map((p) => p.id)
+  assert.deepEqual(explicitResolved, [
+    'custom_all_one',
+    'metric_trend',
+    'custom_metric_only',
+    'wellness_morning',
+    'wellness_week',
+    'wellness_vitals',
+    'wellness_journal_link',
+    'custom_all_two',
+  ])
+  assert.equal(explicitResolved.filter((id) => id === 'custom_all_one').length, 1)
+
+  // Even when metric_trend is hidden, unlisted scope='all' prompts still appear via default.
+  const hiddenMetricPrefs = toggleBuiltinHidden(prefs, 'metric_trend')
+  assert.deepEqual(
+    resolveQuickPrompts({
+      view: 'metric',
+      profilePreset: 'wellness',
+      lang: 'en',
+      prefs: hiddenMetricPrefs,
+    }).map((p) => p.id),
+    [
+      'custom_metric_only',
+      'wellness_morning',
+      'wellness_week',
+      'wellness_vitals',
+      'custom_all_one',
+      'wellness_journal_link',
+      'custom_all_two',
+    ],
+  )
+})
+
+test('PM-1: unhideScopeBuiltins restores only active screen built-ins while preserving overrides, order, custom, base_pack, and other screens', () => {
+  let prefs = setQuickPromptsBasePack(emptyQuickPromptsPrefs(), 'wellness')
+  prefs = upsertBuiltinOverride(
+    prefs,
+    'sleep_debt',
+    'My sleep debt plan',
+    'Give me a 5-day sleep debt recovery plan',
+  )
+  prefs = upsertCustomPrompt(prefs, {
+    id: 'custom_keep_me',
+    title: 'Keep custom',
+    prompt: 'Analyze my recovery over the last 14 days',
+    scope: 'sleep',
+  })
+  // Hide built-ins across multiple screens + another base pack
+  for (const id of [
+    'sleep_debt',
+    'sleep_rhythm',
+    'sleep_triggers',
+    'journal_impact',
+    'metric_trend',
+    'wellness_morning',
+    'wellness_week',
+    'fitness_morning',
+  ]) {
+    prefs = toggleBuiltinHidden(prefs, id)
+  }
+  prefs = {
+    ...prefs,
+    order_by_scope: {
+      sleep: ['sleep_triggers', 'sleep_debt', 'sleep_rhythm', 'custom_keep_me'],
+      default: ['wellness_week', 'wellness_morning'],
+    },
+  }
+
+  // Unhiding on 'sleep' removes ONLY sleep built-ins
+  const afterSleep = unhideScopeBuiltins(prefs, 'sleep', 'pro_lab')
+  assert.deepEqual(afterSleep.hidden_builtin_ids, [
+    'journal_impact',
+    'metric_trend',
+    'wellness_morning',
+    'wellness_week',
+    'fitness_morning',
+  ])
+  assert.deepEqual(afterSleep.builtin_overrides, prefs.builtin_overrides)
+  assert.deepEqual(afterSleep.order_by_scope, prefs.order_by_scope)
+  assert.deepEqual(afterSleep.custom, prefs.custom)
+  assert.equal(afterSleep.base_pack, 'wellness')
+
+  // Unhiding on 'metric' removes metric_trend AND active base pack's default built-ins,
+  // while leaving sleep, journal, and inactive pack (fitness_morning) hidden IDs untouched.
+  const afterMetric = unhideScopeBuiltins(prefs, 'metric', 'pro_lab')
+  assert.deepEqual(afterMetric.hidden_builtin_ids, [
+    'sleep_debt',
+    'sleep_rhythm',
+    'sleep_triggers',
+    'journal_impact',
+    'fitness_morning',
+  ])
+  assert.deepEqual(afterMetric.builtin_overrides, prefs.builtin_overrides)
+  assert.deepEqual(afterMetric.order_by_scope, prefs.order_by_scope)
+
+  // Unhiding on 'summary' (default) respects profilePreset fallback when base_pack is null
+  let nullPackPrefs = emptyQuickPromptsPrefs()
+  for (const id of ['endurance_morning', 'wellness_morning', 'metric_trend', 'journal_impact']) {
+    nullPackPrefs = toggleBuiltinHidden(nullPackPrefs, id)
+  }
+  const afterSummaryProLab = unhideScopeBuiltins(nullPackPrefs, 'summary', 'pro_lab')
+  assert.deepEqual(afterSummaryProLab.hidden_builtin_ids, [
+    'wellness_morning',
+    'metric_trend',
+    'journal_impact',
+  ])
+
+  // 'sync' view does not unhide any built-ins; null prefs returns clean empty prefs
+  assert.deepEqual(unhideScopeBuiltins(prefs, 'sync', 'wellness').hidden_builtin_ids, prefs.hidden_builtin_ids)
+  assert.deepEqual(unhideScopeBuiltins(null, 'sleep', 'fitness'), emptyQuickPromptsPrefs())
+})
+
+test('countVisiblePromptsByScope matches resolveScopePromptsForEditor across all 6 scopes', () => {
+  assert.deepEqual(countVisiblePromptsByScope(null, 'pro_lab'), {
+    default: 4,
+    metric: 1,
+    sleep: 3,
+    journal: 3,
+    plan: 4,
+    settings: 3,
+  })
+
+  let prefs = setQuickPromptsBasePack(emptyQuickPromptsPrefs(), 'fitness')
+  prefs = toggleBuiltinHidden(prefs, 'fitness_morning')
+  prefs = toggleBuiltinHidden(prefs, 'fitness_strain')
+  prefs = toggleBuiltinHidden(prefs, 'wellness_morning') // inactive base pack -> must not affect count
+  prefs = toggleBuiltinHidden(prefs, 'metric_trend')
+  prefs = toggleBuiltinHidden(prefs, 'plan_double_day')
+  prefs = upsertCustomPrompt(prefs, {
+    id: 'custom_all_cnt',
+    title: 'All count',
+    prompt: 'Analyze all my recent metrics in detail',
+    scope: 'all',
+  })
+  prefs = upsertCustomPrompt(prefs, {
+    id: 'custom_sleep_cnt',
+    title: 'Sleep count',
+    prompt: 'Review my sleep architecture over 14 nights',
+    scope: 'sleep',
+  })
+
+  const counts = countVisiblePromptsByScope(prefs, 'pro_lab')
+  assert.deepEqual(counts, {
+    default: 3, // 4 - 2 hidden + 1 all
+    metric: 1, // 1 - 1 hidden + 1 all
+    sleep: 5, // 3 + 1 all + 1 sleep
+    journal: 4, // 3 + 1 all
+    plan: 4, // 4 - 1 hidden + 1 all
+    settings: 4, // 3 + 1 all
+  })
+
+  for (const scope of ['default', 'metric', 'sleep', 'journal', 'plan', 'settings'] as const) {
+    const editorVisible = resolveScopePromptsForEditor({
+      scope,
+      profilePreset: 'pro_lab',
+      lang: 'en',
+      prefs,
+    }).filter((p) => !p.isHidden).length
+    assert.equal(counts[scope], editorVisible, `Count mismatch for scope=${scope}`)
+  }
+})
+
+test('upsertCustomPrompt prunes stale order_by_scope entries when narrowing scope from all', () => {
+  let prefs = upsertCustomPrompt(emptyQuickPromptsPrefs(), {
+    id: 'custom_narrow',
+    title: 'Global prompt',
+    prompt: 'Summarize my recovery and sleep trends',
+    scope: 'all',
+  })
+  prefs = {
+    ...prefs,
+    order_by_scope: {
+      default: ['custom_narrow', 'wellness_morning'],
+      metric: ['custom_narrow'],
+      sleep: ['sleep_debt', 'custom_narrow', 'sleep_rhythm'],
+      journal: ['journal_impact', 'custom_narrow'],
+    },
+  }
+
+  // Editing text while keeping scope='all' preserves all order entries
+  const keptAll = upsertCustomPrompt(prefs, {
+    id: 'custom_narrow',
+    title: 'Global prompt v2',
+    prompt: 'Summarize my recovery, HRV, and sleep trends',
+    scope: 'all',
+  })
+  assert.deepEqual(keptAll.order_by_scope, prefs.order_by_scope)
+
+  // Narrowing scope from 'all' to 'sleep' removes custom_narrow from every other scope
+  // and deletes order_by_scope keys that become empty.
+  const narrowed = upsertCustomPrompt(prefs, {
+    id: 'custom_narrow',
+    title: 'Sleep only prompt',
+    prompt: 'Summarize my sleep stages and debt',
+    scope: 'sleep',
+  })
+  assert.deepEqual(narrowed.order_by_scope, {
+    default: ['wellness_morning'],
+    sleep: ['sleep_debt', 'custom_narrow', 'sleep_rhythm'],
+    journal: ['journal_impact'],
+  })
+  assert.equal('metric' in narrowed.order_by_scope, false)
+})
+
+test('movePromptInScope preserves other base packs order IDs in order_by_scope.default', () => {
+  let prefs = setQuickPromptsBasePack(emptyQuickPromptsPrefs(), 'wellness')
+  const wellnessIds = resolveScopePromptsForEditor({
+    scope: 'default',
+    profilePreset: 'wellness',
+    lang: 'en',
+    prefs,
+  }).map((p) => p.id)
+  // Move wellness_week to index 0
+  prefs = movePromptInScope(prefs, 'default', wellnessIds, 1, -1)
+  assert.deepEqual(prefs.order_by_scope.default, [
+    'wellness_week',
+    'wellness_morning',
+    'wellness_vitals',
+    'wellness_journal_link',
+  ])
+
+  // Switch to endurance and reorder endurance_strain up
+  prefs = setQuickPromptsBasePack(prefs, 'endurance')
+  const enduranceIds = resolveScopePromptsForEditor({
+    scope: 'default',
+    profilePreset: 'endurance',
+    lang: 'en',
+    prefs,
+  }).map((p) => p.id)
+  prefs = movePromptInScope(prefs, 'default', enduranceIds, 2, -1)
+  assert.deepEqual(prefs.order_by_scope.default, [
+    'endurance_morning',
+    'endurance_strain',
+    'endurance_week',
+    'endurance_efficiency',
+    'wellness_week',
+    'wellness_morning',
+    'wellness_vitals',
+    'wellness_journal_link',
+  ])
+
+  // Switching back to wellness still renders the previously saved wellness order
+  const backToWellness = setQuickPromptsBasePack(prefs, 'wellness')
+  assert.deepEqual(
+    resolveScopePromptsForEditor({
+      scope: 'default',
+      profilePreset: 'wellness',
+      lang: 'en',
+      prefs: backToWellness,
+    }).map((p) => p.id),
+    ['wellness_week', 'wellness_morning', 'wellness_vitals', 'wellness_journal_link'],
+  )
+})
+
+test('i18n symmetry for quick prompt keys including new hidden badge and show-hidden button', () => {
+  const enKeys = Object.keys(translations.en).sort()
+  const ruKeys = Object.keys(translations.ru).sort()
+  assert.deepEqual(enKeys, ruKeys)
+
+  for (const key of ['aiPromptsBadgeHidden', 'aiPromptsShowHiddenBtn'] as const) {
+    for (const lang of ['en', 'ru'] as const) {
+      const value = translations[lang][key]
+      assert.ok(value.length > 0)
+      assert.equal(value.includes('—'), false)
+      assert.equal(value.endsWith('.'), false)
+    }
+  }
 })

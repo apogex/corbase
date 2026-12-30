@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
   Check,
   FileDown,
@@ -27,6 +27,7 @@ import {
   getMorningBriefingPrompt,
   profilePresetToBasePack,
   resolveQuickPrompts,
+  unhideScopeBuiltins,
 } from '../utils/aiQuickPrompts'
 import type { ProfilePresetId } from '../utils/summaryLayout'
 import {
@@ -40,8 +41,12 @@ import type { ParsedTrainingPlan } from '../utils/trainingPlanParser'
 import { AiComposer } from './ai/AiComposer'
 import { AiHistoryPopover } from './ai/AiHistoryPopover'
 import { AiMessageList } from './ai/AiMessageList'
-import { AiSettingsModal, type AiSettingsModalTab } from './ai/AiSettingsModal'
+import type { AiSettingsModalTab } from './ai/AiSettingsModal'
 import { Alert, Badge, Button, FOCUS_RING_CLS } from './ui'
+
+const AiSettingsModal = lazy(() =>
+  import('./ai/AiSettingsModal').then((m) => ({ default: m.AiSettingsModal })),
+)
 
 interface AiDrawerProps {
   open: boolean
@@ -82,7 +87,7 @@ const StreamElapsedTimer = memo(function StreamElapsedTimer() {
   return <span className="shrink-0 font-mono tabular-nums text-muted">{elapsedSec}s</span>
 })
 
-export function AiDrawer({
+export const AiDrawer = memo(function AiDrawer({
   open,
   onClose,
   summary,
@@ -344,25 +349,45 @@ export function AiDrawer({
     }
   }, [messages, streaming, activeTool])
 
-  useEffect(() => {
-    if (open && pendingPrompt && aiSettings) {
-      const p = pendingPrompt
-      onClearPendingPrompt()
-      void sendMessage(p)
-    }
-  }, [open, pendingPrompt, aiSettings])
+  const effectiveQuickPromptsPrefs = quickPromptsPrefs ?? aiSettings?.quick_prompts ?? null
+  const activeBasePack =
+    effectiveQuickPromptsPrefs?.base_pack ?? profilePresetToBasePack(profilePreset)
+  const currentViewStr = typeof context.view === 'string' ? context.view : 'summary'
 
   useEffect(() => {
-    if (open && pendingAction === 'morning_briefing' && aiSettings) {
+    if (open && pendingPrompt && aiSettings && !streaming) {
+      const p = pendingPrompt
+      onClearPendingPrompt()
+      void sendMessageRef.current(p)
+    }
+  }, [open, pendingPrompt, aiSettings, streaming, onClearPendingPrompt])
+
+  useEffect(() => {
+    if (open && pendingAction === 'morning_briefing' && aiSettings && !streaming) {
       onClearPendingAction?.()
+      if (!aiSettings.configured) {
+        setSettingsInitialTab('providers')
+        setPromptsModalAddMode(false)
+        setSettingsOpen(true)
+        return
+      }
       const resolved = getMorningBriefingPrompt(
         profilePreset,
         lang,
-        aiSettings.quick_prompts ?? quickPromptsPrefs,
+        effectiveQuickPromptsPrefs,
       )
-      void sendMessage(resolved)
+      void sendMessageRef.current(resolved)
     }
-  }, [open, pendingAction, aiSettings, profilePreset, lang, quickPromptsPrefs, onClearPendingAction])
+  }, [
+    open,
+    pendingAction,
+    aiSettings,
+    streaming,
+    profilePreset,
+    lang,
+    effectiveQuickPromptsPrefs,
+    onClearPendingAction,
+  ])
 
   const loadSession = async (id: string) => {
     const res = await api.getSession(id)
@@ -522,15 +547,24 @@ export function AiDrawer({
   }, [])
 
   const handleRestoreDefaultPrompts = useCallback(() => {
+    const next = unhideScopeBuiltins(
+      effectiveQuickPromptsPrefs,
+      currentViewStr,
+      activeBasePack,
+    )
     void api
-      .resetAiQuickPrompts()
-      .then((res) => handlePromptsUpdated(res.quick_prompts))
+      .updateAiQuickPrompts(next)
+      .then((res) => {
+        if (!mountedRef.current) return
+        handlePromptsUpdated(res.quick_prompts)
+      })
       .catch(() => {
+        if (!mountedRef.current) return
         setSettingsInitialTab('prompts')
         setPromptsModalAddMode(false)
         setSettingsOpen(true)
       })
-  }, [handlePromptsUpdated])
+  }, [effectiveQuickPromptsPrefs, currentViewStr, activeBasePack, handlePromptsUpdated])
 
   const handleSendPrompt = useCallback((prompt: string) => {
     void sendMessageRef.current(prompt)
@@ -763,47 +797,43 @@ export function AiDrawer({
 
   sendMessageRef.current = sendMessage
 
-  const allModels = useMemo(
-    () =>
+  const allModels = useMemo(() => {
+    if (!open) return [] as AiModelOption[]
+    return (
       liveModels ??
       (aiSettings?.available_models?.length
         ? aiSettings.available_models
         : activeProvider === 'gemini'
           ? FALLBACK_MODELS
-          : []),
-    [liveModels, aiSettings?.available_models, activeProvider],
-  )
-  const groupedSections = useMemo(
-    () =>
-      buildGroupedModelOptions(aiSettings, activeProvider, allModels, lang, {
-        ollamaInstalled: ollamaInstalledModels,
-        ollamaReachable,
-      }),
-    [aiSettings, activeProvider, allModels, lang, ollamaInstalledModels, ollamaReachable],
-  )
+          : [])
+    )
+  }, [open, liveModels, aiSettings?.available_models, activeProvider])
+  const groupedSections = useMemo(() => {
+    if (!open) return []
+    return buildGroupedModelOptions(aiSettings, activeProvider, allModels, lang, {
+      ollamaInstalled: ollamaInstalledModels,
+      ollamaReachable,
+    })
+  }, [open, aiSettings, activeProvider, allModels, lang, ollamaInstalledModels, ollamaReachable])
   const modelById = useMemo(() => {
     const map = new Map<string, AiModelOption>()
+    if (!open) return map
     for (const m of allModels) map.set(m.id, m)
     for (const sec of groupedSections) {
       for (const m of sec.models) map.set(m.id, m)
     }
     return map
-  }, [allModels, groupedSections])
+  }, [open, allModels, groupedSections])
 
-  const effectiveQuickPromptsPrefs = quickPromptsPrefs ?? aiSettings?.quick_prompts ?? null
-  const activeBasePack =
-    effectiveQuickPromptsPrefs?.base_pack ?? profilePresetToBasePack(profilePreset)
-  const currentViewStr = typeof context.view === 'string' ? context.view : 'summary'
-  const quickPrompts = useMemo(
-    () =>
-      resolveQuickPrompts({
-        view: currentViewStr,
-        profilePreset: activeBasePack,
-        lang,
-        prefs: effectiveQuickPromptsPrefs,
-      }),
-    [currentViewStr, activeBasePack, lang, effectiveQuickPromptsPrefs],
-  )
+  const quickPrompts = useMemo(() => {
+    if (!open) return []
+    return resolveQuickPrompts({
+      view: currentViewStr,
+      profilePreset: activeBasePack,
+      lang,
+      prefs: effectiveQuickPromptsPrefs,
+    })
+  }, [open, currentViewStr, activeBasePack, lang, effectiveQuickPromptsPrefs])
 
   if (!open) return null
 
@@ -821,7 +851,7 @@ export function AiDrawer({
   return (
     <aside
       style={{ width }}
-      className="relative flex h-full max-w-full shrink-0 flex-col border-l border-subtle/80 bg-surface-rail"
+      className="@container/drawer relative flex h-full max-w-full shrink-0 flex-col border-l border-subtle/80 bg-surface-rail"
     >
       {/* Left-edge separator */}
       <div
@@ -847,11 +877,11 @@ export function AiDrawer({
 
       {/* Header */}
       <div className="flex h-12 shrink-0 items-center justify-between gap-1.5 border-b border-subtle/80 px-3.5">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-surface-subtle/80 text-orange-400">
+        <div className="flex min-w-0 items-center gap-2 overflow-hidden">
+          <div className="relative hidden h-7 w-7 shrink-0 items-center justify-center rounded-control bg-surface-subtle/80 text-orange-400 @[320px]/drawer:flex">
             <Sparkles className="h-4 w-4" />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 overflow-hidden">
             <div className="flex items-center gap-1.5">
               <span className="truncate text-xs font-semibold text-primary">
                 {context.view === 'plan' ? t('aiCoach') : t('aiAnalyst')}
@@ -1035,20 +1065,22 @@ export function AiDrawer({
       />
 
       {settingsOpen && (
-        <AiSettingsModal
-          open={settingsOpen}
-          initialTab={settingsInitialTab}
-          initialProvider={activeProvider}
-          initialPromptsView={currentViewStr}
-          initialPromptsAddMode={promptsModalAddMode}
-          profilePreset={profilePreset}
-          quickPromptsPrefs={effectiveQuickPromptsPrefs}
-          settings={aiSettings}
-          onClose={handleCloseSettings}
-          onSettingsUpdated={applySettingsState}
-          onPromptsUpdated={handlePromptsUpdated}
-        />
+        <Suspense fallback={null}>
+          <AiSettingsModal
+            open={settingsOpen}
+            initialTab={settingsInitialTab}
+            initialProvider={activeProvider}
+            initialPromptsView={currentViewStr}
+            initialPromptsAddMode={promptsModalAddMode}
+            profilePreset={profilePreset}
+            quickPromptsPrefs={effectiveQuickPromptsPrefs}
+            settings={aiSettings}
+            onClose={handleCloseSettings}
+            onSettingsUpdated={applySettingsState}
+            onPromptsUpdated={handlePromptsUpdated}
+          />
+        </Suspense>
       )}
     </aside>
   )
-}
+})

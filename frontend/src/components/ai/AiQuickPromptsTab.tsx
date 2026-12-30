@@ -24,6 +24,7 @@ import {
   QUICK_PROMPT_TITLE_MAX_LEN,
   cleanSingleLineTitle,
   clearBuiltinOverride,
+  countVisiblePromptsByScope,
   deleteCustomPrompt,
   generateCustomPromptId,
   movePromptInScope,
@@ -47,12 +48,19 @@ interface AiQuickPromptsTabProps {
   profilePreset: ProfilePresetId
   initialPrefs?: AiQuickPromptsPrefs | null
   initialAddMode?: boolean
-  pendingTabSwitch?: (() => void) | null
+  hasPendingTabSwitch?: boolean
+  onConfirmPendingTabSwitch?: () => void
   onCancelPendingTabSwitch?: () => void
   onDirtyChange?: (dirty: boolean) => void
   onPromptsUpdated: (next: AiQuickPromptsPrefs) => void
   onClose: () => void
 }
+
+type PendingLocalIntent =
+  | { type: 'scope'; scope: AiQuickPromptOrderScope }
+  | { type: 'edit'; itemId: string }
+  | { type: 'base_pack'; pack: AiQuickPromptBasePack }
+  | { type: 'reset' }
 
 type EditorFormState =
   | {
@@ -95,7 +103,8 @@ export function AiQuickPromptsTab({
   profilePreset,
   initialPrefs,
   initialAddMode = false,
-  pendingTabSwitch = null,
+  hasPendingTabSwitch = false,
+  onConfirmPendingTabSwitch,
   onCancelPendingTabSwitch,
   onDirtyChange,
   onPromptsUpdated,
@@ -131,9 +140,22 @@ export function AiQuickPromptsTab({
   const [busy, setBusy] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
   const [confirmDeleteAllItem, setConfirmDeleteAllItem] = useState<ResolvedQuickPrompt | null>(null)
-  const [pendingLocalAction, setPendingLocalAction] = useState<(() => void) | null>(null)
+  const [pendingLocalIntent, setPendingLocalIntent] = useState<PendingLocalIntent | null>(null)
   const rightPaneRef = useRef<HTMLDivElement>(null)
   const inlineEditRef = useRef<HTMLDivElement>(null)
+  const discardBannerRef = useRef<HTMLDivElement>(null)
+  const deleteBannerRef = useRef<HTMLDivElement>(null)
+  const resetBannerRef = useRef<HTMLDivElement>(null)
+  const mountedRef = useRef(true)
+  const busyRef = useRef(false)
+  const lastInitialPrefsRef = useRef<AiQuickPromptsPrefs | null | undefined>(initialPrefs)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   const scrollPaneToTop = () => {
     rightPaneRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
@@ -148,12 +170,14 @@ export function AiQuickPromptsTab({
   }, [editingItemId])
 
   useEffect(() => {
-    if (pendingTabSwitch) {
+    if (hasPendingTabSwitch) {
       scrollPaneToTop()
     }
-  }, [pendingTabSwitch])
+  }, [hasPendingTabSwitch])
 
   useEffect(() => {
+    if (initialPrefs === lastInitialPrefsRef.current) return
+    lastInitialPrefsRef.current = initialPrefs
     setPrefs(normalizeQuickPromptsPrefs(initialPrefs))
   }, [initialPrefs])
 
@@ -161,6 +185,13 @@ export function AiQuickPromptsTab({
   useEffect(() => {
     onDirtyChange?.(dirty)
   }, [dirty, onDirtyChange])
+
+  useEffect(() => {
+    if (!dirty) {
+      setPendingLocalIntent(null)
+      onCancelPendingTabSwitch?.()
+    }
+  }, [dirty, onCancelPendingTabSwitch])
 
   useEffect(() => {
     return () => {
@@ -171,18 +202,10 @@ export function AiQuickPromptsTab({
   const activeBasePack: AiQuickPromptBasePack =
     prefs.base_pack ?? profilePresetToBasePack(profilePreset)
 
-  const visibleCountByScope = useMemo(() => {
-    const counts = {} as Record<AiQuickPromptOrderScope, number>
-    for (const item of PROMPT_SCREEN_SECTIONS) {
-      counts[item.promptScope] = resolveScopePromptsForEditor({
-        scope: item.promptScope,
-        profilePreset: activeBasePack,
-        lang,
-        prefs,
-      }).filter((p) => !p.isHidden).length
-    }
-    return counts
-  }, [activeBasePack, lang, prefs])
+  const visibleCountByScope = useMemo(
+    () => countVisiblePromptsByScope(prefs, activeBasePack),
+    [prefs, activeBasePack],
+  )
 
   const scopeItems = useMemo(
     () =>
@@ -195,20 +218,32 @@ export function AiQuickPromptsTab({
     [selectedScope, activeBasePack, lang, prefs],
   )
 
+  useEffect(() => {
+    if (form && form.mode !== 'add' && !scopeItems.some((item) => item.id === form.id)) {
+      setForm(null)
+      setFormErrors({})
+    }
+  }, [form, scopeItems])
+
   const activeRailMeta =
     PROMPT_SCREEN_SECTIONS.find((it) => it.promptScope === selectedScope) ??
     PROMPT_SCREEN_SECTIONS[0]
 
   const persistPrefs = async (next: AiQuickPromptsPrefs): Promise<boolean> => {
+    if (busyRef.current) return false
+    busyRef.current = true
     setBusy(true)
     setSaveError(null)
     try {
       const res = await api.updateAiQuickPrompts(next)
+      if (!mountedRef.current) return false
       const normalized = normalizeQuickPromptsPrefs(res.quick_prompts)
+      lastInitialPrefsRef.current = normalized
       setPrefs(normalized)
       onPromptsUpdated(normalized)
       return true
     } catch (err) {
+      if (!mountedRef.current) return false
       if (err instanceof ApiHttpError && err.status === 409) {
         setSaveError(t('aiPromptsErrConflict'))
       } else if (err instanceof ApiHttpError && err.detail) {
@@ -218,45 +253,101 @@ export function AiQuickPromptsTab({
       }
       return false
     } finally {
-      setBusy(false)
+      busyRef.current = false
+      if (mountedRef.current) {
+        setBusy(false)
+      }
+    }
+  }
+
+  const applyBasePack = async (nextPack: AiQuickPromptBasePack) => {
+    if (nextPack === activeBasePack && prefs.base_pack === nextPack) return
+    setForm(null)
+    setFormErrors({})
+    setConfirmDeleteAllItem(null)
+    setConfirmReset(false)
+    const next = setQuickPromptsBasePack(prefs, nextPack)
+    await persistPrefs(next)
+  }
+
+  const openEditForItem = (item: ResolvedQuickPrompt) => {
+    setSaveError(null)
+    setFormErrors({})
+    setConfirmReset(false)
+    setConfirmDeleteAllItem(null)
+    setPendingLocalIntent(null)
+    onCancelPendingTabSwitch?.()
+    if (item.isBuiltin) {
+      setForm({
+        mode: 'edit_builtin',
+        id: item.id,
+        title: item.title,
+        prompt: item.prompt,
+        origTitle: item.title,
+        origPrompt: item.prompt,
+      })
+    } else {
+      setForm({
+        mode: 'edit_custom',
+        id: item.id,
+        title: item.title,
+        prompt: item.prompt,
+        scope: item.scope,
+        origTitle: item.title,
+        origPrompt: item.prompt,
+        origScope: item.scope,
+      })
     }
   }
 
   const handleSelectScope = (nextScope: AiQuickPromptOrderScope) => {
-    if (nextScope === selectedScope) return
-    const applyScope = () => {
-      setForm(null)
-      setFormErrors({})
-      setConfirmDeleteAllItem(null)
-      setConfirmReset(false)
-      setSelectedScope(nextScope)
-      scrollPaneToTop()
-    }
+    if (busyRef.current || nextScope === selectedScope) return
     if (dirty) {
       onCancelPendingTabSwitch?.()
-      setPendingLocalAction(() => applyScope)
+      setPendingLocalIntent({ type: 'scope', scope: nextScope })
       scrollPaneToTop()
       return
     }
-    applyScope()
+    setForm(null)
+    setFormErrors({})
+    setConfirmDeleteAllItem(null)
+    setConfirmReset(false)
+    setSelectedScope(nextScope)
+    scrollPaneToTop()
   }
 
   const handleDiscardAndContinue = () => {
+    const intent = pendingLocalIntent
+    setPendingLocalIntent(null)
     setForm(null)
     setFormErrors({})
-    if (pendingLocalAction) {
-      const action = pendingLocalAction
-      setPendingLocalAction(null)
-      action()
+    if (intent) {
+      if (intent.type === 'scope') {
+        setConfirmDeleteAllItem(null)
+        setConfirmReset(false)
+        setSelectedScope(intent.scope)
+        scrollPaneToTop()
+      } else if (intent.type === 'edit') {
+        const target = scopeItems.find((it) => it.id === intent.itemId)
+        if (target) {
+          openEditForItem(target)
+        }
+      } else if (intent.type === 'base_pack') {
+        void applyBasePack(intent.pack)
+      } else if (intent.type === 'reset') {
+        setConfirmDeleteAllItem(null)
+        setConfirmReset(true)
+        scrollPaneToTop()
+      }
       return
     }
-    if (pendingTabSwitch) {
-      pendingTabSwitch()
+    if (hasPendingTabSwitch) {
+      onConfirmPendingTabSwitch?.()
     }
   }
 
   const handleCancelDiscard = () => {
-    setPendingLocalAction(null)
+    setPendingLocalIntent(null)
     onCancelPendingTabSwitch?.()
     if (editingItemId) {
       inlineEditRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -264,28 +355,38 @@ export function AiQuickPromptsTab({
   }
 
   const handleMove = async (idx: number, delta: -1 | 1) => {
+    if (busyRef.current) return
     const ids = scopeItems.map((item) => item.id)
     const next = movePromptInScope(prefs, selectedScope, ids, idx, delta)
     await persistPrefs(next)
   }
 
-  const handleChangeBasePack = async (nextPack: AiQuickPromptBasePack) => {
+  const handleChangeBasePack = (nextPack: AiQuickPromptBasePack) => {
+    if (busyRef.current) return
     if (nextPack === activeBasePack && prefs.base_pack === nextPack) return
-    const next = setQuickPromptsBasePack(prefs, nextPack)
-    await persistPrefs(next)
+    if (dirty) {
+      onCancelPendingTabSwitch?.()
+      setPendingLocalIntent({ type: 'base_pack', pack: nextPack })
+      scrollPaneToTop()
+      return
+    }
+    void applyBasePack(nextPack)
   }
 
   const handleToggleHide = async (builtinId: string) => {
+    if (busyRef.current) return
     const next = toggleBuiltinHidden(prefs, builtinId)
     await persistPrefs(next)
   }
 
   const handleResetSingle = async (builtinId: string) => {
+    if (busyRef.current) return
     const next = clearBuiltinOverride(prefs, builtinId)
     await persistPrefs(next)
   }
 
   const handleDeleteCustom = async (item: ResolvedQuickPrompt) => {
+    if (busyRef.current || form) return
     if (item.scope === 'all') {
       setConfirmReset(false)
       setConfirmDeleteAllItem(item)
@@ -297,20 +398,21 @@ export function AiQuickPromptsTab({
   }
 
   const handleConfirmDeleteEverywhere = async () => {
-    if (!confirmDeleteAllItem) return
+    if (!confirmDeleteAllItem || busyRef.current) return
     const next = deleteCustomPrompt(prefs, confirmDeleteAllItem.id)
     const ok = await persistPrefs(next)
-    if (ok) {
+    if (ok && mountedRef.current) {
       setConfirmDeleteAllItem(null)
     }
   }
 
   const handleOpenAddForm = () => {
+    if (busyRef.current) return
     setSaveError(null)
     setFormErrors({})
     setConfirmReset(false)
     setConfirmDeleteAllItem(null)
-    setPendingLocalAction(null)
+    setPendingLocalIntent(null)
     onCancelPendingTabSwitch?.()
     const defaultScope: AiQuickPromptScope = selectedScope === 'default' ? 'all' : selectedScope
     setForm({
@@ -326,46 +428,40 @@ export function AiQuickPromptsTab({
   }
 
   const handleOpenEditForm = (item: ResolvedQuickPrompt) => {
-    const openEdit = () => {
-      setSaveError(null)
-      setFormErrors({})
-      setConfirmReset(false)
-      setConfirmDeleteAllItem(null)
-      setPendingLocalAction(null)
-      onCancelPendingTabSwitch?.()
-      if (item.isBuiltin) {
-        setForm({
-          mode: 'edit_builtin',
-          id: item.id,
-          title: item.title,
-          prompt: item.prompt,
-          origTitle: item.title,
-          origPrompt: item.prompt,
-        })
-      } else {
-        setForm({
-          mode: 'edit_custom',
-          id: item.id,
-          title: item.title,
-          prompt: item.prompt,
-          scope: item.scope,
-          origTitle: item.title,
-          origPrompt: item.prompt,
-          origScope: item.scope,
-        })
-      }
-    }
+    if (busyRef.current) return
     if (dirty) {
       onCancelPendingTabSwitch?.()
-      setPendingLocalAction(() => openEdit)
+      setPendingLocalIntent({ type: 'edit', itemId: item.id })
       scrollPaneToTop()
       return
     }
-    openEdit()
+    openEditForItem(item)
+  }
+
+  const handleRequestResetBuiltins = () => {
+    if (busyRef.current || !hasAnyBuiltinChanges) return
+    if (dirty) {
+      onCancelPendingTabSwitch?.()
+      setPendingLocalIntent({ type: 'reset' })
+      scrollPaneToTop()
+      return
+    }
+    setForm(null)
+    setFormErrors({})
+    setConfirmDeleteAllItem(null)
+    setConfirmReset(true)
+    scrollPaneToTop()
   }
 
   const handleSubmitForm = async () => {
-    if (!form) return
+    if (!form || busyRef.current) return
+    if (form.mode === 'edit_builtin' && !dirty) {
+      setForm(null)
+      setFormErrors({})
+      setPendingLocalIntent(null)
+      onCancelPendingTabSwitch?.()
+      return
+    }
     const isNewCustom = form.mode === 'add'
     const validation = validatePromptDraft({
       title: form.title,
@@ -404,23 +500,30 @@ export function AiQuickPromptsTab({
     }
 
     const ok = await persistPrefs(next)
-    if (ok) {
+    if (ok && mountedRef.current) {
       setForm(null)
-      setPendingLocalAction(null)
+      setPendingLocalIntent(null)
       onCancelPendingTabSwitch?.()
     }
   }
 
   const handleConfirmResetBuiltins = async () => {
+    if (busyRef.current) return
+    busyRef.current = true
     setBusy(true)
     setSaveError(null)
     try {
       const res = await api.resetAiQuickPrompts()
+      if (!mountedRef.current) return
       const normalized = normalizeQuickPromptsPrefs(res.quick_prompts)
+      lastInitialPrefsRef.current = normalized
       setPrefs(normalized)
       onPromptsUpdated(normalized)
+      setForm(null)
+      setFormErrors({})
       setConfirmReset(false)
     } catch (err) {
+      if (!mountedRef.current) return
       if (err instanceof ApiHttpError && err.status === 409) {
         setSaveError(t('aiPromptsErrConflict'))
       } else if (err instanceof ApiHttpError && err.detail) {
@@ -429,7 +532,10 @@ export function AiQuickPromptsTab({
         setSaveError(err instanceof Error ? err.message : 'Failed to reset built-in prompts')
       }
     } finally {
-      setBusy(false)
+      busyRef.current = false
+      if (mountedRef.current) {
+        setBusy(false)
+      }
     }
   }
 
@@ -438,7 +544,87 @@ export function AiQuickPromptsTab({
     prefs.hidden_builtin_ids.length > 0 ||
     Object.keys(prefs.builtin_overrides).length > 0 ||
     Object.keys(prefs.order_by_scope).length > 0
-  const showDiscardPrompt = Boolean(dirty && (pendingLocalAction || pendingTabSwitch))
+  const showDiscardPrompt = Boolean(dirty && (pendingLocalIntent || hasPendingTabSwitch))
+
+  useEffect(() => {
+    if (showDiscardPrompt) {
+      discardBannerRef.current
+        ?.querySelector<HTMLButtonElement>('button[data-safe-action="true"]')
+        ?.focus({ preventScroll: true })
+    }
+  }, [showDiscardPrompt])
+
+  useEffect(() => {
+    if (confirmDeleteAllItem) {
+      deleteBannerRef.current
+        ?.querySelector<HTMLButtonElement>('button[data-safe-action="true"]')
+        ?.focus({ preventScroll: true })
+    }
+  }, [confirmDeleteAllItem])
+
+  useEffect(() => {
+    if (confirmReset) {
+      resetBannerRef.current
+        ?.querySelector<HTMLButtonElement>('button[data-safe-action="true"]')
+        ?.focus({ preventScroll: true })
+    }
+  }, [confirmReset])
+
+  const escapeStateRef = useRef({
+    showDiscardPrompt,
+    confirmDeleteAllItem,
+    confirmReset,
+    form,
+    dirty,
+    handleCancelDiscard,
+  })
+  escapeStateRef.current = {
+    showDiscardPrompt,
+    confirmDeleteAllItem,
+    confirmReset,
+    form,
+    dirty,
+    handleCancelDiscard,
+  }
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      const st = escapeStateRef.current
+      if (st.showDiscardPrompt) {
+        e.preventDefault()
+        e.stopPropagation()
+        e.stopImmediatePropagation()
+        st.handleCancelDiscard()
+        return
+      }
+      if (st.confirmDeleteAllItem) {
+        e.preventDefault()
+        e.stopPropagation()
+        e.stopImmediatePropagation()
+        if (!busyRef.current) setConfirmDeleteAllItem(null)
+        return
+      }
+      if (st.confirmReset) {
+        e.preventDefault()
+        e.stopPropagation()
+        e.stopImmediatePropagation()
+        if (!busyRef.current) setConfirmReset(false)
+        return
+      }
+      if (st.form && !st.dirty) {
+        e.preventDefault()
+        e.stopPropagation()
+        e.stopImmediatePropagation()
+        if (!busyRef.current) {
+          setForm(null)
+          setFormErrors({})
+        }
+      }
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [])
 
   const renderEditorForm = () => {
     if (!form) return null
@@ -457,7 +643,11 @@ export function AiQuickPromptsTab({
         <FormField
           label={t('aiPromptsFieldTitle')}
           htmlFor="ai-prompt-title-input"
-          hint={`${cleanSingleLineTitle(form.title).length}/${QUICK_PROMPT_TITLE_MAX_LEN}`}
+          hint={
+            <span className="tabular-nums">
+              {cleanSingleLineTitle(form.title).length}/{QUICK_PROMPT_TITLE_MAX_LEN}
+            </span>
+          }
           error={formErrors.title}
         >
           <Input
@@ -466,6 +656,7 @@ export function AiQuickPromptsTab({
             maxLength={QUICK_PROMPT_TITLE_MAX_LEN}
             value={form.title}
             hasError={Boolean(formErrors.title)}
+            aria-invalid={Boolean(formErrors.title)}
             placeholder={t('aiPromptsFieldTitlePlaceholder')}
             onChange={(e) => {
               const val = e.target.value
@@ -477,7 +668,11 @@ export function AiQuickPromptsTab({
         <FormField
           label={t('aiPromptsFieldPrompt')}
           htmlFor="ai-prompt-text-input"
-          hint={`${form.prompt.trim().length}/${QUICK_PROMPT_TEXT_MAX_LEN}`}
+          hint={
+            <span className="tabular-nums">
+              {form.prompt.trim().length}/{QUICK_PROMPT_TEXT_MAX_LEN}
+            </span>
+          }
           error={formErrors.prompt}
         >
           <Textarea
@@ -486,6 +681,8 @@ export function AiQuickPromptsTab({
             maxLength={QUICK_PROMPT_TEXT_MAX_LEN}
             value={form.prompt}
             hasError={Boolean(formErrors.prompt)}
+            aria-invalid={Boolean(formErrors.prompt)}
+            className="resize-y"
             placeholder={t('aiPromptsFieldPromptPlaceholder')}
             onChange={(e) => {
               const val = e.target.value
@@ -526,7 +723,7 @@ export function AiQuickPromptsTab({
             onClick={() => {
               setForm(null)
               setFormErrors({})
-              setPendingLocalAction(null)
+              setPendingLocalIntent(null)
               onCancelPendingTabSwitch?.()
             }}
           >
@@ -548,12 +745,12 @@ export function AiQuickPromptsTab({
 
   return (
     <>
-      <div
-        className="grid min-h-0 flex-1 overflow-hidden"
-        style={{ gridTemplateColumns: '216px 1fr' }}
-      >
+      <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden sm:grid-cols-[180px_minmax(0,1fr)] sm:grid-rows-1 md:grid-cols-[216px_minmax(0,1fr)]">
         {/* Left Vertical Rail: Screens synced directly from PRIMARY_NAV_SECTIONS */}
-        <div className="space-y-1 overflow-y-auto border-r border-subtle/80 bg-surface-canvas/45 p-3">
+        <nav
+          aria-label={t('aiPromptsScreensLabel')}
+          className="max-h-36 space-y-1 overflow-y-auto border-b border-subtle/80 bg-surface-canvas/45 p-3 sm:max-h-none sm:border-r sm:border-b-0"
+        >
           <div className="px-2 pb-1 text-[11px] font-medium text-muted">
             {t('aiPromptsScreensLabel')}
           </div>
@@ -565,9 +762,10 @@ export function AiQuickPromptsTab({
               <button
                 key={item.promptScope}
                 type="button"
+                disabled={busy}
                 aria-current={isSelected ? 'page' : undefined}
                 onClick={() => handleSelectScope(item.promptScope)}
-                className={`flex w-full items-center gap-2.5 rounded-panel border px-2.5 py-2 text-left transition ${FOCUS_RING_CLS} ${
+                className={`flex w-full items-center gap-2.5 rounded-panel border px-2.5 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING_CLS} ${
                   isSelected
                     ? 'border-orange-500/75 bg-surface-elevated shadow-sm'
                     : 'border-transparent hover:bg-surface-subtle/50'
@@ -588,7 +786,7 @@ export function AiQuickPromptsTab({
               </button>
             )
           })}
-        </div>
+        </nav>
 
         {/* Right Detail Pane: Spacious Prompts List & Editor */}
         <div
@@ -609,19 +807,19 @@ export function AiQuickPromptsTab({
               <div className="flex shrink-0 items-center gap-2">
                 <label
                   htmlFor="ai-prompts-base-pack-select"
-                  className="text-[11px] font-medium whitespace-nowrap text-secondary"
+                  className="text-xs font-medium whitespace-nowrap text-body-muted"
                 >
                   {t('aiPromptsBasePackLabel')}
                 </label>
                 <Select
                   id="ai-prompts-base-pack-select"
                   aria-label={t('aiPromptsBasePackLabel')}
-                  size="sm"
+                  size="md"
                   disabled={busy}
-                  wrapperClassName="w-[152px]"
+                  wrapperClassName="min-w-[160px]"
                   value={activeBasePack}
                   onChange={(e) =>
-                    void handleChangeBasePack(e.target.value as AiQuickPromptBasePack)
+                    handleChangeBasePack(e.target.value as AiQuickPromptBasePack)
                   }
                 >
                   <option value="wellness">{t('aiPromptsPackWellness')}</option>
@@ -639,7 +837,11 @@ export function AiQuickPromptsTab({
           )}
 
           {showDiscardPrompt && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-amber-500/40 bg-surface-canvas px-3.5 py-2.5">
+            <div
+              ref={discardBannerRef}
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-amber-500/40 bg-surface-canvas px-3.5 py-2.5"
+            >
               <p className="min-w-0 flex-1 text-[11px] leading-relaxed text-body">
                 {t('aiPromptsUnsavedDraftWarn')}
               </p>
@@ -648,6 +850,7 @@ export function AiQuickPromptsTab({
                   type="button"
                   variant="secondary"
                   size="sm"
+                  data-safe-action="true"
                   onClick={handleCancelDiscard}
                 >
                   {t('aiPromptsStayBtn')}
@@ -665,7 +868,11 @@ export function AiQuickPromptsTab({
           )}
 
           {confirmDeleteAllItem && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-rose-500/35 bg-surface-canvas px-3.5 py-2.5">
+            <div
+              ref={deleteBannerRef}
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-rose-500/35 bg-surface-canvas px-3.5 py-2.5"
+            >
               <div className="min-w-0 flex-1">
                 <div className="truncate text-xs font-medium text-primary">
                   {confirmDeleteAllItem.title}
@@ -679,6 +886,7 @@ export function AiQuickPromptsTab({
                   type="button"
                   variant="secondary"
                   size="sm"
+                  data-safe-action="true"
                   disabled={busy}
                   onClick={() => setConfirmDeleteAllItem(null)}
                 >
@@ -686,7 +894,7 @@ export function AiQuickPromptsTab({
                 </Button>
                 <Button
                   type="button"
-                  variant="danger-solid"
+                  variant="danger"
                   size="sm"
                   disabled={busy}
                   onClick={() => void handleConfirmDeleteEverywhere()}
@@ -698,7 +906,11 @@ export function AiQuickPromptsTab({
           )}
 
           {confirmReset && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-rose-500/35 bg-surface-canvas px-3.5 py-2.5">
+            <div
+              ref={resetBannerRef}
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-rose-500/35 bg-surface-canvas px-3.5 py-2.5"
+            >
               <p className="min-w-0 flex-1 text-[11px] leading-relaxed text-body-muted">
                 {t('aiPromptsResetBuiltinConfirm')}
               </p>
@@ -707,6 +919,7 @@ export function AiQuickPromptsTab({
                   type="button"
                   variant="secondary"
                   size="sm"
+                  data-safe-action="true"
                   disabled={busy}
                   onClick={() => setConfirmReset(false)}
                 >
@@ -714,7 +927,7 @@ export function AiQuickPromptsTab({
                 </Button>
                 <Button
                   type="button"
-                  variant="danger-solid"
+                  variant="danger"
                   size="sm"
                   disabled={busy}
                   onClick={() => void handleConfirmResetBuiltins()}
@@ -738,13 +951,17 @@ export function AiQuickPromptsTab({
               ) : (
               <div
                 key={item.id}
-                className={`flex items-start justify-between gap-3 rounded-panel border border-subtle/80 bg-surface-canvas/60 px-4 py-3 transition ${
-                  item.isHidden ? 'opacity-55' : ''
-                }`}
+                className="flex items-start justify-between gap-3 rounded-panel border border-subtle/80 bg-surface-canvas/60 px-4 py-3 transition"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="truncate text-xs font-medium text-primary">{item.title}</span>
+                    <span
+                      className={`truncate text-xs font-medium ${
+                        item.isHidden ? 'text-secondary' : 'text-primary'
+                      }`}
+                    >
+                      {item.title}
+                    </span>
                     <Badge tone="neutral">
                       {item.isBuiltin
                         ? item.isEdited
@@ -752,12 +969,17 @@ export function AiQuickPromptsTab({
                           : t('aiPromptsBadgeBuiltin')
                         : t('aiPromptsBadgeCustom')}
                     </Badge>
+                    {item.isHidden && (
+                      <Badge tone="neutral">{t('aiPromptsBadgeHidden')}</Badge>
+                    )}
                     {!item.isBuiltin && item.scope === 'all' && (
                       <Badge tone="neutral">{t('aiPromptsBadgeAllViews')}</Badge>
                     )}
                   </div>
                   <p
-                    className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-secondary"
+                    className={`mt-1 line-clamp-2 text-[11px] leading-relaxed ${
+                      item.isHidden ? 'text-muted' : 'text-secondary'
+                    }`}
                     title={item.prompt}
                   >
                     {item.prompt}
@@ -827,7 +1049,7 @@ export function AiQuickPromptsTab({
                       aria-label={item.isHidden ? t('aiPromptsShowBtn') : t('aiPromptsHideBtn')}
                     >
                       {item.isHidden ? (
-                        <EyeOff className="h-3.5 w-3.5 text-muted" />
+                        <EyeOff className="h-3.5 w-3.5 text-secondary" />
                       ) : (
                         <Eye className="h-3.5 w-3.5" />
                       )}
@@ -838,7 +1060,7 @@ export function AiQuickPromptsTab({
                       variant="ghost"
                       size="sm"
                       iconOnly
-                      disabled={busy}
+                      disabled={busy || Boolean(form)}
                       onClick={() => void handleDeleteCustom(item)}
                       title={
                         item.scope === 'all'
@@ -863,22 +1085,18 @@ export function AiQuickPromptsTab({
       </div>
 
       {/* Footer matching Providers tab footer */}
-      <div className="flex shrink-0 items-center justify-between border-t border-subtle/80 px-5 py-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-subtle/80 px-5 py-3">
         <Button
           type="button"
           variant="danger"
           size="md"
-          disabled={busy || !hasAnyBuiltinChanges}
-          onClick={() => {
-            setConfirmDeleteAllItem(null)
-            setConfirmReset(true)
-            scrollPaneToTop()
-          }}
+          disabled={busy || !hasAnyBuiltinChanges || Boolean(form)}
+          onClick={handleRequestResetBuiltins}
         >
           <RotateCcw className="h-3.5 w-3.5" />
           <span>{t('aiPromptsResetBuiltinBtn')}</span>
         </Button>
-        <div className="flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           <span className="pr-1 text-[11px] tabular-nums text-muted">
             {prefs.custom.length}/{MAX_CUSTOM_QUICK_PROMPTS}
           </span>
@@ -892,7 +1110,7 @@ export function AiQuickPromptsTab({
             <Plus className="h-3.5 w-3.5" />
             <span>{t('aiPromptsAddBtn')}</span>
           </Button>
-          <Button type="button" variant="secondary" size="md" onClick={onClose}>
+          <Button type="button" variant="secondary" size="md" disabled={busy} onClick={onClose}>
             {t('aiPromptsCloseBtn')}
           </Button>
         </div>
