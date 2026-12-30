@@ -4,6 +4,22 @@ All notable changes to **Corbase** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.3] - 2026-12-30
+
+### Added
+
+- **Smart & Customizable AI Quick Prompts:** added context-aware quick-prompt chips in the AI Analyst drawer (tailored to active view and telemetry) plus full quick-prompt management in unified **AI Settings** (create, edit, pin, reorder, reset to defaults, synced via `preferences.json` with backup/restore sanitization).
+
+### Changed
+
+- **Unified AI Settings & Adaptive AI Drawer Width:** consolidated AI provider, model, privacy, and quick-prompt controls into a single tabbed AI Settings modal, and added adaptive `AiDrawer` width clamping for narrow and tiled desktop windows.
+- **Preference Locking & AI Provider Hardening:** serialized `preferences.json` writes with thread locking, sanitized backup restores, and hardened tool-call handling across Ollama, Anthropic, and OpenAI-compatible providers.
+
+### Fixed
+
+- **Linux Tiling Window Cursor & Hitbox Alignment:** fixed cursor and hitbox offsets on Linux tiling window managers (including Wayland/Hyprland) with tiling environment detection, scale-factor deduplication, and monitor work-area validation.
+- **Local Ollama CPU Timeouts & Tool-Round Budget:** added adaptive timeouts and bounded tool-output budgets for CPU-only local Ollama runs so multi-tool responses finish reliably without hitting hard 180s cutoffs.
+
 ## [2.1.2] - 2026-12-28
 
 ### Added
@@ -229,6 +245,7 @@ First public standalone desktop release of **Corbase** — local-first recovery,
 - **macOS (unsigned / non-notarized build):** drag `Corbase.app` to `/Applications`, then clear the Gatekeeper quarantine flag with `xattr -cr "/Applications/Corbase.app"` (or allow via **System Settings → Privacy & Security → Open Anyway**). Homebrew users can run `brew install --cask --no-quarantine apogex/tap/corbase`.
 - **Linux (`x86_64`):** install via AUR (`corbase-bin`), `.deb`, `.AppImage`, or `.tar.gz`.
 
+[2.1.3]: https://github.com/apogex/corbase/compare/v2.1.2...v2.1.3
 [2.1.2]: https://github.com/apogex/corbase/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/apogex/corbase/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/apogex/corbase/compare/v2.0.1...v2.1.0
