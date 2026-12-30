@@ -5,16 +5,22 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 from pathlib import Path
 from typing import Any, Optional
 
 from app.config import get_settings
 from app.config_store.device import get_onboarding_completed, set_onboarding_completed
 from app.config_store.registry import CONFIG_VERSION
-from app.config_store.storage import get_preferences_config_path
+from app.config_store.storage import (
+    StorageConflictError,
+    get_preferences_config_path,
+    trigger_icloud_download,
+)
 from app.fs_atomic import atomic_write_json
 
 logger = logging.getLogger(__name__)
+_LOCK = threading.RLock()
 
 DEFAULT_UI_THEME = "system"
 DEFAULT_UI_LANG = "en"
@@ -180,6 +186,35 @@ def _read_preferences_raw(path: Optional[Path] = None) -> tuple[dict[str, Any], 
         return {}, False
 
 
+def _read_preferences_for_write(path: Optional[Path] = None) -> tuple[dict[str, Any], bool]:
+    """Read preferences.json before mutating; fail closed with StorageConflictError if evicted or unreadable."""
+    target = path or get_preferences_config_path()
+    if not target.is_file():
+        stub = target.parent / f".{target.name}.icloud"
+        if stub.exists():
+            trigger_icloud_download(target.parent, ["preferences.json"])
+            raise StorageConflictError(
+                "Preferences file is currently stored in iCloud and downloading. Please retry in a moment.",
+                preview={"reason": "icloud_evicted", "icloud_stubs": ["preferences.json"]},
+            )
+        return {}, False
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except Exception as exc:
+        logger.warning("Failed to read/parse preferences from %s before write: %s", target, exc)
+        raise StorageConflictError(
+            "Existing preferences.json could not be read or parsed. Refusing to overwrite.",
+            preview={"reason": "unreadable_preferences", "file": target.name},
+        ) from exc
+    if not isinstance(data, dict):
+        logger.warning("Invalid non-object preferences in %s before write", target)
+        raise StorageConflictError(
+            "Existing preferences.json is not a JSON object. Refusing to overwrite.",
+            preview={"reason": "invalid_preferences", "file": target.name},
+        )
+    return data, True
+
+
 _ALLOWED_AI_PREF_KEYS = frozenset(
     {
         "model",
@@ -197,7 +232,11 @@ QUICK_PROMPT_TITLE_MIN_LEN = 1
 QUICK_PROMPT_TITLE_MAX_LEN = 48
 QUICK_PROMPT_TEXT_MIN_LEN = 5
 QUICK_PROMPT_TEXT_MAX_LEN = 1000
-_CUSTOM_PROMPT_ID_RE = re.compile(r"^[a-z0-9_-]{3,40}$")
+_MAX_RAW_PROMPT_FIELD_CHARS = 4096
+_CUSTOM_PROMPT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{2,39}$")
+_RESERVED_CUSTOM_PROMPT_IDS: frozenset[str] = frozenset(
+    {"__proto__", "constructor", "prototype"}
+)
 _LINE_BREAK_RE = re.compile(r"[\r\n]+")
 
 VALID_QUICK_PROMPT_BASE_PACKS: frozenset[str] = frozenset(
@@ -257,6 +296,12 @@ def _clean_prompt_title(raw: Any, *, strict: bool, field_label: str = "title") -
         if strict:
             raise ValueError(f"{field_label} must be a string.")
         return None
+    if len(raw) > _MAX_RAW_PROMPT_FIELD_CHARS:
+        if strict:
+            raise ValueError(
+                f"Label must be between {QUICK_PROMPT_TITLE_MIN_LEN} and {QUICK_PROMPT_TITLE_MAX_LEN} characters."
+            )
+        return None
     title = _LINE_BREAK_RE.sub(" ", raw).strip()
     if not (QUICK_PROMPT_TITLE_MIN_LEN <= len(title) <= QUICK_PROMPT_TITLE_MAX_LEN):
         if strict:
@@ -271,6 +316,12 @@ def _clean_prompt_text(raw: Any, *, strict: bool, field_label: str = "prompt") -
     if not isinstance(raw, str):
         if strict:
             raise ValueError(f"{field_label} must be a string.")
+        return None
+    if len(raw) > _MAX_RAW_PROMPT_FIELD_CHARS:
+        if strict:
+            raise ValueError(
+                f"Prompt text must be between {QUICK_PROMPT_TEXT_MIN_LEN} and {QUICK_PROMPT_TEXT_MAX_LEN} characters."
+            )
         return None
     text = raw.strip()
     if not (QUICK_PROMPT_TEXT_MIN_LEN <= len(text) <= QUICK_PROMPT_TEXT_MAX_LEN):
@@ -364,8 +415,6 @@ def normalize_ai_quick_prompts(raw: Any, *, strict: bool = False) -> dict[str, A
                 raise ValueError(f"You can add up to {MAX_CUSTOM_QUICK_PROMPTS} custom prompts.")
             for item in raw_custom:
                 if len(custom_list) >= MAX_CUSTOM_QUICK_PROMPTS:
-                    if strict:
-                        raise ValueError(f"You can add up to {MAX_CUSTOM_QUICK_PROMPTS} custom prompts.")
                     break
                 if not isinstance(item, dict):
                     if strict:
@@ -373,10 +422,10 @@ def normalize_ai_quick_prompts(raw: Any, *, strict: bool = False) -> dict[str, A
                     continue
                 raw_id = item.get("id")
                 cid = raw_id.strip() if isinstance(raw_id, str) else ""
-                if not cid or not _CUSTOM_PROMPT_ID_RE.match(cid):
+                if not cid or not _CUSTOM_PROMPT_ID_RE.match(cid) or cid in _RESERVED_CUSTOM_PROMPT_IDS:
                     if strict:
                         raise ValueError(
-                            f"Invalid custom prompt id {raw_id!r}. Use 3-40 lowercase letters, digits, '_' or '-'."
+                            f"Invalid custom prompt id {raw_id!r}. Use 3-40 lowercase letters, digits, '_' or '-' starting with a letter or digit."
                         )
                     continue
                 if cid in BUILTIN_QUICK_PROMPT_IDS:
@@ -482,6 +531,7 @@ def _build_preferences_payload(
     units: Optional[dict[str, Any]],
     dashboard: dict[str, Any],
     ai: dict[str, Any],
+    quick_prompts_normalized: bool = False,
 ) -> dict[str, Any]:
     # Strict allowlist: never allow any API key, token, or local endpoint URL in synced preferences.json
     clean_ai: dict[str, Any] = {}
@@ -502,7 +552,11 @@ def _build_preferences_payload(
                     clean_pm[pid] = entry
             clean_ai["provider_models"] = clean_pm
         elif k == "quick_prompts":
-            clean_ai["quick_prompts"] = normalize_ai_quick_prompts(v, strict=False)
+            clean_ai["quick_prompts"] = (
+                v
+                if (quick_prompts_normalized and isinstance(v, dict))
+                else normalize_ai_quick_prompts(v, strict=False)
+            )
         else:
             clean_ai[k] = v
     payload: dict[str, Any] = {
@@ -532,10 +586,8 @@ def get_ui_preferences_path() -> Path:
     return get_preferences_config_path()
 
 
-def load_ui_preferences() -> dict[str, Any]:
-    """Load UI preferences (lang, theme, units) from preferences.json."""
+def _extract_ui_preferences(raw: dict[str, Any], exists: bool) -> dict[str, Any]:
     default_units = {**DEFAULT_UI_UNITS, "metric_overrides": {}}
-    data, exists = _read_preferences_raw()
     if not exists:
         return {
             "theme": DEFAULT_UI_THEME,
@@ -546,8 +598,8 @@ def load_ui_preferences() -> dict[str, Any]:
             "units_persisted": False,
         }
 
-    raw_theme = data.get("theme")
-    raw_lang = data.get("lang")
+    raw_theme = raw.get("theme")
+    raw_lang = raw.get("lang")
     if raw_theme in VALID_UI_THEMES:
         theme = raw_theme
         theme_persisted = True
@@ -556,7 +608,7 @@ def load_ui_preferences() -> dict[str, Any]:
         theme_persisted = False
 
     lang = raw_lang if raw_lang in VALID_UI_LANGS else DEFAULT_UI_LANG
-    raw_units = data.get("units")
+    raw_units = raw.get("units")
     if isinstance(raw_units, dict):
         units = normalize_ui_units(raw_units, strict=False)
         units_persisted = True
@@ -574,6 +626,12 @@ def load_ui_preferences() -> dict[str, Any]:
     }
 
 
+def load_ui_preferences() -> dict[str, Any]:
+    """Load UI preferences (lang, theme, units) from preferences.json."""
+    data, exists = _read_preferences_raw()
+    return _extract_ui_preferences(data, exists)
+
+
 def save_ui_preferences(
     *,
     theme: Optional[str] = None,
@@ -581,55 +639,64 @@ def save_ui_preferences(
     units: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """Persist UI preferences atomically in synced preferences.json."""
-    raw, _ = _read_preferences_raw()
-    current = load_ui_preferences()
-    next_theme: Optional[str] = current["theme"] if current["theme_persisted"] else None
-    next_theme_persisted = bool(current["theme_persisted"])
-    next_lang = current["lang"]
-    next_units: Optional[dict[str, Any]] = current["units"] if current["units_persisted"] else None
-    next_units_persisted = bool(current["units_persisted"])
+    if theme is not None and theme not in VALID_UI_THEMES:
+        raise ValueError(f"Unsupported theme: {theme!r}")
+    if lang is not None and lang not in VALID_UI_LANGS:
+        raise ValueError(f"Unsupported language: {lang!r}")
+    validated_units = normalize_ui_units(units, strict=True) if units is not None else None
 
-    if theme is not None:
-        if theme not in VALID_UI_THEMES:
-            raise ValueError(f"Unsupported theme: {theme!r}")
-        next_theme = theme
-        next_theme_persisted = True
-    if lang is not None:
-        if lang not in VALID_UI_LANGS:
-            raise ValueError(f"Unsupported language: {lang!r}")
-        next_lang = lang
-    if units is not None:
-        next_units = normalize_ui_units(units, strict=True)
-        next_units_persisted = True
+    with _LOCK:
+        target = get_preferences_config_path()
+        raw, exists = _read_preferences_for_write(target)
+        current = _extract_ui_preferences(raw, exists)
+        next_theme: Optional[str] = current["theme"] if current["theme_persisted"] else None
+        next_theme_persisted = bool(current["theme_persisted"])
+        next_lang = current["lang"]
+        next_units: Optional[dict[str, Any]] = current["units"] if current["units_persisted"] else None
+        next_units_persisted = bool(current["units_persisted"])
 
-    dashboard_sec = raw.get("dashboard") if isinstance(raw.get("dashboard"), dict) else _default_dashboard_section()
-    ai_sec = raw.get("ai") if isinstance(raw.get("ai"), dict) else _default_ai_section()
+        if theme is not None:
+            next_theme = theme
+            next_theme_persisted = True
+        if lang is not None:
+            next_lang = lang
+        if validated_units is not None:
+            next_units = validated_units
+            next_units_persisted = True
 
-    payload = _build_preferences_payload(
-        lang=next_lang,
-        theme=next_theme if next_theme_persisted else None,
-        units=next_units if next_units_persisted else None,
-        dashboard=dashboard_sec,
-        ai=ai_sec,
-    )
-    _write_preferences_raw(payload)
+        dashboard_sec = (
+            raw.get("dashboard")
+            if isinstance(raw.get("dashboard"), dict)
+            else _default_dashboard_section()
+        )
+        ai_sec = raw.get("ai") if isinstance(raw.get("ai"), dict) else _default_ai_section()
 
-    return {
-        "theme": next_theme if next_theme is not None else DEFAULT_UI_THEME,
-        "theme_persisted": next_theme_persisted,
-        "lang": next_lang,
-        "persisted": True,
-        "units": next_units if next_units is not None else {**DEFAULT_UI_UNITS, "metric_overrides": {}},
-        "units_persisted": next_units_persisted,
-    }
+        payload = _build_preferences_payload(
+            lang=next_lang,
+            theme=next_theme if next_theme_persisted else None,
+            units=next_units if next_units_persisted else None,
+            dashboard=dashboard_sec,
+            ai=ai_sec,
+        )
+        _write_preferences_raw(payload, path=target)
+
+        return {
+            "theme": next_theme if next_theme is not None else DEFAULT_UI_THEME,
+            "theme_persisted": next_theme_persisted,
+            "lang": next_lang,
+            "persisted": True,
+            "units": next_units if next_units is not None else {**DEFAULT_UI_UNITS, "metric_overrides": {}},
+            "units_persisted": next_units_persisted,
+        }
 
 
 # ── AI Non-Secret Preferences ─────────────────────────────────────────────────
 
 
-def load_ai_preferences() -> dict[str, Any]:
-    """Load non-secret AI preferences from preferences.json['ai']."""
-    raw, _ = _read_preferences_raw()
+def _extract_ai_preferences(
+    raw: dict[str, Any],
+    include_quick_prompts: bool = False,
+) -> dict[str, Any]:
     sec = raw.get("ai") if isinstance(raw.get("ai"), dict) else {}
     defaults = _default_ai_section()
     raw_pm = sec.get("provider_models")
@@ -644,7 +711,7 @@ def load_ai_preferences() -> dict[str, Any]:
             if isinstance(pval.get("enabled_models"), list):
                 entry["enabled_models"] = [x for x in pval["enabled_models"] if isinstance(x, str)]
             provider_models[pid] = entry
-    return {
+    out: dict[str, Any] = {
         "model": sec.get("model") if isinstance(sec.get("model"), str) else defaults["model"],
         "enabled_models": sec.get("enabled_models") if isinstance(sec.get("enabled_models"), list) else [],
         "response_style": sec.get("response_style") if isinstance(sec.get("response_style"), str) else "concise",
@@ -652,11 +719,19 @@ def load_ai_preferences() -> dict[str, Any]:
         if isinstance(sec.get("share_journal_with_ai"), bool)
         else True,
         "provider_models": provider_models,
-        "quick_prompts": normalize_ai_quick_prompts(sec.get("quick_prompts"), strict=False),
     }
+    if include_quick_prompts:
+        out["quick_prompts"] = normalize_ai_quick_prompts(sec.get("quick_prompts"), strict=False)
+    return out
 
 
-def save_ai_preferences(
+def load_ai_preferences(include_quick_prompts: bool = True) -> dict[str, Any]:
+    """Load non-secret AI preferences from preferences.json['ai']."""
+    raw, _ = _read_preferences_raw()
+    return _extract_ai_preferences(raw, include_quick_prompts=include_quick_prompts)
+
+
+def _save_ai_preferences_locked(
     *,
     model: Optional[str] = None,
     enabled_models: Optional[list[str]] = None,
@@ -666,11 +741,12 @@ def save_ai_preferences(
     provider_model: Optional[str] = None,
     provider_enabled_models: Optional[list[str]] = None,
     quick_prompts: Optional[dict[str, Any]] = None,
+    quick_prompts_normalized: bool = False,
 ) -> dict[str, Any]:
-    """Persist non-secret AI preferences atomically in preferences.json['ai']."""
-    raw, _ = _read_preferences_raw()
-    ui_current = load_ui_preferences()
-    ai_sec = dict(load_ai_preferences())
+    target = get_preferences_config_path()
+    raw, exists = _read_preferences_for_write(target)
+    ui_current = _extract_ui_preferences(raw, exists)
+    ai_sec = _extract_ai_preferences(raw, include_quick_prompts=(quick_prompts is None))
     pm = {k: dict(v) for k, v in (ai_sec.get("provider_models") or {}).items()}
 
     if enabled_models is not None:
@@ -682,7 +758,11 @@ def save_ai_preferences(
     if share_journal_with_ai is not None:
         ai_sec["share_journal_with_ai"] = bool(share_journal_with_ai)
     if quick_prompts is not None:
-        ai_sec["quick_prompts"] = normalize_ai_quick_prompts(quick_prompts, strict=True)
+        ai_sec["quick_prompts"] = (
+            quick_prompts
+            if quick_prompts_normalized
+            else normalize_ai_quick_prompts(quick_prompts, strict=True)
+        )
     if provider_id is not None:
         entry = dict(pm.get(provider_id) or {})
         if provider_model is not None:
@@ -697,38 +777,97 @@ def save_ai_preferences(
             if provider_enabled_models is not None:
                 ai_sec["enabled_models"] = list(provider_enabled_models)
 
-    dashboard_sec = raw.get("dashboard") if isinstance(raw.get("dashboard"), dict) else _default_dashboard_section()
+    dashboard_sec = (
+        raw.get("dashboard")
+        if isinstance(raw.get("dashboard"), dict)
+        else _default_dashboard_section()
+    )
     payload = _build_preferences_payload(
         lang=ui_current["lang"],
         theme=ui_current["theme"] if ui_current["theme_persisted"] else None,
         units=ui_current["units"] if ui_current["units_persisted"] else None,
         dashboard=dashboard_sec,
         ai=ai_sec,
+        quick_prompts_normalized=True,
     )
-    _write_preferences_raw(payload)
+    _write_preferences_raw(payload, path=target)
     return ai_sec
+
+
+def save_ai_preferences(
+    *,
+    model: Optional[str] = None,
+    enabled_models: Optional[list[str]] = None,
+    response_style: Optional[str] = None,
+    share_journal_with_ai: Optional[bool] = None,
+    provider_id: Optional[str] = None,
+    provider_model: Optional[str] = None,
+    provider_enabled_models: Optional[list[str]] = None,
+    quick_prompts: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
+    """Persist non-secret AI preferences atomically in preferences.json['ai']."""
+    normalized_qp = (
+        normalize_ai_quick_prompts(quick_prompts, strict=True)
+        if quick_prompts is not None
+        else None
+    )
+    with _LOCK:
+        return _save_ai_preferences_locked(
+            model=model,
+            enabled_models=enabled_models,
+            response_style=response_style,
+            share_journal_with_ai=share_journal_with_ai,
+            provider_id=provider_id,
+            provider_model=provider_model,
+            provider_enabled_models=provider_enabled_models,
+            quick_prompts=normalized_qp,
+            quick_prompts_normalized=normalized_qp is not None,
+        )
 
 
 def save_ai_quick_prompts(raw: Any) -> dict[str, Any]:
     """Strictly validate and atomically persist ai.quick_prompts in preferences.json."""
     normalized = normalize_ai_quick_prompts(raw, strict=True)
-    saved_ai = save_ai_preferences(quick_prompts=normalized)
-    return saved_ai["quick_prompts"]
+    with _LOCK:
+        saved_ai = _save_ai_preferences_locked(
+            quick_prompts=normalized,
+            quick_prompts_normalized=True,
+        )
+        return saved_ai["quick_prompts"]
 
 
 def reset_ai_builtin_quick_prompts() -> dict[str, Any]:
     """Reset hidden, overridden, and reordered built-in prompts while preserving custom prompts and base_pack."""
-    current = load_ai_preferences().get("quick_prompts") or _default_quick_prompts()
-    next_qp = {
-        "version": QUICK_PROMPTS_SCHEMA_VERSION,
-        "base_pack": current.get("base_pack"),
-        "hidden_builtin_ids": [],
-        "builtin_overrides": {},
-        "custom": list(current.get("custom") or []),
-        "order_by_scope": {},
-    }
-    saved_ai = save_ai_preferences(quick_prompts=next_qp)
-    return saved_ai["quick_prompts"]
+    with _LOCK:
+        target = get_preferences_config_path()
+        raw, exists = _read_preferences_for_write(target)
+        ui_current = _extract_ui_preferences(raw, exists)
+        ai_sec = _extract_ai_preferences(raw, include_quick_prompts=True)
+        current_qp = ai_sec["quick_prompts"]
+        next_qp = {
+            "version": QUICK_PROMPTS_SCHEMA_VERSION,
+            "base_pack": current_qp.get("base_pack"),
+            "hidden_builtin_ids": [],
+            "builtin_overrides": {},
+            "custom": list(current_qp.get("custom") or []),
+            "order_by_scope": {},
+        }
+        ai_sec["quick_prompts"] = next_qp
+        dashboard_sec = (
+            raw.get("dashboard")
+            if isinstance(raw.get("dashboard"), dict)
+            else _default_dashboard_section()
+        )
+        payload = _build_preferences_payload(
+            lang=ui_current["lang"],
+            theme=ui_current["theme"] if ui_current["theme_persisted"] else None,
+            units=ui_current["units"] if ui_current["units_persisted"] else None,
+            dashboard=dashboard_sec,
+            ai=ai_sec,
+            quick_prompts_normalized=True,
+        )
+        _write_preferences_raw(payload, path=target)
+        return next_qp
 
 
 # ── Dashboard Layout (v2) ─────────────────────────────────────────────────────
@@ -867,24 +1006,21 @@ def _sanitize_dashboards(raw: Any, *, strict: bool = False) -> list[dict[str, An
     return tabs
 
 
-def _empty_dashboard_config() -> dict[str, Any]:
-    return {
-        "version": DASHBOARD_SCHEMA_VERSION,
-        "profile_preset": None,
-        "active_dashboard_id": None,
-        "dashboards": [],
-        "summary_layout": None,
-        "customized": False,
-        "onboarding_completed": get_onboarding_completed(),
-    }
-
-
-def load_dashboard_config() -> dict[str, Any]:
-    """Load dashboard v2 layout from preferences.json + onboarding_completed from device.json."""
-    raw, exists = _read_preferences_raw()
-    onboarding_completed = get_onboarding_completed()
+def _extract_dashboard_config(
+    raw: dict[str, Any],
+    exists: bool,
+    onboarding_completed: bool,
+) -> dict[str, Any]:
     if not exists:
-        return _empty_dashboard_config()
+        return {
+            "version": DASHBOARD_SCHEMA_VERSION,
+            "profile_preset": None,
+            "active_dashboard_id": None,
+            "dashboards": [],
+            "summary_layout": None,
+            "customized": False,
+            "onboarding_completed": onboarding_completed,
+        }
 
     data = raw.get("dashboard") if isinstance(raw.get("dashboard"), dict) else {}
     profile_preset = _sanitize_profile_preset(data.get("profile_preset"), strict=False)
@@ -940,6 +1076,12 @@ def load_dashboard_config() -> dict[str, Any]:
     }
 
 
+def load_dashboard_config() -> dict[str, Any]:
+    """Load dashboard v2 layout from preferences.json + onboarding_completed from device.json."""
+    raw, exists = _read_preferences_raw()
+    return _extract_dashboard_config(raw, exists, get_onboarding_completed())
+
+
 def save_dashboard_config(
     *,
     summary_layout: Optional[dict[str, Any]] = None,
@@ -951,112 +1093,115 @@ def save_dashboard_config(
     clear_profile_preset: bool = False,
 ) -> dict[str, Any]:
     """Persist dashboard layout in synced preferences.json and onboarding flag in device.json."""
-    current = load_dashboard_config()
-    next_dashboards: list[dict[str, Any]] = [
-        {
-            "id": t["id"],
-            "preset_key": t["preset_key"],
-            "name": t["name"],
-            "layout": {
-                "hero": list(t["layout"]["hero"]),
-                "kpi": list(t["layout"]["kpi"]),
-                "extra": list(t["layout"]["extra"]),
-                "show_workouts": bool(t["layout"]["show_workouts"]),
-            },
-        }
-        for t in current["dashboards"]
-    ]
-    next_active_id: Optional[str] = current["active_dashboard_id"]
-    next_profile_preset: Optional[str] = current["profile_preset"]
-    next_onboarding = bool(current["onboarding_completed"])
+    with _LOCK:
+        target = get_preferences_config_path()
+        raw, exists = _read_preferences_for_write(target)
+        current = _extract_dashboard_config(raw, exists, get_onboarding_completed())
+        ui_current = _extract_ui_preferences(raw, exists)
 
-    if clear_profile_preset:
-        next_profile_preset = None
-    elif profile_preset is not None:
-        next_profile_preset = _sanitize_profile_preset(profile_preset, strict=True)
+        next_dashboards: list[dict[str, Any]] = [
+            {
+                "id": t["id"],
+                "preset_key": t["preset_key"],
+                "name": t["name"],
+                "layout": {
+                    "hero": list(t["layout"]["hero"]),
+                    "kpi": list(t["layout"]["kpi"]),
+                    "extra": list(t["layout"]["extra"]),
+                    "show_workouts": bool(t["layout"]["show_workouts"]),
+                },
+            }
+            for t in current["dashboards"]
+        ]
+        next_active_id: Optional[str] = current["active_dashboard_id"]
+        next_profile_preset: Optional[str] = current["profile_preset"]
+        next_onboarding = bool(current["onboarding_completed"])
 
-    if clear_summary_layout:
-        next_dashboards = []
-        next_active_id = None
-    elif dashboards is not None:
-        next_dashboards = _sanitize_dashboards(dashboards, strict=True)
-        tab_ids = {t["id"] for t in next_dashboards}
-        if active_dashboard_id is not None:
+        if clear_profile_preset:
+            next_profile_preset = None
+        elif profile_preset is not None:
+            next_profile_preset = _sanitize_profile_preset(profile_preset, strict=True)
+
+        if clear_summary_layout:
+            next_dashboards = []
+            next_active_id = None
+        elif dashboards is not None:
+            next_dashboards = _sanitize_dashboards(dashboards, strict=True)
+            tab_ids = {t["id"] for t in next_dashboards}
+            if active_dashboard_id is not None:
+                if active_dashboard_id not in tab_ids:
+                    raise ValueError(f"active_dashboard_id {active_dashboard_id!r} not found in dashboards.")
+                next_active_id = active_dashboard_id
+            elif next_active_id not in tab_ids:
+                next_active_id = next_dashboards[0]["id"]
+        elif summary_layout is not None:
+            cleaned = _sanitize_summary_layout(summary_layout)
+            if cleaned is None:
+                raise ValueError("Invalid summary_layout payload.")
+            if next_dashboards:
+                target_id = (
+                    active_dashboard_id
+                    if active_dashboard_id is not None
+                    else next_active_id or next_dashboards[0]["id"]
+                )
+                tab_ids = {t["id"] for t in next_dashboards}
+                if target_id not in tab_ids:
+                    raise ValueError(f"active_dashboard_id {target_id!r} not found in dashboards.")
+                next_active_id = target_id
+                for tab in next_dashboards:
+                    if tab["id"] == next_active_id:
+                        tab["layout"] = cleaned
+                        break
+            else:
+                next_dashboards = [
+                    {
+                        "id": "default",
+                        "preset_key": None,
+                        "name": None,
+                        "layout": cleaned,
+                    }
+                ]
+                next_active_id = "default"
+        elif active_dashboard_id is not None:
+            tab_ids = {t["id"] for t in next_dashboards}
             if active_dashboard_id not in tab_ids:
                 raise ValueError(f"active_dashboard_id {active_dashboard_id!r} not found in dashboards.")
             next_active_id = active_dashboard_id
-        elif next_active_id not in tab_ids:
-            next_active_id = next_dashboards[0]["id"]
-    elif summary_layout is not None:
-        cleaned = _sanitize_summary_layout(summary_layout)
-        if cleaned is None:
-            raise ValueError("Invalid summary_layout payload.")
+
+        if onboarding_completed is not None:
+            next_onboarding = set_onboarding_completed(bool(onboarding_completed))
+
+        next_layout: Optional[dict[str, Any]] = None
         if next_dashboards:
-            target_id = (
-                active_dashboard_id
-                if active_dashboard_id is not None
-                else next_active_id or next_dashboards[0]["id"]
-            )
             tab_ids = {t["id"] for t in next_dashboards}
-            if target_id not in tab_ids:
-                raise ValueError(f"active_dashboard_id {target_id!r} not found in dashboards.")
-            next_active_id = target_id
-            for tab in next_dashboards:
-                if tab["id"] == next_active_id:
-                    tab["layout"] = cleaned
-                    break
+            if next_active_id not in tab_ids:
+                next_active_id = next_dashboards[0]["id"]
+            next_layout = next(t["layout"] for t in next_dashboards if t["id"] == next_active_id)
         else:
-            next_dashboards = [
-                {
-                    "id": "default",
-                    "preset_key": None,
-                    "name": None,
-                    "layout": cleaned,
-                }
-            ]
-            next_active_id = "default"
-    elif active_dashboard_id is not None:
-        tab_ids = {t["id"] for t in next_dashboards}
-        if active_dashboard_id not in tab_ids:
-            raise ValueError(f"active_dashboard_id {active_dashboard_id!r} not found in dashboards.")
-        next_active_id = active_dashboard_id
+            next_active_id = None
 
-    if onboarding_completed is not None:
-        next_onboarding = set_onboarding_completed(bool(onboarding_completed))
+        ai_sec = raw.get("ai") if isinstance(raw.get("ai"), dict) else _default_ai_section()
+        dashboard_payload = {
+            "version": DASHBOARD_SCHEMA_VERSION,
+            "profile_preset": next_profile_preset,
+            "active_dashboard_id": next_active_id,
+            "dashboards": next_dashboards,
+        }
+        payload = _build_preferences_payload(
+            lang=ui_current["lang"],
+            theme=ui_current["theme"] if ui_current["theme_persisted"] else None,
+            units=ui_current["units"] if ui_current["units_persisted"] else None,
+            dashboard=dashboard_payload,
+            ai=ai_sec,
+        )
+        _write_preferences_raw(payload, path=target)
 
-    next_layout: Optional[dict[str, Any]] = None
-    if next_dashboards:
-        tab_ids = {t["id"] for t in next_dashboards}
-        if next_active_id not in tab_ids:
-            next_active_id = next_dashboards[0]["id"]
-        next_layout = next(t["layout"] for t in next_dashboards if t["id"] == next_active_id)
-    else:
-        next_active_id = None
-
-    raw, _ = _read_preferences_raw()
-    ui_current = load_ui_preferences()
-    ai_sec = raw.get("ai") if isinstance(raw.get("ai"), dict) else _default_ai_section()
-    dashboard_payload = {
-        "version": DASHBOARD_SCHEMA_VERSION,
-        "profile_preset": next_profile_preset,
-        "active_dashboard_id": next_active_id,
-        "dashboards": next_dashboards,
-    }
-    payload = _build_preferences_payload(
-        lang=ui_current["lang"],
-        theme=ui_current["theme"] if ui_current["theme_persisted"] else None,
-        units=ui_current["units"] if ui_current["units_persisted"] else None,
-        dashboard=dashboard_payload,
-        ai=ai_sec,
-    )
-    _write_preferences_raw(payload)
-
-    return {
-        "version": DASHBOARD_SCHEMA_VERSION,
-        "profile_preset": next_profile_preset,
-        "active_dashboard_id": next_active_id,
-        "dashboards": next_dashboards,
-        "summary_layout": next_layout,
-        "customized": next_layout is not None,
-        "onboarding_completed": next_onboarding,
-    }
+        return {
+            "version": DASHBOARD_SCHEMA_VERSION,
+            "profile_preset": next_profile_preset,
+            "active_dashboard_id": next_active_id,
+            "dashboards": next_dashboards,
+            "summary_layout": next_layout,
+            "customized": next_layout is not None,
+            "onboarding_completed": next_onboarding,
+        }

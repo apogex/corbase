@@ -12,6 +12,56 @@ from app.ai.url_guard import get_shared_async_client
 
 DisconnectFn = Optional[Callable[[], Awaitable[bool]]]
 
+_TRUNCATION_SUFFIX = "...[truncated]"
+_JOURNAL_FENCE_OPEN = "<untrusted_journal_data>"
+_JOURNAL_FENCE_CLOSE = "</untrusted_journal_data>"
+
+
+def _prepare_tool_result(name: str, result: Any) -> Any:
+    """Drop duplicated unfenced journal entries before serializing tool responses for LLMs."""
+    if (
+        name == "get_journal_entries"
+        and isinstance(result, dict)
+        and "untrusted_journal_data" in result
+    ):
+        compact: dict[str, Any] = {
+            "days": result.get("days"),
+            "count": result.get("count", 0),
+        }
+        wrapped = result.get("untrusted_journal_data")
+        if wrapped:
+            compact["untrusted_journal_data"] = wrapped
+        return compact
+    return result
+
+
+def _truncate_tool_payload(text: str, limit: int) -> str:
+    """Truncate a serialized tool payload to <= limit chars while keeping <untrusted_journal_data> fences balanced."""
+    if len(text) <= limit:
+        return text
+    if limit <= 0:
+        return ""
+    if limit <= len(_TRUNCATION_SUFFIX):
+        return text[:limit]
+
+    plain_prefix = text[: limit - len(_TRUNCATION_SUFFIX)]
+    if plain_prefix.count(_JOURNAL_FENCE_OPEN) > plain_prefix.count(_JOURNAL_FENCE_CLOSE):
+        suffix = f"{_TRUNCATION_SUFFIX}\n{_JOURNAL_FENCE_CLOSE}"
+        if limit > len(suffix):
+            fenced_prefix = text[: limit - len(suffix)]
+            if fenced_prefix.count(_JOURNAL_FENCE_OPEN) > fenced_prefix.count(_JOURNAL_FENCE_CLOSE):
+                return fenced_prefix + suffix
+        if limit > len(_JOURNAL_FENCE_CLOSE):
+            tight_prefix = text[: limit - len(_JOURNAL_FENCE_CLOSE)]
+            if tight_prefix.count(_JOURNAL_FENCE_OPEN) > tight_prefix.count(_JOURNAL_FENCE_CLOSE):
+                return tight_prefix + _JOURNAL_FENCE_CLOSE
+        # Not enough budget for both opening and closing journal tags; cut before the unclosed tag.
+        unclosed_open_idx = plain_prefix.rfind(_JOURNAL_FENCE_OPEN)
+        if unclosed_open_idx >= 0:
+            return text[:unclosed_open_idx] + _TRUNCATION_SUFFIX
+
+    return plain_prefix + _TRUNCATION_SUFFIX
+
 
 def resolve_model_override(default_model: str, model_override: Optional[str]) -> str:
     """Validate and return model_override when provided, otherwise default_model."""

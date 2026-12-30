@@ -23,7 +23,7 @@ from app.ai.url_guard import (
     validate_provider_url,
 )
 from app.config import get_settings
-from app.config_store.preferences import load_ai_preferences, save_ai_preferences
+from app.config_store.preferences import save_ai_preferences
 from app.config_store.secrets import load_provider_key_info, save_provider_api_key
 from app.main import app
 
@@ -1024,7 +1024,6 @@ def test_chat_request_max_length_and_session_limit(tmp_path: Path):
 def test_stream_ollama_pull_blocks_redirect(tmp_path: Path):
     import asyncio
     from contextlib import asynccontextmanager
-    from unittest.mock import MagicMock
     from app.ai.providers.ollama import stream_ollama_pull
 
     class _FakeResp:
@@ -1256,4 +1255,395 @@ def test_ollama_cpu_timeout_and_tool_round_budget():
 
     conn_ru = _extract_error_msg(asyncio.run(_run_err(httpx.ConnectTimeout(""), "ru")))
     assert "превышено время подключения" in conn_ru
+
+
+def test_ollama_compact_model_budget_lan_timeouts_and_tool_guards():
+    import asyncio
+    from contextlib import asynccontextmanager
+    import httpx
+    from app.ai.providers.common import _prepare_tool_result, _truncate_tool_payload, timeout_kwargs
+    from app.ai.providers.ollama import (
+        MAX_OLLAMA_TOOL_CALLS_PER_ROUND,
+        _allocate_round_budgets,
+        _is_compact_ollama_model,
+        _resolve_ollama_tool_budget,
+        list_ollama_models,
+        stream_ollama_reply,
+    )
+
+    # 1. Explicit size tags take precedence over mini/tiny/small fallback
+    assert _is_compact_ollama_model("qwen3:1.7b") is True
+    assert _is_compact_ollama_model("qwen3:0.6b") is True
+    assert _is_compact_ollama_model("phi3:3.8b") is True
+    assert _is_compact_ollama_model("smollm2:360m") is True
+    assert _is_compact_ollama_model("phi4-mini") is True
+    assert _is_compact_ollama_model("mistral-small:24b") is False
+    assert _is_compact_ollama_model("qwen2.5:7b") is False
+
+    # 2. Remote LAN Ollama is not forced into local CPU-only cap
+    cpu_hw = {"gpu_accelerated": False, "tier": "cpu_only", "recommended_num_ctx": 8192}
+    gpu_hw = {"gpu_accelerated": True, "tier": "high", "recommended_num_ctx": 16384}
+    assert _resolve_ollama_tool_budget(cpu_hw, "qwen2.5:14b", 16384, base_url="http://192.168.1.50:11434") == (9000, 3500, 3)
+    assert _resolve_ollama_tool_budget(cpu_hw, "qwen3:1.7b", 16384, base_url="http://192.168.1.50:11434") == (6000, 3000, 3)
+    assert _resolve_ollama_tool_budget(cpu_hw, "qwen2.5:14b", 16384, base_url="http://127.0.0.1:11434") == (3200, 2400, 2)
+
+    # 3. Water-filling with leading zero-length item and share == 0
+    assert _allocate_round_budgets([0, 10, 100], round_budget=1, per_call_cap=100) == [0, 1, 0]
+    assert _allocate_round_budgets([0, 0, 50, 50], round_budget=1, per_call_cap=100) == [0, 0, 1, 0]
+
+    # 4. _truncate_tool_payload never emits orphan </untrusted_journal_data> when cut falls before opening tag
+    prefixed_journal = ("x" * 90) + "<untrusted_journal_data>\n" + ("y" * 200) + "\n</untrusted_journal_data>"
+    cut_before = _truncate_tool_payload(prefixed_journal, 80)
+    assert len(cut_before) <= 80
+    assert "<untrusted_journal_data>" not in cut_before
+    assert "</untrusted_journal_data>" not in cut_before
+
+    # Fence balance holds for every boundary limit around the opening tag
+    for lim in range(0, 180):
+        out = _truncate_tool_payload(prefixed_journal, lim)
+        assert len(out) <= lim
+        assert out.count("<untrusted_journal_data>") == out.count("</untrusted_journal_data>")
+
+    # 5. timeout_kwargs compatibility on minimal fake vs real httpx.AsyncClient
+    class _MinimalClient:
+        pass
+
+    assert timeout_kwargs(_MinimalClient(), 60.0, connect=10.0) == {}
+    real_client = httpx.AsyncClient()
+    try:
+        kw = timeout_kwargs(real_client, 300.0, connect=10.0, write=30.0, pool=30.0)
+        assert isinstance(kw["timeout"], httpx.Timeout)
+        assert kw["timeout"].read == 300.0
+        assert kw["timeout"].connect == 10.0
+        assert kw["timeout"].write == 30.0
+        assert kw["timeout"].pool == 30.0
+    finally:
+        asyncio.run(real_client.aclose())
+
+    # 6. Non-dict string arguments ("null", "[]"), MAX_OLLAMA_TOOL_CALLS_PER_ROUND cap,
+    #    LOCAL_CORE_TOOL_NAMES allowlist, and single detect_local_llm_hardware() invocation
+    seen_bodies: list[dict] = []
+    executed_tools: list[str] = []
+
+    class _FakeResp:
+        def __init__(self, lines: list[str]):
+            self.status_code = 200
+            self._lines = lines
+
+        async def aread(self) -> bytes:
+            return b""
+
+        async def aiter_lines(self):
+            for ln in self._lines:
+                yield ln
+
+    class _FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        @asynccontextmanager
+        async def stream(self, method, url, json=None, timeout=None):
+            seen_bodies.append(json)
+            if len(seen_bodies) == 1:
+                tcs = [
+                    {"function": {"name": "get_readiness_summary", "arguments": "null"}},
+                    {"function": {"name": "get_sleep_breakdown", "arguments": "[]"}},
+                    {"function": {"name": "get_training_plan", "arguments": "{}"}},  # not in LOCAL_CORE_TOOL_NAMES
+                    {"function": {"name": "run_readonly_sql", "arguments": '{"sql":"SELECT 1"}'}},
+                    {"function": {"name": "get_workouts_detail", "arguments": {"days": 7}}},
+                    {"function": {"name": "get_period_report", "arguments": {"days": 14}}},
+                    {"function": {"name": "get_journal_entries", "arguments": {"days": 7}}},  # 7th call -> capped
+                    {"function": {"name": "get_workouts_detail", "arguments": {"days": 30}}},  # 8th call -> capped
+                ]
+                yield _FakeResp([
+                    '{"message":{"content":"","tool_calls":' + __import__("json").dumps(tcs) + '},"done":true}'
+                ])
+            else:
+                yield _FakeResp(['{"message":{"content":"All good."},"done":true}'])
+
+    cfg_auto_ctx = {
+        "base_url": "http://127.0.0.1:11434",
+        "allow_lan": False,
+        "model": "qwen2.5:7b",
+        "num_ctx": None,  # triggers auto num_ctx resolution from hardware
+        "local_only_lock": False,
+        "response_style": "concise",
+    }
+
+    def _rec(name: str):
+        def _fn(**kw):
+            executed_tools.append(name)
+            return {"ok": True}
+        return _fn
+
+    fake_registry = {
+        "get_readiness_summary": _rec("get_readiness_summary"),
+        "get_sleep_breakdown": _rec("get_sleep_breakdown"),
+        "get_training_plan": _rec("get_training_plan"),
+        "run_readonly_sql": _rec("run_readonly_sql"),
+        "get_workouts_detail": _rec("get_workouts_detail"),
+        "get_period_report": _rec("get_period_report"),
+        "get_journal_entries": _rec("get_journal_entries"),
+    }
+
+    async def _run_guards():
+        with (
+            patch("app.ai.providers.ollama.load_ai_settings", return_value=cfg_auto_ctx),
+            patch("app.ai.providers.ollama.detect_local_llm_hardware", return_value=gpu_hw) as m_hw,
+            patch("app.ai.providers.ollama.create_safe_async_client", return_value=_FakeClient()),
+            patch("app.ai.providers.ollama.build_compact_snapshot", return_value=""),
+            patch.dict("app.ai.providers.ollama.TOOL_REGISTRY", fake_registry, clear=False),
+        ):
+            events = [ev async for ev in stream_ollama_reply("Check", [], lang="en")]
+            assert m_hw.call_count == 1
+            return "".join(events)
+
+    out_guards = asyncio.run(_run_guards())
+    assert "All good." in out_guards
+    assert "event: done" in out_guards
+    tool_msgs = [m for m in seen_bodies[1]["messages"] if m.get("role") == "tool"]
+    assert len(tool_msgs) == MAX_OLLAMA_TOOL_CALLS_PER_ROUND
+    assert "get_training_plan" not in executed_tools
+    assert "run_readonly_sql" not in executed_tools
+    assert "get_journal_entries" not in executed_tools  # dropped by per-round cap
+    assert "not available in local mode" in tool_msgs[2]["content"]
+    assert "not available in local mode" in tool_msgs[3]["content"]
+
+    # 7. list_ollama_models does NOT call detect_local_llm_hardware()
+    class _TagsClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, timeout=None):
+            class _R:
+                status_code = 200
+
+                def json(self):
+                    return {"models": []}
+
+            return _R()
+
+    async def _run_list():
+        with (
+            patch("app.ai.providers.ollama.load_ai_settings", return_value=cfg_auto_ctx),
+            patch("app.ai.providers.ollama.detect_local_llm_hardware", side_effect=AssertionError("Must not probe hw")),
+            patch("app.ai.providers.ollama.create_safe_async_client", return_value=_TagsClient()),
+        ):
+            res = await list_ollama_models()
+            assert res["reachable"] is True
+
+    asyncio.run(_run_list())
+
+    # 8. GPU ReadTimeout reports 300s WITHOUT CPU-only hint; WriteTimeout/PoolTimeout report 30s separately
+    class _TimeoutClient:
+        def __init__(self, exc: Exception):
+            self._exc = exc
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        @asynccontextmanager
+        async def stream(self, *args, **kwargs):
+            raise self._exc
+            yield  # pragma: no cover
+
+    async def _run_timeout(
+        exc: Exception,
+        hw_info: dict,
+        lang: str,
+        *,
+        base_url: str = "http://127.0.0.1:11434",
+        allow_lan: bool = False,
+    ) -> str:
+        with (
+            patch(
+                "app.ai.providers.ollama.load_ai_settings",
+                return_value={**cfg_auto_ctx, "base_url": base_url, "allow_lan": allow_lan, "num_ctx": 8192},
+            ),
+            patch("app.ai.providers.ollama.detect_local_llm_hardware", return_value=hw_info),
+            patch("app.ai.providers.ollama.create_safe_async_client", return_value=_TimeoutClient(exc)),
+            patch("app.ai.providers.ollama.build_compact_snapshot", return_value=""),
+        ):
+            raw = "".join([ev async for ev in stream_ollama_reply("check", [], lang=lang)])
+        data_part = raw.split("event: error\ndata: ", 1)[1].split("\n", 1)[0]
+        return str(json.loads(data_part)["message"])
+
+    gpu_read_en = asyncio.run(_run_timeout(httpx.ReadTimeout(""), gpu_hw, "en"))
+    assert "300s" in gpu_read_en
+    assert "CPU-only" not in gpu_read_en
+
+    gpu_read_ru = asyncio.run(_run_timeout(httpx.ReadTimeout(""), gpu_hw, "ru"))
+    assert "300 с" in gpu_read_ru
+    assert "На CPU" not in gpu_read_ru
+
+    # Non-loopback LAN timeout from a CPU-only laptop must NOT show the local CPU-only hint
+    lan_read_en = asyncio.run(
+        _run_timeout(httpx.ReadTimeout(""), cpu_hw, "en", base_url="http://192.168.1.50:11434", allow_lan=True)
+    )
+    assert "600s" in lan_read_en
+    assert "CPU-only" not in lan_read_en
+
+    lan_read_ru = asyncio.run(
+        _run_timeout(httpx.ReadTimeout(""), cpu_hw, "ru", base_url="http://192.168.1.50:11434", allow_lan=True)
+    )
+    assert "600 с" in lan_read_ru
+    assert "На CPU" not in lan_read_ru
+
+    write_en = asyncio.run(_run_timeout(httpx.WriteTimeout(""), gpu_hw, "en"))
+    assert "30s" in write_en
+    assert "300s" not in write_en and "600s" not in write_en
+
+    pool_ru = asyncio.run(_run_timeout(httpx.PoolTimeout(""), cpu_hw, "ru"))
+    assert "30 с" in pool_ru
+    assert "600 с" not in pool_ru
+
+    # 9. Shared _prepare_tool_result strips unfenced entries for cloud adapters too
+    prepared = _prepare_tool_result(
+        "get_journal_entries",
+        {
+            "days": 30,
+            "count": 1,
+            "entries": [{"note": "unfenced copy"}],
+            "untrusted_journal_data": "<untrusted_journal_data>\n[{\"note\":\"fenced\"}]\n</untrusted_journal_data>",
+        },
+    )
+    assert "entries" not in prepared
+    assert "untrusted_journal_data" in prepared
+
+
+def test_cloud_adapters_strip_unfenced_journal_and_balance_fence_on_truncation():
+    import asyncio
+    from contextlib import asynccontextmanager
+    from app.ai.providers.anthropic import stream_anthropic_reply
+    from app.ai.providers.openai_compat import stream_openai_compat_reply
+
+    huge_journal_result = {
+        "days": 60,
+        "count": 1,
+        "entries": [{"day": "2026-12-28", "note": "UNFENCED_SECRET " * 500}],
+        "untrusted_journal_data": "<untrusted_journal_data>\n" + ("note " * 2000) + "\n</untrusted_journal_data>",
+    }
+
+    # OpenAI-compat adapter
+    oai_bodies: list[dict] = []
+
+    class _OaiResp:
+        def __init__(self, lines: list[str]):
+            self.status_code = 200
+            self._lines = lines
+
+        async def aread(self):
+            return b""
+
+        async def aiter_lines(self):
+            for ln in self._lines:
+                yield ln
+
+    class _OaiClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        @asynccontextmanager
+        async def stream(self, method, url, headers=None, json=None, timeout=None):
+            oai_bodies.append(json)
+            if len(oai_bodies) == 1:
+                yield _OaiResp([
+                    'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"get_journal_entries","arguments":"{\\"days\\":60}"}}]}}]}',
+                    "data: [DONE]",
+                ])
+            else:
+                yield _OaiResp([
+                    'data: {"choices":[{"delta":{"content":"Done"}}]}',
+                    "data: [DONE]",
+                ])
+
+    # Anthropic adapter
+    ant_bodies: list[dict] = []
+
+    class _AntClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        @asynccontextmanager
+        async def stream(self, method, url, headers=None, json=None, timeout=None):
+            ant_bodies.append(json)
+            if len(ant_bodies) == 1:
+                yield _OaiResp([
+                    "event: content_block_start",
+                    'data: {"index":0,"content_block":{"type":"tool_use","id":"t1","name":"get_journal_entries"}}',
+                    "event: content_block_delta",
+                    'data: {"index":0,"delta":{"type":"input_json_delta","partial_json":"{\\"days\\":60}"}}',
+                    "event: message_stop",
+                    "data: {}",
+                ])
+            else:
+                yield _OaiResp([
+                    "event: content_block_start",
+                    'data: {"index":0,"content_block":{"type":"text"}}',
+                    "event: content_block_delta",
+                    'data: {"index":0,"delta":{"type":"text_delta","text":"Done"}}',
+                    "event: message_stop",
+                    "data: {}",
+                ])
+
+    async def _run():
+        oai_cfg = {
+            "api_key": "sk-test",
+            "base_url": "https://api.openai.com/v1",
+            "allow_lan": False,
+            "model": "gpt-4.1-mini",
+            "response_style": "concise",
+        }
+        with (
+            patch("app.ai.providers.openai_compat.load_ai_settings", return_value=oai_cfg),
+            patch("app.ai.providers.openai_compat.create_safe_async_client", return_value=_OaiClient()),
+            patch("app.ai.providers.openai_compat.validate_provider_url_async", return_value="https://api.openai.com/v1"),
+            patch("app.ai.providers.openai_compat.build_compact_snapshot", return_value=""),
+            patch.dict("app.ai.providers.openai_compat.TOOL_REGISTRY", {"get_journal_entries": lambda **kw: huge_journal_result}, clear=False),
+        ):
+            _ = [ev async for ev in stream_openai_compat_reply("openai", "check journal", [], lang="en")]
+
+        ant_cfg = {
+            "api_key": "sk-ant-test",
+            "model": "claude-sonnet-5-6",
+            "response_style": "concise",
+        }
+        with (
+            patch("app.ai.providers.anthropic.load_ai_settings", return_value=ant_cfg),
+            patch("app.ai.providers.anthropic.create_safe_async_client", return_value=_AntClient()),
+            patch("app.ai.providers.anthropic.build_compact_snapshot", return_value=""),
+            patch.dict("app.ai.providers.anthropic.TOOL_REGISTRY", {"get_journal_entries": lambda **kw: huge_journal_result}, clear=False),
+        ):
+            _ = [ev async for ev in stream_anthropic_reply("check journal", [], lang="en")]
+
+    asyncio.run(_run())
+
+    oai_tool_content = next(m["content"] for m in oai_bodies[1]["messages"] if m.get("role") == "tool")
+    assert len(oai_tool_content) <= 6000
+    assert "UNFENCED_SECRET" not in oai_tool_content
+    assert '"entries":' not in oai_tool_content
+    assert "<untrusted_journal_data>" in oai_tool_content
+    assert oai_tool_content.endswith("</untrusted_journal_data>")
+
+    ant_tool_content = ant_bodies[1]["messages"][-1]["content"][0]["content"]
+    assert len(ant_tool_content) <= 6000
+    assert "UNFENCED_SECRET" not in ant_tool_content
+    assert '"entries":' not in ant_tool_content
+    assert "<untrusted_journal_data>" in ant_tool_content
+    assert ant_tool_content.endswith("</untrusted_journal_data>")
 

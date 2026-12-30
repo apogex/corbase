@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import time
@@ -19,6 +20,8 @@ from app.ai.prompt import (
 )
 from app.ai.providers.common import (
     DisconnectFn,
+    _prepare_tool_result,
+    _truncate_tool_payload,
     borrow_safe_async_client,
     extract_http_error,
     normalize_history,
@@ -203,50 +206,51 @@ async def stream_openai_compat_reply(
                             yield _sse("error", {"message": _extract_error_message(resp.status_code, raw_err)})
                             return
                     else:
-                        async for line in resp.aiter_lines():
-                            if is_disconnected and await is_disconnected():
-                                aborted = True
-                                break
-                            if not line.startswith("data:"):
-                                continue
-                            payload_str = line[5:].strip()
-                            if not payload_str:
-                                continue
-                            if payload_str == "[DONE]":
-                                break
-                            try:
-                                chunk = json.loads(payload_str)
-                            except json.JSONDecodeError:
-                                continue
-                            if isinstance(chunk.get("error"), dict):
-                                err_msg = chunk["error"].get("message") or "Upstream streaming error"
-                                yield _sse("error", {"message": str(err_msg)})
-                                return
-                            usage = chunk.get("usage")
-                            if isinstance(usage, dict):
-                                total_in_tokens += int(usage.get("prompt_tokens") or 0)
-                                total_out_tokens += int(usage.get("completion_tokens") or 0)
-                            for ch in chunk.get("choices") or []:
-                                delta = ch.get("delta") or {}
-                                txt = delta.get("content")
-                                if txt:
-                                    round_text_parts.append(txt)
-                                    vis = think_filter.feed(txt)
-                                    if vis:
-                                        full_text_parts.append(vis)
-                                        yield _sse("delta", {"text": vis})
-                                for tc in delta.get("tool_calls") or []:
-                                    idx = int(tc.get("index", 0))
-                                    slot = tool_acc.setdefault(
-                                        idx, {"id": f"call_{round_idx}_{idx}", "name": "", "arguments": ""}
-                                    )
-                                    if tc.get("id"):
-                                        slot["id"] = str(tc["id"])
-                                    fn = tc.get("function") or {}
-                                    if fn.get("name"):
-                                        slot["name"] += str(fn["name"])
-                                    if fn.get("arguments"):
-                                        slot["arguments"] += str(fn["arguments"])
+                        async with contextlib.aclosing(resp.aiter_lines()) as lines:
+                            async for line in lines:
+                                if is_disconnected and await is_disconnected():
+                                    aborted = True
+                                    break
+                                if not line.startswith("data:"):
+                                    continue
+                                payload_str = line[5:].strip()
+                                if not payload_str:
+                                    continue
+                                if payload_str == "[DONE]":
+                                    break
+                                try:
+                                    chunk = json.loads(payload_str)
+                                except json.JSONDecodeError:
+                                    continue
+                                if isinstance(chunk.get("error"), dict):
+                                    err_msg = chunk["error"].get("message") or "Upstream streaming error"
+                                    yield _sse("error", {"message": str(err_msg)})
+                                    return
+                                usage = chunk.get("usage")
+                                if isinstance(usage, dict):
+                                    total_in_tokens += int(usage.get("prompt_tokens") or 0)
+                                    total_out_tokens += int(usage.get("completion_tokens") or 0)
+                                for ch in chunk.get("choices") or []:
+                                    delta = ch.get("delta") or {}
+                                    txt = delta.get("content")
+                                    if txt:
+                                        round_text_parts.append(txt)
+                                        vis = think_filter.feed(txt)
+                                        if vis:
+                                            full_text_parts.append(vis)
+                                            yield _sse("delta", {"text": vis})
+                                    for tc in delta.get("tool_calls") or []:
+                                        idx = int(tc.get("index", 0))
+                                        slot = tool_acc.setdefault(
+                                            idx, {"id": f"call_{round_idx}_{idx}", "name": "", "arguments": ""}
+                                        )
+                                        if tc.get("id"):
+                                            slot["id"] = str(tc["id"])
+                                        fn = tc.get("function") or {}
+                                        if fn.get("name"):
+                                            slot["name"] += str(fn["name"])
+                                        if fn.get("arguments"):
+                                            slot["arguments"] += str(fn["arguments"])
 
                 if aborted:
                     return
@@ -310,11 +314,16 @@ async def stream_openai_compat_reply(
                             result = {"error": str(exc)}
                     recorded_tools.append({"name": name, "args": args})
                     yield _sse("tool", {"name": name, "args": args, "status": "done"})
+                    raw_tool_json = json.dumps(
+                        _prepare_tool_result(name, result),
+                        default=str,
+                        ensure_ascii=False,
+                    )
                     messages.append(
                         {
                             "role": "tool",
                             "tool_call_id": call_id,
-                            "content": json.dumps(result, default=str)[:6000],
+                            "content": _truncate_tool_payload(raw_tool_json, 6000),
                         }
                     )
 

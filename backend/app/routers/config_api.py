@@ -636,13 +636,18 @@ def get_ui_preferences() -> dict[str, Any]:
 
 
 @router.put("/ui")
-def update_ui_preferences(req: UiPreferencesUpdateRequest) -> dict[str, Any]:
+def update_ui_preferences(req: UiPreferencesUpdateRequest) -> Any:
     """Persist UI preferences (theme, language, display units) to local config/ui.json."""
     try:
         return save_ui_preferences(
             theme=req.theme,
             lang=req.lang,
             units=req.units.model_dump() if req.units is not None else None,
+        )
+    except StorageConflictError as exc:
+        return JSONResponse(
+            status_code=409,
+            content={"detail": str(exc), "preview": getattr(exc, "preview", None)},
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -681,7 +686,7 @@ def get_dashboard_config() -> dict[str, Any]:
 
 
 @router.put("/dashboard")
-def update_dashboard_config(req: DashboardConfigUpdateRequest) -> dict[str, Any]:
+def update_dashboard_config(req: DashboardConfigUpdateRequest) -> Any:
     """Persist Summary dashboard layout, tabs, preset, and/or first-run onboarding state."""
     try:
         return save_dashboard_config(
@@ -692,6 +697,11 @@ def update_dashboard_config(req: DashboardConfigUpdateRequest) -> dict[str, Any]
             active_dashboard_id=req.active_dashboard_id,
             profile_preset=req.profile_preset,
             clear_profile_preset=req.clear_profile_preset or req.reset_layout,
+        )
+    except StorageConflictError as exc:
+        return JSONResponse(
+            status_code=409,
+            content={"detail": str(exc), "preview": getattr(exc, "preview", None)},
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

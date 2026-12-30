@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from typing import Any, AsyncGenerator, Optional
 
 from app.ai.config import PROVIDER_DEFAULT_MODELS, load_ai_settings, sanitize_provider_id
@@ -58,52 +59,47 @@ async def stream_ai_reply(
         return
 
     if pid == "gemini":
-        async for chunk in stream_gemini_reply(
+        provider_stream = stream_gemini_reply(
             user_message,
             history,
             context,
             lang=lang,
             model_override=model_override,
             is_disconnected=is_disconnected,
-        ):
-            yield chunk
-        return
-
-    if pid == "ollama":
-        async for chunk in stream_ollama_reply(
+        )
+    elif pid == "ollama":
+        provider_stream = stream_ollama_reply(
             user_message,
             history,
             context,
             lang=lang,
             model_override=model_override,
             is_disconnected=is_disconnected,
-        ):
-            yield chunk
-        return
-
-    if pid == "anthropic":
-        async for chunk in stream_anthropic_reply(
+        )
+    elif pid == "anthropic":
+        provider_stream = stream_anthropic_reply(
             user_message,
             history,
             context,
             lang=lang,
             model_override=model_override,
             is_disconnected=is_disconnected,
-        ):
-            yield chunk
-        return
+        )
+    else:
+        # openai, openrouter, custom
+        provider_stream = stream_openai_compat_reply(
+            pid,
+            user_message,
+            history,
+            context,
+            lang=lang,
+            model_override=model_override,
+            is_disconnected=is_disconnected,
+        )
 
-    # openai, openrouter, custom
-    async for chunk in stream_openai_compat_reply(
-        pid,
-        user_message,
-        history,
-        context,
-        lang=lang,
-        model_override=model_override,
-        is_disconnected=is_disconnected,
-    ):
-        yield chunk
+    async with contextlib.aclosing(provider_stream) as stream:
+        async for chunk in stream:
+            yield chunk
 
 
 async def test_ai_connection(

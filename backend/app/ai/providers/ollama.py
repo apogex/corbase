@@ -8,6 +8,7 @@ causing silent truncation of Corbase prompts/tools and severe numeric hallucinat
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import re
@@ -17,6 +18,7 @@ from typing import Any, AsyncGenerator, Optional
 from app.ai.config import load_ai_settings, sanitize_model_name
 from app.ai.hardware import detect_local_llm_hardware
 from app.ai.prompt import (
+    LOCAL_CORE_TOOL_NAMES,
     ThinkStreamFilter,
     _build_system_prompt,
     _resolve_reply_language,
@@ -29,6 +31,8 @@ from app.ai.prompt import (
 )
 from app.ai.providers.common import (
     DisconnectFn,
+    _prepare_tool_result,
+    _truncate_tool_payload,
     borrow_safe_async_client,
     normalize_history,
     resolve_model_override,
@@ -47,18 +51,29 @@ logger = logging.getLogger(__name__)
 
 OLLAMA_GPU_STREAM_TIMEOUT_SEC = 300.0
 OLLAMA_CPU_STREAM_TIMEOUT_SEC = 600.0
+MAX_OLLAMA_TOOL_CALLS_PER_ROUND = 6
+_LOCAL_ALLOWED_TOOL_NAMES: frozenset[str] = frozenset(LOCAL_CORE_TOOL_NAMES)
 
-_COMPACT_MODEL_RE = re.compile(
-    r"(?:^|[:\-_/])(?:0\.5|1(?:\.5)?|2|3|4)b(?=$|[:\-_/])|\b(?:mini|tiny|small)\b",
+_MODEL_SIZE_RE = re.compile(
+    r"(?:^|[:\-_/])(\d+(?:\.\d+)?)(b|m)(?=$|[:\-_/])",
     re.IGNORECASE,
 )
-_TRUNCATION_SUFFIX = "...[truncated]"
-_JOURNAL_FENCE_OPEN = "<untrusted_journal_data>"
-_JOURNAL_FENCE_CLOSE = "</untrusted_journal_data>"
+_COMPACT_NAME_FALLBACK_RE = re.compile(
+    r"(?:^|[:\-_/])(?:mini|tiny|small)(?=$|[:\-_/])|\b(?:mini|tiny|small)\b",
+    re.IGNORECASE,
+)
 
 
 def _is_compact_ollama_model(model_name: str) -> bool:
-    return bool(_COMPACT_MODEL_RE.search((model_name or "").strip()))
+    cleaned = (model_name or "").strip()
+    if not cleaned:
+        return False
+    matches = list(_MODEL_SIZE_RE.finditer(cleaned))
+    if matches:
+        num_str, unit = matches[-1].groups()
+        size_b = float(num_str) / (1000.0 if unit.lower() == "m" else 1.0)
+        return size_b <= 4.5
+    return bool(_COMPACT_NAME_FALLBACK_RE.search(cleaned))
 
 
 def _resolve_ollama_stream_timeout(hw: dict[str, Any], base_url: str) -> float:
@@ -72,49 +87,15 @@ def _resolve_ollama_tool_budget(
     hw: dict[str, Any],
     model_name: str,
     num_ctx: int,
+    base_url: str = "http://127.0.0.1:11434",
 ) -> tuple[int, int, int]:
     """Return (round_budget_chars, per_call_cap_chars, max_rounds) tuned to hardware and model size."""
-    if not hw.get("gpu_accelerated", False):
-        # CPU-only: 1 tool round + 1 final synthesis, ~800-950 tokens max tool payload per round.
+    if is_loopback_url(base_url) and not hw.get("gpu_accelerated", False):
+        # Local CPU-only: 1 tool round + 1 final synthesis, ~800-950 tokens max tool payload per round.
         return 3200, 2400, 2
     if num_ctx <= 8192 or _is_compact_ollama_model(model_name):
         return 6000, 3000, 3
     return 9000, 3500, 3
-
-
-def _prepare_tool_result_for_local(name: str, result: Any) -> Any:
-    """Drop duplicated fields before serializing tool responses for local LLMs."""
-    if (
-        name == "get_journal_entries"
-        and isinstance(result, dict)
-        and "untrusted_journal_data" in result
-    ):
-        compact: dict[str, Any] = {
-            "days": result.get("days"),
-            "count": result.get("count", 0),
-        }
-        wrapped = result.get("untrusted_journal_data")
-        if wrapped:
-            compact["untrusted_journal_data"] = wrapped
-        return compact
-    return result
-
-
-def _truncate_tool_payload(text: str, limit: int) -> str:
-    if len(text) <= limit:
-        return text
-    if limit <= 0:
-        return ""
-    if _JOURNAL_FENCE_OPEN in text:
-        suffix = f"{_TRUNCATION_SUFFIX}\n{_JOURNAL_FENCE_CLOSE}"
-        if limit > len(suffix):
-            return text[: limit - len(suffix)] + suffix
-        if limit >= len(_JOURNAL_FENCE_CLOSE):
-            return text[: limit - len(_JOURNAL_FENCE_CLOSE)] + _JOURNAL_FENCE_CLOSE
-        return text[:limit]
-    if limit > len(_TRUNCATION_SUFFIX):
-        return text[: limit - len(_TRUNCATION_SUFFIX)] + _TRUNCATION_SUFFIX
-    return text[:limit]
 
 
 def _allocate_round_budgets(
@@ -132,14 +113,17 @@ def _allocate_round_budgets(
         return capped_needs
 
     alloc = [0] * n
-    remaining_indices = list(range(n))
+    remaining_indices = [i for i in range(n) if capped_needs[i] > 0]
     remaining_budget = max(0, round_budget)
     while remaining_indices and remaining_budget > 0:
         share = remaining_budget // len(remaining_indices)
         if share == 0:
-            for idx in remaining_indices[:remaining_budget]:
+            for idx in remaining_indices:
+                if remaining_budget <= 0:
+                    break
                 if alloc[idx] < capped_needs[idx]:
                     alloc[idx] += 1
+                    remaining_budget -= 1
             break
         progressed = False
         next_remaining: list[int] = []
@@ -169,7 +153,7 @@ def _serialize_and_budget_tool_results(
 ) -> list[str]:
     raw_payloads = [
         json.dumps(
-            _prepare_tool_result_for_local(name, result),
+            _prepare_tool_result(name, result),
             default=str,
             ensure_ascii=False,
             separators=(",", ":"),
@@ -188,20 +172,25 @@ async def _resolve_ollama_url_and_ctx_async(
     ai_cfg: dict[str, Any],
     base_url_override: Optional[str] = None,
     allow_lan_override: Optional[bool] = None,
-) -> tuple[str, int, bool]:
+    *,
+    resolve_ctx: bool = True,
+) -> tuple[str, int, bool, Optional[dict[str, Any]]]:
     raw_url = (base_url_override or "").strip() or ai_cfg.get("base_url") or "http://127.0.0.1:11434"
     allow_lan = bool(allow_lan_override) if allow_lan_override is not None else bool(ai_cfg.get("allow_lan", False))
     norm_url = normalize_ollama_base_url(raw_url)
     validated = await validate_provider_url_async(
         norm_url, provider_id="ollama", allow_lan=allow_lan, resolve_dns=True
     )
+    if not resolve_ctx:
+        return validated, 0, allow_lan, None
+    hw: Optional[dict[str, Any]] = None
     num_ctx = ai_cfg.get("num_ctx")
     if isinstance(num_ctx, int) and num_ctx >= 2048:
         eff_ctx = num_ctx
     else:
         hw = await asyncio.to_thread(detect_local_llm_hardware)
         eff_ctx = int(hw["recommended_num_ctx"])
-    return validated, eff_ctx, allow_lan
+    return validated, eff_ctx, allow_lan, hw
 
 
 async def _fetch_ollama_model_is_cloud(
@@ -254,7 +243,7 @@ async def stream_ollama_reply(
         return
 
     try:
-        base_url, num_ctx, allow_lan = await _resolve_ollama_url_and_ctx_async(ai_cfg)
+        base_url, num_ctx, allow_lan, hw = await _resolve_ollama_url_and_ctx_async(ai_cfg)
     except ValueError as exc:
         yield _sse("error", {"message": str(exc)})
         return
@@ -301,9 +290,12 @@ async def stream_ollama_reply(
     messages.extend(normalize_history(history, max_items=4, max_chars=900, assistant_role="assistant"))
     messages.append({"role": "user", "content": user_message + snapshot_block})
 
-    hw = await asyncio.to_thread(detect_local_llm_hardware)
+    if hw is None:
+        hw = await asyncio.to_thread(detect_local_llm_hardware)
     stream_timeout = _resolve_ollama_stream_timeout(hw, base_url)
-    round_tool_budget, per_tool_cap, max_rounds = _resolve_ollama_tool_budget(hw, model_name, num_ctx)
+    round_tool_budget, per_tool_cap, max_rounds = _resolve_ollama_tool_budget(
+        hw, model_name, num_ctx, base_url=base_url
+    )
 
     tools_payload: Optional[list[dict[str, Any]]] = build_openai_tool_schemas(local_compact=True)
     endpoint = f"{base_url}/api/chat"
@@ -390,41 +382,43 @@ async def stream_ollama_reply(
                             yield _sse("error", {"message": f"Ollama HTTP {resp.status_code}: {raw_err[:300]}"})
                             return
                     else:
-                        async for line in resp.aiter_lines():
-                            if is_disconnected and await is_disconnected():
-                                aborted = True
-                                break
-                            if not line.strip():
-                                continue
-                            try:
-                                chunk = json.loads(line)
-                            except json.JSONDecodeError:
-                                continue
-                            if chunk.get("error"):
-                                yield _sse("error", {"message": f"Ollama error: {chunk['error']}"})
-                                return
-                            msg_obj = chunk.get("message") or {}
-                            txt = msg_obj.get("content") or ""
-                            if txt:
-                                if not emitted_generating:
-                                    emitted_generating = True
-                                    yield _sse("status", {"phase": "generating"})
-                                round_text_parts.append(txt)
-                                vis = think_filter.feed(txt)
-                                if vis:
-                                    full_text_parts.append(vis)
-                                    yield _sse("delta", {"text": vis})
-                            tcs = msg_obj.get("tool_calls") or []
-                            if tcs:
-                                round_tool_calls.extend(tcs)
-                            if chunk.get("done"):
-                                p_cnt = int(chunk.get("prompt_eval_count") or 0)
-                                e_cnt = int(chunk.get("eval_count") or 0)
-                                total_in_tokens += p_cnt
-                                total_out_tokens += e_cnt
-                                if p_cnt >= int(num_ctx * 0.85):
-                                    ctx_warning = True
-                                break
+                        async with contextlib.aclosing(resp.aiter_lines()) as lines:
+                            async for line in lines:
+                                if is_disconnected and await is_disconnected():
+                                    aborted = True
+                                    break
+                                if not line.strip():
+                                    continue
+                                try:
+                                    chunk = json.loads(line)
+                                except json.JSONDecodeError:
+                                    continue
+                                if chunk.get("error"):
+                                    yield _sse("error", {"message": f"Ollama error: {chunk['error']}"})
+                                    return
+                                msg_obj = chunk.get("message") or {}
+                                txt = msg_obj.get("content") or ""
+                                if txt:
+                                    if not emitted_generating:
+                                        emitted_generating = True
+                                        yield _sse("status", {"phase": "generating"})
+                                    round_text_parts.append(txt)
+                                    vis = think_filter.feed(txt)
+                                    if vis:
+                                        full_text_parts.append(vis)
+                                        yield _sse("delta", {"text": vis})
+                                tcs = msg_obj.get("tool_calls") or []
+                                if tcs and len(round_tool_calls) < MAX_OLLAMA_TOOL_CALLS_PER_ROUND:
+                                    remaining_slots = MAX_OLLAMA_TOOL_CALLS_PER_ROUND - len(round_tool_calls)
+                                    round_tool_calls.extend(tcs[:remaining_slots])
+                                if chunk.get("done"):
+                                    p_cnt = int(chunk.get("prompt_eval_count") or 0)
+                                    e_cnt = int(chunk.get("eval_count") or 0)
+                                    total_in_tokens += p_cnt
+                                    total_out_tokens += e_cnt
+                                    if p_cnt >= int(num_ctx * 0.85):
+                                        ctx_warning = True
+                                    break
 
                 if aborted:
                     return
@@ -451,30 +445,36 @@ async def stream_ollama_reply(
                     }
                 )
                 round_results: list[tuple[str, Any]] = []
-                seen_round_calls: set[str] = set()
-                for tc in round_tool_calls:
+                seen_round_calls: set[tuple[str, str]] = set()
+                for tc in round_tool_calls[:MAX_OLLAMA_TOOL_CALLS_PER_ROUND]:
                     if is_disconnected and await is_disconnected():
                         return
-                    fn_info = tc.get("function") or {}
+                    fn_info = tc.get("function") if isinstance(tc, dict) else None
+                    if not isinstance(fn_info, dict):
+                        fn_info = {}
                     name = str(fn_info.get("name") or "")
-                    raw_args = fn_info.get("arguments") or {}
+                    raw_args = fn_info.get("arguments")
                     if isinstance(raw_args, str):
                         try:
-                            args = json.loads(raw_args)
+                            parsed = json.loads(raw_args)
                         except json.JSONDecodeError:
-                            args = {}
+                            parsed = {}
+                        args = parsed if isinstance(parsed, dict) else {}
                     elif isinstance(raw_args, dict):
                         args = raw_args
                     else:
                         args = {}
-                    call_sig = f"{name}:{json.dumps(args, sort_keys=True, default=str, separators=(',', ':'))}"
+                    call_sig = (
+                        name,
+                        json.dumps(args, sort_keys=True, default=str, separators=(",", ":")),
+                    )
                     if call_sig in seen_round_calls:
                         round_results.append((name, {"duplicate_of_previous_call": True}))
                         continue
                     seen_round_calls.add(call_sig)
                     yield _sse("tool", {"name": name, "args": args, "status": "running"})
-                    fn = TOOL_REGISTRY.get(name)
-                    if fn is None or name == "run_readonly_sql":
+                    fn = TOOL_REGISTRY.get(name) if name in _LOCAL_ALLOWED_TOOL_NAMES else None
+                    if fn is None:
                         result: Any = {"error": f"Tool '{name}' is not available in local mode."}
                     else:
                         call_kwargs = dict(args)
@@ -541,24 +541,36 @@ async def stream_ollama_reply(
                 },
             )
             return
-        if (
-            "ReadTimeout" in err_name
-            or "Timeout" in err_name
-            or isinstance(exc, (TimeoutError, asyncio.TimeoutError))
-        ):
-            timeout_sec = int(stream_timeout)
+        if "WriteTimeout" in err_name or "PoolTimeout" in err_name:
             yield _sse(
                 "error",
                 {
                     "message": (
-                        f"Превышено время ожидания ответа от Ollama ({timeout_sec} с). "
-                        "На CPU обработка большого контекста занимает больше времени: попробуйте уточнить запрос или выбрать компактную модель."
+                        "Превышено время отправки запроса на сервер Ollama (30 с). Попробуйте повторить запрос."
                         if lang == "ru"
-                        else f"Timed out waiting for a response from Ollama ({timeout_sec}s). "
-                        "On CPU-only hardware, large contexts take longer to process; try a narrower question or a smaller model."
+                        else "Timed out sending the request to the Ollama server (30s). Please try again."
                     )
                 },
             )
+            return
+        if "Timeout" in err_name or isinstance(exc, (TimeoutError, asyncio.TimeoutError)):
+            timeout_sec = int(stream_timeout)
+            is_cpu = is_loopback_url(base_url) and not hw.get("gpu_accelerated", False)
+            if lang == "ru":
+                hint = (
+                    "На CPU обработка большого контекста занимает больше времени: попробуйте уточнить запрос или выбрать компактную модель."
+                    if is_cpu
+                    else "Попробуйте уточнить запрос, уменьшить контекст или выбрать более быструю модель."
+                )
+                msg = f"Превышено время ожидания ответа от Ollama ({timeout_sec} с). {hint}"
+            else:
+                hint = (
+                    "On CPU-only hardware, large contexts take longer to process; try a narrower question or a smaller model."
+                    if is_cpu
+                    else "Try a narrower question, a smaller context window, or a faster model."
+                )
+                msg = f"Timed out waiting for a response from Ollama ({timeout_sec}s). {hint}"
+            yield _sse("error", {"message": msg})
             return
         if "ConnectError" in err_name or "ConnectionRefused" in str(exc):
             yield _sse(
@@ -583,7 +595,9 @@ async def list_ollama_models(
 ) -> dict[str, Any]:
     ai_cfg = load_ai_settings("ollama")
     try:
-        eff_url, _, eff_allow_lan = await _resolve_ollama_url_and_ctx_async(ai_cfg, base_url, allow_lan)
+        eff_url, _, eff_allow_lan, _ = await _resolve_ollama_url_and_ctx_async(
+            ai_cfg, base_url, allow_lan, resolve_ctx=False
+        )
     except ValueError as exc:
         return {"source": "fallback", "reachable": False, "models": [], "default_enabled": [], "error": str(exc)}
 
@@ -703,7 +717,9 @@ async def stream_ollama_pull(
 
     ai_cfg = load_ai_settings("ollama")
     try:
-        eff_url, _, eff_allow_lan = await _resolve_ollama_url_and_ctx_async(ai_cfg, base_url, allow_lan)
+        eff_url, _, eff_allow_lan, _ = await _resolve_ollama_url_and_ctx_async(
+            ai_cfg, base_url, allow_lan, resolve_ctx=False
+        )
     except ValueError as exc:
         yield _sse("error", {"message": str(exc)})
         return
@@ -728,32 +744,33 @@ async def stream_ollama_pull(
                     raw = (await resp.aread()).decode("utf-8", errors="replace")
                     yield _sse("error", {"message": f"Ollama pull failed (HTTP {resp.status_code}): {raw[:240]}"})
                     return
-                async for line in resp.aiter_lines():
-                    if is_disconnected and await is_disconnected():
-                        return
-                    if not line.strip():
-                        continue
-                    try:
-                        chunk = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    if chunk.get("error"):
-                        yield _sse("error", {"message": str(chunk["error"])})
-                        return
-                    completed = int(chunk.get("completed") or 0)
-                    total = int(chunk.get("total") or 0)
-                    pct = round((completed / total) * 100.0, 1) if total > 0 else None
-                    yield _sse(
-                        "progress",
-                        {
-                            "status": str(chunk.get("status") or ""),
-                            "completed": completed,
-                            "total": total,
-                            "pct": pct,
-                        },
-                    )
-                    if chunk.get("status") == "success":
-                        break
+                async with contextlib.aclosing(resp.aiter_lines()) as lines:
+                    async for line in lines:
+                        if is_disconnected and await is_disconnected():
+                            return
+                        if not line.strip():
+                            continue
+                        try:
+                            chunk = json.loads(line)
+                        except json.JSONDecodeError:
+                            continue
+                        if chunk.get("error"):
+                            yield _sse("error", {"message": str(chunk["error"])})
+                            return
+                        completed = int(chunk.get("completed") or 0)
+                        total = int(chunk.get("total") or 0)
+                        pct = round((completed / total) * 100.0, 1) if total > 0 else None
+                        yield _sse(
+                            "progress",
+                            {
+                                "status": str(chunk.get("status") or ""),
+                                "completed": completed,
+                                "total": total,
+                                "pct": pct,
+                            },
+                        )
+                        if chunk.get("status") == "success":
+                            break
         yield _sse("done", {"model": clean_model})
     except Exception as exc:
         yield _sse("error", {"message": f"Ollama pull error: {exc}"})
@@ -782,7 +799,9 @@ async def delete_ollama_models(
             clean_models.append(norm)
 
     ai_cfg = load_ai_settings("ollama")
-    eff_url, _, eff_allow_lan = await _resolve_ollama_url_and_ctx_async(ai_cfg, base_url, allow_lan)
+    eff_url, _, eff_allow_lan, _ = await _resolve_ollama_url_and_ctx_async(
+        ai_cfg, base_url, allow_lan, resolve_ctx=False
+    )
 
     deleted: list[str] = []
     failed: list[dict[str, str]] = []
@@ -810,7 +829,7 @@ async def delete_ollama_models(
     remaining_ids = [str(m["id"]) for m in remaining if m.get("id")]
     remaining_set = set(remaining_ids)
 
-    prefs = load_ai_preferences()
+    prefs = load_ai_preferences(include_quick_prompts=False)
     pm_ollama = (prefs.get("provider_models") or {}).get("ollama") or {}
     cur_enabled = pm_ollama.get("enabled_models") if isinstance(pm_ollama.get("enabled_models"), list) else []
     next_enabled = [m for m in cur_enabled if m in remaining_set]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import time
@@ -18,6 +19,8 @@ from app.ai.prompt import (
 )
 from app.ai.providers.common import (
     DisconnectFn,
+    _prepare_tool_result,
+    _truncate_tool_payload,
     borrow_safe_async_client,
     extract_http_error,
     normalize_history,
@@ -150,54 +153,55 @@ async def stream_anthropic_reply(
                         yield _sse("error", {"message": _extract_error(resp.status_code, raw_err)})
                         return
 
-                    async for line in resp.aiter_lines():
-                        if is_disconnected and await is_disconnected():
-                            aborted = True
-                            break
-                        if line.startswith("event:"):
-                            cur_event = line[6:].strip()
-                            continue
-                        if not line.startswith("data:"):
-                            continue
-                        try:
-                            data = json.loads(line[5:].strip())
-                        except json.JSONDecodeError:
-                            continue
-                        if cur_event == "error":
-                            err = (data.get("error") or {}).get("message") or "Anthropic streaming error"
-                            yield _sse("error", {"message": str(err)})
-                            return
-                        elif cur_event == "message_start":
-                            usage = (data.get("message") or {}).get("usage") or {}
-                            total_in_tokens += int(usage.get("input_tokens") or 0)
-                        elif cur_event == "message_delta":
-                            usage = data.get("usage") or {}
-                            total_out_tokens += int(usage.get("output_tokens") or 0)
-                        elif cur_event == "content_block_start":
-                            idx = int(data.get("index", 0))
-                            cb = data.get("content_block") or {}
-                            if cb.get("type") == "tool_use":
-                                tool_blocks[idx] = {
-                                    "type": "tool_use",
-                                    "id": str(cb.get("id") or f"tool_{round_idx}_{idx}"),
-                                    "name": str(cb.get("name") or ""),
-                                    "json_buf": "",
-                                }
-                            elif cb.get("type") == "text":
-                                text_blocks[idx] = []
-                        elif cur_event == "content_block_delta":
-                            idx = int(data.get("index", 0))
-                            delta = data.get("delta") or {}
-                            if delta.get("type") == "text_delta":
-                                txt = str(delta.get("text") or "")
-                                if txt:
-                                    text_blocks.setdefault(idx, []).append(txt)
-                                    full_text_parts.append(txt)
-                                    yield _sse("delta", {"text": txt})
-                            elif delta.get("type") == "input_json_delta" and idx in tool_blocks:
-                                tool_blocks[idx]["json_buf"] += str(delta.get("partial_json") or "")
-                        elif cur_event == "message_stop":
-                            break
+                    async with contextlib.aclosing(resp.aiter_lines()) as lines:
+                        async for line in lines:
+                            if is_disconnected and await is_disconnected():
+                                aborted = True
+                                break
+                            if line.startswith("event:"):
+                                cur_event = line[6:].strip()
+                                continue
+                            if not line.startswith("data:"):
+                                continue
+                            try:
+                                data = json.loads(line[5:].strip())
+                            except json.JSONDecodeError:
+                                continue
+                            if cur_event == "error":
+                                err = (data.get("error") or {}).get("message") or "Anthropic streaming error"
+                                yield _sse("error", {"message": str(err)})
+                                return
+                            elif cur_event == "message_start":
+                                usage = (data.get("message") or {}).get("usage") or {}
+                                total_in_tokens += int(usage.get("input_tokens") or 0)
+                            elif cur_event == "message_delta":
+                                usage = data.get("usage") or {}
+                                total_out_tokens += int(usage.get("output_tokens") or 0)
+                            elif cur_event == "content_block_start":
+                                idx = int(data.get("index", 0))
+                                cb = data.get("content_block") or {}
+                                if cb.get("type") == "tool_use":
+                                    tool_blocks[idx] = {
+                                        "type": "tool_use",
+                                        "id": str(cb.get("id") or f"tool_{round_idx}_{idx}"),
+                                        "name": str(cb.get("name") or ""),
+                                        "json_buf": "",
+                                    }
+                                elif cb.get("type") == "text":
+                                    text_blocks[idx] = []
+                            elif cur_event == "content_block_delta":
+                                idx = int(data.get("index", 0))
+                                delta = data.get("delta") or {}
+                                if delta.get("type") == "text_delta":
+                                    txt = str(delta.get("text") or "")
+                                    if txt:
+                                        text_blocks.setdefault(idx, []).append(txt)
+                                        full_text_parts.append(txt)
+                                        yield _sse("delta", {"text": txt})
+                                elif delta.get("type") == "input_json_delta" and idx in tool_blocks:
+                                    tool_blocks[idx]["json_buf"] += str(delta.get("partial_json") or "")
+                            elif cur_event == "message_stop":
+                                break
 
                 if aborted:
                     return
@@ -251,11 +255,16 @@ async def stream_anthropic_reply(
                             result = {"error": str(exc)}
                     recorded_tools.append({"name": name, "args": args})
                     yield _sse("tool", {"name": name, "args": args, "status": "done"})
+                    raw_tool_json = json.dumps(
+                        _prepare_tool_result(name, result),
+                        default=str,
+                        ensure_ascii=False,
+                    )
                     tool_results.append(
                         {
                             "type": "tool_result",
                             "tool_use_id": tb["id"],
-                            "content": json.dumps(result, default=str)[:6000],
+                            "content": _truncate_tool_payload(raw_tool_json, 6000),
                         }
                     )
                 messages.append({"role": "user", "content": tool_results})

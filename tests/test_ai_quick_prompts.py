@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -10,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import backup
+from app.ai.config import get_public_ai_settings
 from app.config import get_settings
 from app.config_store.preferences import (
     BUILTIN_QUICK_PROMPT_IDS,
@@ -19,10 +21,12 @@ from app.config_store.preferences import (
     load_ai_preferences,
     normalize_ai_quick_prompts,
     reset_ai_builtin_quick_prompts,
+    save_ai_preferences,
     save_ai_quick_prompts,
+    save_ui_preferences,
 )
 from app.config_store.storage import StorageConflictError
-from app.db import close_pools, init_pools, run_migrations
+from app.db import checkpoint_and_copy, close_pools, init_pools, run_migrations
 from app.main import app
 
 
@@ -97,6 +101,13 @@ def test_quick_prompts_allowlist_and_strict_validation():
         {"custom": [{"id": "custom_1", "title": "Valid", "prompt": "x" * 1001, "scope": "all"}]},
         {"custom": [{"id": "BAD ID!", "title": "Valid", "prompt": "Valid prompt text", "scope": "all"}]},
         {"custom": [{"id": "ab", "title": "Valid", "prompt": "Valid prompt text", "scope": "all"}]},
+        {"custom": [{"id": "_leading_underscore", "title": "Valid", "prompt": "Valid prompt text", "scope": "all"}]},
+        {"custom": [{"id": "-leading-dash", "title": "Valid", "prompt": "Valid prompt text", "scope": "all"}]},
+        {"custom": [{"id": "__proto__", "title": "Valid", "prompt": "Valid prompt text", "scope": "all"}]},
+        {"custom": [{"id": "constructor", "title": "Valid", "prompt": "Valid prompt text", "scope": "all"}]},
+        {"custom": [{"id": "prototype", "title": "Valid", "prompt": "Valid prompt text", "scope": "all"}]},
+        {"custom": [{"id": "custom_1", "title": " " * 4097 + "ok", "prompt": "Valid prompt text", "scope": "all"}]},
+        {"custom": [{"id": "custom_1", "title": "Valid", "prompt": " " * 4097 + "valid text", "scope": "all"}]},
         {"custom": [{"id": "wellness_morning", "title": "Valid", "prompt": "Valid prompt text", "scope": "all"}]},
         {
             "custom": [
@@ -114,6 +125,45 @@ def test_quick_prompts_allowlist_and_strict_validation():
     for bad in invalid_payloads:
         with pytest.raises(ValueError):
             normalize_ai_quick_prompts(bad, strict=True)
+
+    # Empty / whitespace base_pack normalizes cleanly to None (both strict and non-strict)
+    assert normalize_ai_quick_prompts({"base_pack": ""}, strict=True)["base_pack"] is None
+    assert normalize_ai_quick_prompts({"base_pack": "   "}, strict=True)["base_pack"] is None
+    assert normalize_ai_quick_prompts({"base_pack": ""}, strict=False)["base_pack"] is None
+
+    # strict=False gracefully recovers from malformed types, reserved IDs, and >10 custom truncation
+    assert normalize_ai_quick_prompts(None, strict=False)["custom"] == []
+    assert normalize_ai_quick_prompts("not-a-dict", strict=False)["hidden_builtin_ids"] == []
+    recovered = normalize_ai_quick_prompts(
+        {
+            "base_pack": "invalid_pack",
+            "hidden_builtin_ids": "not-a-list",
+            "builtin_overrides": ["not-a-dict"],
+            "custom": [
+                "bad-entry",
+                {"id": "__proto__", "title": "Bad", "prompt": "Should drop reserved id", "scope": "all"},
+                {"id": "constructor", "title": "Bad", "prompt": "Should drop reserved id", "scope": "all"},
+                {"id": "prototype", "title": "Bad", "prompt": "Should drop reserved id", "scope": "all"},
+                *[
+                    {
+                        "id": f"custom_keep_{i:02d}",
+                        "title": f"Keep {i}",
+                        "prompt": f"Valid recovery prompt number {i}",
+                        "scope": "all",
+                    }
+                    for i in range(13)
+                ],
+            ],
+            "order_by_scope": {"default": "not-a-list", "invalid_scope": ["wellness_morning"]},
+        },
+        strict=False,
+    )
+    assert recovered["base_pack"] is None
+    assert recovered["hidden_builtin_ids"] == []
+    assert recovered["builtin_overrides"] == {}
+    assert len(recovered["custom"]) == MAX_CUSTOM_QUICK_PROMPTS
+    assert [c["id"] for c in recovered["custom"]] == [f"custom_keep_{i:02d}" for i in range(MAX_CUSTOM_QUICK_PROMPTS)]
+    assert recovered["order_by_scope"] == {}
 
 
 def test_quick_prompts_api_endpoints_lock_offline_preservation_and_conflicts(tmp_path: Path, monkeypatch):
@@ -203,7 +253,7 @@ def test_quick_prompts_api_endpoints_lock_offline_preservation_and_conflicts(tmp
                 )
                 assert r_bad.status_code == 400
 
-                # StorageConflictError returns HTTP 409
+                # StorageConflictError returns HTTP 409 on both PUT and POST /reset
                 with patch(
                     "app.routers.ai.save_ai_quick_prompts",
                     side_effect=StorageConflictError("Storage conflict", preview={"mode": "sync_root"}),
@@ -211,6 +261,54 @@ def test_quick_prompts_api_endpoints_lock_offline_preservation_and_conflicts(tmp
                     r_conflict = client.put("/api/ai/quick-prompts", json=qp_body)
                     assert r_conflict.status_code == 409
                     assert r_conflict.json()["detail"] == "Storage conflict"
+
+                with patch(
+                    "app.routers.ai.reset_ai_builtin_quick_prompts",
+                    side_effect=StorageConflictError("Reset conflict", preview={"reason": "icloud_evicted"}),
+                ):
+                    r_reset_conflict = client.post("/api/ai/quick-prompts/reset")
+                    assert r_reset_conflict.status_code == 409
+                    assert r_reset_conflict.json()["detail"] == "Reset conflict"
+                    assert r_reset_conflict.json()["preview"] == {"reason": "icloud_evicted"}
+
+                # Generic OSError returns HTTP 500 with generic message (never leaks host path)
+                with patch(
+                    "app.routers.ai.save_ai_quick_prompts",
+                    side_effect=PermissionError("Permission denied: '/Users/secret/Library/preferences.json'"),
+                ):
+                    r_oserr = client.put("/api/ai/quick-prompts", json=qp_body)
+                    assert r_oserr.status_code == 500
+                    assert "/Users/secret" not in r_oserr.text
+
+                # Pydantic max_length bounds reject oversized payloads with HTTP 422
+                assert (
+                    client.put(
+                        "/api/ai/quick-prompts",
+                        json={"version": 1, "hidden_builtin_ids": ["wellness_morning"] * 65},
+                    ).status_code
+                    == 422
+                )
+                assert (
+                    client.put(
+                        "/api/ai/quick-prompts",
+                        json={"version": 1, "custom": [{"id": f"c{i:02d}"} for i in range(21)]},
+                    ).status_code
+                    == 422
+                )
+                assert (
+                    client.put(
+                        "/api/ai/quick-prompts",
+                        json={"version": 1, "order_by_scope": {"default": ["wellness_morning"] * 65}},
+                    ).status_code
+                    == 422
+                )
+                assert (
+                    client.put(
+                        "/api/ai/quick-prompts",
+                        json={"version": 1, "order_by_scope": {f"s{i}": [] for i in range(17)}},
+                    ).status_code
+                    == 422
+                )
 
                 # POST /api/ai/quick-prompts/reset clears built-in overrides/hidden/order and KEEPS custom
                 r_reset = client.post("/api/ai/quick-prompts/reset")
@@ -221,6 +319,213 @@ def test_quick_prompts_api_endpoints_lock_offline_preservation_and_conflicts(tmp
                 assert after_reset["builtin_overrides"] == {}
                 assert after_reset["order_by_scope"] == {}
                 assert after_reset["custom"] == qp_body["custom"]
+        finally:
+            close_pools()
+
+
+def test_preferences_write_fails_closed_on_icloud_stub_and_corrupt_json(tmp_path: Path):
+    cfg = get_settings()
+    with patch.object(cfg, "config_dir", tmp_path):
+        # 1. Evicted iCloud stub triggers download and raises StorageConflictError without creating/wiping file
+        stub = tmp_path / ".preferences.json.icloud"
+        stub.write_text("placeholder", encoding="utf-8")
+        with patch("app.config_store.preferences.trigger_icloud_download") as m_dl:
+            with pytest.raises(StorageConflictError) as exc_info:
+                save_ai_quick_prompts({"version": 1})
+            assert exc_info.value.preview["reason"] == "icloud_evicted"
+            m_dl.assert_called_once_with(tmp_path, ["preferences.json"])
+            assert not (tmp_path / "preferences.json").exists()
+
+            with pytest.raises(StorageConflictError):
+                reset_ai_builtin_quick_prompts()
+            with pytest.raises(StorageConflictError):
+                save_ui_preferences(theme="dark")
+        stub.unlink()
+
+        # 2. Corrupt JSON fails closed with StorageConflictError and leaves file intact
+        prefs_path = tmp_path / "preferences.json"
+        prefs_path.write_text("{corrupt json", encoding="utf-8")
+        with pytest.raises(StorageConflictError) as exc_corrupt:
+            save_ai_preferences(response_style="detailed")
+        assert exc_corrupt.value.preview["reason"] == "unreadable_preferences"
+        assert prefs_path.read_text(encoding="utf-8") == "{corrupt json"
+
+        # 3. Non-dict JSON fails closed with StorageConflictError and leaves file intact
+        prefs_path.write_text("[]", encoding="utf-8")
+        with pytest.raises(StorageConflictError) as exc_nondict:
+            save_ai_quick_prompts({"version": 1})
+        assert exc_nondict.value.preview["reason"] == "invalid_preferences"
+        assert prefs_path.read_text(encoding="utf-8") == "[]"
+
+
+def test_preferences_conflict_returns_409_across_ui_dashboard_and_ollama_delete_endpoints(
+    tmp_path: Path, monkeypatch
+):
+    monkeypatch.setenv("CORBASE_DISABLE_KEYCHAIN", "1")
+    cfg = get_settings()
+    db_file = tmp_path / "conflict_409.duckdb"
+
+    class _FakeResp:
+        status_code = 200
+        text = ""
+
+    class _FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def request(self, method: str, url: str, json=None, timeout=None):
+            return _FakeResp()
+
+    async def _empty_listing(*args, **kwargs):
+        return {"source": "live", "reachable": True, "models": [], "default_enabled": []}
+
+    with (
+        patch.object(cfg, "config_dir", tmp_path),
+        patch.object(cfg, "duckdb_path", db_file),
+    ):
+        close_pools()
+        init_pools()
+        run_migrations()
+        try:
+            # Corrupt preferences.json triggers StorageConflictError on every preferences mutating endpoint
+            (tmp_path / "preferences.json").write_text("{corrupt", encoding="utf-8")
+
+            with (
+                patch("app.ai.providers.ollama.create_safe_async_client", return_value=_FakeClient()),
+                patch("app.ai.providers.ollama.list_ollama_models", side_effect=_empty_listing),
+                TestClient(app) as client,
+            ):
+                r_ui = client.put("/api/config/ui", json={"theme": "dark"})
+                assert r_ui.status_code == 409
+                assert r_ui.json()["preview"]["reason"] == "unreadable_preferences"
+
+                r_dash = client.put("/api/config/dashboard", json={"profile_preset": "wellness"})
+                assert r_dash.status_code == 409
+                assert r_dash.json()["preview"]["reason"] == "unreadable_preferences"
+
+                r_del = client.post("/api/ai/ollama/delete", json={"models": ["qwen2.5:7b"]})
+                assert r_del.status_code == 409
+                assert r_del.json()["preview"]["reason"] == "unreadable_preferences"
+
+                r_ai = client.put("/api/ai/settings", json={"response_style": "detailed"})
+                assert r_ai.status_code == 409
+                assert r_ai.json()["preview"]["reason"] == "unreadable_preferences"
+
+            # Evicted iCloud stub also returns 409 on PUT /api/config/ui, PUT /api/config/dashboard, POST /api/ai/ollama/delete
+            (tmp_path / "preferences.json").unlink()
+            (tmp_path / ".preferences.json.icloud").write_text("stub", encoding="utf-8")
+            with (
+                patch("app.config_store.preferences.trigger_icloud_download") as m_dl,
+                patch("app.ai.providers.ollama.create_safe_async_client", return_value=_FakeClient()),
+                patch("app.ai.providers.ollama.list_ollama_models", side_effect=_empty_listing),
+                TestClient(app) as client,
+            ):
+                assert client.put("/api/config/ui", json={"lang": "ru"}).status_code == 409
+                assert client.put("/api/config/dashboard", json={"clear_profile_preset": True}).status_code == 409
+                assert client.post("/api/ai/ollama/delete", json={"models": ["qwen2.5:7b"]}).status_code == 409
+                assert m_dl.call_count == 3
+        finally:
+            close_pools()
+
+
+def test_get_public_ai_settings_reads_configs_once(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("CORBASE_DISABLE_KEYCHAIN", "1")
+    cfg = get_settings()
+    with patch.object(cfg, "config_dir", tmp_path):
+        save_ai_preferences(response_style="concise")
+        with (
+            patch(
+                "app.ai.config.load_device_ai_config",
+                wraps=__import__("app.config_store.device", fromlist=["load_device_ai_config"]).load_device_ai_config,
+            ) as m_dev,
+            patch(
+                "app.ai.config.load_ai_preferences",
+                wraps=load_ai_preferences,
+            ) as m_prefs,
+        ):
+            pub = get_public_ai_settings()
+            assert len(pub["providers"]) == 6
+            assert m_dev.call_count == 1
+            assert m_prefs.call_count == 1
+
+
+def test_backup_restore_sanitizes_preferences_and_preserves_share_journal_false(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("CORBASE_DISABLE_KEYCHAIN", "1")
+    cfg = get_settings()
+    local_dir = tmp_path / "config"
+    backups_dir = tmp_path / "backups"
+    db_path = tmp_path / "db" / "health.duckdb"
+    local_dir.mkdir(parents=True)
+    backups_dir.mkdir(parents=True)
+    db_path.parent.mkdir(parents=True)
+
+    with (
+        patch.object(cfg, "config_dir", local_dir),
+        patch.object(cfg, "backups_dir", backups_dir),
+        patch.object(cfg, "duckdb_path", db_path),
+    ):
+        close_pools()
+        init_pools()
+        run_migrations()
+        try:
+            # Locally user opted OUT of sharing journal with AI
+            save_ai_preferences(share_journal_with_ai=False)
+
+            snap_db = tmp_path / "snap.duckdb"
+            checkpoint_and_copy(snap_db)
+
+            # 1. Corrupt preferences.json in backup is rejected with ValueError before restoring
+            bad_zip = backups_dir / "corrupt_prefs.zip"
+            with zipfile.ZipFile(bad_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.write(snap_db, arcname="health.duckdb")
+                zf.writestr("configs/managed/preferences.json", "{not valid json")
+            with pytest.raises(ValueError, match="Invalid preferences.json in backup"):
+                backup.restore_backup_from_file(bad_zip, backup_dir=backups_dir, create_safety_backup=False)
+
+            # 2. Malicious/dirty preferences.json is sanitized and share_journal_with_ai=False stays fail-closed
+            dirty_prefs = {
+                "version": 1,
+                "lang": "ru",
+                "theme": "dark",
+                "extra_top_key": "drop_me",
+                "ai": {
+                    "model": "gemini-3.8-flash",
+                    "api_key": "sk-injected-secret",
+                    "base_url": "https://evil.example.com",
+                    "share_journal_with_ai": True,
+                    "quick_prompts": {
+                        "version": 1,
+                        "base_pack": "bogus_pack",
+                        "hidden_builtin_ids": ["wellness_morning", "nonexistent_id"],
+                        "custom": [
+                            {"id": "__proto__", "title": "Evil", "prompt": "Should be stripped", "scope": "all"},
+                            {"id": "custom_safe01", "title": "Safe\nTitle", "prompt": "Check sleep trends cleanly", "scope": "sleep"},
+                        ],
+                    },
+                },
+            }
+            dirty_zip = backups_dir / "dirty_prefs.zip"
+            with zipfile.ZipFile(dirty_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.write(snap_db, arcname="health.duckdb")
+                zf.writestr("configs/managed/preferences.json", json.dumps(dirty_prefs))
+
+            res = backup.restore_backup_from_file(dirty_zip, backup_dir=backups_dir, create_safety_backup=False)
+            assert res["restored"] is True
+
+            restored_raw = json.loads((local_dir / "preferences.json").read_text(encoding="utf-8"))
+            assert "extra_top_key" not in restored_raw
+            assert "api_key" not in restored_raw["ai"]
+            assert "base_url" not in restored_raw["ai"]
+            assert restored_raw["ai"]["share_journal_with_ai"] is False
+            qp = restored_raw["ai"]["quick_prompts"]
+            assert qp["base_pack"] is None
+            assert qp["hidden_builtin_ids"] == ["wellness_morning"]
+            assert qp["custom"] == [
+                {"id": "custom_safe01", "title": "Safe Title", "prompt": "Check sleep trends cleanly", "scope": "sleep"}
+            ]
         finally:
             close_pools()
 

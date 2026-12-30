@@ -148,12 +148,11 @@ def _resolve_provider_models(provider_id: str, prefs: dict[str, Any]) -> tuple[s
     return model, enabled_models
 
 
-def load_ai_settings(provider: Optional[str] = None) -> dict[str, Any]:
-    """Load effective AI settings for the requested (or active) provider."""
-    dev_ai = load_device_ai_config()
-    prefs = load_ai_preferences()
-    pid = sanitize_provider_id(provider) if provider is not None else dev_ai["active_provider"]
-
+def _load_ai_settings_from(
+    pid: str,
+    dev_ai: dict[str, Any],
+    prefs: dict[str, Any],
+) -> dict[str, Any]:
     key_info = load_provider_key_info(pid)
     model, enabled_models = _resolve_provider_models(pid, prefs)
 
@@ -195,15 +194,23 @@ def load_ai_settings(provider: Optional[str] = None) -> dict[str, Any]:
     }
 
 
+def load_ai_settings(provider: Optional[str] = None) -> dict[str, Any]:
+    """Load effective AI settings for the requested (or active) provider."""
+    dev_ai = load_device_ai_config()
+    prefs = load_ai_preferences(include_quick_prompts=False)
+    pid = sanitize_provider_id(provider) if provider is not None else dev_ai["active_provider"]
+    return _load_ai_settings_from(pid, dev_ai, prefs)
+
+
 def get_public_ai_settings() -> dict[str, Any]:
     """Return UI-safe multi-provider AI settings without exposing any raw API keys."""
     dev_ai = load_device_ai_config()
-    prefs = load_ai_preferences()
+    prefs = load_ai_preferences(include_quick_prompts=True)
     active_pid = dev_ai["active_provider"]
 
     providers_map: dict[str, dict[str, Any]] = {}
     for pid in PROVIDER_IDS:
-        resolved = load_ai_settings(pid)
+        resolved = _load_ai_settings_from(pid, dev_ai, prefs)
         providers_map[pid] = {
             "id": pid,
             "configured": resolved["configured"],
@@ -317,7 +324,7 @@ def save_ai_settings(
             save_provider_api_key(target_pid, api_key=api_key)
 
     # Non-secret synced preferences
-    prefs = load_ai_preferences()
+    prefs = load_ai_preferences(include_quick_prompts=False)
     cur_model, cur_enabled = _resolve_provider_models(target_pid, prefs)
     next_enabled: Optional[list[str]] = None
     next_model: Optional[str] = None

@@ -26,6 +26,16 @@ from app.config_store.device import (
     load_device_ai_config,
 )
 from app.config_store.migration import migrate_configs_v1_to_v2
+from app.config_store.preferences import (
+    DASHBOARD_SCHEMA_VERSION,
+    _build_preferences_payload,
+    _default_dashboard_section,
+    _extract_ai_preferences,
+    _extract_dashboard_config,
+    _extract_ui_preferences,
+    load_ai_preferences,
+    normalize_ai_quick_prompts,
+)
 from app.config_store.registry import (
     LEGACY_V1_ARCHIVE_DIR,
     LEGACY_V1_CONFIG_FILES,
@@ -807,6 +817,48 @@ def restore_backup_from_file(
                     sanitize_prefix(sy_data["downloads_prefix"])
             except Exception as exc:
                 raise ValueError(f"Invalid sync.json in backup: {exc}") from exc
+
+        if "preferences.json" in managed_payloads:
+            try:
+                prefs_data = json.loads(managed_payloads["preferences.json"].decode("utf-8"))
+                if not isinstance(prefs_data, dict):
+                    raise ValueError("preferences.json must be a JSON object.")
+                existing_share_journal = load_ai_preferences(include_quick_prompts=False).get(
+                    "share_journal_with_ai", True
+                )
+                ui_extracted = _extract_ui_preferences(prefs_data, True)
+                raw_dash = prefs_data.get("dashboard")
+                if isinstance(raw_dash, dict):
+                    dash_extracted = _extract_dashboard_config(prefs_data, True, False)
+                    dashboard_sec = {
+                        "version": DASHBOARD_SCHEMA_VERSION,
+                        "profile_preset": dash_extracted["profile_preset"],
+                        "active_dashboard_id": dash_extracted["active_dashboard_id"],
+                        "dashboards": dash_extracted["dashboards"],
+                    }
+                else:
+                    dashboard_sec = _default_dashboard_section()
+                raw_ai = prefs_data.get("ai")
+                ai_sec = _extract_ai_preferences(prefs_data, include_quick_prompts=False)
+                ai_sec["quick_prompts"] = normalize_ai_quick_prompts(
+                    raw_ai.get("quick_prompts") if isinstance(raw_ai, dict) else None,
+                    strict=False,
+                )
+                if existing_share_journal is False:
+                    ai_sec["share_journal_with_ai"] = False
+                sanitized_prefs = _build_preferences_payload(
+                    lang=ui_extracted["lang"],
+                    theme=ui_extracted["theme"] if ui_extracted["theme_persisted"] else None,
+                    units=ui_extracted["units"] if ui_extracted["units_persisted"] else None,
+                    dashboard=dashboard_sec,
+                    ai=ai_sec,
+                    quick_prompts_normalized=True,
+                )
+                managed_payloads["preferences.json"] = (
+                    json.dumps(sanitized_prefs, indent=2, ensure_ascii=False) + "\n"
+                ).encode("utf-8")
+            except Exception as exc:
+                raise ValueError(f"Invalid preferences.json in backup: {exc}") from exc
 
         replace_database_file(tmp_db)
         with open_writer_connection() as wconn:

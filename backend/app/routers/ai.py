@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
-from typing import Any, Literal, Optional
+from typing import Any, Callable, Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.ai.config import get_public_ai_settings, load_ai_settings, save_ai_settings
 from app.ai.dispatcher import list_ai_provider_models, stream_ai_reply, test_ai_connection
@@ -104,10 +105,41 @@ class OllamaDeleteRequest(BaseModel):
 class AiQuickPromptsUpdate(BaseModel):
     version: int = 1
     base_pack: Optional[Any] = None
-    hidden_builtin_ids: list[Any] = Field(default_factory=list)
-    builtin_overrides: dict[str, Any] = Field(default_factory=dict)
-    custom: list[Any] = Field(default_factory=list)
-    order_by_scope: dict[str, Any] = Field(default_factory=dict)
+    hidden_builtin_ids: list[Any] = Field(default_factory=list, max_length=64)
+    builtin_overrides: dict[str, Any] = Field(default_factory=dict, max_length=64)
+    custom: list[Any] = Field(default_factory=list, max_length=20)
+    order_by_scope: dict[str, Any] = Field(default_factory=dict, max_length=16)
+
+    @field_validator("order_by_scope")
+    @classmethod
+    def _validate_order_scope_sizes(cls, value: dict[str, Any]) -> dict[str, Any]:
+        for scope_key, raw_ids in value.items():
+            if isinstance(raw_ids, list) and len(raw_ids) > 64:
+                raise ValueError(
+                    f"order_by_scope[{scope_key!r}] exceeds maximum of 64 prompt IDs."
+                )
+        return value
+
+
+def _run_quick_prompts_mutation(
+    action_label: str,
+    fn: Callable[[], dict[str, Any]],
+) -> Any:
+    try:
+        return {"quick_prompts": fn()}
+    except StorageConflictError as exc:
+        return JSONResponse(
+            status_code=409,
+            content={"detail": str(exc), "preview": getattr(exc, "preview", None)},
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OSError as exc:
+        logger.exception("Failed while %s AI quick prompts", action_label)
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed while {action_label} AI quick prompts. Check server logs for details.",
+        ) from exc
 
 
 @router.get("/settings")
@@ -116,7 +148,7 @@ def get_ai_settings() -> dict[str, Any]:
 
 
 @router.put("/settings")
-def update_ai_settings(req: AiSettingsUpdate) -> dict[str, Any]:
+def update_ai_settings(req: AiSettingsUpdate) -> Any:
     try:
         return save_ai_settings(
             api_key=req.api_key,
@@ -134,40 +166,29 @@ def update_ai_settings(req: AiSettingsUpdate) -> dict[str, Any]:
             allow_lan=req.allow_lan,
             local_only_lock=req.local_only_lock,
         )
+    except StorageConflictError as exc:
+        return JSONResponse(
+            status_code=409,
+            content={"detail": str(exc), "preview": getattr(exc, "preview", None)},
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.put("/quick-prompts")
 def update_ai_quick_prompts(req: AiQuickPromptsUpdate) -> Any:
-    try:
-        saved = save_ai_quick_prompts(req.model_dump())
-        return {"quick_prompts": saved}
-    except StorageConflictError as exc:
-        return JSONResponse(
-            status_code=409,
-            content={"detail": str(exc), "preview": getattr(exc, "preview", None)},
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except OSError as exc:
-        raise HTTPException(status_code=409, detail=f"Storage conflict while saving prompts: {exc}") from exc
+    return _run_quick_prompts_mutation(
+        "saving",
+        lambda: save_ai_quick_prompts(req.model_dump()),
+    )
 
 
 @router.post("/quick-prompts/reset")
 def reset_ai_quick_prompts() -> Any:
-    try:
-        saved = reset_ai_builtin_quick_prompts()
-        return {"quick_prompts": saved}
-    except StorageConflictError as exc:
-        return JSONResponse(
-            status_code=409,
-            content={"detail": str(exc), "preview": getattr(exc, "preview", None)},
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except OSError as exc:
-        raise HTTPException(status_code=409, detail=f"Storage conflict while resetting prompts: {exc}") from exc
+    return _run_quick_prompts_mutation(
+        "resetting",
+        lambda: reset_ai_builtin_quick_prompts(),
+    )
 
 
 @router.get("/hardware")
@@ -219,13 +240,18 @@ async def pull_ollama_model(req: OllamaPullRequest, request: Request) -> Streami
 
 
 @router.post("/ollama/delete")
-async def remove_ollama_models(req: OllamaDeleteRequest) -> dict[str, Any]:
+async def remove_ollama_models(req: OllamaDeleteRequest) -> Any:
     try:
         await _validate_ollama_override(req.base_url, req.allow_lan)
         return await delete_ollama_models(
             req.models,
             base_url=req.base_url,
             allow_lan=req.allow_lan,
+        )
+    except StorageConflictError as exc:
+        return JSONResponse(
+            status_code=409,
+            content={"detail": str(exc), "preview": getattr(exc, "preview", None)},
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -392,24 +418,27 @@ async def chat_stream(req: ChatRequest, request: Request) -> StreamingResponse:
         final_content = ""
         final_tools: list[dict[str, Any]] = []
 
-        async for chunk in stream_ai_reply(
-            msg_text,
-            history,
-            req.context,
-            lang=req.lang,
-            provider_override=req.provider,
-            model_override=req.model,
-            is_disconnected=request.is_disconnected,
-        ):
-            if chunk.startswith("event: done\n"):
-                try:
-                    data_line = chunk.split("data: ", 1)[1].split("\n", 1)[0]
-                    payload = json.loads(data_line)
-                    final_content = payload.get("content", "")
-                    final_tools = payload.get("tool_calls", [])
-                except Exception as exc:
-                    logger.warning("Failed to parse SSE done payload for session %s: %s", session_id, exc)
-            yield chunk
+        async with contextlib.aclosing(
+            stream_ai_reply(
+                msg_text,
+                history,
+                req.context,
+                lang=req.lang,
+                provider_override=req.provider,
+                model_override=req.model,
+                is_disconnected=request.is_disconnected,
+            )
+        ) as reply_stream:
+            async for chunk in reply_stream:
+                if chunk.startswith("event: done\n"):
+                    try:
+                        data_line = chunk.split("data: ", 1)[1].split("\n", 1)[0]
+                        payload = json.loads(data_line)
+                        final_content = payload.get("content", "")
+                        final_tools = payload.get("tool_calls", [])
+                    except Exception as exc:
+                        logger.warning("Failed to parse SSE done payload for session %s: %s", session_id, exc)
+                yield chunk
 
         if final_content and not await request.is_disconnected():
             with pool.connection() as wconn:
