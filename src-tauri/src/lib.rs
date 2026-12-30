@@ -6,7 +6,7 @@ mod updater;
 mod zoom;
 
 use std::fs;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -34,10 +34,10 @@ const WIZARD_MARGIN: f64 = 16.0;
 const WIZARD_TITLEBAR_RESERVE: f64 = 28.0;
 #[cfg(not(target_os = "macos"))]
 const WIZARD_TITLEBAR_RESERVE: f64 = 0.0;
-#[cfg(not(target_os = "linux"))]
 const MAIN_MIN_WIDTH: f64 = 640.0;
-#[cfg(not(target_os = "linux"))]
 const MAIN_MIN_HEIGHT: f64 = 520.0;
+#[cfg(any(target_os = "linux", test))]
+const SCALE_FACTOR_EPSILON: f64 = 1e-4;
 
 #[cfg(any(target_os = "linux", test))]
 fn is_tiling_wm_env<F>(get_var: F) -> bool
@@ -57,50 +57,61 @@ where
             return true;
         }
     }
-    if let Some(desktop) = get_var("XDG_CURRENT_DESKTOP") {
-        for part in desktop.split(':') {
-            let norm = part.trim().to_ascii_lowercase();
-            if matches!(
-                norm.as_str(),
-                "hyprland"
-                    | "sway"
-                    | "niri"
-                    | "river"
-                    | "i3"
-                    | "bspwm"
-                    | "awesome"
-                    | "qtile"
-                    | "dwm"
-                    | "xmonad"
-            ) {
-                return true;
+    for key in [
+        "XDG_CURRENT_DESKTOP",
+        "XDG_SESSION_DESKTOP",
+        "DESKTOP_SESSION",
+    ] {
+        if let Some(desktop) = get_var(key) {
+            for part in desktop.split(':') {
+                let raw = part.trim();
+                let base = raw.rsplit('/').next().unwrap_or(raw);
+                let norm = base.to_ascii_lowercase();
+                let name = norm.strip_suffix(".desktop").unwrap_or(&norm);
+                if matches!(
+                    name,
+                    "hyprland"
+                        | "sway"
+                        | "niri"
+                        | "river"
+                        | "i3"
+                        | "bspwm"
+                        | "awesome"
+                        | "qtile"
+                        | "dwm"
+                        | "xmonad"
+                ) {
+                    return true;
+                }
             }
         }
     }
     false
 }
 
-fn should_maximize_main_on_show() -> bool {
-    #[cfg(target_os = "linux")]
-    {
-        !is_tiling_wm_env(|key| std::env::var(key).ok())
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
+fn should_maximize_main_on_show_for(is_linux: bool, is_tiling: bool) -> bool {
+    if is_linux {
+        !is_tiling
+    } else {
         true
     }
 }
 
-fn main_window_min_size() -> Option<tauri::Size> {
+fn should_maximize_main_on_show() -> bool {
+    #[cfg(target_os = "linux")]
+    let is_tiling = is_tiling_wm_env(|key| std::env::var(key).ok());
+    #[cfg(not(target_os = "linux"))]
+    let is_tiling = false;
+    should_maximize_main_on_show_for(cfg!(target_os = "linux"), is_tiling)
+}
+
+fn main_window_min_size_for(is_linux: bool) -> Option<tauri::Size> {
     // On Linux/GTK3 (especially Wayland/Hyprland tiling WMs), declaring GDK_HINT_MIN_SIZE
     // larger than a tiled slot causes GTK3/WebKitGTK to misalign surface geometry and
     // pointer hitboxes. Leave min_size unconstrained on Linux so compositors control tiling cleanly.
-    #[cfg(target_os = "linux")]
-    {
+    if is_linux {
         None
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
+    } else {
         Some(tauri::Size::Logical(tauri::LogicalSize::new(
             MAIN_MIN_WIDTH,
             MAIN_MIN_HEIGHT,
@@ -108,18 +119,93 @@ fn main_window_min_size() -> Option<tauri::Size> {
     }
 }
 
-fn wizard_window_min_size() -> Option<tauri::Size> {
-    #[cfg(target_os = "linux")]
-    {
+fn main_window_min_size() -> Option<tauri::Size> {
+    main_window_min_size_for(cfg!(target_os = "linux"))
+}
+
+fn wizard_window_min_size_for(is_linux: bool) -> Option<tauri::Size> {
+    if is_linux {
         None
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
+    } else {
         Some(tauri::Size::Logical(tauri::LogicalSize::new(
             WIZARD_MIN_WIDTH,
             WIZARD_MIN_HEIGHT,
         )))
     }
+}
+
+fn wizard_window_min_size() -> Option<tauri::Size> {
+    wizard_window_min_size_for(cfg!(target_os = "linux"))
+}
+
+fn physical_size_to_logical(size: tauri::PhysicalSize<u32>, scale: f64) -> Option<(f64, f64)> {
+    if !scale.is_finite() || !scale.is_normal() || scale <= 0.0 {
+        return None;
+    }
+    let logical = size.to_logical::<f64>(scale);
+    if !logical.width.is_finite()
+        || !logical.height.is_finite()
+        || logical.width <= 0.0
+        || logical.height <= 0.0
+    {
+        return None;
+    }
+    Some((logical.width, logical.height))
+}
+
+fn logical_work_area<R: Runtime>(window: &tauri::WebviewWindow<R>) -> Option<(f64, f64)> {
+    let monitor = window.current_monitor().ok().flatten()?;
+    physical_size_to_logical(monitor.work_area().size, monitor.scale_factor())
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn record_scale_factor_change(last_scale_bits: &AtomicU64, scale_factor: f64) -> bool {
+    if !scale_factor.is_finite() || scale_factor <= 0.0 {
+        return false;
+    }
+    let next_bits = scale_factor.to_bits();
+    let mut prev_bits = last_scale_bits.load(Ordering::Relaxed);
+    loop {
+        let prev = f64::from_bits(prev_bits);
+        if prev.is_finite() && prev > 0.0 && (scale_factor - prev).abs() < SCALE_FACTOR_EPSILON {
+            return false;
+        }
+        match last_scale_bits.compare_exchange_weak(
+            prev_bits,
+            next_bits,
+            Ordering::AcqRel,
+            Ordering::Relaxed,
+        ) {
+            Ok(_) => return true,
+            Err(actual) => prev_bits = actual,
+        }
+    }
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn handle_scale_factor_changed(app_handle: &AppHandle, scale_factor: f64) {
+    let state = app_handle.state::<AppState>();
+    if !record_scale_factor_change(&state.last_scale_factor, scale_factor) {
+        return;
+    }
+    let current_zoom = state.zoom.current();
+    if (current_zoom - zoom::DEFAULT_ZOOM).abs() <= f64::EPSILON {
+        return;
+    }
+    let target_scale_bits = scale_factor.to_bits();
+    let app_for_main = app_handle.clone();
+    let _ = app_handle.run_on_main_thread(move || {
+        let state = app_for_main.state::<AppState>();
+        if state.last_scale_factor.load(Ordering::Acquire) != target_scale_bits {
+            return;
+        }
+        let latest_zoom = state.zoom.current();
+        if (latest_zoom - zoom::DEFAULT_ZOOM).abs() > f64::EPSILON {
+            if let Some(webview) = app_for_main.get_webview_window("main") {
+                let _ = webview.set_zoom(latest_zoom);
+            }
+        }
+    });
 }
 
 fn apply_main_min_size<R: Runtime>(window: &tauri::WebviewWindow<R>) {
@@ -169,6 +255,7 @@ pub struct AppState {
     pub zoom: Arc<ZoomState>,
     pub updater: Arc<UpdaterState>,
     pub main_maximized_on_setup: AtomicBool,
+    pub last_scale_factor: AtomicU64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -318,13 +405,7 @@ fn prepare_wizard_window<R: Runtime>(window: &tauri::WebviewWindow<R>, state: &A
     if window.is_maximized().unwrap_or(false) {
         let _ = window.unmaximize();
     }
-    let work_area = window.current_monitor().ok().flatten().map(|monitor| {
-        let size = monitor
-            .work_area()
-            .size
-            .to_logical::<f64>(monitor.scale_factor());
-        (size.width, size.height)
-    });
+    let work_area = logical_work_area(window);
     let zoom = state.zoom.current();
     let target_inner_h = (WIZARD_TARGET_HEIGHT * zoom).ceil();
     let _ = window.set_min_size(wizard_window_min_size());
@@ -396,13 +477,7 @@ fn fit_wizard_height(
     let Some(window) = app.get_webview_window("main") else {
         return Ok(());
     };
-    let work_area = window.current_monitor().ok().flatten().map(|monitor| {
-        let size = monitor
-            .work_area()
-            .size
-            .to_logical::<f64>(monitor.scale_factor());
-        (size.width, size.height)
-    });
+    let work_area = logical_work_area(&window);
     let zoom = app.state::<AppState>().zoom.current();
     let target_inner_h = (height * zoom).ceil();
     apply_wizard_inner_size(&window, target_inner_h, work_area);
@@ -451,6 +526,7 @@ pub fn run() {
         zoom: Arc::clone(&zoom_state),
         updater: Arc::clone(&updater_state),
         main_maximized_on_setup: AtomicBool::new(false),
+        last_scale_factor: AtomicU64::new(0),
     };
 
     let sidecar_for_setup = Arc::clone(&sidecar_mgr);
@@ -596,14 +672,8 @@ pub fn run() {
                 }
             }
             #[cfg(target_os = "linux")]
-            WindowEvent::ScaleFactorChanged { .. } if window.label() == "main" => {
-                let app_handle = window.app_handle();
-                let current_zoom = app_handle.state::<AppState>().zoom.current();
-                if (current_zoom - zoom::DEFAULT_ZOOM).abs() > f64::EPSILON {
-                    if let Some(webview) = app_handle.get_webview_window("main") {
-                        let _ = webview.set_zoom(current_zoom);
-                    }
-                }
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } if window.label() == "main" => {
+                handle_scale_factor_changed(window.app_handle(), *scale_factor);
             }
             _ => {}
         })
@@ -711,11 +781,39 @@ mod tests {
         assert!(is_tiling_wm_env(|k| {
             (k == "XDG_CURRENT_DESKTOP").then(|| "sway:wlroots".to_string())
         }));
+        assert!(is_tiling_wm_env(|k| {
+            (k == "XDG_SESSION_DESKTOP").then(|| "dwm".to_string())
+        }));
+        assert!(is_tiling_wm_env(|k| {
+            (k == "XDG_SESSION_DESKTOP").then(|| "River".to_string())
+        }));
+        assert!(is_tiling_wm_env(|k| {
+            (k == "DESKTOP_SESSION").then(|| "bspwm".to_string())
+        }));
+        assert!(is_tiling_wm_env(|k| {
+            (k == "DESKTOP_SESSION").then(|| "/usr/share/xsessions/qtile.desktop".to_string())
+        }));
+        assert!(is_tiling_wm_env(|k| match k {
+            "XDG_CURRENT_DESKTOP" => Some("wlroots".to_string()),
+            "XDG_SESSION_DESKTOP" => Some("river".to_string()),
+            _ => None,
+        }));
+        assert!(is_tiling_wm_env(|k| match k {
+            "XDG_CURRENT_DESKTOP" => Some("   ".to_string()),
+            "DESKTOP_SESSION" => Some("xmonad".to_string()),
+            _ => None,
+        }));
         assert!(!is_tiling_wm_env(|k| {
             (k == "XDG_CURRENT_DESKTOP").then(|| "GNOME".to_string())
         }));
         assert!(!is_tiling_wm_env(|k| {
             (k == "XDG_CURRENT_DESKTOP").then(|| "KDE".to_string())
+        }));
+        assert!(!is_tiling_wm_env(|k| {
+            (k == "XDG_SESSION_DESKTOP").then(|| "gnome".to_string())
+        }));
+        assert!(!is_tiling_wm_env(|k| {
+            (k == "DESKTOP_SESSION").then(|| "plasma".to_string())
         }));
         assert!(!is_tiling_wm_env(|k| {
             (k == "HYPRLAND_INSTANCE_SIGNATURE").then(|| "   ".to_string())
@@ -724,24 +822,92 @@ mod tests {
     }
 
     #[test]
-    fn configures_platform_appropriate_min_sizes() {
-        #[cfg(target_os = "linux")]
-        {
-            assert!(main_window_min_size().is_none());
-            assert!(wizard_window_min_size().is_none());
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            assert_eq!(
-                main_window_min_size(),
-                Some(tauri::Size::Logical(tauri::LogicalSize::new(
-                    MAIN_MIN_WIDTH,
-                    MAIN_MIN_HEIGHT
-                )))
-            );
-            assert!(MAIN_MIN_WIDTH <= 720.0);
-            assert!(MAIN_MIN_HEIGHT <= 560.0);
-            assert!(wizard_window_min_size().is_some());
-        }
+    fn configures_platform_appropriate_min_sizes_and_maximize_policy() {
+        assert!(main_window_min_size_for(true).is_none());
+        assert!(wizard_window_min_size_for(true).is_none());
+        let Some(tauri::Size::Logical(main_min)) = main_window_min_size_for(false) else {
+            panic!("expected logical min size on non-Linux");
+        };
+        assert_eq!(
+            main_min,
+            tauri::LogicalSize::new(MAIN_MIN_WIDTH, MAIN_MIN_HEIGHT)
+        );
+        assert!(main_min.width <= 720.0);
+        assert!(main_min.height <= 560.0);
+        assert_eq!(
+            wizard_window_min_size_for(false),
+            Some(tauri::Size::Logical(tauri::LogicalSize::new(
+                WIZARD_MIN_WIDTH,
+                WIZARD_MIN_HEIGHT
+            )))
+        );
+
+        assert_eq!(
+            main_window_min_size(),
+            main_window_min_size_for(cfg!(target_os = "linux"))
+        );
+        assert_eq!(
+            wizard_window_min_size(),
+            wizard_window_min_size_for(cfg!(target_os = "linux"))
+        );
+
+        assert!(!should_maximize_main_on_show_for(true, true));
+        assert!(should_maximize_main_on_show_for(true, false));
+        assert!(should_maximize_main_on_show_for(false, true));
+        assert!(should_maximize_main_on_show_for(false, false));
+    }
+
+    #[test]
+    fn validates_monitor_scale_when_computing_logical_work_area() {
+        let size = tauri::PhysicalSize::new(3840, 2160);
+        assert_eq!(physical_size_to_logical(size, 2.0), Some((1920.0, 1080.0)));
+        assert_eq!(
+            physical_size_to_logical(tauri::PhysicalSize::new(2560, 1440), 1.25),
+            Some((2048.0, 1152.0))
+        );
+        assert_eq!(physical_size_to_logical(size, 0.0), None);
+        assert_eq!(physical_size_to_logical(size, -0.0), None);
+        assert_eq!(physical_size_to_logical(size, -1.5), None);
+        assert_eq!(physical_size_to_logical(size, f64::NAN), None);
+        assert_eq!(physical_size_to_logical(size, f64::INFINITY), None);
+        assert_eq!(physical_size_to_logical(size, f64::NEG_INFINITY), None);
+        assert_eq!(physical_size_to_logical(size, 1e-320), None);
+        assert_eq!(physical_size_to_logical(size, f64::MIN_POSITIVE), None);
+        assert_eq!(
+            physical_size_to_logical(tauri::PhysicalSize::new(0, 1080), 1.0),
+            None
+        );
+        assert_eq!(
+            physical_size_to_logical(tauri::PhysicalSize::new(1920, 0), 1.0),
+            None
+        );
+    }
+
+    #[test]
+    fn deduplicates_scale_factor_changes_with_epsilon() {
+        let last_scale = AtomicU64::new(0);
+
+        assert!(!record_scale_factor_change(&last_scale, 0.0));
+        assert!(!record_scale_factor_change(&last_scale, -1.0));
+        assert!(!record_scale_factor_change(&last_scale, f64::NAN));
+        assert!(!record_scale_factor_change(&last_scale, f64::INFINITY));
+        assert_eq!(last_scale.load(Ordering::Acquire), 0);
+
+        assert!(record_scale_factor_change(&last_scale, 1.5));
+        assert_eq!(f64::from_bits(last_scale.load(Ordering::Acquire)), 1.5);
+
+        assert!(!record_scale_factor_change(&last_scale, 1.5));
+        assert!(!record_scale_factor_change(&last_scale, 1.50005));
+        assert!(!record_scale_factor_change(&last_scale, 1.49995));
+        assert_eq!(f64::from_bits(last_scale.load(Ordering::Acquire)), 1.5);
+
+        assert!(record_scale_factor_change(&last_scale, 2.0));
+        assert_eq!(f64::from_bits(last_scale.load(Ordering::Acquire)), 2.0);
+        assert!(!record_scale_factor_change(&last_scale, 2.0));
+
+        assert!(record_scale_factor_change(&last_scale, 1.25));
+        assert_eq!(f64::from_bits(last_scale.load(Ordering::Acquire)), 1.25);
+
+        let _: fn(&AppHandle, f64) = handle_scale_factor_changed;
     }
 }
